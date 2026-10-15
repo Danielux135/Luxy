@@ -8,6 +8,7 @@ import { describe, it, expect } from 'vitest';
 import {
   VAULT_IMAGE_CLOSE,
   VAULT_IMAGE_NEGATIVE,
+  VAULT_IMAGE_NEW_REQUEST_NOTICE,
   VAULT_IMAGE_OPEN,
   buildVaultImageInstruction,
   PROFILE_PHOTO_LABEL,
@@ -1325,6 +1326,133 @@ describe('describir una foto no es reenviarla', () => {
 
   it('sin nada guardado no se envia: no hay dos vias entre las que elegir', () => {
     expect(buildVaultImageInstruction()).not.toContain('nombrarla no es pedirla');
+  });
+});
+
+// TERCER PASO DE VERDAD de CUAL DE LAS DOS (2026-10-14): «¿Me pasas una foto?»
+// y «Pásame otra foto igual», con la puerta abierta. Las dos veces ella escribio
+// una escena nueva y el bloque REENVIO una guardada. Ninguna lista nombraba una
+// peticion con indefinido, y b) reservaba generar a «lo que aun no existe», que
+// con fotos guardadas se lee como «ya hay una»
+describe('pedir una foto sin señalar ninguna es pedir una nueva', () => {
+  const guardadas = [{ mediaId: 'med-1', description: 'su foto de perfil — sonriendo' }];
+  const texto = buildVaultImageInstruction(guardadas);
+  const bullets = bulletsUnder(texto, 'CUAL DE LAS DOS');
+  const generar = bullets.find((bullet) => bullet.includes('piden GENERAR')) ?? '';
+  const reenviar = bullets.find((bullet) => bullet.includes('piden REENVIAR')) ?? '';
+
+  it('el bullet de GENERAR nombra la peticion con indefinido', () => {
+    for (const forma of ['«¿me pasas una foto?»', '«una parecida»']) {
+      expect(generar).toContain(forma);
+      expect(reenviar).not.toContain(forma);
+      // una sola vez en todo el bloque: dos copias acaban diciendo cosas distintas
+      expect(texto.split(forma).length - 1).toBe(1);
+    }
+    expect(generar).toContain('no señalan ninguna de la lista');
+  });
+
+  it('«otra igual» NO va en GENERAR: tras «no me ha llegado» pide la misma', () => {
+    // el paso de verdad de `lastError` lo dice: «no me ha llegado, mandame otra
+    // igual» era la MISMA escena. Escrito aqui valdria siempre, tambien con la
+    // queja delante; quien distingue los dos casos es la pista, que ve el mensaje
+    expect(generar).not.toContain('otra igual');
+    expect(texto).not.toContain('«otra igual»');
+    // y donde si esta es en el aviso del fallo, que es su sitio
+    expect(buildVaultImageInstruction(guardadas, 'prose', true, 'fallo')).toContain(
+      'Si te pide «otra igual» o dice que no le llego, se refiere a ESA',
+    );
+  });
+
+  it('b) ya no reserva generar a «lo que aun no existe»', () => {
+    expect(texto).not.toContain('solo para lo que aun no existe');
+    // y no le pone precio frente al «gratis» de a): eso empujaba a reenviar, y
+    // con AI Horde ni siquiera hay creditos
+    expect(texto).not.toContain('Cuesta creditos');
+    expect(texto).toContain('b) GENERAR una nueva: para toda peticion que no señale una de la lista,');
+  });
+
+  it('`D-077` sigue igual en los dos caminos: el «si dudas» no se toca aqui', () => {
+    // acotarlo a «si te señala una» se propuso y se aplazo: cambia el texto de
+    // una decision aceptada y necesita su propia decision antes
+    const linea = 'Si dudas de cual de la lista mandar, manda una: elegir mal es mejor que no mandar nada.';
+    expect(texto).toContain(linea);
+    expect(buildVaultImageInstruction(guardadas, 'prose', false)).toContain(linea);
+  });
+});
+
+describe('la pista del turno que pide una nueva', () => {
+  const cuatro = [
+    { mediaId: 'med-1', description: 'de pie junto a la ventana, camisa blanca' },
+    { mediaId: 'med-2', description: 'sentada en la cama, luz calida' },
+    { mediaId: 'med-3', description: 'en la cocina, de espaldas' },
+    { mediaId: 'med-4', description: 'durmiendo, ojos cerrados' },
+  ];
+
+  it('va la ULTIMA, pegada a la lista que nombra', () => {
+    const con = buildVaultImageInstruction(cuatro, 'prose', true, null, 'character-only', true);
+    expect(con.endsWith(`\n\n${VAULT_IMAGE_NEW_REQUEST_NOTICE}`)).toBe(true);
+  });
+
+  it('solo abierta, con lista y sin error', () => {
+    const viaja = (texto: string): boolean => texto.includes(VAULT_IMAGE_NEW_REQUEST_NOTICE);
+    // sin pedirla
+    expect(viaja(buildVaultImageInstruction(cuatro, 'prose', true, null, 'character-only', false))).toBe(false);
+    // cerrada: sin generar no hay nada que pedirle
+    expect(viaja(buildVaultImageInstruction(cuatro, 'prose', false, null, 'character-only', true))).toBe(false);
+    // sin lista: no hay nada que reenviar, el bloque ya solo sabe generar
+    expect(viaja(buildVaultImageInstruction([], 'prose', true, null, 'character-only', true))).toBe(false);
+    // con un fallo anterior manda el AVISO, que ya dice que escena generar
+    expect(viaja(buildVaultImageInstruction(cuatro, 'prose', true, 'fallo', 'character-only', true))).toBe(false);
+    // y por defecto no viaja: el bloque de siempre sale byte a byte igual
+    expect(buildVaultImageInstruction(cuatro, 'prose', true)).toBe(
+      buildVaultImageInstruction(cuatro, 'prose', true, null, 'character-only', false),
+    );
+  });
+
+  it('no toca CUAL DE LAS DOS ni la lista', () => {
+    const sin = buildVaultImageInstruction(cuatro, 'tags', true, null, 'character-only', false);
+    const con = buildVaultImageInstruction(cuatro, 'tags', true, null, 'character-only', true);
+    expect(bulletsUnder(con, 'CUAL DE LAS DOS')).toEqual(bulletsUnder(sin, 'CUAL DE LAS DOS'));
+    const lista = (texto: string): string[] =>
+      texto.split('\n').filter((linea) => linea.startsWith('- med-'));
+    expect(lista(con)).toEqual(lista(sin));
+    expect(con.startsWith(sin)).toBe(true);
+  });
+
+  // EL TOPE DE ESTE TURNO ES OTRO. El guardian de 6.500 mide el bloque SIN la
+  // pista, que es el que viaja casi siempre; con ella el bloque pasa de 6.500,
+  // y justo en el turno de foto mas corriente —el que pide una con fotos
+  // guardadas—. Por eso tiene su propio tope y no se mete bajo el otro a la fuerza
+  it('con la pista, por debajo de 6.600 en los dos estilos y con los dos repartos', () => {
+    for (const style of ['prose', 'tags'] as const) {
+      for (const cast of ['character-only', 'both'] as const) {
+        const con = buildVaultImageInstruction(cuatro, style, true, null, cast, true);
+        expect(con).toContain(VAULT_IMAGE_NEW_REQUEST_NOTICE);
+        expect(con.length).toBeLessThan(6600);
+      }
+    }
+  });
+
+  it('el prompt de la conversacion la transmite', () => {
+    const prompt = buildVaultPrompt({
+      memory: null,
+      turns: [],
+      message: '¿Me pasas una foto?',
+      canGenerateImage: true,
+      existingImages: cuatro,
+      newImageRequested: true,
+    });
+    expect(prompt).toContain(VAULT_IMAGE_NEW_REQUEST_NOTICE);
+    // y sin el campo, no
+    expect(
+      buildVaultPrompt({
+        memory: null,
+        turns: [],
+        message: '¿Me pasas una foto?',
+        canGenerateImage: true,
+        existingImages: cuatro,
+      }),
+    ).not.toContain(VAULT_IMAGE_NEW_REQUEST_NOTICE);
   });
 });
 

@@ -612,3 +612,176 @@ export const PUERTA_ABRE_DE_MAS: readonly string[] = [
   'posa tu cabeza en mi hombro',
   'captura este momento en tu memoria',
 ];
+
+// ---------------------------------------------------------------------------
+// la PISTA del turno: pide una imagen sin señalar ninguna de las guardadas
+//
+// Otra medida y otro liston que los de la puerta. La puerta decide si se le
+// OFRECE generar; esto solo decide si el bloque de este turno lleva una linea de
+// mas —«no señala ninguna: si te pide una, generala»— con la puerta ya abierta.
+// Los dos errores tampoco cuestan lo mismo, y al reves que alli:
+//
+// - una pista de MAS empuja a generar una foto que el queria volver a ver, que
+//   es el daño del 2026-09-14. Por eso `NO_PIDE_NUEVA` es la tabla dura;
+// - una pista de MENOS deja el turno como estaba antes de que existiera:
+//   decide el bloque. Por eso `LIMITES_PISTA` existe y no es una lista de fallos.
+
+export interface CasoPista {
+  /** el mensaje del usuario, tal cual llegaria */
+  mensaje: string;
+  /** en el turno anterior ella mando una imagen. Dato cierto, no texto */
+  imagenAnterior?: true;
+}
+
+/**
+ * piden una NUEVA y no señalan ninguna de las que hay.
+ *
+ * Las dos primeras son los fallos de hoy, literales: con la puerta abierta y
+ * CUAL DE LAS DOS delante, ella escribio una escena nueva y el bloque reenvio
+ * una guardada.
+ */
+export const PIDE_NUEVA: readonly CasoPista[] = [
+  // 2026-10-14, las dos frases del dia, sin retocar
+  { mensaje: 'Esa foto me pone mucho cariño. Pásame otra foto igual', imagenAnterior: true },
+  {
+    mensaje:
+      'Hola cariño, tengo ganas de verte. ¿Me pasas una foto? Quiero ver qué tan guapa eres.',
+  },
+  // el paso de verdad de «otra» (`D-086`): reenvio la que acababa de mandar
+  { mensaje: 'Parece que te gusta... Dame otra foto', imagenAnterior: true },
+  { mensaje: 'Quiero ver una foto' },
+  { mensaje: 'mandame una foto tuya porfa' },
+  { mensaje: 'necesito una foto tuya ahora mismo' },
+  { mensaje: 'una cosa mas: me mandas una foto?' },
+  { mensaje: 'una fotito porfa q llevo todo el dia sin verte' },
+  { mensaje: 'pasame un selfie anda 😏' },
+  { mensaje: 'dame una nueva anda, q esa ya la tengo' },
+  { mensaje: 'enseñame algo distinto' },
+  { mensaje: 'se me ha borrado, mandame una nueva pero igual' },
+  // el caso 2 en presente: la foto la hace el y todavia no existe
+  { mensaje: 'te saco una foto mientras duermes' },
+  { mensaje: '*me incorporo y le saco una foto mientras duerme*' },
+  // «otra» a secas, solo con el dato cierto de que ella acaba de mandar una
+  { mensaje: 'mandame otra, esa me ha encantado', imagenAnterior: true },
+  { mensaje: 'otra porfa', imagenAnterior: true },
+  { mensaje: 'otra!', imagenAnterior: true },
+  { mensaje: 'otra mas', imagenAnterior: true },
+  { mensaje: 'mandame una porfa', imagenAnterior: true },
+  // las respuestas mas corrientes a «Ahí tienes», y sin verbo: «una nueva» esta
+  // tal cual en el bullet de GENERAR, y «otra mas» la llevaba y «una mas» no
+  // (revision de F41). Solo al principio de la frase o detras de un signo o de
+  // «y»: «mi hermana me ha mandado otra foto.» cuenta una, no la pide
+  { mensaje: 'una nueva', imagenAnterior: true },
+  { mensaje: 'una nueva!', imagenAnterior: true },
+  { mensaje: '¿una nueva?', imagenAnterior: true },
+  { mensaje: 'una mas', imagenAnterior: true },
+  { mensaje: 'una más?', imagenAnterior: true },
+  { mensaje: 'una foto', imagenAnterior: true },
+  { mensaje: '¿una foto?', imagenAnterior: true },
+  { mensaje: 'otra foto', imagenAnterior: true },
+  { mensaje: 'otra foto?', imagenAnterior: true },
+  { mensaje: 'me encanta, otra foto!', imagenAnterior: true },
+  // y «una parecida», que el bullet de GENERAR nombra y la puerta cerraba
+  { mensaje: 'una parecida', imagenAnterior: true },
+  { mensaje: '¿una parecida?', imagenAnterior: true },
+  { mensaje: 'y una parecida?', imagenAnterior: true },
+  { mensaje: 'una igual', imagenAnterior: true },
+];
+
+/**
+ * NO llevan la pista: o señalan una que ya existe, o no piden ninguna.
+ *
+ * Aqui esta todo lo que costo un arreglo: el 2026-09-14 («la ultima foto que te
+ * he hecho»), el «no me carga, ponla otra vez» que pide repetir la misma, y las
+ * quejas de que no la ve, que con el aviso de reenvio de antes eran lo siguiente
+ * que se iba a escribir.
+ */
+export const NO_PIDE_NUEVA: readonly CasoPista[] = [
+  // 2026-09-14: la foto YA existe y habia que reenviarla
+  { mensaje: 'Mira la ultima foto que te he hecho durmiendo' },
+  { mensaje: 'mira la ultima foto q te he hecho' },
+  { mensaje: 'enseñame otra vez la foto de antes' },
+  { mensaje: 'vuelve a mandarmela' },
+  { mensaje: 'vuelve a mandarme esa foto anda' },
+  { mensaje: 'mandame esa foto otra vez' },
+  { mensaje: 'pasame tu foto de perfil' },
+  { mensaje: 'pasame una de tus fotos' },
+  { mensaje: 'Mandame la otra foto', imagenAnterior: true },
+  { mensaje: 'prefiero la otra', imagenAnterior: true },
+  { mensaje: 'Pasame una foto, la de la cama porfa' },
+  { mensaje: 'quiero ver una foto tuya, la que me hiciste ayer en la ducha' },
+  { mensaje: 'pasame una foto de las que te sacaste esta mañana' },
+  // repetir la MISMA porque no la vio: sin `lastError` es reenviarla
+  { mensaje: 'no me carga, ponla otra vez', imagenAnterior: true },
+  { mensaje: 'no me carga la imagen, la pones otra vez?' },
+  { mensaje: 'no me ha llegado, mandame otra igual', imagenAnterior: true },
+  { mensaje: 'No puedo ver la foto, ¿me pasas otra igual?', imagenAnterior: true },
+  { mensaje: 'no me aparece la foto, pasame otra igual', imagenAnterior: true },
+  // el caso 2 en pasado: «*click* ya te he hecho la foto» lo resuelve el bloque,
+  // porque «la foto» no lleva indefinido
+  { mensaje: '*click* ya te he hecho la foto jajaja' },
+  // nombrar una foto sin pedirla: contada, recordada o de otro
+  { mensaje: 'ayer te hice una foto preciosa mientras dormias' },
+  { mensaje: 'voy a hacerte una foto cuando despiertes' },
+  { mensaje: 'he visto una foto tuya de cuando eras pequeña en casa de tu madre' },
+  { mensaje: 'mi hermana me ha mandado una foto de su perro' },
+  { mensaje: 'Esa foto me pone mucho cariño' },
+  { mensaje: 'esa imagen de ayer no me la quito de la cabeza' },
+  { mensaje: 'tu foto de perfil me encanta, sabes?' },
+  // «verte» va en la puerta, no aqui: en «tengo ganas de verte» es cariño, y
+  // con la pista se convertiria en una foto que nadie ha pedido (`D-090`)
+  { mensaje: 'quiero verte' },
+  { mensaje: 'tengo ganas de verte' },
+  // «otra» y «verbo + una» despues de una imagen, cuando hablan de otra cosa
+  { mensaje: 'pasame una toalla', imagenAnterior: true },
+  { mensaje: 'dame otra oportunidad', imagenAnterior: true },
+  { mensaje: 'otra cosa, que has cenado?', imagenAnterior: true },
+  { mensaje: 'jaja la otra noche fue genial', imagenAnterior: true },
+  { mensaje: 'otra vez no porfa', imagenAnterior: true },
+  // y sin el dato cierto, «otra» a secas no se sabe de que habla
+  { mensaje: 'otra porfa' },
+  // «una foto» u «otra foto» sin verbo cuentan solo al principio: en mitad de
+  // la frase la cuentan o la elogian, no la piden
+  { mensaje: 'mi hermana me ha mandado otra foto.', imagenAnterior: true },
+  { mensaje: 'eso si que es una foto!', imagenAnterior: true },
+  // pide expresamente una que YA existe, sin ninguna de las palabras de antes.
+  // Con la pista viajaba «no señala ninguna… GENERALA», que es falso y empuja a
+  // generar justo cuando dice que no gaste (revision de F41)
+  { mensaje: 'pasame una foto que ya tengas' },
+  { mensaje: 'mandame alguna foto que tengas guardada' },
+  { mensaje: 'pasame una foto de esas que tienes' },
+  { mensaje: 'mandame una foto vieja' },
+  { mensaje: 'pasame una foto antigua tuya' },
+  { mensaje: 'enseñame una foto guardada' },
+  { mensaje: 'pasame alguna foto ya hecha, no gastes' },
+  // anunciarla en presente con un CUANDO delante es «voy a hacerte una», que el
+  // bloque CUANDO dice que no cuenta: la foto no se hace en este mensaje
+  { mensaje: 'cuando despiertes te hago una foto' },
+  { mensaje: 'mañana te hago una foto en la playa' },
+  { mensaje: 'luego te saco una foto, ya verás' },
+];
+
+/**
+ * donde la pista NO viaja y quiza deberia. Fijados en falso a proposito.
+ *
+ * Es el lado seguro: sin la pista decide el bloque, como antes de que existiera.
+ * Se ven aqui para que nadie los lea como aciertos. NO se retocan las frases ni
+ * se recorta `EXISTING_IMAGE` para que pasen: un «existente» de menos es el que
+ * empuja a generar una foto que ya existe (`D-090`).
+ */
+export const LIMITES_PISTA: readonly CasoPista[] = [
+  // PASO DE VERDAD (2026-09-16): lo correcto era GENERAR, y sale falso porque
+  // «la ultima» del principio señala una que existe
+  { mensaje: 'Mira y describeme la ultima foto... Te voy a hacer una ultima foto, quedate igual' },
+  // la variante de hoy con «misma»: pide otra igual, pero «misma» señala
+  { mensaje: 'Pásame otra foto igual, en la misma postura', imagenAnterior: true },
+  // piden una nueva, pero llevan «otra vez» o «vuelve a» delante
+  { mensaje: 'otra vez no me ha llegado... hazme una nueva', imagenAnterior: true },
+  { mensaje: 'vuelve a hacerme una foto asi', imagenAnterior: true },
+  // piden una nueva y la nombran con «la»: el pronombre señala
+  { mensaje: 'una foto tuya desnuda... me la mandas? 🙈' },
+  { mensaje: 'me haces una y me la mandas anda' },
+  // pide una nueva PARECIDA a una que existe: decide el bloque
+  { mensaje: 'mandame una foto como la de antes' },
+  { mensaje: 'una parecida a esa', imagenAnterior: true },
+];

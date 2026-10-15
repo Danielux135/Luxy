@@ -52,6 +52,7 @@ import type {
   vaultVisionProbeResultSchema,
   vaultMemoryDiagnosticsResultSchema,
   vaultAuxiliaryFailureSchema,
+  IpcResult,
   VaultImageTurnState,
   VaultSyncDiagnosis,
   VaultSyncResult,
@@ -1007,6 +1008,8 @@ export interface VaultController {
   /** el pie de foto es lo unico que el modelo llega a saber del archivo */
   attachMedia: (caption: string) => Promise<void>;
   openMedia: (mediaId: string) => Promise<string | null>;
+  /** la imagen del turno: «no cabe» y «no se pudo leer» por separado, sin tocar el error global */
+  previewMedia: (mediaId: string) => Promise<MediaPreview>;
   generating: boolean;
   /** como va la cola de AI Horde mientras se genera; `null` si no se espera nada */
   hordeProgress: HordeQueueProgress | null;
@@ -1260,7 +1263,14 @@ export function useVault(): VaultController {
       media: () => setMedia([]),
       probes: () => setProbes([]),
       instructions: () => setInstructions(null),
-      openConversation: () => setOpenConversationId(null),
+      openConversation: () => {
+        setOpenConversationId(null);
+        // y el resultado del ultimo turno con ella: no es contenido descifrado,
+        // pero es de ESA conversacion, y al desbloquear su aviso se pintaba
+        // encima de una nueva (revision de F41)
+        setLastImage(null);
+        setLastMemoryStatus(null);
+      },
       pendingAffairs: () => setPendingAffairs(null),
       recaps: () => setRecaps(null),
       recapCoverage: () => setRecapCoverage(null),
@@ -2135,6 +2145,15 @@ export function useVault(): VaultController {
   const openConversation = useCallback(
     async (conversationId: string | null): Promise<void> => {
       setOpenConversationId(conversationId);
+      // el resultado de una imagen y el estado de la memoria pertenecen al turno
+      // que los produjo, no a la conversacion: al cambiar de hilo dejan de tener
+      // sentido. AQUI, junto al id y antes de esperar a nada: se vaciaban despues
+      // de leer la conversacion, y en medio habia un render con el id nuevo y la
+      // imagen del turno viejo. `TurnImage` la descifraba entera —tambien la de
+      // la misma conversacion al reabrirla tras el candado— para tirarla un
+      // instante despues (revision de F41)
+      setLastImage(null);
+      setLastMemoryStatus(null);
       // los borradores pertenecen a la conversacion en la que se escribieron.
       // El proyecto es preferencia y se conserva; el proveedor lo trae la propia
       // conversacion unas lineas mas abajo, porque pertenece a ella
@@ -2159,9 +2178,11 @@ export function useVault(): VaultController {
         setConversationOwnerView(null);
         previewTicket.current += 1;
         setOwnerPreview(null);
-        setLastImage(null);
         setPendingImagePlan(null);
-        setLastMemoryStatus(null);
+        // una conversacion nueva no tiene archivos: la lista de la anterior se
+        // quedaba en pantalla, y «Archivos de esta conversacion» enseñaba los de
+        // otra (F41)
+        setMedia([]);
         return;
       }
       const result = await window.luxy.readVaultConversation(conversationId);
@@ -2189,11 +2210,6 @@ export function useVault(): VaultController {
           setComposerState((previous) => ({ ...previous, model: result.value.model }));
         }
       }
-      // el resultado de una imagen y el estado de la memoria pertenecen al turno
-      // que los produjo, no a la conversacion: al cambiar de hilo dejan de tener
-      // sentido
-      setLastImage(null);
-      setLastMemoryStatus(null);
       // la imagen que quedo esperando SI pertenece a la conversacion, y por eso
       // se lee del registro cifrado en vez de perderse: cerrar Studio —o abrir
       // otro hilo y volver— no es decir que no
@@ -2413,6 +2429,27 @@ export function useVault(): VaultController {
     [openConversationId],
   );
 
+  /**
+   * la imagen del turno, leida para enseñarla en el sitio del mensaje (F41).
+   *
+   * Lo mismo que `openMedia` con dos diferencias. Separa «no cabe» de «no se
+   * pudo leer», que alli son el mismo `null` y aqui se dicen distinto: main
+   * lista todo con `previewable: true`, asi que el item no lo sabe nunca. Y no
+   * toca el error global: se lee DESPUES de que el envio haya puesto su aviso
+   * —el del corte por el candado, por ejemplo— y lo pisaba.
+   */
+  const previewMedia = useCallback(
+    async (mediaId: string): Promise<MediaPreview> => {
+      if (openConversationId === null) return { kind: 'failed' };
+      const result = await window.luxy.readVaultMedia({
+        conversationId: openConversationId,
+        mediaId,
+      });
+      return mediaPreviewOf(result);
+    },
+    [openConversationId],
+  );
+
   const send = useCallback(
     async (input: {
       message: string;
@@ -2506,8 +2543,22 @@ export function useVault(): VaultController {
           setPendingImagePlan(pendingResult.ok ? pendingResult.value.attempt : null);
         }
         // lo generado en este turno se guarda contra la conversacion: recargar
-        // los medios es lo que hace que la imagen aparezca sin recargar nada
-        if (result.value.image?.mediaId != null) await reloadMedia();
+        // los medios es lo que hace que la imagen aparezca sin recargar nada.
+        //
+        // Contra la conversacion del RESULTADO y no con `reloadMedia`: esa mira
+        // la de antes del envio, que en una nueva es `null`, y no recargaba
+        // nada. La lista se quedaba con los archivos de la conversacion anterior
+        // y sin la foto de perfil que el turno acababa de copiar (F41)
+        if (
+          mediaReloadAfterSend({
+            openBefore: openConversationId,
+            openAfter: result.value.conversationId,
+            imageMediaId: result.value.image?.mediaId ?? null,
+          })
+        ) {
+          const mediaResult = await window.luxy.listVaultMedia(result.value.conversationId);
+          if (mounted.current && mediaResult.ok) setMedia(mediaResult.value.media);
+        }
         if (result.value.error !== null) setError(result.value.error);
         await reloadConversations();
         return result.value.userTurnKept;
@@ -2515,7 +2566,7 @@ export function useVault(): VaultController {
         if (mounted.current) setSending(false);
       }
     },
-    [openConversationId, reloadConversations, reloadMedia, noteLocalChange],
+    [openConversationId, reloadConversations, noteLocalChange],
   );
 
   const removeConversation = useCallback(
@@ -3232,6 +3283,7 @@ export function useVault(): VaultController {
     checkCompatibility,
     attachMedia,
     openMedia,
+    previewMedia,
     generating,
     hordeProgress,
     lastCost,
@@ -3344,6 +3396,95 @@ export function imageCostOutcome(input: {
     unit: input.costUnit ?? 'creditos',
     amount: input.costCredits,
   };
+}
+
+/**
+ * la imagen del ultimo turno que se enseña debajo de su aviso, si hay alguna.
+ *
+ * F41 (2026-10-14): el aviso del reenvio decia «Está abajo, con el resto de
+ * archivos», y Daniel no sabia cual era ni la veia en el sitio del mensaje.
+ *
+ * Solo una que ya existe: `done`, sin error y con `mediaId`. `done` sin error y
+ * SIN medio no es un reenvio: es el corte del candado a mitad de generar, y por
+ * eso devuelve `null` y el aviso lo dice aparte. El `item` puede faltar justo
+ * despues de generar —la lista se recarga detras— y no impide enseñarla: se
+ * descifra por `mediaId`; el item solo pone el pie de foto. Si cabe o no lo dice
+ * la lectura (`mediaPreviewOf`): el `previewable` del item viene siempre a `true`.
+ */
+export function turnImageToShow(
+  image: VaultController['lastImage'],
+  media: readonly PrivateMediaItem[],
+): { mediaId: string; item: PrivateMediaItem | null } | null {
+  if (image === null || image.state !== 'done' || image.error !== null) return null;
+  const mediaId = image.mediaId;
+  if (mediaId === null) return null;
+  return { mediaId, item: media.find((item) => item.mediaId === mediaId) ?? null };
+}
+
+/** lo que se puede enseñar de un archivo leido para la imagen del turno */
+export type MediaPreview =
+  | { kind: 'ready'; dataUrl: string; mimeType: string }
+  /** pasa del tope de la vista previa: main devuelve el tipo y no los bytes */
+  | { kind: 'too-big'; mimeType: string }
+  | { kind: 'failed' };
+
+/**
+ * separa los dos `null` que `openMedia` junta.
+ *
+ * Revision de F41: un archivo de mas de 20 MB vuelve de `readVaultMedia` bien y
+ * con `dataUrl: null`, y la imagen del turno lo pintaba como un fallo —«vuelve a
+ * abrir la conversación», que la hace desaparecer—. «Demasiado grande» no salia
+ * nunca, porque lo decidia un `previewable` que main manda siempre a `true`.
+ */
+export function mediaPreviewOf(
+  result: IpcResult<{ mimeType: string; dataUrl: string | null }>,
+): MediaPreview {
+  if (!result.ok) return { kind: 'failed' };
+  const { mimeType, dataUrl } = result.value;
+  return dataUrl === null ? { kind: 'too-big', mimeType } : { kind: 'ready', dataUrl, mimeType };
+}
+
+/**
+ * que decir debajo del aviso cuando la imagen del turno no se puede pintar.
+ *
+ * `null` mientras se lee y cuando ya esta pintada. Nunca manda a reabrir la
+ * conversacion: eso vacia la imagen del turno y no la deja ver en ningun sitio.
+ * Lo que si funciona es la lista de archivos, que la sigue teniendo. Y un video
+ * no se llama imagen: con un reenvio puede ser cualquiera de la lista.
+ */
+export function turnImageHint(
+  preview: MediaPreview | null,
+  /** el tipo que dice la lista; `null` justo despues de generar, sin item todavia */
+  knownMimeType: string | null,
+): string | null {
+  if (preview === null || preview.kind === 'ready') return null;
+  const mimeType = preview.kind === 'too-big' ? preview.mimeType : knownMimeType;
+  const noun = mimeType?.startsWith('video/')
+    ? { name: 'el vídeo', it: 'lo', stored: 'guardado y cifrado' }
+    : mimeType?.startsWith('image/')
+      ? { name: 'la imagen', it: 'la', stored: 'guardada y cifrada' }
+      : { name: 'el archivo', it: 'lo', stored: 'guardado y cifrado' };
+  const where = '«Archivos de esta conversación»';
+  if (preview.kind === 'too-big') {
+    const name = noun.name.charAt(0).toUpperCase() + noun.name.slice(1);
+    return `${name} es demasiado grande para enseñar${noun.it} aquí. Está ${noun.stored} en ${where}.`;
+  }
+  return `No se ha podido abrir ${noun.name} aquí. Prueba a abrir${noun.it} desde ${where}.`;
+}
+
+/**
+ * si despues de un envio hay que releer la lista de archivos.
+ *
+ * Con imagen, siempre. Y tambien cuando el envio ha hecho nacer la
+ * conversacion: el turno copia ahi la foto de perfil, y la lista que hubiera era
+ * la de la conversacion anterior.
+ */
+export function mediaReloadAfterSend(input: {
+  openBefore: string | null;
+  openAfter: string;
+  imageMediaId: string | null;
+}): boolean {
+  return input.openBefore !== input.openAfter || input.imageMediaId !== null;
 }
 
 /**

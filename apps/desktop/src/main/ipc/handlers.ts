@@ -25,6 +25,8 @@ import {
   profilePhotoLine,
   parseVaultImageRequest,
   imageTurnOpensGate,
+  asksForNewImage,
+  VAULT_IMAGE_NEW_REQUEST_NOTICE,
   redact,
   type ConversationMemoryStatus,
   storedAgentConfigSchema,
@@ -3757,8 +3759,13 @@ export function registerIpcHandlers(context: HandlerContext): void {
    * Vive en memoria y no en la boveda, por lo mismo que `ultimaImagenFallida`:
    * es informacion de un turno para el siguiente y perderla al reiniciar no
    * rompe nada —el turno se queda como estaba hoy, decidiendo el prompt—.
+   *
+   * Guarda el `mediaId` de ESA imagen y no solo que la hubo (F41): un reenvio
+   * con la pista de «pide una nueva» se cuenta, y la cuenta dice si ademas era
+   * la misma del turno anterior, que es el fallo del 2026-09-14 repetido. Es un
+   * identificador, no contenido.
    */
-  const ultimaRespuestaConImagen = new Set<string>();
+  const ultimaRespuestaConImagen = new Map<string, string>();
 
   /** la lista tal y como la ve el renderer; la usan el listado y las correcciones */
   const listMediaForRenderer = async (conversationId: string) => {
@@ -5694,7 +5701,7 @@ export function registerIpcHandlers(context: HandlerContext): void {
       // una— seria siempre falso justo con el ajuste por defecto, y la puerta
       // quedaria a merced de las heuristicas de texto que ese dato existe para
       // no necesitar
-      ultimaRespuestaConImagen.add(args.conversationId);
+      ultimaRespuestaConImagen.set(args.conversationId, generated.mediaId);
 
       context.log('plan de imagen aprobado', {
         attemptId: attempt.attemptId,
@@ -6038,6 +6045,18 @@ export function registerIpcHandlers(context: HandlerContext): void {
       lastImageFailed: ultimaImagenFallida.get(conversationId) !== undefined,
     });
     const canGenerateImage = imageCapable && imageGate.open;
+    // LA PISTA (F41): el mensaje pide una imagen sin señalar ninguna de las
+    // guardadas. El 2026-10-14, con la puerta abierta y CUAL DE LAS DOS delante,
+    // «¿Me pasas una foto?» reenvio una vieja mientras ella describia una escena
+    // nueva. Se decide aqui por lo mismo que la puerta: el programa ya lo sabe
+    // antes de llamar. No cierra el reenvio ni veta nada (`D-090`, punto 3); el
+    // bloque solo la imprime con lista y sin fallo anterior
+    const pideNueva =
+      canGenerateImage &&
+      asksForNewImage({
+        message: args.message,
+        previousTurnSentImage: ultimaRespuestaConImagen.has(conversationId),
+      });
 
     // la imagen que quedo esperando una decision, si quedo alguna.
     //
@@ -6482,6 +6501,8 @@ export function registerIpcHandlers(context: HandlerContext): void {
       // decision y acaba de caducar con este mensaje
       pendingImageReview: imagenEsperando,
       existingImages,
+      // F41: decidido antes de llamar, como la puerta
+      newImageRequested: pideNueva,
       // los modelos de anime rinden peor con prosa y los realistas peor con
       // etiquetas sueltas: lo dice la documentacion del proveedor
       imagePromptStyle: imagePromptStyleFor(imageProvider, {
@@ -6515,6 +6536,11 @@ export function registerIpcHandlers(context: HandlerContext): void {
     // lo mismo con la nota de «ya salio»: el ajuste encendido no basta, hace
     // falta que ella haya sacado una y que haya respuestas suyas en la ventana
     const notaYaSalio = bloques.some((bloque) => bloque.label === 'pendientes-ya-salio');
+    // y la pista de F41, tambien leida de lo COMPUESTO: `pideNueva` no basta,
+    // porque sin imagenes guardadas o con un fallo anterior no se imprime
+    const pistaNueva = bloques.some(
+      (bloque) => bloque.label === 'imagen' && bloque.text.includes(VAULT_IMAGE_NEW_REQUEST_NOTICE),
+    );
 
     // el TAMAÑO de cada bloque, nunca su contenido. Sin esto, «el bloque de
     // imagen se lleva 2.050 tokens» era una estimacion de sobremesa; con esto es
@@ -6572,6 +6598,9 @@ export function registerIpcHandlers(context: HandlerContext): void {
       // ampliandolo, y no hay otra forma de enterarse
       imagenPuerta: canGenerateImage ? 'abierta' : 'cerrada',
       imagenPuertaMotivo: imageGate.reason,
+      // si viajo la pista de «pide una nueva» (F41). Un booleano: ni el mensaje
+      // ni la palabra que la disparo. Siempre presente, en `false` sin ella
+      imagenPistaNueva: pistaNueva,
       // por que NO salio ninguna promesa, que es la pregunta que se hace
       // siempre. «Cero ofrecidas» no dice nada; «cuatro abiertas, tres en
       // reposo y una bloqueada por desfase» se arregla en sitios distintos.
@@ -6718,6 +6747,10 @@ export function registerIpcHandlers(context: HandlerContext): void {
     // de imagen. Es contra esto —y no contra la respuesta cruda— contra lo que
     // se mira si ella saco alguna de las promesas que se le enseñaron
     let respuestaVisible = '';
+    // por que via pidio la imagen, si pidio alguna (F41). Sin esto, en el
+    // registro un reenvio y «esa imagen no existe» salian iguales: `done` y sin
+    // intento los dos
+    let imagenVia: 'reenvio' | 'generar' | null = null;
     if (result.outcome !== 'failed' && result.text.length > 0) {
       wroteReply = true;
       // la memoria viaja DENTRO de la respuesta y se separa aqui: lo que se
@@ -6733,6 +6766,12 @@ export function registerIpcHandlers(context: HandlerContext): void {
       // inverso al del prompt: la memoria va la ultima, asi que sale la primera
       const imageRequest = parseVaultImageRequest(parsed.visibleText);
       respuestaVisible = imageRequest.visibleText;
+      imagenVia =
+        imageRequest.request === null
+          ? null
+          : imageRequest.request.mediaId !== undefined
+            ? 'reenvio'
+            : 'generar';
       // una imagen que se genera en cuanto su texto este guardado
       let generacionAplazada: {
         characterId: string;
@@ -6747,6 +6786,16 @@ export function registerIpcHandlers(context: HandlerContext): void {
         // podria inventarse uno de otra
         const known = await context.privateMedia.list(context.vault, conversationId);
         const found = known.find((item) => item.mediaId === imageRequest.request?.mediaId);
+        // F41: reenvio en un turno cuyo bloque llevaba la pista de «pide una
+        // nueva». No se veta —ella ya dijo «ahi tienes» (`D-090`, punto 1)—: se
+        // cuenta, para saber si la pista sirve. Enteros y un booleano, nunca el
+        // mensaje ni el pie de foto
+        if (found !== undefined && pistaNueva) {
+          context.log('reenvio pese a pedir una nueva', {
+            imagenesDisponibles: existingImages.length,
+            mismaQueLaAnterior: ultimaRespuestaConImagen.get(conversationId) === found.mediaId,
+          });
+        }
         image =
           found === undefined
             ? {
@@ -7021,8 +7070,11 @@ export function registerIpcHandlers(context: HandlerContext): void {
       // por eso ya era correcta, pero es la clase de linea que alguien
       // «arreglaria» a `image !== null` sin ver que eso haria creer al turno
       // siguiente que el usuario vio algo que sigue esperando aprobacion
-      if (image !== null && image.mediaId !== null) ultimaRespuestaConImagen.add(conversationId);
-      else ultimaRespuestaConImagen.delete(conversationId);
+      if (image !== null && image.mediaId !== null) {
+        ultimaRespuestaConImagen.set(conversationId, image.mediaId);
+      } else {
+        ultimaRespuestaConImagen.delete(conversationId);
+      }
     }
 
     // si no llego a escribirse ninguna respuesta, el mensaje del usuario queda
@@ -7256,6 +7308,8 @@ export function registerIpcHandlers(context: HandlerContext): void {
       // que el proveedor rechazo
       imagen: image?.state ?? null,
       imagenIntento: image?.attemptId ?? null,
+      // `reenvio`, `generar` o `null` si no escribio ningun bloque legible (F41)
+      imagenVia,
     });
 
     const { owner: ownerAfter, foreignUpTo: foreignAfter } = await ownerForView(conversationId);

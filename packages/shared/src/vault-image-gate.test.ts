@@ -4,8 +4,16 @@
 // prueba lleva la frase REAL que la motivo, porque una puerta tematica se
 // evalua con frases de verdad o no se evalua.
 import { describe, it, expect } from 'vitest';
-import { imageTurnOpensGate, mentionsImageTopic } from './vault-image-gate.js';
-import { PUERTA_ABRE, PUERTA_ABRE_DE_MAS, PUERTA_CIERRA } from './vault-image-gate.fixture.js';
+import { asksForNewImage, imageTurnOpensGate, mentionsImageTopic } from './vault-image-gate.js';
+import {
+  LIMITES_PISTA,
+  NO_PIDE_NUEVA,
+  PIDE_NUEVA,
+  PUERTA_ABRE,
+  PUERTA_ABRE_DE_MAS,
+  PUERTA_CIERRA,
+  type CasoPista,
+} from './vault-image-gate.fixture.js';
 import { buildVaultImageInstruction } from './vault-image-request.js';
 
 // los dos fallos del 2026-09-15, literales. En ninguno de los dos pidio una
@@ -483,6 +491,56 @@ describe('seguir el tema que el turno anterior dejo abierto', () => {
     ).toBe(true);
   });
 
+  it('«una parecida» y «una igual» justo despues de una imagen', () => {
+    // F41 puso «una parecida» en el bullet de GENERAR y la puerta la cerraba: con
+    // ella cerrada, el turno solo puede reenviar y lleva «si dudas, manda una»,
+    // que es el mecanismo del 2026-09-14
+    for (const mensaje of [
+      'una parecida',
+      '¿una parecida?',
+      'y una parecida?',
+      'una parecida a esa',
+      'una igual',
+    ]) {
+      const decision = imageTurnOpensGate({
+        message: mensaje,
+        previousAssistantText: 'Toma, para ti 🙈',
+        previousTurnSentImage: true,
+      });
+      expect([mensaje, decision.open]).toEqual([mensaje, true]);
+    }
+    // y sin el tema abierto no dicen nada de ninguna foto
+    expect(imageTurnOpensGate({ message: 'una parecida' }).open).toBe(false);
+  });
+
+  it('TODAS las formas que el bullet de GENERAR nombra abren tras una imagen y llevan la pista', () => {
+    // las saca del texto que viaja, no de una copia: si alguien añade una forma
+    // al bullet y la puerta la cierra, esto se pone rojo. Es el fallo de «una
+    // nueva» y el de «una parecida», cada uno arreglado a mano en su dia
+    const bloque = buildVaultImageInstruction([{ mediaId: 'med-1', description: 'sonriendo' }]);
+    const desde = bloque.indexOf('CUAL DE LAS DOS:');
+    const hasta = bloque.indexOf('piden GENERAR', desde);
+    expect(desde).toBeGreaterThan(0);
+    expect(hasta).toBeGreaterThan(desde);
+    const formas = [...bloque.slice(desde, hasta).matchAll(/«([^»]+)»/gu)].map(
+      (match) => match[1] ?? '',
+    );
+    expect(formas.length).toBeGreaterThanOrEqual(7);
+    const cerradas = formas.filter(
+      (forma) =>
+        !imageTurnOpensGate({
+          message: forma,
+          previousAssistantText: 'Toma, para ti 🙈',
+          previousTurnSentImage: true,
+        }).open,
+    );
+    expect(cerradas).toEqual([]);
+    const sinPista = formas.filter(
+      (forma) => !asksForNewImage({ message: forma, previousTurnSentImage: true }),
+    );
+    expect(sinPista).toEqual([]);
+  });
+
   it('pedir la siguiente describiendo solo en que cambia', () => {
     // «ahora de espaldas» no tiene verbo, ni sustantivo, ni nada que nombre una
     // foto, y despues de recibir una no tiene otra lectura. Con la puerta
@@ -551,5 +609,113 @@ describe('lo que cambia en el prompt al cerrar la puerta', () => {
     const abierta = buildVaultImageInstruction(guardadas, 'prose', true);
     const cerrada = buildVaultImageInstruction(guardadas, 'prose', false);
     expect(abierta.length - cerrada.length).toBeGreaterThan(3000);
+  });
+});
+
+// LA PISTA DEL TURNO (2026-10-14). Tres veces el mismo dia, con la puerta
+// abierta y CUAL DE LAS DOS delante, ella describio una foto nueva y el bloque
+// REENVIO una guardada. `asksForNewImage` no decide nada: solo dice si el bloque
+// de ESTE turno lleva una linea de mas. Por eso sus dos tablas no pesan igual
+// (ver `vault-image-gate.fixture.ts`)
+describe('pedir una nueva sin señalar ninguna de las guardadas', () => {
+  const pide = (caso: CasoPista): boolean =>
+    asksForNewImage({
+      message: caso.mensaje,
+      previousTurnSentImage: caso.imagenAnterior === true,
+    });
+
+  it('las dos frases de hoy, literales, piden una nueva', () => {
+    // la prueba de verdad: la que comprobaba que la frase CONTENIA «igual» no
+    // demostraba nada sobre lo que el programa lee de ella
+    expect(
+      asksForNewImage({
+        message: 'Esa foto me pone mucho cariño. Pásame otra foto igual',
+        previousTurnSentImage: true,
+      }),
+    ).toBe(true);
+    expect(
+      asksForNewImage({
+        message:
+          'Hola cariño, tengo ganas de verte. ¿Me pasas una foto? Quiero ver qué tan guapa eres.',
+      }),
+    ).toBe(true);
+  });
+
+  it('todas las de `PIDE_NUEVA` la llevan', () => {
+    expect(PIDE_NUEVA.filter((caso) => !pide(caso)).map((caso) => caso.mensaje)).toEqual([]);
+  });
+
+  it('NINGUNA de `NO_PIDE_NUEVA` la lleva: una de mas empuja a generar la que ya existe', () => {
+    expect(NO_PIDE_NUEVA.filter(pide).map((caso) => caso.mensaje)).toEqual([]);
+  });
+
+  it('los limites quedan fijados en falso, que es el lado seguro', () => {
+    // si alguno pasa a verdadero, no es un fallo: es que se afino un patron a
+    // proposito. Entonces se mueve a `PIDE_NUEVA` y se escribe por que
+    expect(LIMITES_PISTA.filter(pide).map((caso) => caso.mensaje)).toEqual([]);
+  });
+
+  it('nombrar «una foto» no es pedirla: hace falta pedirla', () => {
+    // los dos ejemplos que el bloque CUANDO nombra como «no» —recordarla y
+    // anunciarla—: con «una foto» a secas la pista saltaba en los dos
+    expect(asksForNewImage({ message: 'ayer te hice una foto preciosa' })).toBe(false);
+    expect(asksForNewImage({ message: 'voy a hacerte una foto cuando despiertes' })).toBe(false);
+    // y la misma frase pedida si la lleva
+    expect(asksForNewImage({ message: 'hazme una foto cuando despiertes' })).toBe(true);
+  });
+
+  it('«te hago una foto» con un cuando delante es un anuncio, no el caso 2', () => {
+    // el mismo «voy a hacerte una» con el verbo en presente: no se hace en este
+    // mensaje, y la pista mandaba GENERALA en un turno sin peticion (`D-090`)
+    for (const mensaje of [
+      'cuando despiertes te hago una foto',
+      'mañana te hago una foto en la playa',
+      'luego te saco una foto, ya verás',
+    ]) {
+      expect([mensaje, asksForNewImage({ message: mensaje })]).toEqual([mensaje, false]);
+    }
+    // y sin marca de cuando sigue siendo el caso 2: la foto la hace ahora
+    expect(asksForNewImage({ message: 'te saco una foto mientras duermes' })).toBe(true);
+    // la marca solo quita esa forma: pedirla con su verbo sigue contando
+    expect(asksForNewImage({ message: 'mañana mandame una foto en la playa' })).toBe(true);
+  });
+
+  it('«otra» despues de una imagen solo cuenta si cierra la peticion', () => {
+    for (const mensaje of ['otra', 'otra porfa', 'otra mas', 'otra igual', 'mandame una anda']) {
+      expect([mensaje, asksForNewImage({ message: mensaje, previousTurnSentImage: true })]).toEqual(
+        [mensaje, true],
+      );
+    }
+    for (const mensaje of ['dame otra oportunidad', 'pasame una toalla', 'hazme una pregunta']) {
+      expect([mensaje, asksForNewImage({ message: mensaje, previousTurnSentImage: true })]).toEqual(
+        [mensaje, false],
+      );
+    }
+  });
+
+  it('quejarse de que no la ve es pedir la MISMA, aunque diga «otra igual»', () => {
+    // con el aviso de reenvio que habia, es lo siguiente que el iba a escribir
+    for (const mensaje of [
+      'No puedo ver la foto, ¿me pasas otra igual?',
+      'no la puedo ver, mandame otra igual',
+      'no se abre, mandame otra igual porfa',
+    ]) {
+      expect([mensaje, asksForNewImage({ message: mensaje, previousTurnSentImage: true })]).toEqual(
+        [mensaje, false],
+      );
+    }
+  });
+
+  it('cualquier pista lleva la puerta abierta: nunca se pide generar con ella cerrada', () => {
+    // el envio la condiciona ademas a la puerta, pero si alguna la llevara con
+    // la puerta cerrada habria un agujero en el lexico de la puerta
+    const cerradas = PIDE_NUEVA.filter(
+      (caso) =>
+        !imageTurnOpensGate({
+          message: caso.mensaje,
+          previousTurnSentImage: caso.imagenAnterior === true,
+        }).open,
+    ).map((caso) => caso.mensaje);
+    expect(cerradas).toEqual([]);
   });
 });

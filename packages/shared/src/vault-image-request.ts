@@ -287,6 +287,18 @@ export const VAULT_IMAGE_PENDING_NOTICE = [
 ].join('\n');
 
 /**
+ * la pista de un turno cuyo mensaje pide una imagen sin señalar ninguna guardada.
+ *
+ * La decide el codigo ANTES de llamar (`asksForNewImage`), como la puerta: el
+ * 2026-10-14 la regla general ya cubria «otra» palabra por palabra y aun asi
+ * reenvio. Es condicional —«si te pide una»— a proposito: no dice que haya que
+ * mandar ninguna, para no convertir un comentario en una imagen que nadie pidio
+ * (`D-090`).
+ */
+export const VAULT_IMAGE_NEW_REQUEST_NOTICE =
+  'EN ESTE MENSAJE el no señala ninguna de esas imagenes: si te pide una, GENERALA; no reenvies.';
+
+/**
  * instrucciones que se añaden al prompt cuando hay ALGO que ofrecer.
  *
  * Sin personaje conocido y sin ninguna imagen guardada esto no se envia:
@@ -322,6 +334,15 @@ export function buildVaultImageInstruction(
    * excluyentes, asi que solo viaja una y el bloque no engorda.
    */
   cast: VaultImageCast = 'character-only',
+  /**
+   * el mensaje de ESTE turno pide una imagen sin señalar ninguna de las
+   * guardadas. Lo decide `asksForNewImage` antes de llamar al modelo.
+   *
+   * Solo se imprime en el camino que puede generar, con lista y sin `lastError`:
+   * sin generar no hay nada que pedirle, sin lista no hay nada que reenviar, y
+   * con un fallo anterior manda el AVISO, que ya dice que escena generar.
+   */
+  newImageRequested = false,
 ): string {
   // reenviar solo existe si hay algo que reenviar. Sin nada guardado se
   // enviaban igual el apartado a) y CUAL DE LAS DOS entero —702 caracteres, el
@@ -366,7 +387,12 @@ export function buildVaultImageInstruction(
           'a) REENVIAR una que ya existe aqui. Es gratis e inmediato:',
           `   ${VAULT_IMAGE_OPEN}{"mediaId":"<id de la lista de abajo>"}${VAULT_IMAGE_CLOSE}`,
           '',
-          'b) GENERAR una nueva. Cuesta creditos: solo para lo que aun no existe,',
+          // era «Cuesta creditos: solo para lo que aun no existe». Con fotos suyas
+          // guardadas, «¿me pasas una foto?» se leia como «ya existe una», y frente
+          // al «gratis» de a) ganaba reenviar (2026-10-14, tres veces). El criterio
+          // es el mismo de CUAL DE LAS DOS: si no SEÑALA una de la lista, es nueva.
+          // Y con AI Horde ni siquiera hay creditos
+          'b) GENERAR una nueva: para toda peticion que no señale una de la lista,',
           '   o cuando el haga una foto (ver CUANDO, caso 2):',
           `   ${VAULT_IMAGE_OPEN}{"prompt":"<descripcion en INGLES>","kind":"image"}${VAULT_IMAGE_CLOSE}`,
           '',
@@ -389,11 +415,24 @@ export function buildVaultImageInstruction(
           // no formas verbales: «te he hecho» tambien es lo que se dice en
           // castellano de la foto que se acaba de hacer en este mismo mensaje, y
           // esa hay que generarla (`D-086`).
-          'CUAL DE LAS DOS, que es donde mas se falla:',
+          //
+          // TERCER PASO DE VERDAD (2026-10-14): «¿Me pasas una foto?» y «Pásame otra
+          // foto igual», con la puerta abierta, y las dos REENVIARON una guardada
+          // mientras ella describia una escena nueva. Ninguna lista nombraba una
+          // peticion con indefinido. Va en el bullet de GENERAR como PETICION
+          // —«¿me pasas una foto?», no «una foto» a secas—, para no chocar con «voy
+          // a hacerte una» del caso 2. El titulo pierde «que es donde mas se falla»
+          // para dejarle sitio dentro del tope.
+          //
+          // «otra igual» se queda FUERA a proposito: tras «no me ha llegado» pide la
+          // MISMA escena —es el paso de verdad del AVISO de abajo—, y escrita aqui
+          // valdria tambien con la queja delante. La distingue la pista del turno
+          // (`asksForNewImage`), que si ve el mensaje entero
+          'CUAL DE LAS DOS:',
           // «enseñame algo distinto» volvio aqui: se perdio al condensar la lista y era el
           // unico ejemplo en que la peticion de algo NUEVO no lleva la palabra «otra»
-          '- «otra», «otra mas», «una nueva», «hazme una», «enseñame algo distinto» piden GENERAR:',
-          '  quieren una foto que todavia no existe, y reenviar una vieja es no hacer caso.',
+          '- «¿me pasas una foto?», «otra», «otra mas», «una nueva», «hazme una», «una parecida»,',
+          '  «enseñame algo distinto» piden GENERAR: no señalan ninguna de la lista.',
           '- «la de antes», «esa otra vez», «la ultima», «vuelve a mandarmela», «tu foto de perfil»',
           '  piden REENVIAR: nombran una que YA existe. Buscala en la lista de abajo y manda su id.',
           '  Solo si ninguna encaja, generala.',
@@ -695,7 +734,14 @@ export function buildVaultImageInstruction(
     'adjuntar nada.',
   );
 
-  return lines.concat(availableLines(available)).join('\n');
+  // la pista va la ULTIMA, pegada a la lista que nombra: es lo ultimo que lee del
+  // bloque antes de escribir. No cabe en el guardian de 6.500, que mide el bloque
+  // de casi todos los turnos; tiene el suyo (6.600) en las pruebas
+  const pista =
+    newImageRequested && canResend && lastError === null
+      ? ['', VAULT_IMAGE_NEW_REQUEST_NOTICE]
+      : [];
+  return lines.concat(availableLines(available), pista).join('\n');
 }
 
 /**

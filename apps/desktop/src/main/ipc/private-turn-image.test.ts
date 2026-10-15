@@ -14,6 +14,7 @@ import {
   composeHordeImagePlan,
   hordeRecipeSchema,
   VAULT_IMAGE_NEGATIVE,
+  VAULT_IMAGE_NEW_REQUEST_NOTICE,
   type ImageAttempt,
 } from '@luxy/shared';
 
@@ -202,6 +203,11 @@ interface Montaje {
    * `D-106`—: guardar el medio falla y, desde ahi, todo lo que descifra
    */
   cierreEnLaImagen?: boolean;
+  /**
+   * cuantas imagenes generadas de ella hay ya guardadas en la conversacion. Con
+   * alguna, el bloque ofrece reenviar y puede llevar la pista de F41
+   */
+  guardadas?: number;
 }
 
 function montar(montaje: Montaje = {}): Huella {
@@ -294,7 +300,19 @@ function montar(montaje: Montaje = {}): Huella {
       ],
     },
     privateMedia: {
-      list: async () => [],
+      // generadas, no la foto de perfil: llevan su intento y su prompt
+      list: async () =>
+        Array.from({ length: montaje.guardadas ?? 0 }, (_unused, at) => ({
+          mediaId: `guardada-${at + 1}`,
+          metadata: {
+            mimeType: 'image/webp',
+            displayName: null,
+            caption: `junto a la ventana, numero ${at + 1}`,
+            prompt: 'standing by the window, warm light',
+            characterId: LIA,
+            attemptId: `intento-viejo-${at + 1}`,
+          },
+        })),
       add: async () => {
         huella.turnosAlGuardarMedio.push(huella.turnos.length);
         huella.esperasAlGuardarMedio.push([...huella.esperas.values()]);
@@ -774,5 +792,82 @@ describe('el turno termina sin generar y deja el plan pendiente', () => {
     );
     // y las dos aprobaciones generaron de verdad
     expect(horde.submitCalls).toBe(2);
+  });
+});
+
+// F41 (2026-10-14). Con la puerta ABIERTA y fotos guardadas, «¿Me pasas una
+// foto?» REENVIO una vieja mientras ella describia una escena nueva. El bloque
+// de ese turno lleva ahora una linea que el programa decide antes de llamar. No
+// veta nada: si ella reenvia igual, la foto llega y solo se cuenta
+describe('la pista del turno que pide una foto nueva', () => {
+  const HOY =
+    'Hola cariño, tengo ganas de verte. ¿Me pasas una foto? Quiero ver qué tan guapa eres.';
+  /** lo que hizo hoy: escena nueva en el texto y reenvio en el bloque */
+  const reenvia = (mediaId: string): string =>
+    `*me levanto del sofa y voy hacia la ventana* Ahi tienes.\n\n${ABRE}{"mediaId":"${mediaId}"}${CIERRA}`;
+
+  it('la frase de hoy, con fotos guardadas, lleva la pista y lo apunta', async () => {
+    const huella = montar({ guardadas: 1, respuestas: ['*sonrie*'] });
+    await enviar(HOY);
+    expect(huella.prompts[0] ?? '').toContain(VAULT_IMAGE_NEW_REQUEST_NOTICE);
+    expect(huella.campos('prompt privado compuesto')?.imagenPistaNueva).toBe(true);
+  });
+
+  it('sin nada guardado no la lleva: no hay nada que reenviar', async () => {
+    const huella = montar({ respuestas: ['*sonrie*'] });
+    await enviar(HOY);
+    expect(huella.prompts[0] ?? '').not.toContain(VAULT_IMAGE_NEW_REQUEST_NOTICE);
+    expect(huella.campos('prompt privado compuesto')?.imagenPistaNueva).toBe(false);
+  });
+
+  it('señalar una que existe no la lleva (2026-09-14)', async () => {
+    const huella = montar({ guardadas: 1, respuestas: ['*sonrie*'] });
+    await enviar('Mira la ultima foto que te he hecho durmiendo');
+    expect(huella.prompts[0] ?? '').not.toContain(VAULT_IMAGE_NEW_REQUEST_NOTICE);
+    expect(huella.campos('prompt privado compuesto')?.imagenPistaNueva).toBe(false);
+  });
+
+  it('si reenvia igual, la foto llega intacta y solo se cuenta', async () => {
+    const huella = montar({ guardadas: 1, respuestas: [reenvia('guardada-1')] });
+    const respuesta = await enviar(HOY);
+    // nada se veta: ella ya dijo «Ahi tienes» (`D-090`, punto 1)
+    expect(respuesta.value?.image?.mediaId).toBe('guardada-1');
+    expect(respuesta.value?.image?.error).toBeNull();
+    expect(huella.campos('reenvio pese a pedir una nueva')).toEqual({
+      imagenesDisponibles: 1,
+      mismaQueLaAnterior: false,
+    });
+    // y el registro ya no confunde un reenvio con «esa imagen no existe»
+    expect(huella.campos('turno privado terminado')?.imagenVia).toBe('reenvio');
+  });
+
+  it('dos reenvios seguidos de la misma se distinguen', async () => {
+    const huella = montar({
+      guardadas: 2,
+      respuestas: [reenvia('guardada-1'), reenvia('guardada-1')],
+    });
+    await enviar(HOY);
+    await enviar('Esa foto me pone mucho cariño. Pásame otra foto igual');
+    expect(huella.todos('reenvio pese a pedir una nueva')).toEqual([
+      { imagenesDisponibles: 2, mismaQueLaAnterior: false },
+      { imagenesDisponibles: 2, mismaQueLaAnterior: true },
+    ]);
+  });
+
+  it('reenviar sin pista no se cuenta como reenvio pese a la pista', async () => {
+    const huella = montar({ guardadas: 1, respuestas: [reenvia('guardada-1')] });
+    await enviar('vuelve a mandarmela');
+    expect(huella.todos('reenvio pese a pedir una nueva')).toEqual([]);
+    expect(huella.campos('turno privado terminado')?.imagenVia).toBe('reenvio');
+  });
+
+  it('el registro dice por que via fue cada turno', async () => {
+    const genera = montar({ review: 'siempre' });
+    await enviar('mandame una foto tuya');
+    expect(genera.campos('turno privado terminado')?.imagenVia).toBe('generar');
+
+    const nada = montar({ respuestas: ['*sonrie*'] });
+    await enviar('hola');
+    expect(nada.campos('turno privado terminado')?.imagenVia).toBeNull();
   });
 });

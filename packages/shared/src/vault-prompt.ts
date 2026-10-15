@@ -303,6 +303,12 @@ export interface VaultPromptInput {
    */
   existingImages?: VaultImageOnFile[];
   /**
+   * el mensaje pide una imagen sin señalar ninguna de `existingImages`
+   * (`asksForNewImage`, decidido antes de llamar). Solo se imprime abierto, con
+   * lista y sin `lastImageError`. Ausente, el bloque sale como siempre.
+   */
+  newImageRequested?: boolean;
+  /**
    * como quiere el generador que se le escriba el prompt de imagen.
    *
    * Lo decide quien conoce el modelo del personaje; aqui solo se transmite,
@@ -1007,6 +1013,7 @@ export function composeVaultPrompt(input: VaultPromptInput): VaultPromptBlock[] 
         input.canGenerateImage === true,
         fallo,
         input.imageCast ?? 'character-only',
+        input.newImageRequested === true,
       ),
     });
   }

@@ -69,8 +69,12 @@ import {
   imageCostOutcome,
   imageOriginSnapshot,
   pendingImageCard,
+  turnImageHint,
+  turnImageToShow,
   type CompatibilityResult,
   type ImageOrigin,
+  type MediaPreview,
+  type PrivateMediaItem,
   type VaultCharacterView,
   type VaultController,
 } from '../useVault.js';
@@ -592,21 +596,8 @@ function ConversationPanel({
         </div>
       )}
 
-      {vault.media.length > 0 && (
-        /* la clave es la conversacion a proposito: al cambiar de hilo se
-           remonta, asi que se cierra la imagen que hubiera abierta y la lista
-           vuelve a estar plegada. Sin esto, el visor de una conversacion
-           seguia encima al abrir otra */
-        <MediaGallery
-          key={vault.openConversationId ?? ''}
-          vault={vault}
-          provider={provider}
-          model={model}
-          effort={effort}
-          project={project}
-        />
-      )}
-
+      {/* la imagen del turno va JUSTO debajo del hilo y encima de la lista de
+          archivos (F41): el aviso decia «está abajo» y la lista estaba encima */}
       {vault.lastImage !== null && (
         <ImageOutcome
           vault={vault}
@@ -637,6 +628,21 @@ function ConversationPanel({
             onClose={() => setReviewingAttempt(null)}
           />
         )}
+
+      {vault.media.length > 0 && (
+        /* la clave es la conversacion a proposito: al cambiar de hilo se
+           remonta, asi que se cierra la imagen que hubiera abierta y la lista
+           vuelve a estar plegada. Sin esto, el visor de una conversacion
+           seguia encima al abrir otra */
+        <MediaGallery
+          key={vault.openConversationId ?? ''}
+          vault={vault}
+          provider={provider}
+          model={model}
+          effort={effort}
+          project={project}
+        />
+      )}
 
       {vault.lastMemoryStatus !== null && vault.lastMemoryStatus !== 'structured' && (
         <Notice tone="warn">
@@ -1266,6 +1272,18 @@ function ImageOutcome({
       </Notice>
     );
   }
+  // `done`, sin error y SIN medio no es un reenvío: llega con el corte del
+  // candado a mitad de generar (`turnCutByLock`). Antes caía en «te ha
+  // reenviado una que ya tenía», porque los dos precios vienen vacíos, y no se
+  // había reenviado nada (F41)
+  const shown = turnImageToShow(image, vault.media);
+  if (shown === null) {
+    return (
+      <Notice tone="warn">
+        La imagen de este turno no llegó a guardarse. La respuesta de texto sí.
+      </Notice>
+    );
+  }
   // reenviar una que ya existía no cuesta créditos, y decirlo importa: es la
   // diferencia entre pagar por una foto nueva y volver a enseñar la de antes.
   // El reenvío NO se reconoce por el precio vacío —una generación cuyo precio
@@ -1274,34 +1292,111 @@ function ImageOutcome({
     costCredits: image.costCredits,
     costUnit: image.costUnit,
   });
-  if (cost.kind === 'resent') {
-    return (
+  // F41: el reenvío mandaba a buscarla a la lista de archivos, y Daniel no
+  // sabía cuál era ni la veía en el sitio del mensaje. Ahora la imagen va aquí
+  // debajo, y el aviso dice cómo pedir una nueva si era lo que quería: es la
+  // frase que hace que el turno siguiente genere
+  const notice =
+    cost.kind === 'resent' ? (
       <Notice tone="ok">
-        Te ha reenviado una imagen que ya tenía, sin gastar créditos. Está abajo,
-        con el resto de archivos.
+        Te ha reenviado una que ya tenía, sin generar ninguna nueva. Si querías una
+        nueva, pídesela así: «hazme una nueva».
       </Notice>
-    );
-  }
-  // los kudos NO son créditos: no se compran y no se gastan en euros. Llamarlos
-  // igual en una pantalla donde el otro proveedor cobra de verdad se lee como
-  // que la opción gratis está cobrando
-  if (cost.unit === 'kudos') {
-    return (
+    ) : cost.unit === 'kudos' ? (
+      // los kudos NO son créditos: no se compran y no se gastan en euros.
+      // Llamarlos igual en una pantalla donde el otro proveedor cobra de verdad
+      // se lee como que la opción gratis está cobrando
       <Notice tone="ok">
         Imagen generada y cifrada en esta conversación ·{' '}
         {cost.amount === null
           ? 'el servidor no dijo cuántos kudos costó'
           : `${cost.amount} kudos, que no son dinero: sólo tu puesto en la cola`}
-        . Aparece abajo, con el resto de archivos.
+        .
+      </Notice>
+    ) : (
+      <Notice tone="ok">
+        Imagen generada y cifrada en esta conversación ·{' '}
+        {cost.amount === null ? 'sin precio declarado' : `${cost.amount} créditos`}.
       </Notice>
     );
-  }
+  // DETRÁS del aviso y no dentro: `Notice` es un <p>, y una imagen dentro sería
+  // HTML inválido. Sin conversación abierta —después del candado— no hay de
+  // dónde leerla. La clave es el medio: el mismo dos turnos seguidos no se
+  // vuelve a descifrar
   return (
-    <Notice tone="ok">
-      Imagen generada y cifrada en esta conversación ·{' '}
-      {cost.amount === null ? 'sin precio declarado' : `${cost.amount} créditos`}
-      . Aparece abajo, con el resto de archivos.
-    </Notice>
+    <>
+      {notice}
+      {vault.openConversationId !== null && (
+        <TurnImage key={shown.mediaId} vault={vault} mediaId={shown.mediaId} item={shown.item} />
+      )}
+    </>
+  );
+}
+
+/**
+ * la imagen del último turno, en el sitio del mensaje (F41).
+ *
+ * Descifra UNA, la de este turno, y solo mientras se ve: la lista de archivos
+ * sigue sin descifrar nada hasta que se pulsa (`D-069`). La data URL vive en el
+ * estado de este componente, que cuelga del panel de la conversación y se
+ * desmonta con el candado, igual que la del visor.
+ */
+function TurnImage({
+  vault,
+  mediaId,
+  item,
+}: {
+  vault: VaultController;
+  mediaId: string;
+  /** `null` justo después de generar, mientras la lista se recarga */
+  item: PrivateMediaItem | null;
+}): JSX.Element {
+  // `null` mientras se lee
+  const [read, setRead] = useState<MediaPreview | null>(null);
+  // decirlo antes de leer nada: descifrar entero un archivo que no se va a poder
+  // pintar es gastar memoria para enseñar un hueco. Hoy main manda siempre
+  // `previewable: true`, así que quien lo dice de verdad es la lectura
+  const notPreviewable = item !== null && !item.previewable;
+  // de la funcion y no del objeto `vault`, que es nuevo en cada render: con el
+  // en las dependencias se volveria a descifrar cada 5 s (`D-106`)
+  const { previewMedia } = vault;
+  useEffect(() => {
+    if (notPreviewable) return;
+    let cancelled = false;
+    // `previewMedia` y no `openMedia`: este efecto termina DESPUÉS de que el
+    // envío haya puesto su propio aviso, y un fallo aquí lo pisaba con el error
+    // global. Y separa «no cabe» de «no se pudo leer», que `openMedia` junta
+    void previewMedia(mediaId).then((result) => {
+      if (!cancelled) setRead(result);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [mediaId, previewMedia, notPreviewable]);
+
+  const preview: MediaPreview | null =
+    notPreviewable && item !== null ? { kind: 'too-big', mimeType: item.mimeType } : read;
+  const dataUrl = preview?.kind === 'ready' ? preview.dataUrl : null;
+  const isVideo =
+    preview !== null && preview.kind !== 'failed'
+      ? preview.mimeType.startsWith('video/')
+      : (item?.mimeType.startsWith('video/') ?? false);
+  // dos huecos que no se arreglan igual, y ninguno manda a reabrir la
+  // conversación: eso vacía la imagen del turno y no deja verla en ningún sitio
+  const hint = turnImageHint(preview, item?.mimeType ?? null);
+  const caption = item?.caption ?? '';
+  return (
+    <div className="vault-media__item">
+      {dataUrl !== null && !isVideo && (
+        <img className="vault-media__preview" src={dataUrl} alt={caption} />
+      )}
+      {dataUrl !== null && isVideo && (
+        <video className="vault-media__preview" src={dataUrl} controls />
+      )}
+      {preview === null && <Skeleton rows={3} />}
+      {hint !== null && <p className="field__hint">{hint}</p>}
+      {caption.length > 0 && <p className="vault-media__caption">{caption}</p>}
+    </div>
   );
 }
 

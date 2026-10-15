@@ -517,6 +517,12 @@ const VARIANT_REQUEST: readonly RegExp[] = [
   /\bde (?:espaldas|frente|perfil|rodillas|lado|puntillas|cintura para)\b/u,
   /\bsin (?:la |el |las |los |esa |ese |esas |esos )?(?:ropa|camisa|camiseta|sujetador|braga|bragas|pantalon|pantalones|falda|vestido|toalla|nada)\b/u,
   /\bmas cerca\b|\bde cerca\b|\bprimer plano\b|\bmas lejos\b|\bcuerpo entero\b/u,
+  // «una parecida», «una igual»: el bullet de GENERAR nombra la primera, y con
+  // la puerta cerrada solo quedaba reenviar (revision de F41). Aqui y no en
+  // `ASSENT_CORE` porque «igual» suelto tambien es «quiza», y «parecida» suelta
+  // es «eres muy parecida a tu madre»: con el indefinido delante solo hay una
+  // lectura
+  /\b(?:una|unas|otra|otras) (?:parecida|parecidas|igual|iguales)\b|\balgo parecido\b/u,
 ];
 
 function tokens(normalized: string): string[] {
@@ -601,4 +607,168 @@ export function imageTurnOpensGate(input: VaultImageGateInput): VaultImageGateDe
   }
 
   return { open: false, reason: 'sin-motivo' };
+}
+
+// ---------------------------------------------------------------------------
+// pedir una NUEVA sin señalar ninguna de las guardadas
+//
+// PASO DE VERDAD (2026-10-14), tres veces el mismo dia y las tres con la puerta
+// ABIERTA y CUAL DE LAS DOS delante: «Esa foto me pone mucho cariño. Pásame otra
+// foto igual» y «Hola cariño, tengo ganas de verte. ¿Me pasas una foto? Quiero
+// ver qué tan guapa eres.». Ella escribio una escena nueva —«me levanto del sofá
+// y voy hacia la ventana»— y el bloque REENVIO una guardada. La primera frase ya
+// estaba cubierta palabra por palabra por «otra» y por «Si acabas de mandar una y
+// te piden «otra»…»: mas texto general no bastaba (`D-090`).
+//
+// Esto NO decide nada ni cierra el reenvio (`D-090`, punto 3): solo hace que el
+// bloque de ESTE turno diga en una linea lo que el programa ya ha leido. Por eso
+// la asimetria entre las listas: `EXISTING_IMAGE` es generoso, porque un
+// «existente» de mas solo quita la pista y deja el turno como antes; lo que
+// pide una nueva es estricto, porque una pista de mas empuja a generar una foto
+// que el queria volver a ver (el daño del 2026-09-14).
+//
+// El bloque desempata por DETERMINANTES y no por verbos (`D-086`), y aqui
+// tambien manda el indefinido: «una foto», «otra igual», «una nueva». Las listas
+// de verbos de abajo no contradicen eso, porque no deciden la via: `EXISTING`
+// solo puede quitar la pista, y la marca de peticion separa pedir una foto de
+// contarla o recordarla, que es lo que el bloque CUANDO ya excluye («ayer te
+// hice una», «voy a hacerte una»). «la foto» a secas no cuenta en ningun
+// sentido: «*click* ya te he hecho la foto» es el caso 2 y lo resuelve el bloque.
+
+/** indefinido + lo que se pide; nunca «una de tus fotos», que señala las que hay */
+const NEW_IMAGE: readonly RegExp[] = [
+  /\b(?:una|otra|unas|otras|alguna|algunas) (?:(?!de\b)\p{L}+ )?(?:foto|fotit|fotaz|fotograf|imagen|selfi|instantanea|postal)/u,
+  /\b(?:un|otro|unos|otros|algun) (?:(?!de\b)\p{L}+ )?(?:selfi|pic\b|video|retrato|nude)/u,
+  /\b(?:una|otra|otras|unas) (?:nueva|nuevas|distinta|distintas|diferente|diferentes|parecida|parecidas|igual|iguales|mas)\b/u,
+  /\balgo (?:distinto|diferente|nuevo)\b/u,
+];
+
+/**
+ * que el mensaje PIDE, y no solo nombra.
+ *
+ * Sin esto «una foto» saltaba tambien contada o recordada: «ayer te hice una
+ * foto», «voy a hacerte una foto», «mi hermana me ha mandado una foto». Y en esos
+ * turnos la puerta ya esta abierta, asi que viajaba un «GENERALA» en mayusculas
+ * sin que nadie pidiera nada (`D-090`). El caso 2 en presente —«te saco una
+ * foto»— cuenta como peticion aparte (`SCENE_SHOT`): la foto la hace el y tiene
+ * que existir.
+ */
+const PETITION: readonly RegExp[] = [
+  /\b(?:manda|mandame|envia|enviame|pasa|pasame|dame|hazme|hazte|sacate|sacame|ensename|enseñame|muestrame|regalame)\b/u,
+  /\b(?:me|nos) (?:mandas|envias|pasas|haces|ensenas|enseñas|muestras|sacas|das|regalas)\b/u,
+  /\b(?:quiero|kiero|qiero|necesito|quisiera|me encantaria|me gustaria) (?:ver|una|otra|un|algo)\b/u,
+  /\bporfa\b|\bporfi\b|\bplis\b|\bplease\b/u,
+];
+
+/**
+ * el caso 2 en presente: «te saco una foto», «*le saco una foto mientras duerme*».
+ *
+ * Va aparte de `PETITION` porque el presente castellano tambien es futuro:
+ * «mañana te hago una foto en la playa» es el «voy a hacerte una» que el bloque
+ * CUANDO dice que no cuenta, y con la pista viajaba «GENERALA» en un turno sin
+ * peticion ni foto hecha (revision de F41, la clase de imagen no pedida de
+ * `D-090`). Una marca de cuando la desactiva SOLO a ella: «mañana mandame una»
+ * sigue pidiendo con su verbo. Ante la duda, sin pista, que es el lado seguro
+ */
+const SCENE_SHOT = /\b(?:te|le) (?:saco|hago)\b/u;
+const LATER =
+  /\b(?:mañana|manana|luego|despues|cuando|esta noche|en un rato|mas tarde|otro dia|algun dia|la proxima|ya veras)\b/u;
+
+function petitions(normalized: string): boolean {
+  if (PETITION.some((pattern) => pattern.test(normalized))) return true;
+  return SCENE_SHOT.test(normalized) && !LATER.test(normalized);
+}
+
+/**
+ * lo que puede ir detras de «otra» o de «mandame una» para que cierren la
+ * peticion: el final, un signo, o una coletilla. Sin esto, «dame otra
+ * oportunidad», «otra cosa, que has cenado?» y «pasame una toalla» despues de
+ * una imagen llevaban la pista
+ */
+const AFTER_TAIL =
+  '(?=\\s*$|\\s*[.,;:!?)]|\\s+(?:mas|porfa|porfi|plis|please|asi|igual|parecida|distinta|nueva|ya|anda|venga)\\b)';
+
+/**
+ * «otra» o «mandame una» a secas, SOLO con el dato cierto de que ella acaba de
+ * mandar una: entonces no pueden hablar de otra cosa. Sin el, «otra porfa» no se
+ * sabe de que habla
+ */
+const NEW_AFTER_IMAGE: readonly RegExp[] = [
+  new RegExp(`\\b(?:otra|otras)${AFTER_TAIL}`, 'u'),
+  new RegExp(
+    `\\b(?:manda|mandame|mandas|pasa|pasame|pasas|envia|enviame|envias|dame|hazme|haces|hazte|sacate|sacame) (?:una|unas)${AFTER_TAIL}`,
+    'u',
+  ),
+  // y sin verbo, que es como se contesta a «Ahí tienes»: «una nueva», «¿una
+  // foto?», «otra foto», «y una parecida?». Llevaban pista «otra mas» y «otra
+  // nueva», y no «una mas» ni «una nueva», que esta tal cual en el bullet de
+  // GENERAR (revision de F41). Solo al principio de la frase, detras de un signo
+  // o de «y»: en mitad de una frase el indefinido la cuenta —«mi hermana me ha
+  // mandado otra foto.»— o la elogia —«eso si que es una foto!»—
+  new RegExp(
+    `(?:^|[¿¡.,;:!?]\\s*|\\by\\s+)(?:una|unas|otra|otras) (?:nueva|nuevas|mas|parecida|parecidas|igual|iguales|distinta|distintas|diferente|diferentes|foto|fotos|fotito|fotitos|imagen|imagenes|selfi|selfie|selfis|selfies)${AFTER_TAIL}`,
+    'u',
+  ),
+];
+
+/**
+ * cualquier forma de señalar una que ya existe. Generoso a proposito.
+ *
+ * Las quejas de que no la ve van aqui: «no puedo ver la foto, ¿me pasas otra
+ * igual?» pide la MISMA, igual que el «no me ha llegado» del paso de verdad de
+ * `lastError`. Con el aviso de reenvio que habia —«está abajo, con el resto de
+ * archivos»—, era lo siguiente que Daniel iba a escribir.
+ */
+const EXISTING_IMAGE: readonly RegExp[] = [
+  /\b(?:otra vez|de nuevo|vuelve a|vuelvas a|volver a|repite|repitela|reenvia|reenviame|reenviala|reenvialas)\b/u,
+  /\b(?:anterior|anteriores|ultima|ultimas|misma|mismas|primera)\b/u,
+  /\bde (?:antes|ayer|anoche|esta mañana|esta manana|hace un rato|el otro dia|la otra vez)\b/u,
+  /\bde perfil\b|\btu perfil\b|\bavatar\b/u,
+  /\b(?:manda|pasa|envia|reenvia|pon|ensena|enseña|muestra)(?:me|nos|te)?l(?:a|as)\b/u,
+  /\b(?:me|nos) l(?:a|as) (?:manda|mandas|mandes|pasa|pasas|envia|envias|pon|pones|enseña|enseñas|ensena|ensenas|muestras|vuelves)\b/u,
+  /\bno (?:me )?(?:ha )?llegado\b|\bno me llego\b|\bno (?:me )?carga\b|\bno la veo\b|\bno se ve\b|\bno veo nada\b|\bsigo sin ver/u,
+  /\bno (?:la |lo )?(?:puedo|consigo) ver|\bno puedo verla\b|\bno (?:me )?(?:aparece|abre|se abre)\b|\bno la encuentro\b|\bdonde esta\b|\bsale en negro\b/u,
+  /\bque (?:me )?(?:mandaste|has mandado|enviaste|has enviado|pasaste|has pasado|enseñaste|ensenaste|has enseñado|has ensenado)\b/u,
+  /\bque (?:me |te )?(?:hice|hiciste|he hecho|has hecho|saque|sacaste|he sacado|has sacado)\b/u,
+  // «la otra», «la de la cama», «la que me hiciste», «una de esas»: el
+  // determinante definido o el partitivo señalan una de la lista
+  /\b(?:la|las|esa|esas|aquella|aquellas) otras?\b/u,
+  /\b(?:la|las|esa|esas|aquella|aquellas) (?:de|del)\b/u,
+  /\b(?:la|las|esa|esas|aquella|aquellas) (?:que|en la que|donde) (?:me|te|nos|sales|salias|estas|estabas)\b/u,
+  /\bde las que\b|\buna de (?:las|esas|tus)\b/u,
+  /\b(?:manda|mandame|pasa|pasame|envia|enviame|enseña|enseñame|ensename|muestrame|pon|ponme|dame)(?: otra vez)? (?:esa|aquella|esas|aquellas|la|las|tu|tus) (?:foto|fotit|imagen|selfi)/u,
+  // pedir una de las que ya hay sin determinante: «una foto que ya tengas»,
+  // «alguna guardada», «una vieja», «de esas que tienes», «ya hecha, no gastes».
+  // Sin esto viajaba «no señala ninguna… GENERALA», que contradice lo que el
+  // escribe (revision de F41). «que tienes puesto» se queda fuera: es pedir
+  // verla AHORA, no una guardada
+  /\bque (?:ya )?(?:tengas|tienes|tenias|guardas|guardaste|has guardado)\b(?! puest)/u,
+  /\bguardad(?:a|o|as|os)\b|\bya hechas?\b/u,
+  /\b(?:vieja|viejas|antigua|antiguas)\b/u,
+  /\bde (?:esas|estas) que\b/u,
+];
+
+export interface NewImageRequestInput {
+  /** lo que acaba de escribir el usuario, tal cual */
+  message: string;
+  /** en el turno anterior ella mando una imagen. Dato cierto, el de la puerta */
+  previousTurnSentImage?: boolean;
+}
+
+/**
+ * si el mensaje pide una imagen sin señalar ninguna de las que ya existen.
+ *
+ * Solo importa con la puerta abierta y algo guardado: es lo que decide si viaja
+ * `VAULT_IMAGE_NEW_REQUEST_NOTICE`. Nunca veta un bloque ni cierra el reenvio.
+ */
+export function asksForNewImage(input: NewImageRequestInput): boolean {
+  const normalized = forGate(input.message);
+  if (EXISTING_IMAGE.some((pattern) => pattern.test(normalized))) return false;
+  if (NEW_IMAGE.some((pattern) => pattern.test(normalized)) && petitions(normalized)) {
+    return true;
+  }
+  return (
+    input.previousTurnSentImage === true &&
+    NEW_AFTER_IMAGE.some((pattern) => pattern.test(normalized))
+  );
 }
