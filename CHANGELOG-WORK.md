@@ -1,5 +1,136 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-10-14 — Claude — `F40-FOTO-NUEVA-001`: pedir una foto genera una nueva, y el reenvío se ve
+
+- Estado anterior: `F38` sin commitear; Luxy reconstruida a las 11:24.
+- Objetivo: dos reenvíos de una foto vieja cuando el texto de Lía describía
+  una nueva («Pásame otra foto igual», «¿Me pasas una foto?»), con
+  `deepseek/deepseek-v4-flash-0731`. Daniel: «Ni debería reenviarme una ya
+  creada, ni puedo ver la foto».
+- Causa observada en el código: «CUAL DE LAS DOS» decide por determinantes
+  y ninguna lista recogía «una foto» ni «una parecida»; la línea b) decía
+  «Cuesta créditos» frente a un reenvío «gratis»; y «Si dudas… manda una»
+  (`D-077`) empuja a reenviar. Que el modelo eligiera reenviar por eso es
+  deducción: ninguna prueba fija qué elige.
+- Archivos modificados: `packages/shared/src/vault-image-gate.ts`, su
+  `.fixture.ts` y su `.test.ts`, `vault-image-request.ts` y su prueba,
+  `vault-prompt.ts`; `apps/desktop/src/main/ipc/handlers.ts`,
+  `private-turn-image.test.ts`, `turn-image-placement.test.ts` (nuevo);
+  `apps/desktop/src/renderer/useVault.ts` y su prueba, `pages/Vault.tsx`;
+  `CURRENT-TASK.md`, `LOCAL-ACTIONS.md` (`LA-070`), `TEST-RESULTS.md` y
+  este archivo.
+- Comandos ejecutados: flujo `wf_86df134a-914` (dos lectores, diseño,
+  crítica, construcción, dos revisores, arreglo y comprobación final).
+- Resultado real: lo descrito en el bloque `F40` de `CURRENT-TASK.md`. La
+  revisión encontró un fallo importante («una parecida», recién llamada
+  «generar», cerraba la puerta justo después de una imagen, y entonces sólo
+  quedaba reenviar) y cinco menores; los seis se corrigieron con prueba roja
+  antes y verde después.
+- Pruebas: `npm test` 244 archivos, 5534 en verde y 12 omitidas; lint y
+  typecheck con salida 0. Sin `npm run build`.
+- Decisiones: ninguna nueva. Queda para Daniel acotar la línea de `D-077`
+  (sería `D-112`).
+- Riesgos o límites: la pista es texto para el modelo; si la desobedece, el
+  registro lo apunta («reenvio pese a pedir una nueva») pero no lo impide.
+  Nada visto en pantalla.
+- Estado nuevo: `F40-FOTO-NUEVA-001` `blocked`, a la espera de reconstruir
+  y de `LA-070`.
+- Siguiente paso exacto: reconstruir Luxy y `LA-070`.
+
+### 2026-10-14 11:35 — Claude — Luxy reconstruida y abierta; `F39-ESFUERZO-SELECTORES-001` anotado
+
+- `npm run build` sin errores a las 11:24; el paquete del agente lleva
+  `modelOutputCaps` y el del renderer los textos de `F38`. Daniel cerró la
+  Luxy anterior desde la bandeja y la nueva se abrió con
+  `Win32_Process.Create` (PID 10604), como manda la skill `abrir-luxy`, que
+  queda corregida: la X manda Luxy a la bandeja y no la cierra, y la ventana
+  tarda más de 15 s en tener título.
+- Daniel pidió elegir el razonamiento o el esfuerzo en todos los sitios
+  donde se elige un modelo: anotado como `F39-ESFUERZO-SELECTORES-001`, sin
+  empezar, con lo que hay que decidir.
+- Siguiente paso exacto: `LA-064`, ya con la versión nueva abierta.
+
+### 2026-10-14 — Claude — `F38-LISTA-MODELOS-001`: buscador, orden y grupos en el selector de modelo
+
+- Estado anterior: `F36` commiteado por Daniel en `ec7ba0d` (más `76c10dd`,
+  `f15c84d`, `a24410c` y `2d64e0b`, todos con su autoría). El encargo del
+  flujo daba F36 por sin commitear; los lectores lo corrigieron.
+- Objetivo: Daniel no encontraba un modelo entre los ~650 de NanoGPT en
+  Privado: «salen desordenados, no veo ningún tipo de orden/agrupación», y
+  «también podría haber un buscador».
+- Causa demostrada: nadie ordena en todo el camino (`buildCatalogSnapshot`,
+  `detectedModelsOf` y `modelsForProvider` conservan el orden de
+  `/v1/models`); el `<select>` nativo sólo busca por el principio del texto.
+  Lo mismo pasaba en «Probar la vista de un modelo» y en el Laboratorio.
+- Archivos modificados: `apps/desktop/src/renderer/model-picker.ts`,
+  `model-picker.test.ts`, `ui/ModelPicker.tsx` y
+  `apps/desktop/src/main/model-picker-usage.test.ts` (nuevos);
+  `pages/Vault.tsx`, `pages/Laboratory.tsx`, `pages/Conversations.tsx`,
+  `conversation.ts` (exporta `normalizedSearchText`),
+  `http-provider-config.ts` (`modelsWithOwnSettings`) y su prueba,
+  `styles.css`, `apps/desktop/src/main/renderer-effect-deps.test.ts`;
+  documentación: `CURRENT-TASK.md`, `LOCAL-ACTIONS.md` (paso 0 de
+  `LA-064`), `TEST-RESULTS.md` y este archivo.
+- Comandos ejecutados: flujo `wf_e6733667-fa8` (tres lectores, diseño,
+  crítica, construcción, tres revisores, un arreglo y la comprobación
+  final); `npm run lint`, `npm run typecheck` y `npm test`. Sin
+  `npm run build`.
+- Resultado real: lo descrito en el bloque `F38` de `CURRENT-TASK.md`. La
+  revisión encontró un fallo importante (en Privado no se podía buscar lo
+  que enseña la opción, «ve imágenes», y la línea de estado mandaba a
+  actualizar el catálogo) y ocho menores; los nueve se corrigieron con
+  prueba roja antes y verde después. Uno de ellos era de una guarda
+  existente: `renderer-effect-deps.test.ts` no veía los hooks partidos en
+  varias líneas con coma final.
+- Pruebas: `npm test` 243 archivos, 5487 en verde y 12 omitidas; lint y
+  typecheck con salida 0. Detalle en `TEST-RESULTS.md`.
+- Decisiones: ninguna numerada. Umbral de 40 modelos para el modo largo.
+- Riesgos o límites: **nada visto en pantalla.** Las pruebas de la
+  pantalla son guardas de texto, porque el repositorio no tiene jsdom. Con
+  lista corta, el `<select>` de Modelo sigue sin nombre accesible (ya era
+  así). «Comprobar modelos con esta conversación» y el «Catálogo real» de
+  Modelos siguen sin buscador.
+- Estado nuevo: `F38-LISTA-MODELOS-001` `blocked`, a la espera de
+  reconstruir. Ningún paso `in_progress`.
+- Siguiente paso exacto: paso 0 de `LA-064`.
+
+### 2026-10-14 11:15 — Claude — `PROVEEDORES-006`: primeras llamadas reales a NanoGPT y caída de `api.nano-gpt.com`
+
+- Estado anterior: `PROVEEDORES-006` `blocked` a la espera de `LA-063`.
+- Objetivo: Daniel probó modelos de rol en Privado con la versión anterior
+  de Studio.
+- Causa demostrada: `ateron/gemma-4-dark-thoughts-v2-31b` dio 503 tres veces
+  (09:49) porque su único proveedor, kitani, no lo servía: la tasa de éxito
+  pública de NanoGPT (`/api/stats/text-model-success`) marcaba 0. Después,
+  el 0731 contestó a las 10:38 y desde las 10:42 todo dio 503 a los ~37 s.
+  Se descartaron por orden el contenido (una conversación nueva con el primer
+  mensaje también falló), Luxy (un `Invoke-RestMethod` de Daniel con «Di
+  hola» dio 503 con dos familias de modelos) y la cuenta o la IP: una
+  petición SIN clave a `https://api.nano-gpt.com/api/v1/models` dio 503 a los
+  37 s desde este equipo y desde los servidores de WebFetch, con
+  `server: Fly` y cuerpo vacío, mientras `https://nano-gpt.com/api/v1/models`
+  contestaba 200 en 0,2 s. Dos hipótesis anteriores de quien coordina
+  (filtro por contenido, cuenta restringida) eran falsas y se dijeron como
+  tales.
+- Archivos modificados: `LOCAL-ACTIONS.md` (`LA-063`) y este archivo. Daniel
+  cambió en Studio la URL base de `nanogpt` y la clave.
+- Comandos ejecutados: lecturas de `luxy.log` y `studio.log` que sólo
+  imprimen campos numéricos; peticiones sin clave a NanoGPT. Ninguna llamada
+  con clave por parte de la IA.
+- Resultado real: con `https://nano-gpt.com/api/v1`, el 0731 contestó en
+  1,3 s, sin razonamiento y con los tokens informados (1.783 de entrada, 865
+  de salida); siguió una escena de rol adulto en español sin negarse.
+- Pruebas: ninguna automática; no se tocó código.
+- Riesgos o límites: la clave anterior de NanoGPT quedó escrita en la
+  conversación con la IA (la ventana de PowerShell muestra lo tecleado en
+  `Read-Host`); Daniel creó otra, y está por confirmar que borró la anterior.
+  Luxy descarta el cuerpo de un error HTTP y reintenta tres veces un 503 que
+  tarda 37 s: dos mejoras pendientes, sin paso abierto todavía.
+- Estado nuevo: `PROVEEDORES-006` sigue `blocked` a la espera del resto de
+  `LA-064`.
+- Siguiente paso exacto: terminar `F38-LISTA-MODELOS-001` y reconstruir para
+  `LA-064`.
+
 ### 2026-10-14 — Claude — `DOCS-DUPLICADOS-001`: cinco números de `LA` repetidos, renumerados, y una prueba que lo impide
 
 - Estado anterior: `LOCAL-ACTIONS.md` tenía repetidos `LA-022`, `LA-023`,

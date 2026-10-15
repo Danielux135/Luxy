@@ -1,5 +1,40 @@
 # Luxy — resultados de comprobación
 
+### 2026-10-14 — F40-FOTO-NUEVA-001 — lint, typecheck y pruebas, sin build
+
+- Comprobación final del flujo `wf_86df134a-914`, en serie y con salida 0:
+  `npm run lint`, `npm run typecheck` y `npm test`: **244 archivos, 5534 en
+  verde y 12 omitidas (5546)**, las de `live.test.ts`. 140 s.
+- Pruebas nuevas vistas rojas antes del código: en `vault-image-gate.test.ts`
+  (las dos frases literales del 14/10 piden una nueva; tablas `PIDE_NUEVA`,
+  `NO_PIDE_NUEVA` y `LIMITES_PISTA`; todas las formas del bullet de GENERAR
+  abren la puerta tras una imagen), en `vault-image-request.test.ts`, en
+  `private-turn-image.test.ts`, en `useVault.test.ts` y en
+  `turn-image-placement.test.ts` (nuevo).
+- Finales de línea: ningún `w/mixed`.
+- **No ejecutado: `npm run build` ni Studio, ni ninguna llamada al modelo.**
+  Ninguna prueba fija qué elige el modelo: sólo qué se le dice.
+
+### 2026-10-14 — F38-LISTA-MODELOS-001 — lint, typecheck y pruebas, sin build
+
+- Comprobación final del flujo `wf_e6733667-fa8`, sin otro agente en marcha
+  y en serie, los tres con salida 0:
+  - `npm run lint`: sin avisos;
+  - `npm run typecheck`: los paquetes, el renderer y las pruebas;
+  - `npm test`: **243 archivos, 5487 en verde y 12 omitidas (5499)**, las
+    de `live.test.ts`. 183 s.
+- Pruebas nuevas, vistas rojas antes del código: `model-picker.test.ts`
+  (23) y `model-picker-usage.test.ts` (13); en
+  `http-provider-config.test.ts`, las de `modelsWithOwnSettings`; en
+  `renderer-effect-deps.test.ts`, el caso del hook partido en varias líneas.
+- Medido en solo lectura con el catálogo guardado real de NanoGPT (646
+  modelos): 55 grupos, «gemma dark» da 5; construir la lista 2-4 ms,
+  filtrar menos de 0,4 ms por tecla. Con lista corta, el marcado generado
+  con `renderToStaticMarkup` es idéntico al de antes.
+- Finales de línea: ningún `w/mixed`.
+- **No ejecutado: `npm run build`** (hay una Luxy abierta que corre desde
+  `apps/desktop/out`) **ni Studio en Electron.**
+
 ### 2026-10-14 — DOCS-DUPLICADOS-001 — la prueba de números repetidos
 
 - `node_modules/.bin/vitest run packages/shared/src/docs.test.ts`, con la

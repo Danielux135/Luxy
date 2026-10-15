@@ -81,22 +81,35 @@
 >    depende de nada de lo anterior. Lo que falta es de Daniel, y se hace
 >    dentro de `LA-064`.
 > 6. **`F36-RAZONAMIENTO-001` (13/10): elegir razonamiento y nivel en NanoGPT.
->    Construido y revisado, sin commitear; `blocked` a la espera de la prueba
->    de Daniel (`LA-064`). Ningún paso `in_progress`.** Bloque justo debajo.
+>    Construido, revisado y commiteado (`ec7ba0d`); `blocked` a la espera de
+>    la prueba de Daniel (`LA-064`).** Bloque justo debajo.
 > 7. **`F37-FICHAS-001` (13/10): fichas de pasarela en pantalla y detección
 >    con IA. Anotado, sin empezar; va justo después de `F36`.** Bloque debajo
 >    del de `F36`.
 > 8. **`CATALOGO-CHOQUE-001` (14/10): dos catálogos que comparten archivo.
->    Anotado, sin empezar; va después de commitear `F36`.** Bloque debajo del
->    de `F37`.
+>    Anotado, sin empezar; `F36` ya está commiteado y se puede empezar.**
+>    Bloque debajo del de `F37`.
+> 9. **`F38-LISTA-MODELOS-001` (14/10): buscador, orden y grupos en el
+>    selector de modelo. Construido y revisado, sin commitear y sin verse en
+>    pantalla; Luxy ya está reconstruida, falta mirarlo (`LA-064`, paso
+>    0).** Bloque justo debajo del de `F36`.
+> 10. **`F39-ESFUERZO-SELECTORES-001` (14/10): elegir el razonamiento o el
+>    esfuerzo en todos los sitios donde se elige un modelo. Anotado, sin
+>    empezar.** Bloque justo debajo del de `F38`.
+> 11. **`F40-FOTO-NUEVA-001` (14/10): una petición de foto que no nombra una
+>    existente genera una nueva, y el reenvío enseña qué imagen era.
+>    Construido y revisado, sin commitear y sin verse; `blocked` a la
+>    espera de reconstruir (`LA-070`). Ningún paso `in_progress`.** Bloque
+>    justo debajo del de `F39`.
 >
 > `KIMI-K3-EXPERIMENT-001`, al final del archivo, está **abandonado**, no en
 > curso. No lo retomes sin que Daniel lo pida.
 
 ## F36-RAZONAMIENTO-001 — elegir razonamiento y nivel en NanoGPT (2026-10-13)
 
-Estado: **`blocked` — Claude, 2026-10-13. Construido, revisado y sin
-commitear; a la espera de `LA-064`, que es de Daniel.** Decisión: `D-111`.
+Estado: **`blocked` — Claude, 2026-10-13. Construido y revisado; commiteado
+por Daniel el 14/10 en `ec7ba0d`. A la espera de `LA-064`, que es de
+Daniel.** Decisión: `D-111`.
 
 Daniel, con NanoGPT ya instalada (`PROVEEDORES-006`): «haz los cambios de
 código que sean necesarios para poder utilizar perfectamente el thinking y
@@ -141,9 +154,18 @@ demás proveedores no cambian ni un byte de su cuerpo (`D-098`); y
 - el registro apunta `reasoningSent`, `outputCap` y `reasoningVerdict` de cada
   llamada.
 
-**Lo que NO está hecho:** ninguna llamada real a NanoGPT, nada visto en la
-ventana, y la Luxy abierta sigue siendo la versión anterior. El criterio de
-aceptación sólo está cumplido en las pruebas automáticas.
+**Lo que NO está hecho:** nada visto en la ventana, y la Luxy abierta sigue
+siendo la versión anterior. El criterio de aceptación sólo está cumplido en
+las pruebas automáticas. Las primeras llamadas reales a NanoGPT (14/10) se
+hicieron con la versión anterior, sin ajustes por modelo: ver `LA-063`.
+
+**Encontrado en uso real (14/10), sin arreglar:** con NanoGPT,
+`reasoningVerdict` sale siempre `no_data` aunque llegan los tokens. El
+ensamblador (`apps/agent/src/providers/sse.ts`, ~línea 337) sólo da por
+recibido el consumo final en un fragmento con `choices` vacío, que es la forma
+de OpenAI; NanoGPT lo manda en otro, con `choices`. Afecta al veredicto y a
+`isSoftTerminal`. Arreglarlo exige no confundir el consumo acumulado que
+algunos proveedores mandan en cada fragmento: con prueba, en un paso propio.
 
 **Lo que decide Daniel:** si `D-003` alcanza a los modelos de Anthropic y de
 OpenAI que revende NanoGPT. Hasta entonces no se usan.
@@ -151,6 +173,156 @@ OpenAI que revende NanoGPT. Hasta entonces no se usan.
 **Siguiente paso exacto:** `LA-064`. Empieza cerrando Luxy y reconstruyendo
 con `npm.cmd run build`; con `desktop:dev` la prueba no vale. Después,
 `F37-FICHAS-001`.
+
+## F38-LISTA-MODELOS-001 — buscador, orden y grupos en el selector de modelo (2026-10-14)
+
+Estado: **`blocked` — Claude, 2026-10-14. Construido y revisado en el flujo
+`wf_e6733667-fa8`, sin commitear y sin verse en pantalla; a la espera de
+reconstruir (`LA-064`).**
+
+Daniel, buscando `ateron/gemma-4-dark-thoughts-v2-31b` en Privado: la lista
+de NanoGPT es «TAN larga que ni veo ese modelo, porque encima salen
+desordenados, no veo ningún tipo de orden/agrupación, cuando deberían haber
+ambas cosas», y «también podría haber un buscador».
+
+Observado en el código: el selector de Privado (`Vault.tsx`) es un `<select>`
+que pinta `providerModels` en el orden en que llegan, con `displayName`, que
+para un modelo detectado es el `apiModel`. NanoGPT sirve unos 650; 515 de los
+644 guardados llevan prefijo de fabricante (`deepseek/`, `TheDrummer/`…). Ese
+modelo, además, no estaba en el catálogo guardado (13/10, 13:03): NanoGPT lo
+añadió después, y se arregla con «Actualizar modelos».
+
+Criterio de aceptación: con muchos modelos, el selector tiene buscador
+(varias palabras, sin distinguir mayúsculas ni acentos), orden alfabético
+natural y grupos por fabricante; el modelo elegido no desaparece nunca de la
+lista; con pocos modelos la pantalla no cambia; la lógica es una función pura
+con pruebas; y lint, typecheck y pruebas en verde.
+
+**Lo construido:**
+
+- `apps/desktop/src/renderer/model-picker.ts`, lógica pura con pruebas: desde
+  40 modelos (`LONG_MODEL_LIST`), orden natural en español (las variantes con
+  «:», como `:thinking`, justo detrás de su base), grupos por el prefijo antes
+  de la primera «/» sin distinguir mayúsculas, un grupo «Con ajustes propios»
+  arriba con los modelos que tienen ajustes en «Ajustes por modelo», y
+  buscador por palabras sin mayúsculas ni acentos que busca en lo que enseña
+  cada opción. El elegido no desaparece nunca (`keepChosen`). Por debajo de
+  40, la lista sale como siempre.
+- `apps/desktop/src/renderer/ui/ModelPicker.tsx`: con lista corta, el mismo
+  `<select>` de antes; con lista larga, un campo de búsqueda, el `<select>`
+  con `<optgroup>` y una línea de estado debajo («Coinciden N de M»). Intro o
+  ↓ en el buscador abren la lista.
+- Se usa en Privado (conversación y «Probar la vista de un modelo») y en el
+  Laboratorio (modelos A y B). En Conversaciones, las sugerencias salen
+  ordenadas. «Comprobar modelos con esta conversación» y el «Catálogo real»
+  de Modelos siguen sin buscador: quedan fuera de este paso.
+- Con NanoGPT, la línea de `F36` (nivel y tope efectivos) pasa a ir dentro
+  del campo Modelo, para no quedar debajo de «Proyecto».
+- La guarda `renderer-effect-deps.test.ts` no veía los hooks partidos en
+  varias líneas con coma final (veía 96 de 182 listas de dependencias); ahora
+  los ve todos, y no esconde ninguna infracción.
+
+Medido en solo lectura con el catálogo guardado real de NanoGPT (646
+modelos): 55 grupos; «gemma dark» da 5 resultados, entre ellos el de Ateron;
+construir la lista tarda unos 2-4 ms y filtrar menos de 0,4 ms por tecla.
+
+**Lo que NO está hecho:** nada visto en la ventana: el aspecto de los grupos
+en el desplegable nativo, el buscador sobre el fondo oscuro, que Intro o ↓
+abran la lista, y la línea de `F36` dentro del campo Modelo.
+
+**Siguiente paso exacto:** el paso 0 de `LA-064` (comprobar la lista al
+reconstruir).
+
+## F39-ESFUERZO-SELECTORES-001 — razonamiento o esfuerzo donde se elige el modelo (2026-10-14)
+
+Estado: **anotado, sin empezar.** Daniel, el 14/10, al no encontrar el nivel
+de razonamiento en Privado: «lo suyo es que puedas cambiar el
+razonamiento/esfuerzo en todas partes donde puedas elegir el modelo», y «ya lo
+haremos, déjalo anotado».
+
+Hoy el nivel de un proveedor HTTP sólo se elige en Conexiones → «Ajustes por
+modelo» (`D-111`), y Privado sólo enseña una línea de lectura. El «Esfuerzo»
+de Claude y Codex (`D-082`) sí sale junto al modelo, pero sólo para ellos.
+
+Sitios donde se elige un modelo (lectura de `F38`): Privado (conversación),
+«Probar la vista de un modelo», «Comprobar modelos con esta conversación»,
+el Laboratorio (A y B), Conversaciones (A y B) y Trabajos («Modelo exacto»).
+
+Lo que hay que decidir al diseñarlo, sin decidir todavía:
+
+- Si el selector cambia el ajuste guardado del modelo (lo que propuso Claude:
+  así el registro y la línea de Privado siguen cuadrando, y vale para todos
+  los turnos de ese modelo) o vale sólo para esa petición, como el esfuerzo
+  de los CLI.
+- `D-082` no guarda el esfuerzo de Claude y Codex porque una elección cara se
+  volvería a cobrar sola; `D-107` y `D-111` sí lo guardan para los modelos
+  HTTP. Juntarlos en un mismo control obliga a elegir una de las dos reglas,
+  o a decir en pantalla cuál aplica.
+- Qué enseña el selector para un modelo sin niveles declarados o de la tabla
+  de `D-107`: las mismas opciones que Conexiones (`reasoningChoicesFor`).
+
+**Siguiente paso exacto:** ninguno hasta que Daniel lo pida; va después de
+probar `LA-064`.
+
+## F40-FOTO-NUEVA-001 — pedir una foto genera una nueva, y el reenvío se ve (2026-10-14)
+
+Estado: **`blocked` — Claude, 2026-10-14. Construido y revisado en el flujo
+`wf_86df134a-914`, sin commitear y sin verse en pantalla; a la espera de
+reconstruir y de `LA-070`.**
+
+Dos veces hoy, con Lía en `deepseek/deepseek-v4-flash-0731`, el texto
+describía una foto nueva y el bloque de imagen reenviaba una vieja: con
+«Pásame otra foto igual» y con «¿Me pasas una foto?». Daniel: «Ni debería
+reenviarme una ya creada, ni puedo ver la foto». Privado sólo dice «Te ha
+reenviado una imagen que ya tenía… Está abajo, con el resto de archivos».
+
+Observado: las instrucciones de `vault-image-request.ts` deciden por
+determinantes (`D-086`), y una petición con artículo indefinido («una foto»)
+o «otra igual» no está en ninguna de las dos listas.
+
+Criterio de aceptación: una petición que no nombra una imagen existente pide
+generar, sin romper ningún «paso de verdad» anterior; el aviso de reenvío
+enseña qué imagen se reenvió; pruebas que fallan antes y pasan después; lint,
+typecheck y pruebas en verde.
+
+**Lo construido:**
+
+- `packages/shared/src/vault-image-gate.ts`: `asksForNewImage` decide, por
+  el mensaje de Daniel, si pide una foto sin señalar ninguna guardada
+  («¿me pasas una foto?», «una nueva», «una parecida», «otra foto»…) y
+  descarta las que sí señalan una («la de antes», «la que me hiciste»,
+  «guardada», «no la veo»…), y los anuncios a futuro («mañana te hago
+  una»). Con tablas de casos en `vault-image-gate.fixture.ts`.
+- Cuando es así, el bloque de imagen lleva una pista de ese turno:
+  `VAULT_IMAGE_NEW_REQUEST_NOTICE` («EN ESTE MENSAJE él no señala ninguna
+  de esas imágenes: si te pide una, GENÉRALA; no reenvíes»). El bloque fijo
+  gana «¿me pasas una foto?» y «una parecida» entre las que piden generar,
+  y la línea b) deja de decir «Cuesta créditos». «otra igual» queda fuera
+  del bloque fijo a propósito: tras un fallo de imagen significa la misma.
+  Los «pasos de verdad» anteriores siguen resueltos igual (revisados uno a
+  uno).
+- La puerta de imagen abre también con «una parecida» o «una igual» justo
+  después de una imagen; antes cerraba y sólo quedaba reenviar.
+- Privado enseña la imagen del turno, nueva o reenviada, debajo de su aviso
+  (`TurnImage`, con `previewMedia`), y la lista de archivos queda debajo.
+  Al cambiar de conversación o tras el candado no se descifra la imagen de
+  otro turno.
+- Registro: `imagenPistaNueva` en «prompt privado compuesto», `imagenVia`
+  en «turno privado terminado» y «reenvio pese a pedir una nueva» cuando el
+  modelo reenvía igualmente. Sólo cuenta, no veta.
+
+**Lo que decide Daniel (sin hacer, aplazado por la crítica):** la línea de
+`D-077` «Si dudas de cual de la lista mandar, manda una: elegir mal es mejor
+que no mandar nada» sigue empujando a reenviar en los turnos sin pista.
+Acotarla («si te señala una y dudas…») cambia una decisión: necesita su sí y
+una `D-112`.
+
+**Lo que NO está hecho:** nada visto en la ventana ni probado con el modelo
+real; ninguna prueba fija qué elige el modelo, sólo lo que se le dice. Fuera
+de este paso: `MediaViewer` sigue llamando «demasiado grande» a un fallo de
+lectura, y borrar una conversación deja el aviso de su último turno.
+
+**Siguiente paso exacto:** reconstruir y `LA-070`.
 
 ## F37-FICHAS-001 — fichas de pasarela en pantalla y detección con IA (2026-10-13)
 
@@ -207,9 +379,9 @@ ficha de NanoGPT: de una tabla en `reasoning-control.ts` a la configuración.
 
 ## CATALOGO-CHOQUE-001 — dos catálogos que comparten archivo (2026-10-14)
 
-Estado: **anotado, sin empezar.** Va después de commitear
-`F36-RAZONAMIENTO-001`, porque toca `catalog-refresh.ts`, que hoy sólo existe
-sin commitear. Daniel, el 14/10: «déjalo apuntado a las tareas pendientes».
+Estado: **anotado, sin empezar.** Toca `catalog-refresh.ts`, de
+`F36-RAZONAMIENTO-001`, que ya está commiteado en `ec7ba0d`. Daniel, el 14/10:
+«déjalo apuntado a las tareas pendientes».
 
 El defecto, anterior a `F36` y encontrado en su revisión: `snapshotPath`
 (`apps/desktop/src/main/catalog-store.ts`) guarda el catálogo de un proveedor
@@ -235,10 +407,10 @@ Criterio de aceptación: una prueba que falle hoy con la pareja `http-x` / `x`
 y pase con el arreglo; los catálogos ya guardados se siguen leyendo; y
 `npm run check` en verde.
 
-**Siguiente paso exacto:** commitear `F36` (lo autoriza Daniel) y entonces
-empezar este paso. Hay además una tarjeta de tarea en Claude Code con el
-mismo encargo; lanzarla antes del commit no sirve, porque arranca en una
-copia limpia del repositorio sin esos archivos.
+**Siguiente paso exacto:** empezar este paso cuando Daniel lo pida. Hay
+además una tarjeta de tarea en Claude Code con el mismo encargo, que arranca
+en una copia aparte del repositorio: si se usa, al unirla se renumera lo que
+choque (regla de `CLAUDE.md`).
 
 ## DOCS-DUPLICADOS-001 — cinco números de `LA` repetidos (2026-10-14)
 

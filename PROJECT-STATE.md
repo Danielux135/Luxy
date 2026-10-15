@@ -193,9 +193,17 @@ Electron. La bóveda sigue sin copia.**
 > tiene su ajuste propio. El catálogo guarda lo que declara cada modelo, y un
 > refresco no pisa uno detallado con uno simple ni con uno vacío. Privado
 > enseña, bajo los selectores, el nivel y el tope que se van a usar.
-> **Implementado, revisado y sin commitear. Sin ninguna llamada real a
-> NanoGPT y sin verse en pantalla**: `LA-064`. La Luxy abierta sigue siendo
-> la versión anterior hasta que se reconstruya.
+> **Implementado, revisado y commiteado (`ec7ba0d`). Sin verse en
+> pantalla**: `LA-064`. La Luxy abierta sigue siendo la versión anterior
+> hasta que se reconstruya. Las primeras llamadas reales a NanoGPT (14/10)
+> funcionaron por `https://nano-gpt.com/api/v1`; `api.nano-gpt.com` estaba
+> caída (`LA-063`).
+
+> **`F38-LISTA-MODELOS-001` (2026-10-14): buscador, orden y grupos en el
+> selector de modelo** de Privado, «Probar la vista de un modelo» y el
+> Laboratorio, a partir de 40 modelos; por debajo, todo sigue igual.
+> **Implementado y revisado, sin commitear y sin verse en pantalla**: paso 0
+> de `LA-064`.
 
 > **`F33-RECUERDO-ENTERO-001` (`D-105`, quinta ronda, 2026-09-28): con la
 > casilla «Pasarle la memoria de sus dos últimas conversaciones» le llega la

@@ -25,6 +25,26 @@
 > cabecera `## LA-NNN` aquí o `## D-NNN` en `DECISIONS.md`. Un número nuevo
 > sigue al último del archivo (hoy, `LA-069`).
 
+## LA-070 — probar que pedir una foto genera una nueva y que el reenvío se ve
+
+Estado: **`pending` — abierta el 2026-10-14.** Comprueba `F40-FOTO-NUEVA-001`.
+Necesita reconstruir Luxy (cerrarla desde el icono de la bandeja; la X sólo
+la minimiza) y volver a abrirla.
+
+1. En una conversación de Lía que ya tenga fotos, escribe «¿Me pasas una
+   foto?». Esperado: genera una nueva, no reenvía una vieja, y la imagen
+   sale debajo del aviso, en el sitio del mensaje.
+2. Justo después, «una parecida». Esperado: genera otra nueva.
+3. Pide una vieja a propósito: «vuelve a mandarme la de antes». Esperado:
+   la reenvía, y el aviso enseña cuál es debajo.
+4. En Registros, cada turno de foto apunta `imagenVia` (`generar` o
+   `reenvio`), y `imagenPistaNueva` en «prompt privado compuesto». Si
+   aparece «reenvio pese a pedir una nueva», apunta la hora: es el modelo
+   desobedeciendo la pista.
+
+Evidencia a devolver: qué hizo en cada paso y, si reenvió cuando no debía,
+la frase exacta que escribiste.
+
 ## LA-064 — probar el nivel de razonamiento y el tope por modelo en NanoGPT
 
 Estado: **`pending` — abierta el 2026-10-13.** Es la primera prueba real de
@@ -38,8 +58,10 @@ según el nivel y si el tope por modelo llega. Nada de eso está medido.
 
 1. Apuntar el saldo que marca el panel de NanoGPT. Es el único freno: el
    «Presupuesto diario» de Luxy no cuenta nada en un proveedor HTTP.
-2. Cerrar Luxy, reconstruir y volver a abrirla. En la carpeta del
-   repositorio:
+2. **Hecho el 14/10 a las 11:24**: Luxy reconstruida y abierta con la
+   versión nueva. Si hiciera falta repetirlo: cerrar Luxy desde su icono de
+   la bandeja (la X sólo la minimiza), reconstruir y volver a abrirla. En la
+   carpeta del repositorio:
 
    ```powershell
    npm.cmd run build
@@ -54,6 +76,17 @@ según el nivel y si el tope por modelo llega. Nada de eso está medido.
 
 **Los pasos**
 
+0. **La lista de modelos (`F38-LISTA-MODELOS-001`).** Privado → Proveedor
+   `nanogpt`. Encima del selector de modelo tiene que salir un campo de
+   búsqueda.
+   - Escribe `gemma dark`: debe decir cuántos coinciden y dejar en la lista
+     sólo esos. Intro o ↓ abren la lista.
+   - Con el campo vacío, la lista sale en orden alfabético y con cabeceras
+     por fabricante (`deepseek`, `TheDrummer`…).
+   - El modelo elegido no debe cambiar ni desaparecer al buscar.
+   - Con un proveedor de pocos modelos (Groq, por ejemplo) todo debe seguir
+     como antes, sin buscador.
+   - Apunta cualquier cosa que se vea mal: aún no lo ha visto nadie.
 1. Conexiones → tarjeta de NanoGPT → «Ajustes por modelo» → «Añadir modelo».
    Al abrirse el editor aparece el botón «Actualizar modelos de este
    proveedor» (sin ningún ajuste guardado y con el editor cerrado no sale):
@@ -82,7 +115,10 @@ según el nivel y si el tope por modelo llega. Nada de eso está medido.
    - Esperado: `reasoningSent: reasoning_effort`, `outputCap: 16384` y
      `reasoningVerdict: visible` (o `counted`, si NanoGPT cuenta el
      razonamiento sin enseñarlo). Si dice `not_seen`, el campo viajó y el
-     modelo no razonó: también es un resultado.
+     modelo no razonó: también es un resultado. **Ojo (14/10):** sin
+     razonamiento visible, hoy sale `no_data` con NanoGPT por un fallo
+     conocido (ver el bloque `F36` de `CURRENT-TASK.md`); entonces lo que
+     cuenta es `reasoningChars` (mayor que 0 = razonó y se vio).
 5. Volver al ajuste del modelo, cambiar a «Sin razonar», y repetir los pasos 3
    y 4 con un mensaje parecido.
    - Esperado: `reasoningSent: reasoning_effort` otra vez (lo que viaja ahora
@@ -119,6 +155,22 @@ Estado: **`pending` — abierta el 2026-10-13. Pasos 1 y 2 hechos ese día a las
 11:02 (hora local); el 3 y el 4 se hacen dentro de `LA-064`** (pasos 1 y 7),
 con la versión reconstruida. Daniel cargó 5,00 $ de saldo en NanoGPT y pidió
 dejarla instalada en Luxy (`PROVEEDORES-006`).
+
+**14/10: primeras llamadas reales, y cambio de URL base.** Con la versión
+anterior, `deepseek/deepseek-v4-flash-0731` contestó a las 10:38 en 3 s.
+Desde las 10:42, `https://api.nano-gpt.com` devolvió 503 sin cuerpo a los
+~37 s a todo, con cualquier modelo y también sin clave, desde este equipo y
+desde otra red; `https://nano-gpt.com/api/v1` contestaba al instante. Daniel
+cambió la URL base a `https://nano-gpt.com/api/v1` a las 11:10 y puso una
+clave nueva: la anterior quedó escrita en la conversación con la IA al
+pegar la ventana de PowerShell. **Falta confirmar que borró la anterior en
+NanoGPT.** Con la URL nueva, el 0731 contestó en 1,3 s, sin razonar (cero
+caracteres de razonamiento) y NanoGPT ya informa de los tokens, que por
+`api.` salían a 0. Siguió una escena de rol adulto sin negarse y, a
+petición directa, la narró de forma explícita, en español natural (11:27,
+ya con la versión nueva: 2 s hasta la primera palabra, 8,6 s en total, 2.784
+tokens de entrada y 1.161 de salida, sin razonar). Si `api.` vuelve, sigue
+siendo la que NanoGPT recomienda para peticiones largas.
 
 Motivo: es la primera pasarela de pago del expediente. Sirve DeepSeek y
 afinados de rol por token, con contrato `chat completions`, y entra por
