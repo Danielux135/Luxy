@@ -739,6 +739,28 @@ body {
   margin: 5px 0 0;
 }
 
+/* el selector de modelo con buscador (`ModelPicker`, F38). En una fila va en
+   la suya y a todo el ancho: un <select> mide lo que su opcion mas larga, y al
+   filtrar encogia —y con el la caja en la que se estaba escribiendo— con cada
+   tecla. Sin `min-width`: con la ventana a su ancho minimo desbordaba */
+.row > .field:has(> .model-picker) {
+  flex: 1 1 100%;
+}
+
+/* las mismas propiedades que el resto de cajas, solo aqui: el buscador del
+   historial de Conversaciones sigue como estaba */
+.model-picker > input[type='search'] {
+  width: 100%;
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--text);
+  background: var(--void);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  padding: 9px 11px;
+  margin-bottom: 6px;
+}
+
 input[type='text'],
 input[type='url'],
 input[type='password'],

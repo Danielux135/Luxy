@@ -31,9 +31,12 @@ function fuentes(directory: string): string[] {
  * los arrays de dependencias: el ultimo argumento de una llamada, `, [...])`.
  *
  * Antes solo reconocia `}, [`, el final de un efecto escrito con llaves, y se le
- * escapaban `useMemo(() => x, [vault])` y `useCallback(fn, [vault])`.
+ * escapaban `useMemo(() => x, [vault])` y `useCallback(fn, [vault])`. Y hasta
+ * F38 exigia el `)` justo detras del `]`: prettier, al partir una llamada en
+ * varias lineas, pone una coma final (`[vault.setComposer],\n  );`), y la
+ * guarda no veia ninguna de esas.
  */
-const DEPENDENCIAS = /,\s*\[([^\]]*)\]\s*\)/g;
+const DEPENDENCIAS = /,\s*\[([^\]]*)\]\s*,?\s*\)/g;
 /** `vault` suelto; `vault.algo` es un valor concreto y no cambia en cada render */
 const VAULT_SUELTO = /(^|[^\w.])vault(?![\w.])/;
 
@@ -42,7 +45,9 @@ function effectsDependingOnVault(source: string): number[] {
   const lines: number[] = [];
   for (const match of source.matchAll(DEPENDENCIAS)) {
     if (VAULT_SUELTO.test(match[1] ?? '')) {
-      lines.push(source.slice(0, match.index).split('\n').length);
+      // la linea del `[`: partida en varias, la coma que lo precede va arriba
+      const array = match.index + match[0].indexOf('[');
+      lines.push(source.slice(0, array).split('\n').length);
     }
   }
   return lines;
@@ -113,6 +118,11 @@ describe('la pantalla no se relee sola', () => {
     // y los que no terminan en llave
     expect(effectsDependingOnVault('const x = useMemo(() => vault.turns, [vault]);')).toEqual([1]);
     expect(effectsDependingOnVault('const f = useCallback(leer, [vault]);')).toEqual([1]);
+    // y los que prettier parte en varias lineas, que llevan coma final: se
+    // senala la linea del array, no la de la coma que lo precede
+    const partida = 'const f = useCallback(\n  (m) => vault.x(m),\n  [vault],\n);';
+    expect(effectsDependingOnVault(partida)).toEqual([3]);
+    expect(effectsDependingOnVault(partida.replace('[vault]', '[vault.x]'))).toEqual([]);
   });
 
   it('y caza una flecha o una funcion suelta en lo que devuelve useVault', () => {

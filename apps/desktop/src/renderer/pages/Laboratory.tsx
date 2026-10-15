@@ -13,7 +13,7 @@ import {
   type StudioJobCreateRequest,
   type StudioMachine,
 } from '@luxy/shared';
-import { useCallback, useEffect, useState, type JSX } from 'react';
+import { useCallback, useEffect, useMemo, useState, type JSX } from 'react';
 import { createControlledEvaluationPair } from '../evaluation-comparison.js';
 import { assessModelEvaluationRecommendation } from '../evaluation-recommendation.js';
 import {
@@ -35,6 +35,8 @@ import {
 } from '../evaluation-run-policy.js';
 import { executionChoices, providerForModel } from '../../shared/model-selection.js';
 import { Empty, Field, Notice, Panel, Readout, Tag, type Tone } from '../ui/primitives.js';
+import { ModelPicker } from '../ui/ModelPicker.js';
+import { isLongModelList } from '../model-picker.js';
 import type { ConfigSummary } from '../useConfig.js';
 import { useDetectedCatalog } from '../useCatalog.js';
 
@@ -346,9 +348,25 @@ export function LaboratoryPage({ summary }: { summary: ConfigSummary }): JSX.Ele
   // nueva el origen ES el ejecutor, asi que eso elegia en silencio cual de las
   // cuatro conexiones de Daniel a AI Horde pagaba la prueba, y bloqueaba el
   // modelo entero si la que caia primera estaba sin clave
-  const compatibleModels = executionChoices(
-    models.filter((model) => modelDeclaresEvaluationCapabilities(model, evaluation)),
-    machine?.providers ?? [],
+  //
+  // Memoizado porque el selector ordena y agrupa esta lista (F38). La clave y
+  // no el array: con una prueba en marcha las maquinas se releen cada 5 s y
+  // llega un array nuevo con lo mismo
+  const machineProviders = machine?.providers ?? [];
+  const machineProvidersKey = machineProviders.join(',');
+  const compatibleModels = useMemo(
+    () =>
+      executionChoices(
+        models.filter((model) => modelDeclaresEvaluationCapabilities(model, evaluation)),
+        machineProviders,
+      ),
+    [models, evaluation, machineProvidersKey],
+  );
+  // lo que se lee en cada opcion, y tambien lo que se busca: quien ejecuta es lo
+  // unico que distingue cuatro opciones con el mismo nombre
+  const modelOptionLabel = useCallback(
+    (model: ModelDefinition): string => evaluationOptionLabel(model, machineProviders),
+    [machineProvidersKey],
   );
   const selectedModel =
     compatibleModels.find((model) => model.id === modelId) ?? compatibleModels[0] ?? null;
@@ -363,6 +381,10 @@ export function LaboratoryPage({ summary }: { summary: ConfigSummary }): JSX.Ele
       (model) => model.id !== selectedModel?.id && model.apiModel !== selectedModel?.apiModel,
     ) ??
     null;
+  const secondChoices = useMemo(
+    () => compatibleModels.filter((model) => model.id !== selectedModel?.id),
+    [compatibleModels, selectedModel?.id],
+  );
   // quien lo ejecuta depende de la maquina elegida: sin ella no hay respuesta
   const provider = evaluationProvider(selectedModel, machine?.providers ?? []);
   const evidence = aggregateModelEvaluationEvidence(history);
@@ -586,40 +608,51 @@ export function LaboratoryPage({ summary }: { summary: ConfigSummary }): JSX.Ele
             label={executionMode === 'comparison' ? 'Modelo A compatible' : 'Modelo compatible'}
             hint="Filtrado por capacidades declaradas; todavia no demuestra que funcionen."
           >
-            <select
-              value={selectedModel?.id ?? ''}
-              disabled={compatibleModels.length === 0}
-              onChange={(event) => setModelId(event.target.value)}
-            >
-              {compatibleModels.length === 0 ? (
+            {compatibleModels.length === 0 ? (
+              <select value="" disabled>
                 <option value="">Sin modelos declarados compatibles</option>
-              ) : (
-                compatibleModels.map((model) => (
-                  <option key={model.id} value={model.id}>
-                    {evaluationOptionLabel(model, machine?.providers ?? [])}
-                  </option>
-                ))
-              )}
-            </select>
+              </select>
+            ) : (
+              // la lista la recortan las capacidades de la prueba, no el
+              // catalogo guardado: mandar a actualizarlo seria una pista falsa.
+              // La `key` vacia la busqueda al cambiar de prueba
+              <ModelPicker
+                key={evaluation.id}
+                models={compatibleModels}
+                value={selectedModel?.id ?? ''}
+                valueField="id"
+                onChange={setModelId}
+                optionLabel={modelOptionLabel}
+                emptyOption={null}
+                scope="compatible con esta prueba"
+                catalogHint={false}
+                label={executionMode === 'comparison' ? 'Modelo A compatible' : 'Modelo compatible'}
+              />
+            )}
           </Field>
           {executionMode === 'comparison' && (
             <Field
               label="Modelo B compatible"
               hint="Debe ser un modelo exacto distinto y estar disponible en la misma maquina."
             >
-              <select
+              <ModelPicker
+                key={evaluation.id}
+                models={secondChoices}
                 value={selectedSecondModel?.id ?? ''}
+                valueField="id"
+                onChange={setSecondModelId}
+                optionLabel={modelOptionLabel}
+                emptyOption={null}
+                // su lista es la de A sin el elegido: buscar el nombre de A no
+                // lo encuentra aqui, y «ningun compatible» seria falso
+                scope="compatible con esta prueba, aparte del modelo A,"
+                // por la misma razon tiene uno menos: con 40 compatibles A
+                // salia con buscador y B, con 39, sin el
+                long={isLongModelList(compatibleModels.length)}
+                catalogHint={false}
+                label="Modelo B compatible"
                 disabled={compatibleModels.length < 2}
-                onChange={(event) => setSecondModelId(event.target.value)}
-              >
-                {compatibleModels
-                  .filter((model) => model.id !== selectedModel?.id)
-                  .map((model) => (
-                    <option key={model.id} value={model.id}>
-                      {evaluationOptionLabel(model, machine?.providers ?? [])}
-                    </option>
-                  ))}
-              </select>
+              />
             </Field>
           )}
         </div>

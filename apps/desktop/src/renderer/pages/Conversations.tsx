@@ -32,6 +32,7 @@ import {
 } from '../conversation.js';
 import { useConversations } from '../useConversations.js';
 import { modelsForProvider } from '../../shared/model-selection.js';
+import { orderedModelNames } from '../model-picker.js';
 import { useDetectedCatalog } from '../useCatalog.js';
 import { preferredMachineForProject } from '../project-context.js';
 import { ProjectScopeBar } from '../ui/ProjectScopeBar.js';
@@ -80,7 +81,12 @@ function modelSuggestions(
   // familia deja sin sugerencias a todo proveedor registrado con nombre propio
   // —`mistral`, `groq`, `ovh-nemo`, `horde-*`—, porque sus modelos no forman
   // ninguna de nuestras familias. El desplegable salia vacio sin decir por que.
-  return modelsForProvider(detectedModels, provider, registered).map((model) => model.apiModel);
+  //
+  // Ordenadas como el selector de Privado cuando son muchas (F38). Un datalist
+  // no admite grupos y ya filtra al escribir: solo falta el orden
+  return orderedModelNames(
+    modelsForProvider(detectedModels, provider, registered).map((model) => model.apiModel),
+  );
 }
 
 function useMachineSelection(
@@ -316,6 +322,16 @@ export function ConversationsPage({
   const recommendation = useMemo(
     () => recommendConversationTarget(conversations.history, providers, projectAlias, message),
     [conversations.history, message, projectAlias, providers],
+  );
+  // memoizadas: la pagina se repinta con cada tecla del mensaje, y con cientos
+  // de modelos ordenarlas dos veces por tecla ya se nota
+  const suggestionsA = useMemo(
+    () => modelSuggestions(providerA, summary, detectedModels, providers),
+    [providerA, summary, detectedModels, providers],
+  );
+  const suggestionsB = useMemo(
+    () => modelSuggestions(providerB, summary, detectedModels, providers),
+    [providerB, summary, detectedModels, providers],
   );
   const sameTarget =
     compare &&
@@ -717,7 +733,7 @@ export function ConversationsPage({
                         spellCheck={false}
                       />
                       <datalist id="conversation-model-a">
-                        {modelSuggestions(providerA, summary, detectedModels, providers).map((model) => (
+                        {suggestionsA.map((model) => (
                           <option key={model} value={model} />
                         ))}
                       </datalist>
@@ -747,7 +763,7 @@ export function ConversationsPage({
                           spellCheck={false}
                         />
                         <datalist id="conversation-model-b">
-                          {modelSuggestions(providerB, summary, detectedModels, providers).map((model) => (
+                          {suggestionsB.map((model) => (
                             <option key={model} value={model} />
                           ))}
                         </datalist>

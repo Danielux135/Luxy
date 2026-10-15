@@ -4,8 +4,10 @@
 // pantalla no muestra NADA de su contenido. Ni titulos, ni recuentos, ni "tu
 // ultima conversacion fue el martes". No es que se oculte: es que el renderer
 // no lo tiene, porque el proceso principal no puede descifrarlo sin la llave.
-import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { Empty, Explica, Field, Notice, Panel, Readout, Skeleton, Tag } from '../ui/primitives.js';
+import { ModelPicker } from '../ui/ModelPicker.js';
+import { isLongModelList } from '../model-picker.js';
 import {
   describeWhen,
   groupConversationsByCharacter,
@@ -58,7 +60,7 @@ import {
   backgroundAuxiliary,
   describeAuxiliaryFailure,
 } from '../vault-auxiliary.js';
-import { effectiveModelSettingsLine } from '../http-provider-config.js';
+import { effectiveModelSettingsLine, modelsWithOwnSettings } from '../http-provider-config.js';
 import type { ConfigSummary } from '../useConfig.js';
 import type { VaultErrorArea } from '../useVault.js';
 import {
@@ -143,6 +145,20 @@ const RECOVERY_KEY_LENGTH = 32;
 
 /** lo que se elige en el desplegable para escribir un modelo que no esta listado */
 const OTRO_MODELO = '::otro::';
+
+/**
+ * lo que se lee en una opcion del selector de modelo de un catalogo.
+ *
+ * «ve imágenes» va marcado aquí y no en un aviso aparte: describir una imagen
+ * necesita un modelo que sepa mirarla, y elegir uno que no lo hace gasta la
+ * llamada para nada. Sólo sale si la conexión lo declara: en silencio significa
+ * «no lo dice», no «no puede».
+ */
+function modelOptionLabel(definition: ModelDefinition): string {
+  return definition.capabilities.includes('image_input')
+    ? `${definition.displayName} · ve imágenes`
+    : definition.displayName;
+}
 
 /**
  * el modelo de un proveedor NATIVO —los CLI locales— como lista de verdad.
@@ -346,15 +362,38 @@ function ConversationPanel({
   // `providerCandidatesForModel`. Se le pasa la lista de proveedores en marcha
   // para que un modelo con un ejecutor mas exacto no se cuele aqui —el selector
   // de `mistral` ofrecia uno que solo sirve `ovh-nemo`—
-  const providerModels = modelsForProvider(models, provider, providers) as ModelDefinition[];
+  //
+  // Memoizado: Privado se repinta con cada tecla del mensaje y el selector
+  // ordena y agrupa esta lista. La clave y no el array: App.tsx entrega uno
+  // nuevo en cada render con los mismos proveedores
+  const providersKey = providers.join(',');
+  const providerModels = useMemo(
+    () => modelsForProvider(models, provider, providers) as ModelDefinition[],
+    [models, provider, providersKey],
+  );
   // cadena vacia = «el de la conexion». Es lo que hacia siempre, y ahora es una
   // eleccion visible en vez de la unica posibilidad.
   //
   // Y se comprueba que lo ejecute ESTE proveedor: el modelo se recuerda por
   // conversacion y viaja al cambiar de proveedor, asi que uno guardado puede no
   // existir para el proveedor actual. Mandarlo gasta la llamada y devuelve
-  // `unrecognized_model`
-  const model = modelForProvider(models, provider, composer.model, providers) ?? '';
+  // `unrecognized_model`. Contra la lista ENTERA, nunca contra lo que deja ver
+  // el buscador del selector: buscar no cambia lo elegido
+  const model = useMemo(
+    () => modelForProvider(models, provider, composer.model, providers) ?? '',
+    [models, provider, composer.model, providersKey],
+  );
+  // los que tienen ajustes propios en Conexiones suben arriba del selector: son
+  // los que se configuran a mano, y entre cientos quedaban perdidos
+  const ownSettings = useMemo(
+    () => modelsWithOwnSettings(summary.config, provider, summary.secrets.configured),
+    [summary.config, provider, summary.secrets.configured],
+  );
+  // estable para que el selector, que va con `memo`, no se repinte por tecla
+  const chooseModel = useCallback(
+    (elegido: string): void => vault.setComposer({ model: elegido }),
+    [vault.setComposer],
+  );
 
   // que esfuerzos tiene sentido ofrecer AQUI. Vacio = este proveedor no
   // entiende de esfuerzos, y entonces no se pinta nada: un selector que no
@@ -378,6 +417,11 @@ function ConversationPanel({
     model.length === 0 ? null : model,
     summary.secrets.configured,
   );
+  // con la lista larga el selector ocupa una linea entera de la fila, y lo que
+  // va debajo de la fila quedaba bajo «Proyecto», como si hablase de el: ahi
+  // la linea va dentro del campo, pegada al selector que describe. Con la corta
+  // sigue debajo de la fila, donde no descuadra los demas campos
+  const settingsInsideField = isLongModelList(providerModels.length);
 
   // con la confirmacion del enganche abierta no se envia: un turno en medio
   // dejaba su texto desfasado —«tambien sus N mensajes anteriores», «no tiene
@@ -723,23 +767,23 @@ function ConversationPanel({
                 label="Modelo"
                 hint="Sin elegir usa el de la conexión, que suele ser el mayor de la familia."
               >
-                <select
+                {/* con muchos modelos lleva buscador, orden y grupos; con pocos
+                    es el <select> de siempre. La `key` vacia la busqueda al
+                    cambiar de proveedor */}
+                <ModelPicker
+                  key={provider}
+                  models={providerModels}
                   value={model}
-                  onChange={(event) => vault.setComposer({ model: event.target.value })}
-                >
-                  <option value="">por defecto de la conexión</option>
-                  {providerModels.map((definition) => (
-                    <option key={definition.id} value={definition.apiModel}>
-                      {definition.displayName}
-                      {/* marcado aquí y no en un aviso aparte: describir una
-                          imagen necesita un modelo que sepa mirarla, y elegir
-                          uno que no lo hace gasta la llamada para nada. Sólo
-                          sale si la conexión lo declara: en silencio significa
-                          «no lo dice», no «no puede» */}
-                      {definition.capabilities.includes('image_input') ? ' · ve imágenes' : ''}
-                    </option>
-                  ))}
-                </select>
+                  valueField="apiModel"
+                  onChange={chooseModel}
+                  optionLabel={modelOptionLabel}
+                  emptyOption="por defecto de la conexión"
+                  pinned={ownSettings}
+                  scope={`de ${provider} en esta lista`}
+                />
+                {settingsInsideField && modelSettingsLine !== null && (
+                  <p className="field__hint">{modelSettingsLine}</p>
+                )}
               </Field>
             ) : (
               // los CLI locales no salen en /v1/models, asi que no hay catalogo
@@ -791,8 +835,9 @@ function ConversationPanel({
             </Field>
           </div>
           {/* de SOLO LECTURA: aqui se ve con que nivel y con que tope va a
-              contestar el modelo elegido, y donde se cambian. No es un mando */}
-          {modelSettingsLine !== null && (
+              contestar el modelo elegido, y donde se cambian. No es un mando.
+              Con la lista larga va dentro del campo de Modelo */}
+          {!settingsInsideField && modelSettingsLine !== null && (
             <p className="field__hint" style={{ margin: '-8px 0 12px' }}>
               {modelSettingsLine}
             </p>
@@ -3553,14 +3598,25 @@ function VisionBench({
   const model = vault.composer.visionModel ?? '';
   const setProvider = (value: string): void =>
     vault.setComposer({ visionProvider: value, visionModel: null });
-  const setModel = (value: string): void =>
-    vault.setComposer({ visionModel: value.length === 0 ? null : value });
+  // estable: el selector va con `memo`
+  const setModel = useCallback(
+    (value: string): void => vault.setComposer({ visionModel: value.length === 0 ? null : value }),
+    [vault.setComposer],
+  );
   const elegido = provider ?? conversationProvider;
-  const providerModels = modelsForProvider(models, elegido, providers) as ModelDefinition[];
+  // memoizados como en la conversacion: la clave y no el array de proveedores
+  const providersKey = providers.join(',');
+  const providerModels = useMemo(
+    () => modelsForProvider(models, elegido, providers) as ModelDefinition[],
+    [models, elegido, providersKey],
+  );
   // un modelo que ejecuta OTRO proveedor no existe para este: mandarlo gasta la
-  // llamada y devuelve `unrecognized_model`
-  const modelo =
-    modelForProvider(models, elegido, model.length === 0 ? null : model, providers) ?? '';
+  // llamada y devuelve `unrecognized_model`. Contra la lista entera, no contra
+  // lo que deja ver el buscador
+  const modelo = useMemo(
+    () => modelForProvider(models, elegido, model.length === 0 ? null : model, providers) ?? '',
+    [models, elegido, model, providersKey],
+  );
 
   // misma regla que en la conversacion: la lista depende del modelo, y un
   // esfuerzo que deje de estar soportado se suelta en vez de viajar y fallar
@@ -3606,15 +3662,21 @@ function VisionBench({
             label="Modelo"
             hint="Los marcados «ve imágenes» son los que la conexión declara con vista."
           >
-            <select value={modelo} onChange={(event) => setModel(event.target.value)}>
-              <option value="">por defecto de la conexión</option>
-              {providerModels.map((definition) => (
-                <option key={definition.id} value={definition.apiModel}>
-                  {definition.displayName}
-                  {definition.capabilities.includes('image_input') ? ' · ve imágenes' : ''}
-                </option>
-              ))}
-            </select>
+            {/* sin los de ajustes propios arriba: describir una imagen fija su
+                propio tope en la peticion, y ahi no valen como en la conversacion */}
+            <ModelPicker
+              key={elegido}
+              models={providerModels}
+              value={modelo}
+              valueField="apiModel"
+              onChange={setModel}
+              optionLabel={modelOptionLabel}
+              emptyOption="por defecto de la conexión"
+              scope={`de ${elegido} en esta lista`}
+              // el de la conversacion esta en la misma pagina: sin esto, un
+              // lector de pantalla leia dos «Buscar modelo» y dos «Modelo»
+              label="Modelo para probar la vista"
+            />
           </Field>
         ) : (
           // aqui no habia ni sugerencias: era una caja de texto a secas para un

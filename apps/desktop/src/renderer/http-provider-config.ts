@@ -900,6 +900,32 @@ export function effectiveModelSettingsLine(
   return describeEffectiveModelSettings(settings, entry.displayName);
 }
 
+/**
+ * los modelos con algun ajuste propio en «Ajustes por modelo» de ese proveedor
+ * HTTP, por su nombre exacto: los que el selector de Privado pone arriba.
+ *
+ * POR QUE: son los que se configuran a mano —el razonamiento de F36 es por
+ * modelo— y entre los cientos de un agregador quedaban repartidos.
+ *
+ * Vacio en los mismos casos en que `effectiveModelSettingsLine` no pinta nada:
+ * lo que no es de `providers.http`, la entrada apagada y la que no tiene su
+ * clave. Sin registrar, ese id puede servirlo la familia de una conexion, a la
+ * que estos ajustes no se aplican, y la cabecera diria algo falso (`D-093`).
+ * Distingue mayusculas, como el agente (`Object.hasOwn` en `samplingForModel`).
+ */
+export function modelsWithOwnSettings(
+  config: StoredAgentConfig | null,
+  providerId: string,
+  configuredSecrets: Readonly<Record<string, boolean>>,
+): ReadonlySet<string> {
+  const entry = config?.providers.http.find((candidate) => candidate.id === providerId);
+  // `=== true`, como en la linea de arriba: un nombre que falta da `undefined`
+  if (entry === undefined || !entry.enabled || configuredSecrets[entry.apiKeyEnv] !== true) {
+    return new Set();
+  }
+  return new Set(providerModelSettings(entry).map((row) => row.apiModel));
+}
+
 export function httpProviderToDraft(provider: HttpProviderConfig): HttpProviderDraft {
   return {
     id: provider.id,

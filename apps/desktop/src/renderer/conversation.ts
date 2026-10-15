@@ -143,7 +143,7 @@ export function groupConversations(jobs: StudioJob[]): ConversationSummary[] {
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
-function normalizedSearchText(value: string): string {
+export function normalizedSearchText(value: string): string {
   return value
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')

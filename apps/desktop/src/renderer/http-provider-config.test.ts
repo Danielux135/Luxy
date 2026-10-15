@@ -22,6 +22,7 @@ import {
   hostOfBaseUrl,
   HTTP_PROVIDER_PRESETS,
   isReasoningOrphan,
+  modelsWithOwnSettings,
   providerModelSettings,
   providerModelSettingsToDraft,
   providerModelSuggestions,
@@ -1304,5 +1305,61 @@ describe('la linea de Privado con el nivel y el tope de un proveedor HTTP', () =
         'de salida es de 8192 tokens, el del proveedor. Se cambian en Conexiones, en la tarjeta ' +
         'de Mi proveedor: «Ajustes por modelo» para este modelo, «Editar» para todo el proveedor.',
     );
+  });
+});
+
+// los que el selector de modelo de Privado pone arriba, en «Con ajustes propios»
+// (F38). Se mira lo mismo que en la linea de arriba: si el agente no registra
+// esa entrada, sus ajustes no se aplican y la cabecera diria algo falso
+describe('los modelos con ajustes propios de un proveedor HTTP', () => {
+  function configCon(http: HttpProviderConfig[]): StoredAgentConfig {
+    return storedAgentConfigSchema.parse({
+      machineName: 'portatil',
+      gatewayUrl: 'https://example.com',
+      providers: { http },
+    });
+  }
+
+  const CON_CLAVE = { LUXY_HTTP_NANOGPT_API_KEY: true };
+  const AJUSTES = {
+    modelSampling: { [FLASH]: { reasoningMode: 'high' } },
+    modelOutputCaps: { [CYDONIA]: 16384 },
+  };
+
+  it('junta los dos mapas, una vez cada modelo, y distingue mayusculas', () => {
+    const suyos = modelsWithOwnSettings(configCon([nanogpt(AJUSTES)]), 'nanogpt', CON_CLAVE);
+    expect([...suyos].sort()).toEqual([CYDONIA, FLASH].sort());
+    // el agente casa el nombre exacto (`Object.hasOwn`): otra grafia no es suya
+    expect(suyos.has('DeepSeek/deepseek-v4-flash')).toBe(false);
+
+    const enLosDos = configCon([
+      nanogpt({
+        modelSampling: { [FLASH]: { reasoningMode: 'high' } },
+        modelOutputCaps: { [FLASH]: 16384 },
+      }),
+    ]);
+    expect([...modelsWithOwnSettings(enLosDos, 'nanogpt', CON_CLAVE)]).toEqual([FLASH]);
+  });
+
+  it('solo cuenta la entrada que el agente registra: encendida y con su clave', () => {
+    const apagada = configCon([nanogpt({ ...AJUSTES, enabled: false })]);
+    expect(modelsWithOwnSettings(apagada, 'nanogpt', CON_CLAVE).size).toBe(0);
+
+    const encendida = configCon([nanogpt(AJUSTES)]);
+    expect(modelsWithOwnSettings(encendida, 'nanogpt', {}).size).toBe(0);
+    expect(
+      modelsWithOwnSettings(encendida, 'nanogpt', { LUXY_HTTP_NANOGPT_API_KEY: false }).size,
+    ).toBe(0);
+    // la clave de OTRA entrada no vale por la suya
+    expect(modelsWithOwnSettings(encendida, 'nanogpt', { LUXY_HTTP_GROQ_API_KEY: true }).size).toBe(
+      0,
+    );
+  });
+
+  it('nada para lo que no es una entrada de providers.http', () => {
+    const config = configCon([nanogpt(AJUSTES)]);
+    expect(modelsWithOwnSettings(null, 'nanogpt', CON_CLAVE).size).toBe(0);
+    expect(modelsWithOwnSettings(config, 'claude', CON_CLAVE).size).toBe(0);
+    expect(modelsWithOwnSettings(config, 'deepseek', CON_CLAVE).size).toBe(0);
   });
 });
