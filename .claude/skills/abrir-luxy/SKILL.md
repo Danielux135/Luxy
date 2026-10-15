@@ -30,7 +30,8 @@ Para traerla al frente sin reiniciarla:
 powershell.exe -NoProfile -Command "$p = Get-Process electron | Where-Object MainWindowTitle -eq 'Luxy' | Select-Object -First 1; if ($p) { (New-Object -ComObject WScript.Shell).AppActivate($p.Id) }"
 ```
 
-Para cerrarla, **cierra la ventana**; sólo mata el proceso si no responde, y
+Para cerrarla, **clic derecho en su icono de la bandeja y cerrar**: la X sólo la
+manda a la bandeja. Sólo mata el proceso si no responde, y
 avisa antes: con la bóveda abierta hay contenido descifrado en memoria y una
 conversación puede estar a mitad de turno.
 
@@ -90,9 +91,14 @@ El entorno tampoco se hereda: el proceso nace con el del usuario, así que
 `ELECTRON_RUN_AS_NODE` no puede colarse. Si la ventana no aparece, mira que
 no esté puesta como variable de usuario: con ella, Electron arranca como Node.
 
-**Pendiente de ver con Luxy:** el 13/10 la orden se probó con un proceso
-inofensivo, no con la aplicación, porque Daniel la tenía abierta. Si al usarla
-la ventana no sale, vuelve a `Start-Process` y apúntalo aquí.
+**Comprobado con Luxy el 14/10:** `Create: 0` y la ventana «Luxy» sale. Tarda
+más de 15 segundos en tener título: si la primera comprobación no la ve,
+repítela antes de dar el arranque por fallido.
+
+**Cerrarla:** la X de la ventana NO la cierra, la deja en la bandeja. Se
+cierra con clic derecho en su icono de la bandeja. Para esperar a que Daniel
+la cierre, vigila su PID (`Get-Process -Id <pid>`), no `MainWindowTitle`:
+minimizada a la bandeja puede quedarse sin título y parecer cerrada.
 
 El equivalente que usa Daniel a mano es `start-luxy.bat` en la raíz, y
 `rebuild-and-start-luxy.bat` para reconstruir y abrir de una vez. Hacen lo
