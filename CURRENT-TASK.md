@@ -108,9 +108,75 @@
 >    aparcado por Daniel detrás de la prueba en vivo de F1, de F2 y de la
 >    partición de `Vault.tsx` y `handlers.ts` (`REV-CODEX-001`).** Bloque
 >    justo debajo del de `F40`.
+> 13. **`REV-CODEX-001` (20/10): Codex revisa todo el código, Claude verifica
+>    y Daniel decide. `in_progress`, en preparación; nada lanzado todavía. Se
+>    gasta toda la cuota de ChatGPT posible: cuando se agote, el trabajo de
+>    fondo de la bóveda falla hasta la renovación si va por Codex.** Bloque el
+>    primero, justo debajo de esta cabecera; plan en `docs/REVISION-CODEX.md`.
 >
 > `KIMI-K3-EXPERIMENT-001`, al final del archivo, está **abandonado**, no en
 > curso. No lo retomes sin que Daniel lo pida.
+
+## REV-CODEX-001 — Codex revisa todo el código, Claude verifica y Daniel decide (2026-10-20)
+
+Estado: **`in_progress` — Claude, 2026-10-20, preparación (`REV-CODEX-02`).
+Nada lanzado todavía: ni `%LOCALAPPDATA%\LuxyRevision`, ni la foto, ni
+ninguna llamada a Codex.** Plan: `docs/REVISION-CODEX.md`. Piezas:
+`docs/revision-codex/`.
+
+Daniel, el 20/10: «Ponte con ello, vamos a empezar a revisar. El plan es
+gastarse toda la cuota de ChatGPT posible, ya que tengo renovaciones».
+
+Qué es: Codex CLI 0.154.0, con la sesión de ChatGPT de Daniel, lee entero
+todo el código de Luxy, unidad a unidad (43 unidades, unas 208.000 líneas),
+sobre una foto fija de `main` sin los documentos de continuidad, en
+`read-only`, y propone mejoras. Claude comprueba que leyó todo, intenta tumbar
+cada hallazgo y deja una tabla; Daniel decide y autoriza cada commit. La
+revisión corre fuera del repositorio: al acabar la preparación, este bloque
+pasa a `pending`, y sólo vuelve a `in_progress` mientras se aplica un lote
+(`<ficha>.L<n>`), nunca junto a otro paso `in_progress`.
+
+**Lo decidido por Daniel (20/10):**
+
+- **Alcance: «todo es todo».** Código, pruebas, scripts y migraciones, y
+  cualquier tipo de mejora.
+- **`Vault.tsx` y `handlers.ts`, cuando lo considere Claude.** Claude los pone
+  justo detrás del tramo 1, en el primer hueco sin F2 ni F41 en construcción.
+  F41 no empieza a construir hasta que su partición esté commiteada; F2 no
+  espera por ellos.
+- **Se lanza a petición y en automático.** A petición, Claude lo lanza
+  desacoplado de la app (`Win32_Process.Create`) o Daniel en su PowerShell.
+  En automático, una tarea nocturna que se crea, enseñando antes su texto,
+  cuando la prueba inicial haya medido el coste.
+- **Da igual que Codex lea secretos.** Sin maquinaria de secretos; las reglas
+  de `LA-071` se quedan.
+- **Modelo: `gpt-6-astra`.** El CLI global no se toca (`D-084`).
+- **Gastar toda la cuota.** Sin tope del 70 %: se lanza mientras quede y se
+  para sólo cuando Codex diga que no queda. Hasta la renovación, el trabajo de
+  fondo de la bóveda falla si va por Codex (`D-109`), y tampoco funciona
+  nada que use Codex.
+- **Commits como `Danielux135`**, sin `Co-Authored-By` ni rastro de Claude, y
+  sin push. Desde el 20/10 es también la identidad global de Git de este
+  equipo, y Luxy ya no guarda una propia.
+
+**Hecho:** F41 aparcado y `LA-071`, commiteados en `e1a39a5`. El plan, las
+reglas de Codex (`PROMPT-BASE.md`), el esquema de su respuesta, los dos
+lanzadores, `parar-revision.cmd` y la ficha `agent-03-barrera-disco`,
+enseñados a Daniel y copiados a `docs/` con su «Adelante» (20/10). La
+mecánica de Codex está comprobada sin gastar cuota (`codex debug
+prompt-input`), y los lanzadores, con un Codex falso por cada camino.
+
+**Lo que NO está hecho:** ninguna llamada a Codex. Sólo una llamada dirá si
+`gpt-6-astra` y el esquema funcionan con el 0.154.0, cómo llegan sus lecturas
+al registro de sesión y cuánta cuota gasta una unidad.
+
+**Siguiente paso exacto:** terminar `REV-CODEX-02` (`npm test` y el commit
+`docs: revision del codigo con Codex, preparacion (REV-CODEX-02)`, con las dos
+comprobaciones de autoría). Los `.cmd` no se convierten a mano:
+`core.autocrlf` los guarda en LF y los saca en CRLF, como los demás `.cmd` y
+`.bat` del repositorio. Después, `REV-CODEX-03` (crear
+`%LOCALAPPDATA%\LuxyRevision`, la foto y la cola) y `REV-CODEX-04`: la prueba
+inicial sobre `agent-03-barrera-disco`, lanzada por Claude desacoplada.
 
 ## F36-RAZONAMIENTO-001 — elegir razonamiento y nivel en NanoGPT (2026-10-13)
 

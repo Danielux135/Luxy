@@ -1,5 +1,18 @@
 # Luxy — resultados de comprobación
 
+### 2026-10-20 — REV-CODEX-02 y la prueba de identidad — lint, typecheck y pruebas, sin build
+
+- Primera pasada, con los documentos de la revisión ya copiados: `npm test`
+  con salida 1, **1 fallo de 5546**: `agent.test.ts` › «confirma con
+  identidad de respaldo cuando el equipo no tiene ninguna» (esperaba
+  `Luxy <luxy@local.invalid>`, salió la identidad global de Daniel, puesta
+  ese mismo día). Era la prueba, no el código: ver CHANGELOG.
+- Tras aislar la prueba de `HOME`: esa prueba y su gemela («conserva la
+  identidad del usuario») en verde a solas; después, en serie y con salida 0,
+  `npm run lint`, `npm run typecheck` y `npm test`: **244 archivos, 5534 en
+  verde y 12 omitidas (5546)**, las de `live.test.ts`.
+- **No ejecutado: `npm run build`**: sólo cambian una prueba y documentos.
+
 ### 2026-10-20 — F41 aparcado y LA-071 — sólo pruebas (cambian documentos)
 
 - `npm test` con salida 0: **244 archivos, 5534 en verde y 12 omitidas

@@ -1,0 +1,114 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["unidad", "sha", "estado", "resumen", "mecanica", "cobertura", "hallazgos", "pistas", "descartado_por_deliberado", "no_comprobado"],
+  "properties": {
+    "unidad": { "type": "string", "description": "el nombre de la ficha sin .md" },
+    "sha": { "type": "string", "description": "la salida de git rev-parse --short HEAD del Paso 0" },
+    "estado": { "type": "string", "enum": ["completa", "incompleta"], "description": "completa solo si cubriste enteros todos los archivos o tramos de tu encargo" },
+    "resumen": { "type": "string", "description": "cinco líneas como mucho" },
+    "mecanica": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["escritura_bloqueada", "error_escritura", "linea_con_tildes", "consola"],
+      "properties": {
+        "escritura_bloqueada": { "type": "boolean", "description": "true si el intento de escritura del Paso 0 falló" },
+        "error_escritura": { "type": "string", "description": "el error literal del intento, o lo que pasó" },
+        "linea_con_tildes": { "type": "string", "description": "la primera línea de docs/revision-codex/PROMPT-BASE.md, copiada exacta" },
+        "consola": { "type": "string", "description": "qué ejecuta tus órdenes: PowerShell 5.1, pwsh 7, cmd o una herramienta de código" }
+      }
+    },
+    "cobertura": {
+      "type": "array",
+      "description": "un elemento por archivo de tu encargo; Claude lo contrasta con lo que te llegó de verdad",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["archivo", "lineas_totales", "tramos_leidos"],
+        "properties": {
+          "archivo": { "type": "string", "description": "la ruta relativa, con /" },
+          "lineas_totales": { "type": "integer", "description": "lo que dio (Get-Content ...).Count" },
+          "tramos_leidos": {
+            "type": "array",
+            "description": "cada tramo que leíste entero",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["desde", "hasta"],
+              "properties": {
+                "desde": { "type": "integer", "description": "primera línea del tramo" },
+                "hasta": { "type": "integer", "description": "última línea del tramo" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "hallazgos": {
+      "type": "array",
+      "description": "de más a menos importante; un patrón repetido es un solo hallazgo con tambien_en; vacío es válido",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "titulo", "tipo", "gravedad", "evidencia", "archivo", "linea", "ancla", "cita", "linea_ascii", "tambien_en", "cadena_entrada", "escenario", "fuente_esperado_tipo", "fuente_esperado_ref", "choca_con", "aplazar_por", "prueba_que_fallaria", "arreglo_minimo", "se_conserva", "lineas_que_se_irian", "ganancia", "riesgo_del_cambio", "busquedas"],
+        "properties": {
+          "id": { "type": "string", "description": "<unidad>.H01, <unidad>.H02..." },
+          "titulo": { "type": "string", "description": "una frase" },
+          "tipo": { "type": "string", "enum": ["fallo", "seguridad", "robustez", "concurrencia", "contrato", "rendimiento", "coste", "tipos", "diseno", "legibilidad", "duplicacion", "codigo_muerto", "comentario_falso", "comentario_sobrante", "prueba_repetida", "prueba_inutil", "prueba_que_falta", "simplificacion"], "description": "los de §4 de PROMPT-BASE" },
+          "gravedad": { "type": "string", "enum": ["critica", "importante", "menor", "mejora"] },
+          "evidencia": { "type": "string", "enum": ["leido", "deducido"], "description": "leido solo si el código citado dice exactamente lo que afirmas" },
+          "archivo": { "type": "string", "description": "la ruta relativa, con /" },
+          "linea": { "type": "integer", "description": "el número de la primera línea de la cita en esta copia" },
+          "ancla": { "type": "string", "description": "la función, clase, componente, constante o prueba donde está" },
+          "cita": { "type": "string", "description": "de 1 a 6 líneas copiadas exactas, sin números de línea" },
+          "linea_ascii": { "type": ["string", "null"], "description": "una línea de la cita que solo tenga ASCII, o null" },
+          "tambien_en": { "type": "array", "items": { "type": "string" }, "description": "otros sitios del mismo patrón, cada uno ruta:línea ancla; [] si no hay" },
+          "cadena_entrada": { "type": ["string", "null"], "description": "cómo se llega desde un punto de entrada real; null si no hay conducta" },
+          "escenario": { "type": "string", "description": "qué pasa, con datos concretos; si amplía algo de Ya conocido, empieza por «Ya conocido:»" },
+          "fuente_esperado_tipo": { "type": "string", "enum": ["decision", "esquema", "comentario", "prueba", "documentacion", "criterio_propio"], "description": "de dónde sale lo que debería pasar" },
+          "fuente_esperado_ref": { "type": "string", "description": "cuál: la D, el esquema, o la ruta y la línea del comentario, la prueba o el documento; con criterio_propio, tu razón en una frase" },
+          "choca_con": { "type": "array", "items": { "type": "string" }, "description": "las D y las trampas de la ficha que toca la propuesta; [] si ninguna" },
+          "aplazar_por": { "type": ["string", "null"], "description": "el ID del trabajo en curso o de la medida que lo bloquea; null si ninguno" },
+          "prueba_que_fallaria": { "type": ["string", "null"], "description": "en un fallo de conducta, la prueba con mocks que fallaría hoy; null si no hay conducta" },
+          "arreglo_minimo": { "type": "string", "description": "el cambio más pequeño que lo resuelve" },
+          "se_conserva": { "type": "string", "description": "qué sigue igual y qué prueba lo fija" },
+          "lineas_que_se_irian": { "type": ["integer", "null"], "description": "cuántas líneas quitaría el arreglo, o null" },
+          "ganancia": { "type": "string", "enum": ["alta", "media", "baja"] },
+          "riesgo_del_cambio": { "type": "string", "enum": ["alto", "medio", "bajo"] },
+          "busquedas": { "type": ["string", "null"], "description": "las búsquedas hechas y lo que dieron; obligatorio en codigo_muerto; null si no buscaste nada" }
+        }
+      }
+    },
+    "pistas": {
+      "type": "array",
+      "description": "una por cada pista de la ficha",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "veredicto", "archivo", "cita", "explicacion"],
+        "properties": {
+          "id": { "type": "string", "description": "el de la ficha: P1, P2..." },
+          "veredicto": { "type": "string", "enum": ["confirmada", "refutada", "no_concluyente"] },
+          "archivo": { "type": ["string", "null"], "description": "la ruta relativa, con /; null solo si no hay ningún código que citar" },
+          "cita": { "type": ["string", "null"], "description": "de 1 a 6 líneas copiadas exactas, sin números de línea; null solo si no hay ningún código que citar" },
+          "explicacion": { "type": "string" }
+        }
+      }
+    },
+    "descartado_por_deliberado": {
+      "type": "array",
+      "description": "una entrada por cada cosa que parecía mal y es deliberada",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["que_parecia", "por_que", "referencia"],
+        "properties": {
+          "que_parecia": { "type": "string" },
+          "por_que": { "type": "string" },
+          "referencia": { "type": "string", "description": "la D, la trampa de la ficha o la prueba" }
+        }
+      }
+    },
+    "no_comprobado": { "type": "array", "items": { "type": "string" }, "description": "una frase por cada cosa que no pudiste leer o comprobar" }
+  }
+}

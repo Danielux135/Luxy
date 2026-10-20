@@ -1,5 +1,42 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-10-20 — Claude — la prueba de la identidad de respaldo ya no depende del equipo
+
+- Al poner Daniel la identidad global de Git (`Danielux135`, 20/10), falló
+  `agent.test.ts` › «confirma con identidad de respaldo cuando el equipo no
+  tiene ninguna»: esperaba `Luxy <luxy@local.invalid>` y salió Danielux135.
+- Causa: la prueba simulaba un equipo sin identidad con
+  `user.useConfigOnly`, que sólo impide a git adivinar `usuario@host`; la
+  identidad global seguía valiendo. Pasaba sólo porque este equipo no tenía
+  ninguna. El código de `git.ts` está bien.
+- Arreglo, sólo en la prueba: durante ella `HOME` apunta a una carpeta vacía
+  (de ahí lee git `.gitconfig`; `runProcess` pasa `HOME` al hijo) y se
+  restaura en un `finally`. El comentario que decía lo contrario, corregido.
+- `npm run lint`, `npm run typecheck` y `npm test` en verde (244 archivos,
+  5534 y 12 omitidas). Sin `npm run build`: no cambia código que se publica.
+
+### 2026-10-20 — Claude — `REV-CODEX-02`: las piezas de la revisión con Codex, al repositorio
+
+- Daniel vio los cuatro textos (plan, reglas de Codex, primera ficha y bloque
+  de CURRENT-TASK) y dijo «Adelante».
+- Archivos nuevos: `docs/REVISION-CODEX.md` y, en `docs/revision-codex/`,
+  `PROMPT-BASE.md`, `salida.schema.json`, `lanzar-revision.cmd`,
+  `lanzar-desacoplado.cmd`, `parar-revision.cmd` y
+  `unidades/agent-03-barrera-disco.md`. `CURRENT-TASK.md`: la línea 13 y el
+  bloque `REV-CODEX-001`, el primero.
+- Probado sin gastar cuota, con un Codex falso: el lanzador por cada código
+  de salida (0, 2, 3, 4, 6, 7 y 9), desde Git Bash y desde PowerShell 5.1, con
+  los 45 argumentos intactos; el desacoplado cuelga de `WmiPrvSE.exe` fuera
+  del job de la app; `parar-revision.cmd` corta el árbol de Codex y deja el
+  cerrojo retirado; una ruta con paréntesis rompía el borrador y está
+  corregida. El esquema pasa un validador del modo estricto y coincide campo a
+  campo con `PROMPT-BASE.md`. `codex debug prompt-input` acepta todas las
+  opciones del lanzador con `gpt-6-astra`.
+- Sin comprobar hasta la primera llamada: que el servidor acepte el esquema y
+  `gpt-6-astra` con el CLI 0.154.0, que Codex no use `spawn_agent` (con astra
+  no se apaga con `--disable multi_agent`; lo prohíbe el prompt) y el coste.
+- Siguiente paso: `REV-CODEX-03` y la prueba inicial (`REV-CODEX-04`).
+
 ### 2026-10-20 — Claude — `F41` aparcado, `LA-071` y preparación de `REV-CODEX-001`
 
 - Objetivo: Daniel quiere que Codex lea entero el código de Luxy y proponga
