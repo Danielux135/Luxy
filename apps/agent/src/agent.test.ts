@@ -490,22 +490,32 @@ describe('worktrees reales', () => {
       if (r.exitCode !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`);
     };
     await git(['init', '--initial-branch=main']);
-    // useConfigOnly prohibe a git adivinar usuario@host, asi que el repositorio
-    // se queda sin identidad aunque quien ejecute la suite si tenga una global.
+    // useConfigOnly sólo prohíbe a git adivinar usuario@host: la identidad
+    // global sigue valiendo. Ésa vive en HOME/.gitconfig, así que con HOME en
+    // una carpeta vacía el equipo queda sin ninguna, como un Windows recién
+    // instalado. La prueba pasaba sólo en equipos sin identidad global.
     await git(['config', 'user.useConfigOnly', 'true']);
+    const homeAntes = process.env.HOME;
+    const homeVacio = join(temporal, 'home-sin-identidad');
+    mkdirSync(homeVacio, { recursive: true });
+    process.env.HOME = homeVacio;
+    try {
+      const worktree = await createWorktree(proyecto, 'LUX-NOID', 'sin identidad', worktrees);
+      writeFileSync(join(worktree.path, 'README.md'), '# sin identidad\n');
+      const commit = await commitWorktree(worktree.path, 'trabajo del modelo');
+      expect(commit.ok).toBe(true);
 
-    const worktree = await createWorktree(proyecto, 'LUX-NOID', 'sin identidad', worktrees);
-    writeFileSync(join(worktree.path, 'README.md'), '# sin identidad\n');
-    const commit = await commitWorktree(worktree.path, 'trabajo del modelo');
-    expect(commit.ok).toBe(true);
-
-    const author = await runProcess({
-      executable: 'git',
-      args: ['log', '-1', '--pretty=%an <%ae>'],
-      cwd: worktree.path,
-      timeoutMs: 60_000,
-    });
-    expect(author.stdout.trim()).toBe('Luxy <luxy@local.invalid>');
+      const author = await runProcess({
+        executable: 'git',
+        args: ['log', '-1', '--pretty=%an <%ae>'],
+        cwd: worktree.path,
+        timeoutMs: 60_000,
+      });
+      expect(author.stdout.trim()).toBe('Luxy <luxy@local.invalid>');
+    } finally {
+      if (homeAntes === undefined) delete process.env.HOME;
+      else process.env.HOME = homeAntes;
+    }
   }, 120_000);
 
   it('conserva la identidad del usuario cuando el equipo si tiene una', async () => {
