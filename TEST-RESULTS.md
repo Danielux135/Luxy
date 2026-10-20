@@ -1,5 +1,14 @@
 # Luxy — resultados de comprobación
 
+### 2026-10-20 — F41 aparcado y LA-071 — sólo pruebas (cambian documentos)
+
+- `npm test` con salida 0: **244 archivos, 5534 en verde y 12 omitidas
+  (5546)**, las de `live.test.ts`; antes, `docs.test.ts` a solas, 66 en verde.
+- Sólo cambian `CURRENT-TASK.md`, `CHANGELOG-WORK.md`, `LOCAL-ACTIONS.md` y
+  este archivo; los cuatro siguen en CRLF.
+- **No ejecutado: `npm run lint`, `npm run typecheck` ni `npm run build`**,
+  porque no cambia código.
+
 ### 2026-10-14 — F40-FOTO-NUEVA-001 — lint, typecheck y pruebas, sin build
 
 - Comprobación final del flujo `wf_86df134a-914`, en serie y con salida 0:

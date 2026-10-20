@@ -101,6 +101,13 @@
 >    Construido y revisado, sin commitear y sin verse; `blocked` a la
 >    espera de reconstruir (`LA-070`). Ningún paso `in_progress`.** Bloque
 >    justo debajo del de `F39`.
+> 12. **`F41-ESTUDIO-IMAGEN-001` (15/10): un estudio de imagen en Privado,
+>    debajo de la conversación, con personaje, semilla, positivo y negativo
+>    editables, y paso a
+>    etiquetas con el CLI local. `blocked` desde el 20/10, en diseño:
+>    aparcado por Daniel detrás de la prueba en vivo de F1, de F2 y de la
+>    partición de `Vault.tsx` y `handlers.ts` (`REV-CODEX-001`).** Bloque
+>    justo debajo del de `F40`.
 >
 > `KIMI-K3-EXPERIMENT-001`, al final del archivo, está **abandonado**, no en
 > curso. No lo retomes sin que Daniel lo pida.
@@ -323,6 +330,86 @@ de este paso: `MediaViewer` sigue llamando «demasiado grande» a un fallo de
 lectura, y borrar una conversación deja el aviso de su último turno.
 
 **Siguiente paso exacto:** reconstruir y `LA-070`.
+
+## F41-ESTUDIO-IMAGEN-001 — un estudio de imagen en Privado (2026-10-15)
+
+Estado: **`blocked` — Claude, 2026-10-20. En diseño, aparcado por Daniel**
+(«Vale», 20/10) detrás de la prueba en vivo de F1 (`SEG-SYNC-001`), de F2 y
+de la partición de `Vault.tsx` y `handlers.ts` que hará `REV-CODEX-001`, para
+que el estudio no nazca dentro de dos archivos de 7.500 líneas. Antes:
+`in_progress` desde el 15/10.
+
+Daniel: «siempre tengo que hacer lo mismo: hablarle a Lía para que me mande
+una foto, y eso cuesta dinero. […] necesitamos ese sitio donde poder pedir una
+imagen. Que se pueda elegir personaje con su semilla, cambiar
+positivo/negativo, y a ser posible, que entienda cómo se le tienen que pedir
+las cosas».
+
+Lo que había: la sección plegada «Generar imagen o vídeo» de Privado
+(`GeneratePanel`, `Vault.tsx` ~3166). Genera sin llamar al modelo de la
+conversación, pero sólo deja escribir la escena: el positivo, el negativo, la
+semilla y el modelo los pone la receta.
+
+Decisiones de Daniel (15/10):
+
+- **Un apartado propio y visible en Privado, justo debajo de la zona donde se
+  escribe la conversación**, no arriba del todo (corrección de Daniel del
+  15/10, después de elegir «arriba»).
+- **Pasar a etiquetas lo escrito en castellano con Claude Code o Codex**, con
+  la sesión local: sin API de pago (`D-087`) y sin sesión en disco.
+- Commitear antes el trabajo pendiente del 14/10: hecho en `92b1460`,
+  `78a4513`, `f1fcf9a` y `d9bda51`.
+
+Diseño hecho el 15/10 (flujo `wf_5aa15f5b-3ef`: tres lectores, tres
+propuestas, seis críticas y síntesis; el texto completo está en su
+`result.final`). Respuestas de Daniel del mismo día:
+
+- **Fotos del estudio:** por defecto se guardan aparte, cifradas y sólo en
+  este ordenador; se pueden llevar a una conversación («enseñársela a Lía») y
+  sincronizar al otro ordenador, siempre cifradas. Hasta que exista la
+  sincronización del estudio, viaja la que se lleve a una conversación.
+- **La sección vieja «Generar imagen o vídeo»:** Daniel no sabía si pedía a
+  Xavira o a AI Horde, ni podía poner negativo. Para AI Horde lleva al
+  estudio; ahí queda sólo el proveedor de pago, rotulado como tal.
+- **Rasgos en la receta y aviso de AI Horde:** aceptados. Además, el estudio
+  avisa POR PALABRA cuando la escena lleva una de la lista pública de
+  `detection.py` (`young`, `small`, `little`/`litle`, `lil`, `tiny`,
+  `student` → «adult»; `girl`, también en `1girl`, y `nina` → «adult woman»;
+  `boy`/`boys`/`son`/`sons` → «adult man»), diciendo que puede haber listas no
+  públicas. No propone sinónimos. Esto sustituye la «nota general» del diseño.
+- **Suelo de edad del diseño** (no traducir ni generar con una edad de menor,
+  ni «adult/mature/old» en el negativo): **fuera, por decisión de Daniel**
+  («simplemente construye lo que te pido»). El estudio sólo genera con AI
+  Horde, que ya sustituye su lista de palabras y revisa la imagen dibujada en
+  el worker (`D-091`), así que el de Luxy era redundante. El paso F41-02 queda
+  sin `image-age-floor.ts`. Se mantiene la regla 2 del paso a etiquetas: la
+  escena no describe al personaje (rasgos, talla ni edad), porque eso lo pone
+  la receta.
+- **Orden:** Daniel prefiere empezar por la sincronización. Antes, la prueba
+  en vivo de F1 (`SEG-SYNC-001`); después, F2; después, este estudio.
+- **Requisito nuevo, de Daniel: que Luxy sepa qué etiquetas pide cada
+  generador.** Su pregunta: «¿sabrá qué tags necesita un modelo de generador
+  de imágenes concreto en cada llamada, sin contexto? Es algo que hay que
+  pensar bien». Respuesta: sin contexto, no. Hay que dárselo. El plan:
+  1. Una **ficha de prompt por familia y, si hace falta, por modelo**: si
+     quiere etiquetas o frases, su prefijo de calidad, sus etiquetas de
+     clasificación, qué va en el negativo, qué sintaxis de pesos entiende,
+     sus límites y sus rarezas medidas. Cada regla lleva su fuente y su
+     fecha, como la tabla de `D-107`. La base sale de la referencia pública
+     de modelos de AI Horde (familia, estilo, nsfw, requisitos), de la
+     documentación de cada familia y de lo medido con las imágenes de Daniel.
+  2. **El paso a etiquetas recibe esa ficha en cada llamada.**
+  3. **El CLI sólo elige el contenido**; el prefijo, los pesos y el orden los
+     escribe el código según la ficha.
+  4. **Las etiquetas propuestas se comparan con el vocabulario de la
+     familia**, y las desconocidas se marcan.
+  5. **Un modelo sin ficha se dice en pantalla** y usa la de su familia.
+  Antes de construir el estudio, una investigación con fuentes de qué pide
+  cada familia.
+
+**Siguiente paso exacto:** con la prueba en vivo de F1, F2 y la partición de
+`Vault.tsx` y `handlers.ts` hechas, la investigación con fuentes de qué pide
+cada familia de generador. No se construye nada antes.
 
 ## F37-FICHAS-001 — fichas de pasarela en pantalla y detección con IA (2026-10-13)
 

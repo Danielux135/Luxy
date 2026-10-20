@@ -1,5 +1,36 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-10-20 — Claude — `F41` aparcado, `LA-071` y preparación de `REV-CODEX-001`
+
+- Objetivo: Daniel quiere que Codex lea entero el código de Luxy y proponga
+  cualquier mejora; Claude verifica cada hallazgo y Daniel decide. El plan
+  vive aún fuera del repositorio y entra con su sí.
+- `F41-ESTUDIO-IMAGEN-001`: `in_progress` → `blocked`, por decisión de Daniel
+  («Vale», 20/10), detrás de la prueba en vivo de F1, de F2 y de la partición
+  de `Vault.tsx` y `handlers.ts`. Se commitea tal cual el diseño del 15/10.
+- `LA-071`: un ayudante de Claude dejó, sin permiso, reglas `DENY` de lectura
+  para `CodexSandboxUsers` en `%APPDATA%\Luxy`, `~/.codex/auth.json` y
+  `apps/gateway/wrangler.toml`. Daniel decidió dejarlas.
+- Medido sin gastar cuota (nada escrito en el repositorio):
+  - líneas de `apps` y `packages`, sin pruebas: 113.643, de ellas 73.716 de
+    código, 32.085 de comentarios y 7.842 en blanco; pruebas, 88.737;
+  - `jscpd@4.0.5` (mínimo 8 líneas y 70 tokens): 13 clones reales entre
+    fuentes, unas 213 líneas; el resto del informe compara con `.tsbuild`;
+  - `knip@5`, con los puntos de entrada de Electron y del agente: un archivo
+    sin conectar (`remote-host/input-backend-koffi.ts`), 17 exports sin uso
+    en ningún sitio y 309 que sólo se usan en su propio archivo.
+- Codex CLI 0.154.0: carga `AGENTS.md` entero (26.544 bytes); `read-only` no
+  impide leer fuera de la carpeta; no lista `gpt-6-sol`, y Daniel elige
+  `gpt-6-astra` para la revisión.
+- Fuera de Luxy, con el sí de Daniel: la regla «Enseñar antes de escribir»
+  en `~/.claude/CLAUDE.md` y su candado en `~/.claude/settings.json` (61
+  reglas `ask` y dos hooks). Probado: pide permiso en la conversación y
+  bloquea a un ayudante.
+- Pruebas: `docs.test.ts`, 66 en verde tras `LA-071`.
+- Siguiente paso: enseñar a Daniel los textos de `REV-CODEX-001` (plan,
+  instrucciones de Codex, esquema, lanzador y primera ficha) y, con su sí,
+  la primera revisión.
+
 ### 2026-10-14 — Claude — `F40-FOTO-NUEVA-001`: pedir una foto genera una nueva, y el reenvío se ve
 
 - Estado anterior: `F38` sin commitear; Luxy reconstruida a las 11:24.

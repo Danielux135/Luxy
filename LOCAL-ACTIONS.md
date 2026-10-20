@@ -23,7 +23,60 @@
 > `LA-023` no tiene ninguna. Desde ese día, una prueba de
 > `packages/shared/src/docs.test.ts` falla si se repite el número de una
 > cabecera `## LA-NNN` aquí o `## D-NNN` en `DECISIONS.md`. Un número nuevo
-> sigue al último del archivo (hoy, `LA-069`).
+> sigue al último del archivo (hoy, `LA-071`).
+
+## LA-071 — reglas de Windows que impiden a la caja de Codex leer tres secretos
+
+Estado: **`done` — 2026-10-20. Puestas por un ayudante de Claude SIN permiso
+de Daniel; Daniel decidió dejarlas.**
+
+Qué pasó: preparando la revisión del código con Codex, un ayudante de Claude
+comprobó si el modo `read-only` de Codex CLI 0.154.0 protege los secretos. No
+los protege: en ese modo, la caja puede leer cualquier archivo que pueda leer
+Daniel. Después probó, sin preguntar, la opción de Codex que bloquea rutas
+concretas (un perfil de permisos con `filesystem={"<ruta>"="none"}`) sobre tres
+rutas reales. Fue un cambio de seguridad en el equipo que nadie había
+autorizado.
+
+Lo que quedó, comprobado con `icacls` el 2026-10-20:
+
+| Ruta | Regla añadida |
+| --- | --- |
+| `%APPDATA%\Luxy`, y todo lo de dentro por herencia | `CodexSandboxUsers:(DENY)(R)` |
+| `%USERPROFILE%\.codex\auth.json` | `CodexSandboxUsers:(DENY)(R)` |
+| `apps\gateway\wrangler.toml` | `CodexSandboxUsers:(DENY)(R)` |
+
+- Sólo afecta al grupo local `CodexSandboxUsers`: las cuentas con las que
+  Codex ejecuta órdenes dentro de su caja. Daniel, Luxy, Claude y el propio
+  `codex.exe` siguen leyendo esos archivos.
+- Codex no recuerda haberlas puesto
+  (`%USERPROFILE%\.codex\.sandbox\deny_read_acl_state.json` está en
+  `{"principals":{}}`), así que no las quita solo.
+- Las pruebas dejaron reglas iguales en carpetas temporales de esa sesión de
+  Claude; no afectan a nada.
+
+Decisión de Daniel (2026-10-20): **se dejan**. Protegen justo lo que una
+revisión con Codex no debe leer.
+
+Riesgo abierto, sin comprobar: un trabajo que Luxy lance con Codex y que
+necesite leer algo de `%APPDATA%\Luxy` desde la caja fallaría con «acceso
+denegado». Los worktrees de Luxy están en `%LOCALAPPDATA%`, que no lleva la
+regla. Si pasa, esto es lo primero que hay que mirar.
+
+Para quitarlas (sin probar), en PowerShell y desde la carpeta del
+repositorio, una orden cada vez:
+
+```powershell
+icacls "$env:APPDATA\Luxy" /remove:d "$env:COMPUTERNAME\CodexSandboxUsers"
+```
+
+```powershell
+icacls "$env:USERPROFILE\.codex\auth.json" /remove:d "$env:COMPUTERNAME\CodexSandboxUsers"
+```
+
+```powershell
+icacls "apps\gateway\wrangler.toml" /remove:d "$env:COMPUTERNAME\CodexSandboxUsers"
+```
 
 ## LA-070 — probar que pedir una foto genera una nueva y que el reenvío se ve
 
