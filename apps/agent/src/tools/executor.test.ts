@@ -80,6 +80,31 @@ describe('lectura', () => {
     const result = await build().execute('search_files', { pattern: '*.md' });
     expect(result.content).toContain('README.md');
   });
+
+  it('read_file con solo endLine lee desde la primera linea hasta ella', async () => {
+    writeFileSync(join(root, 'a.txt'), 'uno\ndos\ntres\n');
+    const result = await build().execute('read_file', { path: 'a.txt', endLine: 2 });
+    expect(result.ok).toBe(true);
+    expect(result.content).toBe('uno\ndos');
+  });
+
+  it('list_files no pasa de 500 entradas en una carpeta con mas', async () => {
+    mkdirSync(join(root, 'plana'));
+    for (let i = 0; i < 600; i += 1) writeFileSync(join(root, 'plana', `f${i}`), '');
+    const result = await build().execute('list_files', { path: 'plana' });
+    expect(result.ok).toBe(true);
+    expect(result.content.split('\n')).toHaveLength(500);
+  });
+
+  it('search_files no pasa de 200 coincidencias repartidas en varias carpetas', async () => {
+    for (const carpeta of ['s1', 's2', 's3']) {
+      mkdirSync(join(root, carpeta));
+      for (let i = 0; i < 150; i += 1) writeFileSync(join(root, carpeta, `n${i}.md`), '');
+    }
+    const result = await build().execute('search_files', { pattern: '*.md' });
+    expect(result.ok).toBe(true);
+    expect(result.content.split('\n')).toHaveLength(200);
+  });
 });
 
 describe('confinamiento', () => {
@@ -201,6 +226,37 @@ describe('escritura', () => {
     });
     expect(result.ok).toBe(false);
   });
+
+  // los dolares son corrientes en codigo real: `as $$` en SQL, `$'\n'` en bash,
+  // el escape tipico de expresiones regulares en JS
+  it.each(['$&', 'a$$b', "x$'y", 'x$`y', "replace(/[.]/g, '\\$&')"])(
+    'apply_patch inserta el reemplazo literal: %s',
+    async (reemplazo) => {
+      writeFileSync(join(root, 'src', 'dolar.ts'), 'antes OLD despues');
+      const result = await build().execute('apply_patch', {
+        path: 'src/dolar.ts',
+        find: 'OLD',
+        replace: reemplazo,
+      });
+      expect(result.ok).toBe(true);
+      expect(readFileSync(join(root, 'src', 'dolar.ts'), 'utf8')).toBe(
+        `antes ${reemplazo} despues`,
+      );
+    },
+  );
+
+  it('apply_patch rechaza un archivo mayor que el tope de lectura y no lo toca', async () => {
+    const grande = `${'x'.repeat(600_000)}OLD`;
+    writeFileSync(join(root, 'grande.txt'), grande);
+    const result = await build().execute('apply_patch', {
+      path: 'grande.txt',
+      find: 'OLD',
+      replace: 'NEW',
+    });
+    expect(result.ok).toBe(false);
+    expect(result.content).toContain('mas del maximo');
+    expect(readFileSync(join(root, 'grande.txt'), 'utf8')).toBe(grande);
+  });
 });
 
 describe('comandos configurados', () => {
@@ -275,6 +331,15 @@ describe('limites', () => {
     );
   });
 
+  it('apply_patch cuenta como archivo leido', async () => {
+    const executor = build({ limits: { maxFilesRead: 1 } });
+    await executor.execute('read_file', { path: 'README.md' });
+    await expect(
+      executor.execute('apply_patch', { path: 'src/index.ts', find: '"hola"', replace: '"adios"' }),
+    ).rejects.toBeInstanceOf(ToolLimitError);
+    expect(readFileSync(join(root, 'src', 'index.ts'), 'utf8')).toContain('"hola"');
+  });
+
   it('el mismo archivo modificado dos veces cuenta una', async () => {
     const executor = build({ limits: { maxFilesChanged: 1 } });
     await executor.execute('write_file', { path: 'a.txt', content: 'x' });
@@ -297,6 +362,51 @@ describe('limites', () => {
     await expect(executor.execute('read_file', { path: 'README.md' })).rejects.toBeInstanceOf(
       ToolLimitError,
     );
+  });
+});
+
+describe('argumentos que no son JSON valido', () => {
+  // el parser no lanza con JSON roto: entrega el texto bajo esta clave. Seis
+  // esquemas no tienen campos obligatorios y, al descartar la clave ajena, lo
+  // tomarian por {} y harian otra cosa de la pedida dandola por buena.
+  const marcador = { __invalidJson: '{"commandIndex":' };
+
+  function conMarca(): ToolExecutor {
+    writeFileSync(
+      join(root, 'marca.js'),
+      "require('node:fs').writeFileSync('ejecutado.txt', 'si');\n",
+    );
+    invocations = [];
+    return new ToolExecutor({
+      root,
+      project: projectConfigSchema.parse({
+        path: root,
+        allowEdits: true,
+        allowHostChecks: true,
+        testCommands: [['node', ['marca.js']]],
+      }),
+      limits: modelLimitsSchema.parse({}),
+      allowedTools: [...AGENT_TOOL_NAMES],
+      signal: new AbortController().signal,
+      onInvocation: (invocation) => invocations.push(invocation),
+    });
+  }
+
+  it.each([
+    'list_files',
+    'read_file',
+    'git_status',
+    'git_diff',
+    'run_tests',
+    'run_lint',
+    'run_build',
+  ] as const)('%s lo rechaza diciendo que el JSON no es valido', async (tool) => {
+    const result = await conMarca().execute(tool, marcador);
+    expect(result.ok).toBe(false);
+    expect(result.content).toContain('no son JSON valido');
+    expect(invocations).toHaveLength(1);
+    expect(invocations[0]?.ok).toBe(false);
+    expect(existsSync(join(root, 'ejecutado.txt'))).toBe(false);
   });
 });
 

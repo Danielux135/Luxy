@@ -61,6 +61,19 @@ export class ToolLimitError extends Error {
   }
 }
 
+/**
+ * el principio del texto que el parser no pudo leer como JSON, o null si los
+ * argumentos no llegan marcados. Se recorta porque solo sirve para que el
+ * modelo vea donde se rompio su llamada.
+ */
+function invalidJsonFragment(rawArgs: unknown): string | null {
+  if (typeof rawArgs !== 'object' || rawArgs === null || !('__invalidJson' in rawArgs)) {
+    return null;
+  }
+  const text = rawArgs.__invalidJson;
+  return typeof text === 'string' ? text.slice(0, 100) : '';
+}
+
 /** contadores acumulados durante un trabajo */
 interface Counters {
   filesRead: number;
@@ -132,6 +145,20 @@ export class ToolExecutor {
     // agente, y no solo en la interfaz de Telegram.
     if (TOOL_DESCRIPTIONS[name].mutating && !this.context.project.allowEdits) {
       return finish(false, 'este proyecto no permite modificar archivos', name);
+    }
+
+    // el parser entrega el JSON roto bajo esta clave en vez de lanzar. Hay que
+    // rechazarlo antes del esquema: los que no tienen campos obligatorios
+    // descartarian la clave ajena, lo tomarian por {} y harian otra cosa de la
+    // pedida (todas las comprobaciones, el listado de la raiz) dandola por buena
+    const invalidJson = invalidJsonFragment(rawArgs);
+    if (invalidJson !== null) {
+      return finish(
+        false,
+        'los argumentos no son JSON valido; reenvia la llamada con un objeto JSON completo ' +
+          `(recibido: ${invalidJson})`,
+        name,
+      );
     }
 
     const parsed = TOOL_SCHEMAS[name].safeParse(rawArgs ?? {});
@@ -252,6 +279,10 @@ export class ToolExecutor {
     const walk = (current: string, depth: number): void => {
       if (entries.length >= 500) return;
       for (const entry of readdirSync(current, { withFileTypes: true })) {
+        // el tope se mira por entrada, no solo al bajar: en una carpeta plana
+        // enorme cada canVisit hace un realpath y el agente se quedaria parado
+        // recorriendo lo que ya no va a devolver
+        if (entries.length >= 500) return;
         const full = join(current, entry.name);
         if (!this.canVisit(entry, full)) continue;
 
@@ -276,20 +307,30 @@ export class ToolExecutor {
     startLine?: number;
     endLine?: number;
   }): { content: string; detail: string } {
-    const absolute = this.resolve(path);
+    const text = this.readWithinLimits(this.resolve(path));
+    // sin ningun extremo se devuelve tal cual, con sus finales de linea
+    if (startLine === undefined && endLine === undefined) return { content: text, detail: path };
+
+    const lines = text.split(/\r?\n/);
+    const first = startLine ?? 1;
+    const from = Math.max(0, first - 1);
+    const to = endLine === undefined ? lines.length : Math.min(lines.length, endLine);
+    return { content: lines.slice(from, to).join('\n'), detail: `${path}:${first}-${to}` };
+  }
+
+  /**
+   * lee un archivo del proyecto respetando el tamano maximo y contandolo.
+   *
+   * la comparten read_file y apply_patch: un camino que abriera el archivo por
+   * su cuenta dejaria fuera de los topes justo lo que se lee sin devolverlo.
+   */
+  private readWithinLimits(absolute: string): string {
     const stats = statSync(absolute);
     if (stats.size > MAX_FILE_BYTES) {
       throw new Error(`el archivo ocupa ${stats.size} bytes, mas del maximo permitido`);
     }
     this.countRead(stats.size);
-
-    const text = readFileSync(absolute, 'utf8');
-    if (startLine === undefined) return { content: text, detail: path };
-
-    const lines = text.split(/\r?\n/);
-    const from = Math.max(0, startLine - 1);
-    const to = endLine === undefined ? lines.length : Math.min(lines.length, endLine);
-    return { content: lines.slice(from, to).join('\n'), detail: `${path}:${startLine}-${to}` };
+    return readFileSync(absolute, 'utf8');
   }
 
   private searchFiles({ pattern, path }: { pattern: string; path: string }): {
@@ -310,6 +351,8 @@ export class ToolExecutor {
     const walk = (current: string, depth: number): void => {
       if (found.length >= 200 || depth > 8) return;
       for (const entry of readdirSync(current, { withFileTypes: true })) {
+        // por entrada, igual que en listFiles
+        if (found.length >= 200) return;
         const full = join(current, entry.name);
         if (!this.canVisit(entry, full)) continue;
         if (entry.isDirectory()) walk(full, depth + 1);
@@ -398,7 +441,7 @@ export class ToolExecutor {
     detail: string;
   } {
     const absolute = this.resolve(path);
-    const original = readFileSync(absolute, 'utf8');
+    const original = this.readWithinLimits(absolute);
 
     const first = original.indexOf(find);
     if (first === -1) {
@@ -411,7 +454,10 @@ export class ToolExecutor {
     }
 
     this.countChange(absolute);
-    writeFileSync(absolute, original.replace(find, replace), 'utf8');
+    // se empalma a mano: String.replace interpretaria $&, $$, $` y $' del
+    // reemplazo, que son corrientes en SQL, bash o expresiones regulares
+    const patched = original.slice(0, first) + replace + original.slice(first + find.length);
+    writeFileSync(absolute, patched, 'utf8');
     return { content: `parche aplicado en ${this.relativeToRoot(absolute)}`, detail: path };
   }
 
