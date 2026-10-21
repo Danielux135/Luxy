@@ -1,14 +1,14 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 rem REV-CODEX: Codex revisa Luxy en solo lectura sobre la foto fija.
-rem Uso: lanzar-revision.cmd FICHA [max o xhigh] [RESTO]
+rem Uso: lanzar-revision.cmd FICHA [max, xhigh o ultra] [RESTO]
 rem   FICHA: docs\revision-codex\unidades\FICHA.md de la foto, sin .md
 rem   RESTO: %LOCALAPPDATA%\LuxyRevision\resto\RESTO.md, sin .md
 rem Desde PowerShell, en primer plano (no cierres la ventana):
 rem   & "$env:LOCALAPPDATA\LuxyRevision\foto\docs\revision-codex\lanzar-revision.cmd" FICHA
 rem Fuera de la app (Win32_Process.Create: sin el tope de 30 minutos de la
 rem   consola y sin caer si la app se cierra), con el de al lado:
-rem   lanzar-desacoplado.cmd FICHA [max o xhigh] [RESTO]
+rem   lanzar-desacoplado.cmd FICHA [max, xhigh o ultra] [RESTO]
 rem   o con: node revision.mjs lanzar FICHA
 rem Desde Git Bash en primer plano, solo para probar algo corto:
 rem   cmd.exe //c 'call %LOCALAPPDATA%\LuxyRevision\foto\docs\revision-codex\lanzar-revision.cmd FICHA' < /dev/null
@@ -54,7 +54,7 @@ set "ESF=%~2"
 set "RESTO=%~3"
 if "%ESF%"=="" set "ESF=max"
 if "%FICHA%"=="" (echo Falta la ficha. Ejemplo: lanzar-revision.cmd agent-03-barrera-disco& exit /b 2)
-if /i not "%ESF%"=="max" if /i not "%ESF%"=="xhigh" (echo Esfuerzo no valido: %ESF%. Usa max o xhigh.& exit /b 2)
+if /i not "%ESF%"=="max" if /i not "%ESF%"=="xhigh" if /i not "%ESF%"=="ultra" (echo Esfuerzo no valido: %ESF%. Usa max, xhigh o ultra.& exit /b 2)
 rem Las rutas que se imprimen dentro de un bloque ( ) van entre comillas: un
 rem   parentesis en la ruta, como en "Program Files (x86)", cerraria el bloque.
 if not exist "%FOTO%\.git" (echo No existe la foto en "%FOTO%". Hazla con: node revision.mjs foto& exit /b 3)

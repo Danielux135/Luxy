@@ -4,7 +4,7 @@ rem REV-CODEX: arranca lanzar-revision.cmd (el de esta misma carpeta) FUERA del
 rem   arbol de procesos de quien lo llama, con Win32_Process.Create, como Luxy en
 rem   la skill abrir-luxy. El proceso nuevo cuelga de WmiPrvSE: ni cerrar la app
 rem   de Claude ni el tope de 30 minutos de su consola lo cortan.
-rem Uso: lanzar-desacoplado.cmd FICHA [max o xhigh] [RESTO]
+rem Uso: lanzar-desacoplado.cmd FICHA [max, xhigh o ultra] [RESTO]
 rem   Desde PowerShell: & "$env:LOCALAPPDATA\LuxyRevision\foto\docs\revision-codex\lanzar-desacoplado.cmd" FICHA
 rem   Desde Git Bash:   cmd.exe //c 'call ...\lanzar-desacoplado.cmd FICHA' < /dev/null
 rem Vuelve en unos segundos. La ventana del proceso nuevo va oculta: que nadie
