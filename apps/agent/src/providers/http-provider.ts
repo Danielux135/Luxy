@@ -521,6 +521,8 @@ export class HttpApiProvider implements ProviderExecution {
    * instancia, lo dice el proveedor cuando se le pregunta.
    */
   readonly acceptsImages = true;
+  /** sin el bucle de herramientas de Luxy, una API solo contesta texto */
+  readonly toolsFromLuxy = true;
 
   constructor(
     private readonly config: HttpProviderConfig,
