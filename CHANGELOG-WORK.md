@@ -1,5 +1,40 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-10-21 — Claude — `F42-HERRAMIENTAS-HTTP-001`: herramientas para un modelo de un proveedor HTTP (`D-113`, `LA-073`)
+
+- Estado anterior: solo los 19 modelos del catálogo de fábrica podían recibir
+  herramientas; un modelo de `providers.http` iba siempre por la consulta sin
+  `tools` (LUX-M9ER).
+- Objetivo: un interruptor por modelo en «Ajustes por modelo» con el mismo
+  ejecutor confinado.
+- Hipótesis o causa demostrada: reproducida. Con el código anterior, 6 de las
+  pruebas nuevas de `job-runner-agentic.test.ts` fallan (contexto
+  `undefined`); con el cambio pasan las 16.
+- Archivos leídos: `job-runner.ts`, `http-provider.ts`, `agentic-loop.ts`,
+  `agent.ts`, `models/types.ts`, `models/catalog.ts`, `sampling.ts`,
+  `schemas.ts`, `types.ts`, `http-provider-config.ts`, `Config.tsx`,
+  `live.test.ts`.
+- Archivos modificados: `packages/shared/src/{sampling,schemas,types}.ts`,
+  `apps/agent/src/job-runner.ts`, `apps/agent/src/providers/http-provider.ts`,
+  `apps/desktop/src/renderer/http-provider-config.ts`,
+  `apps/desktop/src/renderer/pages/Config.tsx`; pruebas en
+  `sampling.test.ts`, `job-runner-agentic.test.ts`,
+  `conversation-job.test.ts`, `evaluation-job.test.ts`,
+  `http-provider-config.test.ts`, `Config.test.ts` y `docs.test.ts`;
+  `CLAUDE.md`, `AGENTS.md`, `docs/AGENT_TOOLS.md`, `docs/PROVIDERS.md` y los
+  documentos de continuidad.
+- Comandos ejecutados: `npm ci`, `npm run lint`, `npm run typecheck`,
+  `npm test`, `npm run build`. La llamada de prueba a Ollama Cloud con `tools`
+  (`live.test.ts`, filtrada a una petición) no se ha hecho: es de Daniel.
+- Resultado real y pruebas: lint y typecheck limpios; `npm test` 246
+  archivos, 5618 en verde y 18 omitidas (5636); build sin errores. Detalle en
+  `TEST-RESULTS.md`.
+- Decisiones: `D-113`, aceptada por Daniel.
+- Riesgos o límites: sin verse en pantalla y sin ninguna tarea real con
+  herramientas en un proveedor HTTP. La rama de A toca los mismos archivos.
+- Estado nuevo: `F42-HERRAMIENTAS-HTTP-001` `blocked` (unir y `LA-073`).
+- Siguiente paso exacto: unir con la rama de A y `LA-073`.
+
 ### 2026-10-21 — Claude — `PROVEEDORES-007.1`: la API de Anthropic, sólo con los créditos de Max (`D-112`)
 
 - Estado anterior: la API de Anthropic, prohibida del todo. Motivo escrito en

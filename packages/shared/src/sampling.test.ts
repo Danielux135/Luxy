@@ -5,12 +5,15 @@ import {
   MAX_MODEL_SAMPLING_ENTRIES,
   modelOutputCapsSchema,
   modelSamplingSchema,
+  modelToolsSchema,
   outputCapForModel,
   samplingForModel,
   samplingLogFields,
   samplingParametersSchema,
   samplingParametersShape,
   samplingRequestFields,
+  TOOL_PROTOCOLS,
+  toolProtocolForModel,
 } from './sampling.js';
 import { httpProviderConfigSchema, storedAgentConfigSchema } from './schemas.js';
 
@@ -416,5 +419,75 @@ describe('ajustes por modelo en un proveedor HTTP', () => {
       { temperature: 1.1 },
     );
     expect(outputCapForModel('zai-org/glm-5.2', parsed.modelOutputCaps)).toBe(32768);
+  });
+});
+
+// F42-HERRAMIENTAS-HTTP-001: que modelos de un proveedor HTTP reciben el
+// ejecutor de herramientas. Lo que no puede pasar es que un modelo SIN entrada
+// las reciba: escribiria en el worktree sin que nadie lo haya decidido.
+describe('herramientas por modelo en un proveedor HTTP', () => {
+  const proveedor = {
+    id: 'ollama',
+    displayName: 'Ollama Cloud',
+    baseUrl: 'https://ollama.com/v1',
+    model: 'minimax-m3.1-flash',
+    apiKeyEnv: 'LUXY_HTTP_OLLAMA_API_KEY',
+  };
+  const modelTools = { 'minimax-m3.1-flash': 'json' as const, 'gpt-oss:120b': 'native' as const };
+
+  it('el proveedor admite el mapa, y una entrada anterior no gana la clave', () => {
+    const parsed = httpProviderConfigSchema.parse({ ...proveedor, modelTools });
+    expect(parsed.modelTools).toEqual(modelTools);
+    expect('modelTools' in httpProviderConfigSchema.parse(proveedor)).toBe(false);
+  });
+
+  it('solo hay dos protocolos, y el mapa tiene el mismo tope que los otros dos', () => {
+    expect(TOOL_PROTOCOLS).toEqual(['native', 'json']);
+    for (const valor of ['si', true, 'fallback', null, '']) {
+      expect(modelToolsSchema.safeParse({ 'un-modelo': valor }).success, String(valor)).toBe(false);
+    }
+    expect(modelToolsSchema.safeParse({ 'modelo con espacios': 'json' }).success).toBe(false);
+    const lleno = Object.fromEntries(
+      Array.from({ length: MAX_MODEL_SAMPLING_ENTRIES }, (_, i) => [`modelo-${i}`, 'json']),
+    );
+    expect(modelToolsSchema.safeParse(lleno).success).toBe(true);
+    expect(modelToolsSchema.safeParse({ ...lleno, 'uno-mas': 'json' }).success).toBe(false);
+  });
+
+  it('se conserva en la ida y vuelta de la configuracion, y las conexiones no lo ganan', () => {
+    const parsed = storedAgentConfigSchema.parse({
+      machineName: 'portatil',
+      gatewayUrl: 'https://gateway.example',
+      providers: { http: [{ ...proveedor, modelTools }] },
+    });
+    const again = storedAgentConfigSchema.parse(JSON.parse(JSON.stringify(parsed)));
+    expect(again.providers.http[0]?.modelTools).toEqual(modelTools);
+    const conexion = connectionProfileSchema.parse({
+      id: 'hcnsec',
+      displayName: 'Pasarela',
+      baseUrl: 'https://api.example/v1',
+      modelTools,
+    });
+    expect('modelTools' in conexion).toBe(false);
+  });
+
+  it('marcar herramientas no le quita al modelo el muestreo del proveedor', () => {
+    const parsed = httpProviderConfigSchema.parse({ ...proveedor, temperature: 0.9, modelTools });
+    expect(hasOwnModelSampling('minimax-m3.1-flash', parsed.modelSampling)).toBe(false);
+  });
+
+  it('toolProtocolForModel da el protocolo del modelo exacto, y nada si no lo tiene', () => {
+    expect(toolProtocolForModel('minimax-m3.1-flash', modelTools)).toBe('json');
+    expect(toolProtocolForModel('gpt-oss:120b', modelTools)).toBe('native');
+    expect(toolProtocolForModel('MiniMax-M3.1-Flash', modelTools)).toBeUndefined();
+    expect(toolProtocolForModel('otro', modelTools)).toBeUndefined();
+    expect(toolProtocolForModel('minimax-m3.1-flash', undefined)).toBeUndefined();
+    for (const model of ['toString', 'constructor', '__proto__', 'hasOwnProperty']) {
+      expect(toolProtocolForModel(model, modelTools), model).toBeUndefined();
+    }
+    // un valor que no es un protocolo no da herramientas, venga de donde venga
+    const sucio = { raro: 'si', nulo: null } as unknown as Record<string, 'json'>;
+    expect(toolProtocolForModel('raro', sucio)).toBeUndefined();
+    expect(toolProtocolForModel('nulo', sucio)).toBeUndefined();
   });
 });

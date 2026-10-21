@@ -32,6 +32,8 @@ import {
   reasoningModeError,
   reasoningOutputCapIsShort,
   samplingToDraft,
+  TOOLS_OPTION_LABELS,
+  toolsDraft,
   withModelSampling,
   withProviderModelSampling,
   type HttpProviderConfig,
@@ -1361,5 +1363,145 @@ describe('los modelos con ajustes propios de un proveedor HTTP', () => {
     expect(modelsWithOwnSettings(null, 'nanogpt', CON_CLAVE).size).toBe(0);
     expect(modelsWithOwnSettings(config, 'claude', CON_CLAVE).size).toBe(0);
     expect(modelsWithOwnSettings(config, 'deepseek', CON_CLAVE).size).toBe(0);
+  });
+
+  it('un modelo con solo las herramientas marcadas no cuenta: Privado no las da', () => {
+    const config = configCon([nanogpt({ ...AJUSTES, modelTools: { [THINKING]: 'json' } })]);
+    expect([...modelsWithOwnSettings(config, 'nanogpt', CON_CLAVE)].sort()).toEqual(
+      [CYDONIA, FLASH].sort(),
+    );
+  });
+});
+
+// F42-HERRAMIENTAS-HTTP-001: el selector «Herramientas» de «Ajustes por modelo»
+describe('herramientas por modelo de un proveedor HTTP', () => {
+  const MINIMAX = 'minimax-m3.1-flash';
+  const ollama = (extra: Record<string, unknown> = {}): HttpProviderConfig =>
+    httpProviderConfigSchema.parse({
+      id: 'ollama',
+      displayName: 'Ollama Cloud',
+      baseUrl: 'https://ollama.com/v1',
+      model: MINIMAX,
+      apiKeyEnv: 'LUXY_HTTP_OLLAMA_API_KEY',
+      enabled: true,
+      ...extra,
+    });
+  const con = (fields: Partial<ReturnType<typeof emptyProviderModelDraft>>) => ({
+    ...emptyProviderModelDraft(),
+    ...fields,
+  });
+  const SIN_CATALOGO: StoredCatalog = { loading: false, snapshot: null };
+
+  it('marcar solo las herramientas escribe solo `modelTools`', () => {
+    const proveedor = ollama({ temperature: 0.9 });
+    const result = withProviderModelSampling(
+      proveedor,
+      MINIMAX,
+      con({ tools: 'json' }),
+      SIN_CATALOGO,
+    );
+    expect(result.error).toBeNull();
+    expect(result.provider).toEqual({ ...proveedor, modelTools: { [MINIMAX]: 'json' } });
+    // el modelo sigue recibiendo la temperatura del proveedor
+    expect('modelSampling' in (result.provider ?? {})).toBe(false);
+    expect(httpProviderConfigSchema.safeParse(result.provider).success).toBe(true);
+    // y vuelve al borrador tal cual al editar
+    const fila = providerModelSettings(result.provider!)[0];
+    expect(fila).toEqual({
+      apiModel: MINIMAX,
+      sampling: undefined,
+      outputCap: undefined,
+      tools: 'json',
+    });
+    expect(providerModelSettingsToDraft(fila)).toEqual(con({ tools: 'json' }));
+    expect(describeProviderModelSettings(fila!)).toBe('Herramientas (protocolo de reserva)');
+  });
+
+  it('cambiar de protocolo pisa el anterior, y vaciarlo quita la clave', () => {
+    const marcado = ollama({ modelTools: { [MINIMAX]: 'json' } });
+    const nativo = withProviderModelSampling(
+      marcado,
+      MINIMAX,
+      con({ tools: 'native' }),
+      SIN_CATALOGO,
+    );
+    expect(nativo.provider?.modelTools).toEqual({ [MINIMAX]: 'native' });
+    const quitado = withProviderModelSampling(
+      nativo.provider!,
+      MINIMAX,
+      emptyProviderModelDraft(),
+      SIN_CATALOGO,
+    );
+    expect(quitado.error).toBeNull();
+    expect(quitado.provider).toEqual(ollama());
+    expect('modelTools' in (quitado.provider ?? {})).toBe(false);
+  });
+
+  it('la marca es de un modelo: tocar otro no la mueve', () => {
+    const marcado = ollama({ modelTools: { [MINIMAX]: 'json' } });
+    const otro = withProviderModelSampling(
+      marcado,
+      'gpt-oss:120b',
+      con({ temperature: '0,5', tools: 'native' }),
+      SIN_CATALOGO,
+    );
+    expect(otro.provider?.modelTools).toEqual({ [MINIMAX]: 'json', 'gpt-oss:120b': 'native' });
+    expect(otro.provider?.modelSampling).toEqual({ 'gpt-oss:120b': { temperature: 0.5 } });
+    const quitarOtro = withProviderModelSampling(
+      otro.provider!,
+      'gpt-oss:120b',
+      emptyProviderModelDraft(),
+      SIN_CATALOGO,
+    );
+    expect(quitarOtro.provider?.modelTools).toEqual({ [MINIMAX]: 'json' });
+    expect('modelSampling' in (quitarOtro.provider ?? {})).toBe(false);
+  });
+
+  it('la lista pone al final los que solo tienen herramientas, y las resume', () => {
+    const filas = providerModelSettings({
+      modelSampling: { [FLASH]: { temperature: 0.7 } },
+      modelOutputCaps: { [THINKING]: 16384 },
+      modelTools: { [FLASH]: 'native', [MINIMAX]: 'json', [THINKING]: 'json' },
+    });
+    expect(filas).toEqual([
+      { apiModel: FLASH, sampling: { temperature: 0.7 }, outputCap: undefined, tools: 'native' },
+      { apiModel: THINKING, sampling: undefined, outputCap: 16384, tools: 'json' },
+      { apiModel: MINIMAX, sampling: undefined, outputCap: undefined, tools: 'json' },
+    ]);
+    expect(filas.map(describeProviderModelSettings)).toEqual([
+      'Temperatura 0,7 · Herramientas nativas',
+      'Máximo de tokens 16384 · Herramientas (protocolo de reserva)',
+      'Herramientas (protocolo de reserva)',
+    ]);
+  });
+
+  it('«Guardar proveedor» conserva las herramientas por modelo', () => {
+    const existing = ollama({ modelTools: { [MINIMAX]: 'json' } });
+    const result = buildHttpProvider(
+      { ...httpProviderToDraft(existing), displayName: 'Ollama' },
+      existing,
+    );
+    expect(result.error).toBeNull();
+    expect(result.provider?.displayName).toBe('Ollama');
+    // sin esto, editar el nombre le quitaba las herramientas al modelo sin avisar
+    expect(result.provider?.modelTools).toEqual({ [MINIMAX]: 'json' });
+    // y uno sin marcar no gana la clave
+    const sin = buildHttpProvider(httpProviderToDraft(ollama()), ollama()).provider;
+    expect('modelTools' in (sin ?? {})).toBe(false);
+  });
+
+  it('el selector solo deja pasar los dos protocolos', () => {
+    expect(toolsDraft('json')).toBe('json');
+    expect(toolsDraft('native')).toBe('native');
+    for (const value of ['', 'si', 'JSON', 'fallback', 'toString']) {
+      expect(toolsDraft(value), value).toBe('');
+    }
+    expect(Object.keys(TOOLS_OPTION_LABELS).sort()).toEqual(['', 'json', 'native']);
+  });
+
+  it('una conexion no tiene herramientas por modelo: su borrador sale sin marcar', () => {
+    expect(
+      providerModelSettingsToDraft({ sampling: { temperature: 1 }, outputCap: undefined }),
+    ).toEqual(con({ temperature: '1' }));
   });
 });

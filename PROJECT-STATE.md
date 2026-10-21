@@ -6,6 +6,12 @@ disfrazaba el error de respuesta y de negativa. Arreglado (`D-109`) con
 `npm run check` a solas en verde (233 archivos, 4942 pruebas), sin verse en
 Electron. La bóveda sigue sin copia.**
 
+> **Herramientas en un proveedor HTTP, 21/10 (`F42-HERRAMIENTAS-HTTP-001`,
+> `D-113`).** Un modelo de `providers.http` ya puede trabajar en el worktree
+> si se le marca en «Ajustes por modelo»; sin marca, sigue sin herramientas.
+> Construido en su rama con el check en verde, sin unir, sin verse y sin
+> ninguna tarea real (`LA-073`).
+
 > **Regla de proveedores, 21/10 (`D-112`, `PROVEEDORES-007`).** La API de
 > Anthropic ya no está prohibida del todo: se permite sólo con los créditos que
 > incluye el plan Max, como conexión HTTP y en las tareas que elija Daniel.

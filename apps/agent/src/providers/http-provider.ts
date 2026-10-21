@@ -21,6 +21,7 @@ import type {
   StreamTransportEnd,
   SamplingParameters,
   ReasoningMode,
+  ToolProtocol,
 } from '@luxy/shared';
 import {
   CALL_ATTENDED_AFTER_MS,
@@ -39,6 +40,7 @@ import {
   utcDay,
   hasOwnModelSampling,
   outputCapForModel,
+  toolProtocolForModel,
   samplingForModel,
   samplingLogFields,
   samplingRequestFields,
@@ -1524,6 +1526,21 @@ export class HttpApiProvider implements ProviderExecution {
     return request.model !== undefined && request.model.length > 0
       ? request.model
       : this.config.model;
+  }
+
+  /**
+   * el protocolo de herramientas marcado para el modelo que se va a mandar, o
+   * `undefined`. Elige el modelo igual que `modelFor`: si fueran por caminos
+   * distintos, las herramientas serian de un modelo y la peticion de otro.
+   *
+   * Solo lo marca una entrada de `providers.http`: un proveedor de familia nace
+   * de una conexion (`familyProviderConfig`) y no lleva `modelTools`.
+   */
+  toolProtocolFor(model: string | undefined): ToolProtocol | undefined {
+    return toolProtocolForModel(
+      model !== undefined && model.length > 0 ? model : this.config.model,
+      this.config.modelTools,
+    );
   }
 
   /**

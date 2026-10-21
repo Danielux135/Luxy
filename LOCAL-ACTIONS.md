@@ -23,7 +23,35 @@
 > `LA-023` no tiene ninguna. Desde ese día, una prueba de
 > `packages/shared/src/docs.test.ts` falla si se repite el número de una
 > cabecera `## LA-NNN` aquí o `## D-NNN` en `DECISIONS.md`. Un número nuevo
-> sigue al último del archivo (hoy, `LA-072`).
+> sigue al último del archivo (hoy, `LA-073`).
+
+## LA-073 — darle herramientas a `minimax-m3.1-flash` en Ollama Cloud y probar una tarea pequeña
+
+Estado: **`pending` — 2026-10-21. Es de Daniel.** Decisión: `D-113`.
+Tarea: `F42-HERRAMIENTAS-HTTP-001`.
+
+Motivo: el código está probado con mocks; que el modelo use las herramientas
+de verdad solo lo dice una tarea real.
+
+Pasos:
+
+1. Unir la rama `claude/herramientas-conexiones-12bf3f` y reconstruir con
+   `npm run build`, no con `npm run desktop:dev`: el agente empaquetado tiene
+   que llevar `modelTools`. Abrir Luxy.
+2. Conexiones › Ollama Cloud › «Ajustes por modelo» › «Añadir modelo»:
+   `minimax-m3.1-flash`. En «Herramientas», «Con herramientas (protocolo de
+   reserva)»: que acepte las nativas está sin comprobar. Guardar.
+3. Studio › Nueva tarea, en un proyecto de prueba con edición permitida, con
+   ese modelo: «Crea un archivo hola.txt que diga hola».
+
+Resultado esperado: la fase «trabajando con herramientas», al menos una línea
+`herramienta write_file: ok` y `hola.txt` en el diff.
+
+Coste: cada vuelta es una llamada a Ollama Cloud; una tarea así deberían ser
+pocas, y el tope son 50.
+
+Evidencia que devolver: el ID del trabajo y una captura del detalle con las
+fases y el diff, o las líneas de Registros. Sin la clave.
 
 ## LA-072 — vincular los créditos de API del plan Max sin que nada pueda cobrar
 

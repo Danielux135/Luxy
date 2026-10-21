@@ -52,6 +52,8 @@ import {
   reasoningModeDraft,
   reasoningOutputCapIsShort,
   REASONING_OUTPUT_CAP_FLOOR,
+  TOOLS_OPTION_LABELS,
+  toolsDraft,
   withModelSampling,
   withProviderModelSampling,
   type HttpProviderConfig,
@@ -1310,10 +1312,11 @@ interface ModelSettingsApplied {
  * de razonamiento y el orden de la pantalla—. Los rotulos son parametros porque
  * los de las conexiones estan citados letra por letra en `LOCAL-ACTIONS.md`.
  *
- * Lo que solo tiene un proveedor HTTP entra por tres puertas opcionales: su
+ * Lo que solo tiene un proveedor HTTP entra por cuatro puertas opcionales: su
  * catalogo guardado (`stored`), que alimenta el selector; el tope de salida por
- * modelo (`providerMaxOutputTokens`), que pinta su campo; y una barra propia
- * (`toolbar`). Sin ellas la seccion es, letra por letra, la de una conexion.
+ * modelo (`providerMaxOutputTokens`), que pinta su campo; las herramientas por
+ * modelo (`offerTools`); y una barra propia (`toolbar`). Sin ellas la seccion
+ * es, letra por letra, la de una conexion.
  */
 function ModelSettingsSection({
   title,
@@ -1330,6 +1333,7 @@ function ModelSettingsSection({
   toolbar,
   stored,
   providerMaxOutputTokens,
+  offerTools = false,
 }: {
   title: string;
   /** identificador del `<datalist>`: tiene que ser unico en la pagina */
@@ -1357,6 +1361,8 @@ function ModelSettingsSection({
   stored?: StoredCatalog;
   /** solo un proveedor HTTP: su tope, y con el el campo del tope por modelo */
   providerMaxOutputTokens?: number;
+  /** solo un proveedor HTTP: el selector de herramientas por modelo */
+  offerTools?: boolean;
 }): JSX.Element {
   const [error, setError] = useState<string | null>(null);
   const setEditing = onEditing;
@@ -1373,7 +1379,10 @@ function ModelSettingsSection({
     }
   };
 
-  const campo = (key: Exclude<keyof ProviderModelDraft, 'reasoningMode'>, value: string): void => {
+  const campo = (
+    key: Exclude<keyof ProviderModelDraft, 'reasoningMode' | 'tools'>,
+    value: string,
+  ): void => {
     if (editing === null) return;
     setEditing({ ...editing, draft: { ...editing.draft, [key]: value } });
   };
@@ -1552,6 +1561,31 @@ function ModelSettingsSection({
               />
             </Field>
           </div>
+          {offerTools && (
+            <>
+              <Field
+                label="Herramientas"
+                hint="Sólo en trabajos de Studio y de Telegram: las conversaciones y Privado no las reciben nunca."
+              >
+                <select
+                  value={editing.draft.tools}
+                  onChange={(event) =>
+                    setEditing({
+                      ...editing,
+                      draft: { ...editing.draft, tools: toolsDraft(event.target.value) },
+                    })
+                  }
+                >
+                  <option value="">{TOOLS_OPTION_LABELS['']}</option>
+                  <option value="json">{TOOLS_OPTION_LABELS.json}</option>
+                  <option value="native">{TOOLS_OPTION_LABELS.native}</option>
+                </select>
+              </Field>
+              {editing.draft.tools !== '' && (
+                <Notice tone="warn">{PROVIDER_MODEL_TOOLS_NOTICE}</Notice>
+              )}
+            </>
+          )}
           {error !== null && <Notice tone="fault">{error}</Notice>}
           <div className="row">
             <button
@@ -1672,6 +1706,26 @@ export const PROVIDER_MODEL_SETTINGS_NOTICE =
   'como salida, y el ajuste vale para todos los turnos de ese modelo hasta que lo quites: el ' +
   '«Presupuesto diario» de Luxy no lo frena en un proveedor HTTP. Cada servidor decide qué hace ' +
   'con lo que recibe: puede ignorarlo o contestar con un error.';
+
+/**
+ * el aviso de «Herramientas» en un modelo de proveedor HTTP, con el selector
+ * puesto en uno de los dos protocolos.
+ *
+ * Dice lo que cuesta y lo que toca, porque aqui las dos cosas son nuevas: hasta
+ * F42 ningun modelo de `providers.http` escribia en un worktree ni hacia mas de
+ * una llamada por trabajo. Los limites son los de `modelLimitsSchema`, los
+ * mismos de un agentic de fabrica. No dice «admite» de ningun servidor
+ * (`D-093`): que un servidor acepte `tools` solo lo dice una llamada.
+ */
+export const PROVIDER_MODEL_TOOLS_NOTICE =
+  'Los trabajos de Studio y de Telegram con este modelo trabajan en su worktree con el ejecutor ' +
+  'confinado de Luxy: leen, buscan, escriben y borran archivos, aplican parches, miran git status ' +
+  'y git diff, y lanzan las comprobaciones del proyecto si este lo permite. Tienen los mismos ' +
+  'límites que los modelos de fábrica: hasta 50 llamadas al modelo por trabajo, cada una cobrada, ' +
+  'y el «Presupuesto diario» de Luxy no las ve en un proveedor HTTP. «Nativas» manda las ' +
+  'herramientas en la petición (`tools`) y sólo funciona si el servidor y el modelo lo aceptan; ' +
+  'Luxy no lo comprueba. El protocolo de reserva las describe en el texto y vale con cualquier ' +
+  'modelo que siga instrucciones.';
 
 /** cuando se leyo un catalogo, con el formato de fecha y hora de esta pagina */
 function catalogReadWhen(fetchedAt: string): string {
@@ -1901,6 +1955,7 @@ function ProviderModelSection({
       onApply={aplicar}
       stored={stored}
       providerMaxOutputTokens={provider.maxOutputTokens}
+      offerTools
       notice={<Notice tone="idle">{PROVIDER_MODEL_SETTINGS_NOTICE}</Notice>}
       toolbar={
         active ? (

@@ -6667,3 +6667,100 @@ Estado (21/10): **sólo la regla.** Cambiados `CLAUDE.md`, `AGENTS.md`, la
 prueba de coherencia de `docs.test.ts` y los documentos que repetían la
 prohibición. Nada de los puntos 3, 5 y 6 está construido, y la organización
 no está vinculada (`LA-072`).
+
+## D-113 — un modelo de un proveedor HTTP recibe herramientas solo si se le marca, con el mismo ejecutor confinado que los de fábrica
+
+Fecha: 2026-10-21. Autor: Claude. Contexto: `F42-HERRAMIENTAS-HTTP-001`.
+Daniel, tras el diagnóstico de LUX-M9ER: que un modelo de Conexiones
+—`minimax-m3.1-flash` en Ollama Cloud— pueda tener herramientas con un
+interruptor por modelo en Studio. Aceptada por Daniel el 21/10 sobre el
+borrador, tal cual.
+
+Estado (21/10): **implementada en la rama `claude/herramientas-conexiones-12bf3f`,
+con `lint`, `typecheck`, `npm test` y `build` en verde, sin verse en pantalla
+y sin ninguna llamada real con herramientas** (`LA-073`). Que Ollama Cloud
+acepte `tools` nativas con `minimax-m3.1-flash` está **sin comprobar**: la
+llamada de prueba no se ha hecho.
+
+### Por qué
+
+Visto en el código el 21/10: `buildAgenticContext`
+(`apps/agent/src/job-runner.ts`) solo daba herramientas a un modelo que
+encontraba en el catálogo de fábrica (`findDefaultModel`, los 19
+identificadores de `RAW_CATALOG`), comparando el nombre entero. Un modelo de
+`providers.http` no estaba ahí, así que iba siempre por la consulta sin
+`tools`, y no había ningún sitio donde marcarlo: LUX-M9ER salió «Completado»
+tras una sola llamada que solo anunciaba lo que iba a hacer.
+
+### Lo que se decide
+
+1. **Un mapa nuevo por proveedor HTTP: `modelTools`**, hermano de
+   `modelSampling` y `modelOutputCaps`: `apiModel → 'native' | 'json'`
+   (`modelToolsSchema`, en `packages/shared/src/sampling.ts`). Opcional, sin
+   valor por defecto, 32 entradas como mucho y las mismas claves que los otros
+   dos. Un modelo sin entrada no recibe herramientas, como antes. Las
+   conexiones (`connections`) no lo ganan.
+2. **Lo que recibe un modelo marcado es lo mismo que un agentic de fábrica**:
+   las doce herramientas de `AGENT_TOOL_NAMES`, el mismo `ToolExecutor`
+   confinado al worktree y los mismos límites por defecto
+   (`modelLimitsSchema`: 40 pasos de herramienta, 50 llamadas al modelo, 60
+   archivos cambiados, una hora). Los límites no se editan por modelo. El
+   proyecto sigue mandando: escribir exige `allowEdits` y las comprobaciones,
+   `allowHostChecks`.
+3. **Solo en trabajos.** Conversaciones, Privado, evaluaciones y turnos
+   técnicos siguen sin herramientas aunque el modelo esté marcado: ahí
+   `agentic` es `undefined` antes de mirar nada.
+4. **Lo declara el transporte, no el identificador.**
+   `HttpApiProvider.toolProtocolFor` lee su propio `modelTools` para el modelo
+   que va a mandar, elegido igual que en `modelFor`; y `runJob` le pasa a
+   `buildAgenticContext` el proveedor que DE VERDAD ejecuta el trabajo.
+   `ProviderExecution` gana ese método, opcional. Motivos: (a) una entrada HTTP
+   llamada como una familia y sin clave no se registra, y su trabajo lo
+   ejecuta la conexión: buscando la entrada por nombre se le darían
+   herramientas a otro; un proveedor de familia no tiene `modelTools` y nunca
+   las recibe por aquí; (b) cuando `resolveJobModel` no puede decidir el
+   modelo, solo el proveedor sabe cuál va a mandar.
+5. **Precedencia.** Lo marcado en la entrada HTTP gana a la ficha de fábrica
+   para ese modelo en esa entrada. Sin marca, todo sigue como antes.
+6. **Dos protocolos, y se elige.** `json` es el protocolo de reserva de Luxy:
+   las herramientas van descritas en el prompt y el cuerpo no lleva `tools`;
+   vale para cualquier modelo que siga instrucciones. `native` manda `tools`
+   en el cuerpo y solo sirve si el servidor y el modelo lo aceptan. Con
+   `D-111`: en una llamada cuyo cuerpo lleva `tools` solo viaja `off` como
+   razonamiento; con `json` el nivel viaja en cada vuelta. Eso ya estaba en el
+   código. El caso que `D-111` dejaba como «hoy no se alcanza» —un modelo de
+   NanoGPT con herramientas— ya se alcanza marcándolo aquí, y se comporta como
+   allí se describe.
+7. **Pantalla.** En «Ajustes por modelo» del proveedor HTTP, un selector
+   «Herramientas»: «Sin herramientas (sólo responde)», «Con herramientas
+   (protocolo de reserva)» y «Con herramientas nativas (tools)». La fila lo
+   resume y «Quitar» lo quita con lo demás. «Guardar proveedor» lo arrastra,
+   como `modelSampling`. Con una de las dos elegida sale un aviso con lo que
+   hace y lo que puede gastar —hasta 50 llamadas por trabajo, cada una
+   cobrada, y el «Presupuesto diario» no lo ve en un proveedor HTTP— que no
+   promete nada (`D-093`). Un modelo con solo las herramientas marcadas no
+   sube arriba en el selector de Privado: allí no se aplican.
+
+### Volver a un Studio anterior
+
+- Uno anterior a este paso descarta `modelTools` al leer y lo borra al
+  guardar, como `D-111` con `modelSampling`.
+- El agente empaquetado sin reconstruir también lo descarta: el modelo vuelve
+  a ir sin herramientas. Se prueba con `npm run build`, no con
+  `npm run desktop:dev`.
+
+### Lo que queda abierto
+
+- Si Ollama Cloud acepta `tools` nativas con `minimax-m3.1-flash`: sin
+  comprobar. Hasta entonces, `LA-073` usa el protocolo de reserva.
+- La pantalla Modelos no pinta la etiqueta «herramientas» en un modelo de
+  proveedor HTTP marcado: su ficha se construye en otro sitio y no se toca en
+  este paso.
+- Una conexión no puede marcar un modelo que no esté en el catálogo de
+  fábrica.
+- Cambiar la URL base de un proveedor arrastra los modelos marcados como
+  `native`; si el servidor nuevo no lo acepta, el error se ve en la primera
+  llamada.
+- El aviso de la sesión A («un trabajo de Studio con un modelo HTTP sin
+  herramientas falla antes de llamar») puede nombrar este selector; se mira
+  al unir las dos ramas.

@@ -128,6 +128,7 @@ describe('CLAUDE.md y AGENTS.md no se contradicen', () => {
   // reglas que deben aparecer en AMBOS archivos
   const reglas: Array<[string, RegExp]> = [
     ['la API de Anthropic, solo con los creditos incluidos en Max', /D-112/],
+    ['herramientas de un modelo de providers.http, solo si se marca', /modelTools/],
     ['prohibida la API de OpenAI', /API de OpenAI/i],
     ['prohibida ANTHROPIC_API_KEY', /ANTHROPIC_API_KEY/],
     ['prohibida OPENAI_API_KEY', /OPENAI_API_KEY/],

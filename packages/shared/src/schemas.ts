@@ -22,6 +22,7 @@ import {
   API_MODEL_NAME_PATTERN,
   modelOutputCapsSchema,
   modelSamplingSchema,
+  modelToolsSchema,
   samplingParametersShape,
 } from './sampling.js';
 import { modelEvaluationExecutionSchema } from './models/evaluations.js';
@@ -1161,6 +1162,13 @@ export const httpProviderConfigSchema = z.object({
    * ante el tope que traiga la propia peticion.
    */
   modelOutputCaps: modelOutputCapsSchema.optional(),
+  /**
+   * modelos que reciben el ejecutor de herramientas local, y con que protocolo:
+   * `apiModel -> 'native' | 'json'`. Tercer mapa hermano; el porque, en
+   * `modelToolsSchema`. Lo lee el propio proveedor (`toolProtocolFor`): asi
+   * solo cuenta la marca de la entrada que DE VERDAD ejecuta el trabajo.
+   */
+  modelTools: modelToolsSchema.optional(),
 });
 
 const httpProviderListSchema = z

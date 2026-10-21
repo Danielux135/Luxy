@@ -45,6 +45,9 @@ describe('trabajo de evaluacion', () => {
       id: 'codex',
       displayName: 'Codex simulado',
       detect: vi.fn(async () => ({ available: true, version: 'test', path: 'codex' })),
+      // aunque el transporte tenga el modelo marcado con herramientas: una
+      // evaluacion no las recibe nunca (F42-HERRAMIENTAS-HTTP-001)
+      toolProtocolFor: () => 'native',
       run: vi.fn(async (request: ProviderRunRequest) => {
         seen.push(request);
         return {

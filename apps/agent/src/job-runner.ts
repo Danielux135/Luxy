@@ -16,6 +16,8 @@ import type {
   ProviderFailureReason,
 } from '@luxy/shared';
 import {
+  AGENT_TOOL_NAMES,
+  modelLimitsSchema,
   redact,
   artifactFileName,
   artifactKindFor,
@@ -248,12 +250,51 @@ function findDefaultModel(apiModel: string, config: AgentConfig): ModelDefinitio
   return undefined;
 }
 
+/** lo que hace falta saber de un modelo para darle herramientas */
+type ToolContract = Pick<ModelDefinition, 'allowedTools' | 'limits' | 'supportsNativeTools'>;
+
+/**
+ * el contrato de herramientas del modelo de un trabajo, o undefined si no tiene.
+ *
+ * Primero lo que diga el transporte que lo va a mandar: un modelo marcado en el
+ * `modelTools` de su entrada de `providers.http` recibe las MISMAS herramientas
+ * y los MISMOS limites que un agentic de fabrica, que no fija ninguno y se
+ * queda con los de `modelLimitsSchema`. Solo cambia el protocolo, que es lo
+ * que se marca. Sin marca, la ficha de fabrica, como siempre: antes de esto un
+ * modelo de `providers.http` no recibia herramientas por ningun camino
+ * (LUX-M9ER, 2026-10-21).
+ */
+function toolContractFor(
+  apiModel: string | undefined,
+  config: AgentConfig,
+  provider: Pick<ProviderExecution, 'toolProtocolFor'> | undefined,
+): ToolContract | undefined {
+  const protocol = provider?.toolProtocolFor?.(apiModel);
+  if (protocol !== undefined) {
+    return {
+      allowedTools: [...AGENT_TOOL_NAMES],
+      limits: modelLimitsSchema.parse({}),
+      supportsNativeTools: protocol === 'native',
+    };
+  }
+
+  if (apiModel === undefined) return undefined;
+  const definition = findDefaultModel(apiModel, config);
+  if (definition === undefined || !definition.agentic || definition.category !== 'text') {
+    return undefined;
+  }
+  return definition;
+}
+
 /**
  * contexto de herramientas para un trabajo, si procede.
  *
  * devuelve undefined cuando el modelo no es agentic, cuando no hay worktree
  * (sin worktree no hay nada que confinar) o cuando el proyecto no permite
  * edicion. En esos casos el proveedor se comporta como antes: una consulta.
+ *
+ * `provider` es el que DE VERDAD va a ejecutar el trabajo, que puede no ser el
+ * que se pidio. Ausente, solo cuenta el catalogo de fabrica.
  */
 export function buildAgenticContext(
   job: ClaimedJob,
@@ -261,15 +302,10 @@ export function buildAgenticContext(
   workingDirectory: string,
   project: ProjectConfig,
   signal: AbortSignal,
+  provider?: Pick<ProviderExecution, 'toolProtocolFor'>,
 ): AgenticContext | undefined {
-  const apiModel = resolveJobModel(job, deps.config);
-  if (apiModel === undefined) return undefined;
-
-  const definition = findDefaultModel(apiModel, deps.config);
-
-  if (definition === undefined || !definition.agentic || definition.category !== 'text') {
-    return undefined;
-  }
+  const definition = toolContractFor(resolveJobModel(job, deps.config), deps.config, provider);
+  if (definition === undefined) return undefined;
 
   const executor = new ToolExecutor({
     root: workingDirectory,
@@ -903,7 +939,7 @@ export async function runJob(
         // si el modelo es agentic y hay worktree, se le dan herramientas locales
         agentic: readOnlyStudioRun
           ? undefined
-          : buildAgenticContext(job, deps, workingDirectory, project, signal),
+          : buildAgenticContext(job, deps, workingDirectory, project, signal, provider),
         onEvent: (event) => {
           // el modelo ha dicho algo: el latido deja de hacer falta un rato
           latido.postpone();

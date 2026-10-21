@@ -27,6 +27,7 @@ import {
 import type { StoredCatalog } from '../useCatalog.js';
 import {
   PROVIDER_MODEL_SETTINGS_NOTICE,
+  PROVIDER_MODEL_TOOLS_NOTICE,
   REFRESH_PROVIDER_MODELS,
   catalogGatewayLabel,
   catalogNoticeText,
@@ -680,6 +681,19 @@ describe('el aviso fijo de «Ajustes por modelo» en un proveedor HTTP', () => {
       'el «Presupuesto diario» de Luxy no lo frena en un proveedor HTTP',
     );
     soloLoDeclarado(PROVIDER_MODEL_SETTINGS_NOTICE, 'aviso fijo');
+  });
+
+  // F42-HERRAMIENTAS-HTTP-001: hasta ahora ningun modelo de un proveedor HTTP
+  // escribia en un worktree ni hacia mas de una llamada por trabajo
+  it('el aviso de herramientas dice donde actuan, lo que cuestan y que no se comprobo', () => {
+    expect(PROVIDER_MODEL_TOOLS_NOTICE).toContain('Los trabajos de Studio y de Telegram');
+    expect(PROVIDER_MODEL_TOOLS_NOTICE).toContain('ejecutor confinado de Luxy');
+    expect(PROVIDER_MODEL_TOOLS_NOTICE).toContain('hasta 50 llamadas al modelo por trabajo');
+    expect(PROVIDER_MODEL_TOOLS_NOTICE).toContain(
+      'el «Presupuesto diario» de Luxy no las ve en un proveedor HTTP',
+    );
+    expect(PROVIDER_MODEL_TOOLS_NOTICE).toContain('Luxy no lo comprueba');
+    soloLoDeclarado(PROVIDER_MODEL_TOOLS_NOTICE, 'aviso de herramientas');
   });
 });
 

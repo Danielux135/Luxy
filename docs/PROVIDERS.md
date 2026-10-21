@@ -124,6 +124,21 @@ por el hecho de ser HTTP.
 - Errores traducidos a lenguaje claro (clave rechazada, rate limit, error del
   servidor).
 
+### Herramientas en un modelo de un proveedor HTTP (`D-113`)
+
+Por defecto, un modelo de `providers.http` solo responde: no lee ni escribe el
+proyecto. Para que trabaje en el worktree se marca en «Ajustes por modelo» ›
+«Herramientas»:
+
+- **Protocolo de reserva** (`json`): las herramientas van descritas en el
+  prompt. Vale con cualquier modelo que siga instrucciones.
+- **Nativas** (`native`): van en la petición como `tools`. Solo si el servidor
+  y el modelo lo aceptan; Luxy no lo comprueba.
+
+Cada vuelta del bucle es una llamada cobrada, hasta 50 por trabajo, y el
+«Presupuesto diario» no las ve en un proveedor HTTP. Conversaciones y Privado
+no reciben herramientas nunca.
+
 ### Cohere
 
 Cohere publica una **capa de compatibilidad** con el contrato `chat completions`,

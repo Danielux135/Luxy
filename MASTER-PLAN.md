@@ -43,6 +43,9 @@
 > - Del 21/10: `PROVEEDORES-007` (`D-112`), la API de Anthropic sólo con los
 >   créditos que incluye el plan Max. Cambiada la regla; nada construido
 >   (`LA-072`).
+> - Del 21/10: `F42-HERRAMIENTAS-HTTP-001` (`D-113`), herramientas para un
+>   modelo de un proveedor HTTP marcado en «Ajustes por modelo». Construido en
+>   su rama, sin unir ni verse (`LA-073`).
 >
 > El detalle, en `CURRENT-TASK.md`.
 

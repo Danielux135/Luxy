@@ -1,6 +1,6 @@
 // tipos derivados de las constantes y modelos de dominio
 import type { ModelLimits } from './models/types.js';
-import type { SamplingParameters } from './sampling.js';
+import type { SamplingParameters, ToolProtocol } from './sampling.js';
 import type { ReasoningMode } from './reasoning-control.js';
 import type { ResponseTermination } from './schemas.js';
 import type {
@@ -259,6 +259,12 @@ export interface HttpProviderConfig {
    * que traiga la peticion. Se lee con `outputCapForModel`, nunca por indice.
    */
   modelOutputCaps?: Readonly<Record<string, number>>;
+  /**
+   * modelos que reciben el ejecutor de herramientas local: `model -> protocolo`.
+   * Solo lo tienen las entradas de `providers.http`; el porque, en
+   * `modelToolsSchema`. Se lee con `toolProtocolForModel`, nunca por indice.
+   */
+  modelTools?: Readonly<Record<string, ToolProtocol>>;
 }
 
 /**
@@ -361,6 +367,19 @@ export interface ProviderExecution {
   detect(): Promise<ToolPresence>;
   /** ejecuta la tarea dentro de un directorio de trabajo aislado */
   run(request: ProviderRunRequest): Promise<ProviderRunResult>;
+  /**
+   * con que protocolo recibe herramientas el modelo que este transporte va a
+   * mandar, si alguien se lo marco; `undefined` si no.
+   *
+   * `model` es el que viaja en la peticion, y `undefined` cuando el trabajo no
+   * lo fija: entonces manda el suyo, y solo el sabe cual es.
+   *
+   * Se pregunta al transporte y no se busca en la configuracion por nombre: una
+   * entrada de `providers.http` llamada como una familia y sin clave no se
+   * registra, y su trabajo lo ejecuta la conexion. Buscandola por nombre se le
+   * darian herramientas a otro proveedor. Solo lo implementa `HttpApiProvider`.
+   */
+  toolProtocolFor?(model: string | undefined): ToolProtocol | undefined;
 }
 
 /**

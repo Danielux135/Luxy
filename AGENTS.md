@@ -127,6 +127,12 @@ lo pida explícitamente.
   (`catalog-refresh.ts`). Los textos dicen «declara», con fecha, nunca «admite»
   (`D-093`). `npm run desktop:dev` no reconstruye el agente empaquetado: un
   cambio del agente se prueba con `npm run build`.
+- Un modelo de `providers.http` sólo recibe herramientas si su entrada lo marca
+  en `modelTools` (`'native'` o `'json'`, `D-113`): las mismas doce, el mismo
+  ejecutor confinado y los mismos límites que un agentic de fábrica, y nunca
+  en conversaciones, Privado ni evaluaciones. La marca la declara el
+  transporte que ejecuta (`toolProtocolFor`); no se busca por nombre en la
+  configuración, porque una entrada sin clave cede su id a la conexión.
 - El trabajo de fondo de la bóveda —catalogar escenas, apuntar lo que queda
   pendiente entre los dos— va por Claude Code o Codex con la sesión local o,
   si el usuario lo elige, por los créditos incluidos (`D-112`). Nunca por una

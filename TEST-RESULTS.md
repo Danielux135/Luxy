@@ -1,5 +1,19 @@
 # Luxy — resultados de comprobación
 
+### 2026-10-21 — F42-HERRAMIENTAS-HTTP-001 (D-113) — lint, typecheck, pruebas y build
+
+- En serie y por separado, en el worktree de la rama tras `npm ci`:
+  `npm run lint` con salida 0 (12 s); `npm run typecheck` con salida 0
+  (141 s); `npm test` con salida 0 en 157 s: **246 archivos y 1 omitido, 5618
+  en verde y 18 omitidas (5636)**, las omitidas son las de `live.test.ts`;
+  `npm run build` con salida 0: agente, escritorio y gateway.
+- Antes del cambio en `job-runner.ts` y `http-provider.ts` (restaurados del
+  commit), `job-runner-agentic.test.ts` daba **6 fallos de 16**: los cinco de
+  un modelo marcado y el de `runJob`. Con el cambio, 16 de 16.
+- Prettier sobre los archivos tocados: lo que marca es anterior a este paso
+  (y los CRLF).
+- Los documentos se escribieron después; `docs.test.ts` a solas sobre el
+  estado final, con la regla nueva de `modelTools`: **67 de 67 en verde**.
 ### 2026-10-21 — PROVEEDORES-007.1 (D-112) — check completo
 
 - `npm run check` (lint, typecheck, pruebas y build) con salida 0 en 199 s:

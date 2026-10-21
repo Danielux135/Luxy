@@ -118,6 +118,11 @@
 >    construido. `pending`: lo siguiente es de Daniel (`LA-072`), y después
 >    una llamada real que sólo se hace con su permiso. Bloque justo debajo del
 >    de `REV-CODEX-001`.
+> 15. **`F42-HERRAMIENTAS-HTTP-001` (21/10): herramientas para un modelo de un
+>    proveedor HTTP (`D-113`). Construido en la rama
+>    `claude/herramientas-conexiones-12bf3f` con el check en verde, sin unir a
+>    `main` y sin verse en pantalla.** Lo siguiente es unirlo con la rama de la
+>    sesión A y `LA-073`. Bloque justo debajo del de `PROVEEDORES-007`.
 >
 > `KIMI-K3-EXPERIMENT-001`, al final del archivo, está **abandonado**, no en
 > curso. No lo retomes sin que Daniel lo pida.
@@ -257,6 +262,46 @@ Criterio de aceptación de `007.1`: las reglas dicen lo aprobado y
 
 **Siguiente paso exacto:** que Daniel haga `LA-072` y devuelva su evidencia;
 después, pedirle permiso para la llamada de `PROVEEDORES-007.3`.
+
+## F42-HERRAMIENTAS-HTTP-001 — herramientas para un modelo de un proveedor HTTP (2026-10-21)
+
+Estado: **`blocked` — Claude, 2026-10-21. Construido y comprobado en la rama
+`claude/herramientas-conexiones-12bf3f`; a la espera de unirlo y de
+`LA-073`.** Decisión: `D-113`.
+
+Origen: LUX-M9ER (`minimax-m3.1-flash` en Ollama Cloud) salió «Completado»
+sin crear nada porque nunca recibió herramientas. Daniel aceptó tres
+arreglos: A (otra sesión) hace que un trabajo así falle antes de llamar; C, el
+botón «Continuar en este worktree»; esto es B.
+
+Pasos:
+
+- `B1` — **`done`**. `modelToolsSchema`, `TOOL_PROTOCOLS` y
+  `toolProtocolForModel` en `sampling.ts`; `modelTools` en
+  `httpProviderConfigSchema` y en `HttpProviderConfig`; `toolProtocolFor`
+  opcional en `ProviderExecution`.
+- `B2` — **`done`**. `HttpApiProvider.toolProtocolFor`; `buildAgenticContext`
+  recibe el proveedor que ejecuta y, con marca, da el contrato de fábrica con
+  ese protocolo.
+- `B3` — **`done`**. Borrador, guardado, resumen y arrastre en
+  `http-provider-config.ts`; selector y aviso en `Config.tsx`.
+- `B4` — **`done`**. Lint, typecheck, pruebas y build en verde (`npm test`:
+  246 archivos, 5618 en verde y 18 omitidas).
+- `B5` — **`done`**. Documentos con el texto que aceptó Daniel.
+- `B6` — **`done`**. Commit en la rama, sin push.
+- `B7` — `pending`: unir con la rama de A. Toca los mismos archivos
+  (`types.ts`, `job-runner.ts`, `http-provider.ts`) en sitios distintos; mirar
+  si su aviso debe nombrar el selector «Herramientas».
+- `B8` — `pending`, **de Daniel**: `LA-073`. Antes, si quiere, la llamada de
+  prueba de `live.test.ts` que dice si Ollama Cloud acepta `tools` nativas con
+  ese modelo; sin ella se usa el protocolo de reserva.
+
+Criterio de aceptación: un modelo de `providers.http` marcado recibe contexto
+de herramientas y uno sin marcar no (6 pruebas de
+`job-runner-agentic.test.ts` fallaban antes del cambio); el check en verde.
+
+**Siguiente paso exacto:** unir esta rama con la de A en `main`, con el sí de
+Daniel, y después `LA-073`.
 
 ## F36-RAZONAMIENTO-001 — elegir razonamiento y nivel en NanoGPT (2026-10-13)
 

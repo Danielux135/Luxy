@@ -167,6 +167,43 @@ export const modelOutputCapsSchema = z
 export type ModelOutputCaps = z.infer<typeof modelOutputCapsSchema>;
 
 /**
+ * como recibe las herramientas un modelo de un proveedor HTTP (`modelTools`).
+ *
+ * `native` manda `tools` en el cuerpo, el tool calling de OpenAI: solo sirve si
+ * el servidor y el modelo lo admiten. `json` es el protocolo de reserva de
+ * Luxy: las herramientas van descritas en el prompt y el cuerpo no lleva
+ * `tools`, asi que vale con cualquier modelo que siga instrucciones.
+ */
+export const TOOL_PROTOCOLS = ['native', 'json'] as const;
+export type ToolProtocol = (typeof TOOL_PROTOCOLS)[number];
+
+/**
+ * modelos de un proveedor HTTP que reciben el ejecutor de herramientas local:
+ * `apiModel -> protocolo`.
+ *
+ * POR QUE HACE FALTA: las herramientas solo se daban a los modelos del catalogo
+ * de fabrica, comparando el nombre entero, y un modelo servido por
+ * `providers.http` no estaba nunca ahi. LUX-M9ER (2026-10-21) salio
+ * «completado» tras una sola consulta sin `tools` que solo anunciaba lo que iba
+ * a hacer.
+ *
+ * Mapa HERMANO de `modelSampling` y `modelOutputCaps`, con sus mismas claves y
+ * su mismo tope: los tres se editan en la misma fila. Va aparte porque la
+ * entrada de muestreo sustituye ENTERA a la del proveedor, y marcar las
+ * herramientas no puede quitarle a nadie la temperatura. SIN valor por defecto:
+ * un modelo sin entrada va sin herramientas, como siempre, y una entrada
+ * anterior no gana la clave al volver a guardarse. Las conexiones no lo tienen.
+ */
+export const modelToolsSchema = z
+  .record(z.string().regex(API_MODEL_NAME_PATTERN, 'modelo no valido'), z.enum(TOOL_PROTOCOLS))
+  .refine(
+    (value) => Object.keys(value).length <= MAX_MODEL_SAMPLING_ENTRIES,
+    `como mucho ${MAX_MODEL_SAMPLING_ENTRIES} modelos con herramientas por proveedor`,
+  );
+
+export type ModelTools = z.infer<typeof modelToolsSchema>;
+
+/**
  * el muestreo que corresponde a un modelo: su entrada propia si la tiene, o si
  * no el del nivel superior.
  *
@@ -225,6 +262,23 @@ export function outputCapForModel(
   if (caps === undefined || !Object.hasOwn(caps, model)) return undefined;
   const value: unknown = caps[model];
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+/**
+ * el protocolo de herramientas propio de un modelo, o `undefined` si no tiene:
+ * un modelo sin entrada va sin herramientas.
+ *
+ * `Object.hasOwn` por lo mismo que en `samplingForModel`, y se comprueba el
+ * valor en vez de fiarse del tipo: lo que sale de aqui decide si el modelo
+ * puede escribir en el worktree.
+ */
+export function toolProtocolForModel(
+  model: string,
+  tools: Readonly<Record<string, ToolProtocol>> | undefined,
+): ToolProtocol | undefined {
+  if (tools === undefined || !Object.hasOwn(tools, model)) return undefined;
+  const value: unknown = tools[model];
+  return TOOL_PROTOCOLS.find((protocol) => protocol === value);
 }
 
 /**

@@ -7,6 +7,7 @@ import {
   REASONING_MODES,
   reasoningNoteFor,
   reasoningOptionsFor,
+  TOOL_PROTOCOLS,
 } from '@luxy/shared';
 import type {
   CatalogDialect,
@@ -18,6 +19,7 @@ import type {
   SamplingParameterKey,
   SamplingParameters,
   StoredAgentConfig,
+  ToolProtocol,
 } from '@luxy/shared';
 import { effectiveModelSettings } from '../shared/model-selection.js';
 import type { EffectiveModelSettings } from '../shared/model-selection.js';
@@ -596,41 +598,67 @@ export function withModelSampling(
 export interface ProviderModelDraft extends SamplingDraft {
   /** cadena, como los demas: vacia = el tope del proveedor, y no se escribe nada */
   outputCap: string;
+  /** vacio = sin herramientas, y no se escribe nada en `modelTools` */
+  tools: ToolsDraft;
+}
+
+/** el selector de herramientas de un modelo: vacio, o uno de los dos protocolos */
+export type ToolsDraft = '' | ToolProtocol;
+
+/** lo que llega del `<select>`, sin fiarse: lo que no es un protocolo es vacio */
+export function toolsDraft(value: string): ToolsDraft {
+  return TOOL_PROTOCOLS.find((protocol) => protocol === value) ?? '';
 }
 
 export function emptyProviderModelDraft(): ProviderModelDraft {
-  return { ...emptySamplingDraft(), outputCap: '' };
+  return { ...emptySamplingDraft(), outputCap: '', tools: '' };
 }
 
-/** lo que un proveedor HTTP tiene guardado para UN modelo, en sus dos mapas */
+/** lo que un proveedor HTTP tiene guardado para UN modelo, en sus tres mapas */
 export interface ProviderModelSettings {
   apiModel: string;
   /** su entrada de `modelSampling`, si la tiene */
   sampling: SamplingParameters | undefined;
   /** su tope en `modelOutputCaps`, si lo tiene */
   outputCap: number | undefined;
+  /** su protocolo en `modelTools`, si lo tiene */
+  tools: ToolProtocol | undefined;
 }
 
 /**
  * los modelos con algun ajuste propio en un proveedor HTTP, uno por fila.
  *
- * Junta los dos mapas porque en pantalla son UNA lista: un modelo puede tener
- * solo muestreo, solo tope o las dos cosas, y enseñarlo en dos listas haria
- * creer que son dos ajustes de modelos distintos. Primero los que tienen
- * muestreo, en su orden, y despues los que solo tienen tope.
+ * Junta los tres mapas porque en pantalla son UNA lista: un modelo puede tener
+ * solo muestreo, solo tope, solo herramientas o varias cosas, y enseñarlo en
+ * varias listas haria creer que son ajustes de modelos distintos. Primero los
+ * que tienen muestreo, en su orden, despues los que solo tienen tope y al final
+ * los que solo tienen herramientas.
  */
 export function providerModelSettings(
-  provider: Pick<HttpProviderConfig, 'modelSampling' | 'modelOutputCaps'>,
+  provider: Pick<HttpProviderConfig, 'modelSampling' | 'modelOutputCaps' | 'modelTools'>,
 ): ProviderModelSettings[] {
   // `Object.entries` y `Map`, no indices: un modelo llamado `toString` no puede
   // sacar nada del prototipo
   const caps = new Map(Object.entries(provider.modelOutputCaps ?? {}));
+  const tools = new Map(Object.entries(provider.modelTools ?? {}));
   const rows: ProviderModelSettings[] = Object.entries(provider.modelSampling ?? {}).map(
-    ([apiModel, sampling]) => ({ apiModel, sampling, outputCap: caps.get(apiModel) }),
+    ([apiModel, sampling]) => ({
+      apiModel,
+      sampling,
+      outputCap: caps.get(apiModel),
+      tools: tools.get(apiModel),
+    }),
   );
   const seen = new Set(rows.map((row) => row.apiModel));
   for (const [apiModel, outputCap] of caps) {
-    if (!seen.has(apiModel)) rows.push({ apiModel, sampling: undefined, outputCap });
+    if (seen.has(apiModel)) continue;
+    seen.add(apiModel);
+    rows.push({ apiModel, sampling: undefined, outputCap, tools: tools.get(apiModel) });
+  }
+  for (const [apiModel, protocol] of tools) {
+    if (!seen.has(apiModel)) {
+      rows.push({ apiModel, sampling: undefined, outputCap: undefined, tools: protocol });
+    }
   }
   return rows;
 }
@@ -665,26 +693,50 @@ export function providerModelSuggestions(
   return [...withLevels, ...rest];
 }
 
+/**
+ * `tools` es opcional porque una conexion tambien pasa por aqui y no tiene
+ * herramientas por modelo: sin el, el selector sale vacio.
+ */
 export function providerModelSettingsToDraft(
-  settings: Pick<ProviderModelSettings, 'sampling' | 'outputCap'> | undefined,
+  settings:
+    | (Pick<ProviderModelSettings, 'sampling' | 'outputCap'> &
+        Partial<Pick<ProviderModelSettings, 'tools'>>)
+    | undefined,
 ): ProviderModelDraft {
   return {
     ...samplingToDraft(settings?.sampling),
     outputCap: numberToDraft(settings?.outputCap),
+    tools: settings?.tools ?? '',
   };
 }
 
+/** las opciones del selector «Herramientas», vacio incluido */
+export const TOOLS_OPTION_LABELS: Record<ToolsDraft, string> = {
+  '': 'Sin herramientas (sólo responde)',
+  json: 'Con herramientas (protocolo de reserva)',
+  native: 'Con herramientas nativas (tools)',
+};
+
+/** como se dice en una fila el protocolo de herramientas de un modelo */
+export const TOOLS_SUMMARY: Record<ToolProtocol, string> = {
+  json: 'Herramientas (protocolo de reserva)',
+  native: 'Herramientas nativas',
+};
+
 /**
- * resumen de una fila de «Ajustes por modelo», con el tope al final.
+ * resumen de una fila de «Ajustes por modelo», con el tope y las herramientas
+ * al final.
  *
  * El tope sale tal y como se escribio, sin separador de miles: leer «16.384»
  * despues de teclear «16384» haria dudar de que se guardo.
  */
 export function describeProviderModelSettings(
-  settings: Pick<ProviderModelSettings, 'sampling' | 'outputCap'>,
+  settings: Pick<ProviderModelSettings, 'sampling' | 'outputCap'> &
+    Partial<Pick<ProviderModelSettings, 'tools'>>,
 ): string {
   const partes = settings.sampling === undefined ? [] : samplingSummaryParts(settings.sampling);
   if (settings.outputCap !== undefined) partes.push(`Máximo de tokens ${settings.outputCap}`);
+  if (settings.tools !== undefined) partes.push(TOOLS_SUMMARY[settings.tools]);
   return partes.length === 0 ? 'sin parámetros' : partes.join(' · ');
 }
 
@@ -771,12 +823,14 @@ function describeProviderIssue(issue: SchemaIssue): string {
  * muestreo (`modelSampling`) y su tope de salida (`modelOutputCaps`).
  *
  * Es la variante de `withModelSampling` para `providers.http`, con las mismas
- * reglas y dos cosas mas:
+ * reglas y tres cosas mas:
  *
  *  - el TOPE va en su propio mapa. Un borrador con el muestreo vacio y el tope
  *    puesto escribe solo el tope, y el modelo sigue recibiendo la temperatura
- *    del proveedor; con todo vacio se quitan las dos entradas, y la ultima se
- *    lleva su clave: el proveedor vuelve a ser exactamente el de antes;
+ *    del proveedor; con todo vacio se quitan las entradas, y la ultima de cada
+ *    mapa se lleva su clave: el proveedor vuelve a ser exactamente el de antes;
+ *  - las HERRAMIENTAS tambien van en el suyo (`modelTools`), por lo mismo:
+ *    marcarlas no le quita al modelo la temperatura del proveedor;
  *  - el razonamiento se valida con LO DECLARADO. `stored` es el catalogo
  *    guardado de ese proveedor (`useStoredCatalog`); en un host con dialecto de
  *    catalogo, mientras no se haya leido o si no existe no se puede guardar
@@ -809,13 +863,23 @@ export function withProviderModelSampling(
   if (outputCapIsMalformed(draft.outputCap)) return { provider: null, error: OUTPUT_CAP_ERROR };
   const cap = draftNumber(draft.outputCap);
   const caps = cap === undefined ? otherCaps : { ...otherCaps, [model]: cap };
-  const { modelSampling: _sampling, modelOutputCaps: _caps, ...base } = provider;
+  const otherTools = Object.fromEntries(
+    Object.entries(provider.modelTools ?? {}).filter(([key]) => key !== model),
+  );
+  const tools = draft.tools === '' ? otherTools : { ...otherTools, [model]: draft.tools };
+  const {
+    modelSampling: _sampling,
+    modelOutputCaps: _caps,
+    modelTools: _tools,
+    ...base
+  } = provider;
   const next: HttpProviderConfig = {
     ...base,
-    // las dos claves se OMITEN cuando no queda nada: ni `{}` ni `undefined`
+    // las tres claves se OMITEN cuando no queda nada: ni `{}` ni `undefined`
     // llegan a `config.json`
     ...(Object.keys(sampling).length === 0 ? {} : { modelSampling: sampling }),
     ...(Object.keys(caps).length === 0 ? {} : { modelOutputCaps: caps }),
+    ...(Object.keys(tools).length === 0 ? {} : { modelTools: tools }),
   };
 
   const parsed = httpProviderConfigSchema.safeParse(next);
@@ -912,6 +976,9 @@ export function effectiveModelSettingsLine(
  * clave. Sin registrar, ese id puede servirlo la familia de una conexion, a la
  * que estos ajustes no se aplican, y la cabecera diria algo falso (`D-093`).
  * Distingue mayusculas, como el agente (`Object.hasOwn` en `samplingForModel`).
+ *
+ * Un modelo que solo tiene marcadas las herramientas NO cuenta: Privado no las
+ * da nunca, y ponerlo arriba diria que algo suyo se aplica alli.
  */
 export function modelsWithOwnSettings(
   config: StoredAgentConfig | null,
@@ -923,7 +990,11 @@ export function modelsWithOwnSettings(
   if (entry === undefined || !entry.enabled || configuredSecrets[entry.apiKeyEnv] !== true) {
     return new Set();
   }
-  return new Set(providerModelSettings(entry).map((row) => row.apiModel));
+  return new Set(
+    providerModelSettings(entry)
+      .filter((row) => row.sampling !== undefined || row.outputCap !== undefined)
+      .map((row) => row.apiModel),
+  );
 }
 
 export function httpProviderToDraft(provider: HttpProviderConfig): HttpProviderDraft {
@@ -1029,12 +1100,13 @@ export function buildHttpProvider(
     ...(existing?.imageUrlFormat === undefined ? {} : { imageUrlFormat: existing.imageUrlFormat }),
     // los ajustes POR MODELO se editan en su propia seccion, no en este
     // formulario: si no se arrastran, pulsar «Guardar proveedor» los borra
-    // todos —niveles de razonamiento y topes— sin un solo aviso. Sin ellos no
+    // todos —niveles de razonamiento, topes y herramientas— sin un solo aviso. Sin ellos no
     // se añade ninguna clave
     ...(existing?.modelSampling === undefined ? {} : { modelSampling: existing.modelSampling }),
     ...(existing?.modelOutputCaps === undefined
       ? {}
       : { modelOutputCaps: existing.modelOutputCaps }),
+    ...(existing?.modelTools === undefined ? {} : { modelTools: existing.modelTools }),
   });
   if (parsed.success) return { provider: parsed.data, error: null };
 
