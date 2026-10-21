@@ -31,11 +31,16 @@ export class PathConfinementError extends Error {
 }
 
 /**
- * nombres de dispositivo reservados de Windows.
- * abrir CON, NUL o COM1 no toca el disco: habla con un dispositivo.
+ * nombres de dispositivo reservados de Windows, segun la lista de Microsoft
+ * («Naming Files, Paths, and Namespaces»): COM y LPT llevan un solo digito del
+ * 1 al 9 o un superindice.
+ *
+ * el fs de Node pasa la ruta con el prefijo \\?\ y crea un archivo real con ese
+ * nombre, pero quien analiza la ruta al modo Win32 abre el dispositivo. Con NUL,
+ * .NET lee cero bytes y `git add -A` aborta con «short read», asi que el trabajo
+ * ya no se podria aplicar.
  */
-const RESERVED_DEVICES =
-  /^(con|prn|aux|nul|com[1-9]¹?²?³?|lpt[1-9]¹?²?³?)(\..*)?$/i;
+const RESERVED_DEVICES = /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(\..*)?$/i;
 
 /** archivos que ninguna herramienta debe tocar, aunque esten dentro del worktree */
 const FORBIDDEN_NAMES = new Set([
@@ -80,6 +85,19 @@ function forCompare(value: string): string {
 }
 
 /**
+ * true solo si el error dice que un componente de la ruta todavia no existe.
+ *
+ * es lo unico que se puede tolerar: crear un archivo nuevo pasa por ahi. POSIX
+ * contesta ENOTDIR cuando un archivo hace de carpeta; Windows, ENOENT. Un
+ * EACCES, un EPERM o un ELOOP no dicen que la ruta sea segura, dicen que no se
+ * ha podido mirar.
+ */
+function isMissingComponent(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null || !('code' in error)) return false;
+  return error.code === 'ENOENT' || error.code === 'ENOTDIR';
+}
+
+/**
  * resuelve el antepasado existente mas cercano con realpath y recompone el resto.
  *
  * es la pieza que cierra el hueco: para crear un archivo nuevo, el objetivo no
@@ -93,7 +111,10 @@ function realpathOfNearestAncestor(target: string): string {
     try {
       const real = realpathSync(current);
       return segments.length === 0 ? real : resolve(real, ...segments.reverse());
-    } catch {
+    } catch (error) {
+      // subir al padre con un componente que no se deja resolver recompondria
+      // por texto justo lo que pudo ser una junction
+      if (!isMissingComponent(error)) throw error;
       const parent = resolve(current, '..');
       if (parent === current) {
         // se llego a la raiz sin encontrar nada existente: no se puede verificar
@@ -118,7 +139,14 @@ function assertNoReparsePoints(root: string, resolved: string): void {
       }
     } catch (error) {
       if (error instanceof PathConfinementError) throw error;
-      // el componente no existe todavia: normal al crear un archivo
+      // el componente no existe todavia: normal al crear un archivo. Con
+      // cualquier otro error no se sabe si es un enlace que sale
+      if (!isMissingComponent(error)) {
+        throw new PathConfinementError(
+          'no se pudo comprobar en el disco si la ruta atraviesa un enlace',
+          resolved,
+        );
+      }
     }
     const parent = resolve(current, '..');
     if (parent === current) break;

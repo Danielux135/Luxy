@@ -39,6 +39,12 @@ export const EXECUTABLE_MANIFESTS = [
 
 export type ManifestSnapshot = Record<string, string>;
 
+/**
+ * marca de un manifiesto que existe y no se ha podido leer. Un sha256 en hex
+ * nunca da este texto, asi que no se confunde con una huella.
+ */
+const UNREADABLE = 'ilegible';
+
 function hash(content: string): string {
   return createHash('sha256').update(content).digest('hex');
 }
@@ -52,8 +58,9 @@ export function snapshotManifests(root: string): ManifestSnapshot {
     try {
       snapshot[name] = hash(readFileSync(file, 'utf8'));
     } catch {
-      // si no se puede leer se omite: la comparacion posterior lo detectara
-      // como aparicion nueva, que tambien exige revision
+      // omitirlo lo dejaria igual en las dos huellas mientras siga ilegible, y
+      // su contenido podria cambiar entre una y otra sin que nadie lo viera
+      snapshot[name] = UNREADABLE;
     }
   }
   return snapshot;
@@ -61,7 +68,7 @@ export function snapshotManifests(root: string): ManifestSnapshot {
 
 export interface ManifestChange {
   file: string;
-  kind: 'modificado' | 'creado' | 'borrado';
+  kind: 'modificado' | 'creado' | 'borrado' | 'ilegible';
 }
 
 /** compara la huella inicial con el estado actual */
@@ -71,8 +78,15 @@ export function detectManifestChanges(root: string, before: ManifestSnapshot): M
 
   for (const [file, digest] of Object.entries(before)) {
     const current = after[file];
-    if (current === undefined) changes.push({ file, kind: 'borrado' });
-    else if (current !== digest) changes.push({ file, kind: 'modificado' });
+    if (current === undefined) {
+      changes.push({ file, kind: 'borrado' });
+    } else if (current === UNREADABLE || digest === UNREADABLE) {
+      // dos marcas de ilegible coinciden como texto, pero no dicen que el
+      // contenido sea el mismo: sin leerlo no se puede dar por intacto
+      changes.push({ file, kind: 'ilegible' });
+    } else if (current !== digest) {
+      changes.push({ file, kind: 'modificado' });
+    }
   }
   for (const file of Object.keys(after)) {
     if (!(file in before)) changes.push({ file, kind: 'creado' });

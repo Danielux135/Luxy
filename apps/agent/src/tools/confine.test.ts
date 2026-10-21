@@ -2,11 +2,62 @@
 //
 // se crean junctions y symlinks DE VERDAD en disco: el hueco que tenia el codigo
 // anterior solo aparece con un enlace real, no con rutas de texto.
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync, realpathSync } from 'node:fs';
+import type * as NodeFs from 'node:fs';
 import { tmpdir, platform } from 'node:os';
 import { join } from 'node:path';
 import { confinePath, isForbiddenName, PathConfinementError } from './confine.js';
+
+/**
+ * fallos de disco inyectados en realpath y lstat.
+ *
+ * Un EACCES o un EPERM de verdad exige cambiar permisos del equipo, y eso no lo
+ * hace una prueba; asi que se simula aqui. Cada entrada hace fallar su ruta y
+ * todo lo que cuelga de ella. Sin entradas, `node:fs` es el de verdad, y las
+ * junctions y los archivos de las demas pruebas siguen siendo reales.
+ */
+const fallosDeDisco = vi.hoisted(() => ({
+  realpath: [] as Array<{ ruta: string; codigo: string }>,
+  lstat: [] as Array<{ ruta: string; codigo: string }>,
+}));
+vi.mock('node:fs', async (importOriginal) => {
+  const real = await importOriginal<typeof NodeFs>();
+  const { resolve, sep } = await import('node:path');
+  const comparable = (ruta: NodeFs.PathLike): string => {
+    const absoluta = resolve(String(ruta));
+    return process.platform === 'win32' ? absoluta.toLowerCase() : absoluta;
+  };
+  const simula = (
+    lista: ReadonlyArray<{ ruta: string; codigo: string }>,
+    ruta: NodeFs.PathLike,
+  ): void => {
+    const pedida = comparable(ruta);
+    const fallo = lista.find(({ ruta: prefijo }) => {
+      const base = comparable(prefijo);
+      return pedida === base || pedida.startsWith(base + sep);
+    });
+    if (fallo === undefined) return;
+    throw Object.assign(new Error(`${fallo.codigo}: simulado, '${String(ruta)}'`), {
+      code: fallo.codigo,
+    });
+  };
+  return {
+    ...real,
+    default: real,
+    realpathSync: Object.assign(
+      (...args: Parameters<typeof real.realpathSync>) => {
+        simula(fallosDeDisco.realpath, args[0]);
+        return real.realpathSync(...args);
+      },
+      { native: real.realpathSync.native },
+    ),
+    lstatSync: (...args: Parameters<typeof real.lstatSync>) => {
+      simula(fallosDeDisco.lstat, args[0]);
+      return real.lstatSync(...args);
+    },
+  };
+});
 
 const esWindows = platform() === 'win32';
 
@@ -25,7 +76,11 @@ beforeEach(() => {
   writeFileSync(join(fuera, 'secreto.txt'), 'no me leas\n');
 });
 
-afterEach(() => rmSync(base, { recursive: true, force: true }));
+afterEach(() => {
+  fallosDeDisco.realpath.length = 0;
+  fallosDeDisco.lstat.length = 0;
+  rmSync(base, { recursive: true, force: true });
+});
 
 const confina = (candidate: string): string => confinePath({ root, candidate });
 
@@ -97,6 +152,32 @@ describe('trampas de windows', () => {
     }
   });
 
+  it('rechaza las variantes de COM y LPT con superindice', () => {
+    // la documentacion de Windows reserva COM¹..COM³ y LPT¹..LPT³ igual que
+    // COM1..COM9: se rechazan por lo que promete, no por lo que haga una
+    // version concreta al abrirlos
+    const aceptados = ['COM¹', 'com²', 'COM³', 'LPT¹', 'lpt²', 'LPT³', 'LPT².txt'].filter(
+      (nombre) => {
+        try {
+          confina(`src/${nombre}`);
+          return true;
+        } catch (error) {
+          return !(error instanceof PathConfinementError);
+        }
+      },
+    );
+    expect(aceptados).toEqual([]);
+  });
+
+  it('acepta los nombres que solo se parecen a un dispositivo', () => {
+    // la lista de Microsoft («Naming Files, Paths, and Namespaces») reserva COM y
+    // LPT seguidos de UN digito del 1 al 9 o de un superindice; con dos ya es un
+    // archivo normal, y rechazarlo seria inventarse una regla que Windows no tiene
+    for (const nombre of ['COM1¹', 'LPT9²³', 'COM10', 'lpt10.txt']) {
+      expect(confina(`src/${nombre}`)).toBe(join(root, 'src', nombre));
+    }
+  });
+
   it('rechaza los flujos de datos alternativos', () => {
     // un ADS quedaria invisible para git status y el diff mentiria
     expect(() => confina('src/index.ts:oculto')).toThrow(PathConfinementError);
@@ -117,33 +198,34 @@ describe('trampas de windows', () => {
 });
 
 describe('enlaces y junctions reales', () => {
-  it('rechaza escribir a traves de un enlace de directorio que sale', () => {
+  it('rechaza escribir a traves de un enlace de directorio que sale', (ctx) => {
     // ESTE es el hueco que tenia assertInsideWorktree: como el objetivo no
     // existe, se saltaba realpath y solo comparaba texto
     const tipo = esWindows ? 'junction' : 'dir';
     try {
       symlinkSync(fuera, join(root, 'puente'), tipo);
     } catch {
-      return; // sin permisos para crear enlaces: la prueba no aplica
+      // sin permisos para crear enlaces: sale como saltada, no como verde
+      ctx.skip();
     }
     expect(() => confina('puente/nuevo.txt')).toThrow(PathConfinementError);
   });
 
-  it('rechaza leer a traves de un enlace de directorio que sale', () => {
+  it('rechaza leer a traves de un enlace de directorio que sale', (ctx) => {
     const tipo = esWindows ? 'junction' : 'dir';
     try {
       symlinkSync(fuera, join(root, 'puente'), tipo);
     } catch {
-      return;
+      ctx.skip();
     }
     expect(() => confina('puente/secreto.txt')).toThrow(PathConfinementError);
   });
 
-  it('rechaza un enlace de archivo que apunta fuera', () => {
+  it('rechaza un enlace de archivo que apunta fuera', (ctx) => {
     try {
       symlinkSync(join(fuera, 'secreto.txt'), join(root, 'atajo.txt'), 'file');
     } catch {
-      return;
+      ctx.skip();
     }
     expect(() => confina('atajo.txt')).toThrow(PathConfinementError);
   });
@@ -198,5 +280,52 @@ describe('falla cerrado', () => {
       expect((error as PathConfinementError).candidate).toBe('../fuera/secreto.txt');
       expect((error as Error).message).not.toContain('no me leas');
     }
+  });
+});
+
+describe('errores del disco', () => {
+  // solo «este componente todavia no existe» deja seguir: cualquier otro error
+  // es un disco que no se deja verificar, y eso deniega
+
+  it('deniega si realpath y lstat de un archivo fallan con EACCES', () => {
+    const archivo = join(root, 'src', 'index.ts');
+    fallosDeDisco.realpath.push({ ruta: archivo, codigo: 'EACCES' });
+    fallosDeDisco.lstat.push({ ruta: archivo, codigo: 'EACCES' });
+    expect(() => confina('src/index.ts')).toThrow(PathConfinementError);
+  });
+
+  it('deniega si solo realpath falla con EACCES y lstat responde', () => {
+    // lstat no ve nada raro; lo que deniega es no haber podido resolver la ruta,
+    // porque subir al padre la recompondria por texto
+    fallosDeDisco.realpath.push({ ruta: join(root, 'src', 'index.ts'), codigo: 'EACCES' });
+    expect(() => confina('src/index.ts')).toThrow(PathConfinementError);
+  });
+
+  it('deniega si lstat de un componente falla con EPERM aunque realpath responda', () => {
+    // sin lstat no se sabe si ese componente es un enlace que sale
+    fallosDeDisco.lstat.push({ ruta: join(root, 'src'), codigo: 'EPERM' });
+    expect(() => confina('src/index.ts')).toThrow(PathConfinementError);
+  });
+
+  it('deniega una junction que sale cuando el disco no deja resolverla', (ctx) => {
+    const tipo = esWindows ? 'junction' : 'dir';
+    try {
+      symlinkSync(fuera, join(root, 'puente'), tipo);
+    } catch {
+      // sin permisos para crear enlaces: sale como saltada, no como verde
+      ctx.skip();
+    }
+    // el enlace es real y atravesarlo sigue funcionando; solo falla preguntar por el
+    fallosDeDisco.realpath.push({ ruta: join(root, 'puente'), codigo: 'EPERM' });
+    fallosDeDisco.lstat.push({ ruta: join(root, 'puente'), codigo: 'EPERM' });
+    expect(() => confina('puente/secreto.txt')).toThrow(PathConfinementError);
+  });
+
+  it('sigue aceptando ENOTDIR como componente que aun no existe', () => {
+    // es lo que da POSIX cuando un archivo hace de carpeta; Windows da ENOENT
+    const nuevo = join(root, 'src', 'nuevo.ts');
+    fallosDeDisco.realpath.push({ ruta: nuevo, codigo: 'ENOTDIR' });
+    fallosDeDisco.lstat.push({ ruta: nuevo, codigo: 'ENOTDIR' });
+    expect(confina('src/nuevo.ts')).toBe(nuevo);
   });
 });
