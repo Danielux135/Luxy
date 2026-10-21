@@ -1,5 +1,29 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-10-20 — Claude — `REV-CODEX-03` y arranque de `REV-CODEX-04`
+
+- `%LOCALAPPDATA%\LuxyRevision` montada: `herramientas\revision.mjs` (la de
+  la preparación, con `cubre` comprobando la existencia contra todos los
+  archivos y no sólo el código: `package.json`, `tsconfig` y
+  `electron-builder.yml` salían como «no existen»), `estado.json` generado
+  con las 43 unidades, sus 557 archivos, el orden por tramos y las esperas
+  (`umbral_cuota` 100, decisión de Daniel), y `datos\` con knip y jscpd.
+  `repository.ts` y su prueba estaban en dos unidades: se quedan en
+  `gateway-crypto-infra-03-cola-api` y pasan a contexto de la de la bóveda.
+- Primer intento fallido: `Win32_Process.Create` devolvió 8. La carpeta la
+  había creado el Bash de Claude, cuya caja guarda en una capa privada lo que
+  escribe fuera del repositorio y del scratchpad: Windows no la veía. Se
+  rehízo entera desde la herramienta PowerShell. Comprobado desde PowerShell
+  que sí son reales la identidad global de Git, los hooks y el
+  `settings.json` de `~/.claude`.
+- `foto`: `80848e4`, sin problemas. `cubre`: `ok: true`.
+- `pasada --ahora`: lanzada `80848e4-agent-03-barrera-disco-1` (lanzador
+  PID 25888). Primeros eventos: `thread.started`, órdenes por `pwsh.exe` 7 y
+  un `agent_message` inicial; alguna orden va con `rtk proxy` pese a que
+  `PROMPT-BASE.md` lo prohíbe (viene de las instrucciones globales de Codex).
+- Siguiente paso: al terminar, `pasada` para recogerla, la cobertura y la
+  verificación de cada hallazgo.
+
 ### 2026-10-20 — Claude — la prueba de la identidad de respaldo ya no depende del equipo
 
 - Al poner Daniel la identidad global de Git (`Danielux135`, 20/10), falló

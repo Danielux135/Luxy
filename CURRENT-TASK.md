@@ -119,10 +119,34 @@
 
 ## REV-CODEX-001 — Codex revisa todo el código, Claude verifica y Daniel decide (2026-10-20)
 
-Estado: **`in_progress` — Claude, 2026-10-20, preparación (`REV-CODEX-02`).
-Nada lanzado todavía: ni `%LOCALAPPDATA%\LuxyRevision`, ni la foto, ni
-ninguna llamada a Codex.** Plan: `docs/REVISION-CODEX.md`. Piezas:
-`docs/revision-codex/`.
+Estado: **`in_progress` — Claude, 2026-10-21. Prueba inicial (`REV-CODEX-04`)
+hecha y con GO; aplicando los lotes de `agent-03-barrera-disco`
+(`REV-CODEX-07`).**
+
+**Prueba inicial, 20/10:** `80848e4-agent-03-barrera-disco-1`, 28 minutos,
+5 % de la ventana semanal (0 → 5 %, se renueva el 27/10 a las 13:40). Mecánica
+limpia (escritura denegada, astra, `max`, `read-only`, sin `spawn_agent` ni
+MCP), cobertura entera salvo los dos `});` finales de `confine.test.ts`, cero
+citas inventadas. 16 hallazgos: 15 en pie tras V1-V6 (casi todos reproducidos
+con el `dist` y sin tocar el repo) y H07 descartado. Codex exagera la
+gravedad: sus dos «críticos» son importantes. 9 de 9 pistas sostenidas.
+Informe: `%LOCALAPPDATA%\LuxyRevision\verificado\agent-03-barrera-disco.md`.
+**Daniel (21/10): «Sí, arregla todo lo recomendado»**: H01-H06, H09-H14 y
+H16. H08 queda como está (se aprovecha la respuesta ya pagada) y H15 (partir
+`agent.test.ts`) se aplaza.
+
+Plan:
+`docs/REVISION-CODEX.md`. Piezas: `docs/revision-codex/`. `REV-CODEX-02`
+commiteado en `80848e4`; `REV-CODEX-03` hecho: `%LOCALAPPDATA%\LuxyRevision`
+con la foto en `80848e4` y `cubre` en `ok: true` (43 unidades, 557
+archivos).
+
+**Ojo, para quien siga:** el Bash de Claude corre en una caja que guarda en una
+capa privada lo que escribe fuera del repositorio y del scratchpad. Una
+`LuxyRevision` creada desde Bash no existe para Windows, y
+`Win32_Process.Create` con ese directorio devuelve 8. Todo lo de
+`LuxyRevision` se hace desde la herramienta PowerShell; `~/.claude` y el
+repositorio sí son reales desde Bash.
 
 Daniel, el 20/10: «Ponte con ello, vamos a empezar a revisar. El plan es
 gastarse toda la cuota de ChatGPT posible, ya que tengo renovaciones».
