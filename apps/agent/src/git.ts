@@ -3,7 +3,7 @@ import { cpSync, mkdirSync, existsSync, realpathSync, statSync, writeFileSync } 
 import { join, resolve, sep } from 'node:path';
 import { buildBranchName, isPathInside, containsTraversal } from '@luxy/shared';
 import { runProcess } from './process.js';
-import { worktreesDir } from './paths.js';
+import { isWindows, worktreesDir } from './paths.js';
 
 export class GitError extends Error {
   constructor(
@@ -150,11 +150,6 @@ export async function hasHead(path: string): Promise<boolean> {
   return result.exitCode === 0;
 }
 
-export async function currentBranch(path: string): Promise<string | null> {
-  const result = await git(['rev-parse', '--abbrev-ref', 'HEAD'], path, 20_000);
-  return result.exitCode === 0 ? result.stdout.trim() : null;
-}
-
 export async function status(path: string): Promise<string> {
   const result = await git(['status', '--porcelain=v1'], path);
   return result.stdout;
@@ -178,6 +173,9 @@ export interface Worktree {
   branch: string;
   baseRepository: string;
 }
+
+/** ramas que crea Luxy: buildBranchName da "luxy/" mas id y slug en minusculas */
+const LUXY_BRANCH_PATTERN = /^luxy\/[a-z0-9-]{1,180}$/;
 
 /**
  * crea un worktree aislado dentro de la carpeta local de luxy.
@@ -233,7 +231,11 @@ export async function createWorktree(
   return { path: worktreePath, branch, baseRepository: repositoryPath };
 }
 
-/** recupera un worktree anterior sin crear otra rama ni copiar el proyecto. */
+/**
+ * recupera un worktree anterior sin crear otra rama ni copiar el proyecto.
+ * se le exige lo mismo que a una aprobacion (verifyLuxyWorktree), porque lo que
+ * se haga en el acabara confirmado o publicado desde esa misma carpeta.
+ */
 export async function resumeWorktree(
   repositoryPath: string,
   worktreePath: string,
@@ -252,25 +254,122 @@ export async function resumeWorktree(
     throw new GitError('el proyecto base ya no es un repositorio Git');
   }
 
-  const top = await git(['rev-parse', '--show-toplevel'], resolvedWorktree, 20_000);
-  if (top.exitCode !== 0 || resolve(top.stdout.trim()) !== resolvedWorktree) {
-    throw new GitError('el worktree anterior no corresponde a la carpeta registrada');
+  try {
+    return await verifyLuxyWorktree(repositoryPath, resolvedWorktree);
+  } catch (error) {
+    if (!(error instanceof GitError)) throw error;
+    throw new GitError(`el worktree anterior no se puede reanudar: ${error.message}`);
   }
-  const branch = await currentBranch(resolvedWorktree);
-  if (branch === null || !/^luxy\/[a-z0-9-]{1,180}$/.test(branch)) {
-    throw new GitError('la rama del worktree anterior no es una rama de Luxy');
+}
+
+/**
+ * forma comparable de una ruta. realpathSync.native da en los dos lados las
+ * mayusculas reales del disco y los nombres largos; pasar a minusculas en
+ * Windows, como hace confinePath, solo cuenta cuando realpath falla en uno.
+ */
+function comparablePath(value: string): string {
+  let absolute = resolve(value);
+  try {
+    absolute = realpathSync.native(absolute);
+  } catch {
+    // una ruta que ya no existe se compara por su texto: si no coincide, deniega
+  }
+  return isWindows ? absolute.toLowerCase() : absolute;
+}
+
+/** ruta y rama de cada entrada de `git worktree list --porcelain`, en orden */
+function parseWorktreeList(porcelain: string): Array<{ path: string; branch: string | null }> {
+  const entries: Array<{ path: string; branch: string | null }> = [];
+  for (const line of porcelain.split(/\r?\n/)) {
+    if (line.startsWith('worktree ')) {
+      entries.push({ path: line.slice('worktree '.length), branch: null });
+      continue;
+    }
+    const last = entries.at(-1);
+    if (line.startsWith('branch ') && last !== undefined) {
+      last.branch = line.slice('branch '.length);
+    }
+  }
+  return entries;
+}
+
+/**
+ * carpeta comun de git (objetos, ramas y config) que usa una ruta, o null si no
+ * esta en un repositorio. Desde la carpeta principal o una subcarpeta suya git
+ * la da relativa a la ruta, y desde un worktree enlazado, absoluta.
+ */
+async function gitCommonDirectory(path: string): Promise<string | null> {
+  const result = await git(['rev-parse', '--git-common-dir'], path, 20_000);
+  const value = result.stdout.trim();
+  if (result.exitCode !== 0 || value.length === 0) return null;
+  return comparablePath(resolve(path, value));
+}
+
+/**
+ * comprueba que una ruta es la raiz de un worktree de Luxy registrado en el
+ * repositorio del proyecto y devuelve su rama real. Lanza GitError si no.
+ *
+ * ata una aprobacion o una reanudacion al REPOSITORIO del proyecto: sin esto,
+ * el permiso de un proyecto se aplicaria al worktree de otro repositorio, y
+ * push o descarte actuarian sobre la rama que dijera la peticion (main, o una
+ * rama del usuario). No la ata al trabajo ni al alias: un worktree preparado o
+ * reutilizado lleva la rama de otro shortId, y dos alias sobre el mismo
+ * repositorio (uno en la raiz y otro en una subcarpeta) ven los mismos
+ * worktrees, porque git no guarda que alias creo cada uno.
+ *
+ * cada comprobacion lee de un sitio distinto, y ninguna cubre a otra:
+ * - la carpeta comun: el .git de un worktree es un archivo de la propia carpeta
+ *   y puede llevar a otro repositorio, que es donde escribirian commit y push;
+ * - la rama, leida a traves de ese .git con symbolic-ref y no con rev-parse,
+ *   porque en un worktree huerfano sin commits (createWorktree --orphan) HEAD
+ *   todavia no resuelve y su primer commit tiene que poder aprobarse;
+ * - la lista de worktrees del proyecto, que exige la raiz exacta (una
+ *   subcarpeta no figura) y da la rama que el repositorio guarda para esa ruta:
+ *   si no es la leida, el .git apunta a la carpeta de control de otro trabajo.
+ */
+export async function verifyLuxyWorktree(
+  repositoryPath: string,
+  worktreePath: string,
+): Promise<Worktree> {
+  const target = comparablePath(worktreePath);
+
+  const [own, expected] = await Promise.all([
+    gitCommonDirectory(worktreePath),
+    gitCommonDirectory(repositoryPath),
+  ]);
+  if (expected === null) {
+    throw new GitError('el proyecto no es un repositorio de git');
+  }
+  if (own === null) {
+    throw new GitError('la carpeta no es un worktree de git');
+  }
+  if (own !== expected) {
+    throw new GitError('la carpeta usa otro repositorio, no el del proyecto');
+  }
+
+  const head = await git(['symbolic-ref', '--quiet', '--short', 'HEAD'], worktreePath, 20_000);
+  const branch = head.stdout.trim();
+  if (head.exitCode !== 0 || !LUXY_BRANCH_PATTERN.test(branch)) {
+    throw new GitError('la rama del worktree no es una rama de Luxy');
   }
 
   const listed = await git(['worktree', 'list', '--porcelain'], repositoryPath, 20_000);
-  const block = listed.stdout.split(/\r?\n(?=worktree )/).find((entry) => {
-    const firstLine = entry.split(/\r?\n/)[0] ?? '';
-    return firstLine.startsWith('worktree ') && resolve(firstLine.slice('worktree '.length)) === resolvedWorktree;
-  });
-  if (listed.exitCode !== 0 || block === undefined || !block.includes(`branch refs/heads/${branch}`)) {
-    throw new GitError('el worktree anterior ya no esta registrado en el proyecto base');
+  if (listed.exitCode !== 0) {
+    throw new GitError('no se pudo leer la lista de worktrees del proyecto');
+  }
+  // la primera entrada es la carpeta principal del proyecto: es la del usuario,
+  // no un worktree aislado, y ni una aprobacion ni una reanudacion la tocan
+  const registered = parseWorktreeList(listed.stdout)
+    .slice(1)
+    .find((entry) => comparablePath(entry.path) === target);
+  if (registered === undefined) {
+    throw new GitError('el worktree no esta registrado en el repositorio del proyecto');
+  }
+  if (registered.branch !== `refs/heads/${branch}`) {
+    throw new GitError('el worktree esta registrado en el proyecto con otra rama');
   }
 
-  return { path: resolvedWorktree, branch, baseRepository: repositoryPath };
+  return { path: worktreePath, branch, baseRepository: repositoryPath };
 }
 
 /**

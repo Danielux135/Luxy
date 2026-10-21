@@ -18,6 +18,8 @@ import {
   removeWorktree,
   status,
   gitLog,
+  verifyLuxyWorktree,
+  GitError,
   type Worktree,
 } from './git.js';
 import { confinePath, PathConfinementError } from './tools/confine.js';
@@ -102,6 +104,21 @@ function audit(deps: ApprovalDeps, request: ApprovalRequest, outcome: ApprovalOu
 }
 
 /**
+ * rechazo antes de tocar nada: se audita, pero la aprobacion no se gasta,
+ * porque no se ha hecho nada que un reenvio pudiera repetir.
+ */
+function deny(deps: ApprovalDeps, request: ApprovalRequest, reason: string): ApprovalOutcome {
+  const outcome: ApprovalOutcome = {
+    ok: false,
+    action: request.action,
+    message: reason,
+    deniedBy: reason,
+  };
+  audit(deps, request, outcome);
+  return outcome;
+}
+
+/**
  * comprueba las puertas de politica.
  * devuelve el motivo del rechazo, o null si se puede proceder.
  */
@@ -152,16 +169,9 @@ export async function executeApproval(
   const project = deps.config.projects[request.projectAlias];
 
   const denied = checkApprovalGates(request, project);
-  if (denied !== null) {
-    const outcome: ApprovalOutcome = {
-      ok: false,
-      action: request.action,
-      message: denied,
-      deniedBy: denied,
-    };
-    audit(deps, request, outcome);
-    return outcome;
-  }
+  if (denied !== null) return deny(deps, request, denied);
+  // checkApprovalGates ya garantiza que el proyecto existe
+  const projectPath = project!.path;
 
   // la ruta del worktree viene de fuera: se confina antes de tocarla, igual que
   // cualquier ruta que maneje una herramienta
@@ -172,27 +182,44 @@ export async function executeApproval(
       candidate: request.worktreePath,
     });
   } catch (error) {
-    const message =
+    return deny(
+      deps,
+      request,
       error instanceof PathConfinementError
         ? `la ruta del worktree no es valida: ${error.message}`
-        : 'la ruta del worktree no es valida';
-    const outcome: ApprovalOutcome = {
-      ok: false,
-      action: request.action,
-      message,
-      deniedBy: message,
-    };
-    audit(deps, request, outcome);
-    return outcome;
+        : 'la ruta del worktree no es valida',
+    );
+  }
+
+  // la ruta y la rama tambien vienen de fuera, y las puertas son las del alias
+  // recibido: solo valen para un worktree de Luxy del repositorio de ESE
+  // proyecto, con la rama que de verdad tiene. El confinamiento solo dice que la
+  // carpeta esta en la de Luxy
+  let worktree: Worktree;
+  try {
+    worktree = await verifyLuxyWorktree(projectPath, worktreePath);
+  } catch (error) {
+    const reason =
+      error instanceof GitError ? error.message : 'no se pudo comprobar con git';
+    return deny(
+      deps,
+      request,
+      'el worktree no es un worktree de Luxy del repositorio del proyecto ' +
+        `"${request.projectAlias}" (${reason}); pide la accion desde el propio trabajo`,
+    );
+  }
+  if (worktree.branch !== request.branch) {
+    return deny(
+      deps,
+      request,
+      `la rama "${request.branch}" no es la del worktree (${worktree.branch}); ` +
+        'pide la accion desde el propio trabajo',
+    );
   }
 
   let outcome: ApprovalOutcome;
   try {
-    // el repositorio del proyecto: "git worktree remove" se ejecuta DESDE el
-    // repositorio principal, no desde el worktree. Pasarlo vacio producia
-    // "fatal: not a git repository" y el descarte no funcionaba nunca.
-    // checkApprovalGates ya garantiza que el proyecto existe
-    outcome = await perform(request, worktreePath, project!.path);
+    outcome = await perform(request, worktree);
   } catch (error) {
     outcome = {
       ok: false,
@@ -208,49 +235,50 @@ export async function executeApproval(
   return outcome;
 }
 
-async function perform(
-  request: ApprovalRequest,
-  worktreePath: string,
-  baseRepository: string,
-): Promise<ApprovalOutcome> {
+/**
+ * hace la accion sobre el worktree ya verificado. Su rama es la real, no la de
+ * la peticion, y su repositorio base es el del proyecto: desde ahi se ejecuta
+ * "git worktree remove", que desde el propio worktree no funciona.
+ */
+async function perform(request: ApprovalRequest, worktree: Worktree): Promise<ApprovalOutcome> {
   switch (request.action) {
     case 'commit': {
-      const pending = await status(worktreePath);
+      const pending = await status(worktree.path);
       if (pending.trim().length === 0) {
         // distinguir "ya lo confirmaste" de "el modelo no cambio nada": pulsar
         // dos veces daba el mismo mensaje que no haber hecho nada
-        const yaHecho = await hasLuxyCommit(worktreePath, request.shortId);
+        const yaHecho = await hasLuxyCommit(worktree.path, request.shortId);
         return {
           ok: false,
           action: 'commit',
           message: yaHecho
-            ? `los cambios de ${request.shortId} ya estan confirmados en ${request.branch}`
+            ? `los cambios de ${request.shortId} ya estan confirmados en ${worktree.branch}`
             : 'no hay cambios que confirmar',
           deniedBy: null,
         };
       }
       const message = buildCommitMessage(request);
-      const result = await commitWorktree(worktreePath, message);
+      const result = await commitWorktree(worktree.path, message);
       return {
         ok: result.ok,
         action: 'commit',
-        message: result.ok ? `commit creado en ${request.branch}` : result.output,
+        message: result.ok ? `commit creado en ${worktree.branch}` : result.output,
         deniedBy: null,
       };
     }
 
     case 'push': {
-      const result = await pushWorktree(worktreePath, request.branch);
+      const result = await pushWorktree(worktree.path, worktree.branch);
       return {
         ok: result.ok,
         action: 'push',
-        message: result.ok ? `rama ${request.branch} publicada` : result.output,
+        message: result.ok ? `rama ${worktree.branch} publicada` : result.output,
         deniedBy: null,
       };
     }
 
     case 'discard': {
-      const worktree: Worktree = { path: worktreePath, branch: request.branch, baseRepository };
+      // force: descartar es tirar el trabajo entero, con sus cambios sin guardar
       await removeWorktree(worktree, { force: true });
       return { ok: true, action: 'discard', message: 'worktree descartado', deniedBy: null };
     }

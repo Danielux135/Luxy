@@ -568,6 +568,72 @@ describe('worktrees reales', () => {
     expect(resumed.branch).toBe(original.branch);
     expect(readFileSync(join(resumed.path, 'index.html'), 'utf8')).toContain('ya creado');
   }, 120_000);
+
+  /** proyecto de un usuario con un commit en main */
+  async function proyectoConCommit(nombre: string): Promise<string> {
+    const proyecto = join(temporal, nombre);
+    mkdirSync(proyecto, { recursive: true });
+    const git = async (args: string[]): Promise<void> => {
+      const r = await runProcess({ executable: 'git', args, cwd: proyecto, timeoutMs: 60_000 });
+      if (r.exitCode !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`);
+    };
+    await git(['init', '--initial-branch=main']);
+    await git(['config', 'user.email', 'test@example.local']);
+    await git(['config', 'user.name', 'Test']);
+    writeFileSync(join(proyecto, 'index.html'), '<h1>inicial</h1>\n');
+    await git(['add', '-A']);
+    await git(['commit', '-m', 'inicial']);
+    return proyecto;
+  }
+
+  it('reanuda un worktree huerfano que todavia no tiene commits', async () => {
+    // un proyecto con .git pero sin commits entra con una rama huerfana, cuyo
+    // HEAD no resuelve hasta el primer commit; Studio puede preparar ese
+    // worktree, o un trabajo de seguimiento reutilizarlo, antes de que exista
+    const proyecto = join(temporal, 'proyecto-sin-commits');
+    const worktrees = join(temporal, 'worktrees-sin-commits');
+    mkdirSync(proyecto, { recursive: true });
+    const init = await runProcess({
+      executable: 'git',
+      args: ['init', '--initial-branch=main'],
+      cwd: proyecto,
+      timeoutMs: 60_000,
+    });
+    expect(init.exitCode).toBe(0);
+    writeFileSync(join(proyecto, 'index.html'), '<h1>sin historia</h1>\n');
+
+    const original = await createWorktree(proyecto, 'LUX-NEW', 'primera pagina', worktrees);
+    const resumed = await resumeWorktree(proyecto, original.path, worktrees);
+    expect(resumed).toEqual(original);
+  }, 120_000);
+
+  it.runIf(process.platform === 'win32')(
+    'en Windows reanuda aunque la ruta llegue con otras mayusculas',
+    async () => {
+      // git devuelve las mayusculas reales del disco, y la ruta guardada puede
+      // estar escrita de otra manera
+      const proyecto = await proyectoConCommit('proyecto-mayusculas');
+      const worktrees = join(temporal, 'worktrees-mayusculas');
+      const original = await createWorktree(proyecto, 'LUX-MAY', 'pagina web', worktrees);
+
+      const resumed = await resumeWorktree(
+        proyecto,
+        original.path.toUpperCase(),
+        worktrees.toUpperCase(),
+      );
+      expect(resumed.branch).toBe(original.branch);
+    },
+    120_000,
+  );
+
+  it('no reanuda una subcarpeta del worktree', async () => {
+    const proyecto = await proyectoConCommit('proyecto-subcarpeta');
+    const worktrees = join(temporal, 'worktrees-subcarpeta');
+    const original = await createWorktree(proyecto, 'LUX-SUB', 'pagina web', worktrees);
+    const sub = join(original.path, 'src');
+    mkdirSync(sub);
+    await expect(resumeWorktree(proyecto, sub, worktrees)).rejects.toThrow(GitError);
+  }, 120_000);
 });
 
 // -----------------------------------------------------------------------------

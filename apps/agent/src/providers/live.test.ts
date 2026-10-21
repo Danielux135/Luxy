@@ -29,14 +29,20 @@ import { ToolExecutor } from '../tools/executor.js';
 import { runAgenticLoop, type LoopMessage, type LoopTurnResult } from './agentic-loop.js';
 import { parseNativeToolCalls, parseFallbackToolCall } from './tool-protocol.js';
 import { toolsAsOpenAiSchema } from '../tools/definitions.js';
+import { liveTestsEnabled } from './live-gate.js';
 
-const LIVE = process.env['LUXY_LIVE_TESTS'] === '1';
 const KEY = process.env['LUXY_API_KEY'] ?? '';
 const BASE = process.env['LUXY_BASE_URL'] ?? '';
-const enabled = LIVE && KEY.length > 0 && BASE.length > 0;
+const enabled = liveTestsEnabled(process.env);
 
 /** modelos que respondieron a tool calling nativo en la comprobacion inicial */
 const MODEL = process.env['LUXY_LIVE_MODEL'] ?? 'Qwen3.6-27B';
+
+/**
+ * un modelo SIN tool calling nativo: el fallback solo se ejerce con uno asi.
+ * step-3.5-flash emite su propio pseudo-XML (docs/MODELS.md).
+ */
+const FALLBACK_MODEL = process.env['LUXY_LIVE_FALLBACK_MODEL'] ?? 'step-3.5-flash';
 
 const suite = enabled ? describe : describe.skip;
 
@@ -203,20 +209,15 @@ suite('pruebas contra la API real', () => {
         { role: 'user', content: 'Necesito ver src/index.ts.' },
       ],
       null,
+      FALLBACK_MODEL,
     );
     const call = parseFallbackToolCall(turn.text);
-    // se acepta cualquiera de los dos formatos que hemos visto en la practica
-    expect(call === null || call.name.length > 0).toBe(true);
+    // vale cualquiera de los dos formatos vistos en la practica, el bloque json
+    // o el pseudo-XML, pero tiene que salir una llamada: null es que el
+    // fallback no reconocio ninguna
+    expect(call).not.toBeNull();
+    expect(call?.name).toBe('read_file');
   }, 120_000);
-});
-
-describe('configuracion de las pruebas en vivo', () => {
-  it('se saltan por defecto para que npm test no gaste dinero', () => {
-    if (!enabled) {
-      expect(LIVE).toBe(false);
-    }
-    expect(true).toBe(true);
-  });
 });
 
 // -----------------------------------------------------------------------------

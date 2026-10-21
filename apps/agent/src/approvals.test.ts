@@ -3,6 +3,11 @@
 // Lo que se fija aqui son criterios del producto: un commit exige permiso, un
 // push exige permiso Y doble confirmacion, y ningun modelo puede saltarselos
 // porque no pasa por aqui: solo el usuario.
+//
+// Los worktrees son worktrees registrados de verdad (git worktree add desde el
+// repositorio del proyecto), como los que crea el agente. Con un repositorio
+// suelto haciendo de worktree, una prueba no distingue el trabajo de su
+// proyecto de cualquier otra carpeta, y el descarte no puede funcionar.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, existsSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -16,9 +21,13 @@ import {
   auditFilePath,
   type ApprovalRequest,
 } from './approvals.js';
+import { createWorktree } from './git.js';
 import { runProcess } from './process.js';
 
+const BRANCH = 'luxy/lux-a1b2-prueba';
+
 let base: string;
+let repo: string;
 let worktreesDir: string;
 let worktree: string;
 let auditFile: string;
@@ -39,12 +48,69 @@ const project = (overrides: Partial<ProjectConfig> = {}): ProjectConfig => ({
   ...overrides,
 });
 
-function config(projectOverrides: Partial<ProjectConfig> = {}) {
+/**
+ * git para preparar los escenarios, sin hooks ni firma: la configuracion global
+ * del equipo no debe cambiar lo que se prueba. Un fallo aqui es del escenario,
+ * no de la conducta, y por eso lanza.
+ */
+async function git(cwd: string, ...args: string[]): Promise<string> {
+  const result = await runProcess({
+    executable: 'git',
+    args: ['-c', 'core.hooksPath=', '-c', 'commit.gpgsign=false', ...args],
+    cwd,
+    timeoutMs: 30_000,
+  });
+  if (result.exitCode !== 0) {
+    throw new Error(`git ${args.join(' ')}: ${result.stderr.trim()}`);
+  }
+  return result.stdout.trim();
+}
+
+/** repositorio de un usuario: rama main y, salvo que se pida vacio, un commit */
+async function initRepository(path: string, withCommit = true): Promise<void> {
+  mkdirSync(path, { recursive: true });
+  await git(path, 'init', '-b', 'main');
+  await git(path, 'config', 'user.email', 'luxy@example.com');
+  await git(path, 'config', 'user.name', 'Luxy');
+  if (!withCommit) return;
+  writeFileSync(join(path, 'leeme.txt'), 'inicial\n');
+  await git(path, 'add', '-A');
+  await git(path, 'commit', '--no-verify', '-m', 'inicial');
+}
+
+/** worktree registrado en el repositorio, dentro de la carpeta de worktrees */
+async function addWorktree(repository: string, folder: string, branch: string): Promise<string> {
+  const path = join(worktreesDir, folder);
+  await git(repository, 'worktree', 'add', '-b', branch, path, 'HEAD');
+  return path;
+}
+
+/** commits alcanzables desde cualquier rama; sin ninguno, 0 */
+async function commitCount(cwd: string): Promise<number> {
+  return Number(await git(cwd, 'rev-list', '--count', '--all'));
+}
+
+const lines = (text: string) => text.split(/\r?\n/).filter((line) => line.length > 0);
+
+/**
+ * cambia el archivo .git de un worktree. Git lo deja oculto en Windows y
+ * sobrescribir un archivo oculto da EPERM, asi que se borra y se crea de nuevo.
+ */
+function replaceGitFile(folder: string, content: string): void {
+  const file = join(folder, '.git');
+  rmSync(file);
+  writeFileSync(file, content);
+}
+
+function config(
+  projectOverrides: Partial<ProjectConfig> = {},
+  others: Record<string, ProjectConfig> = {},
+) {
   return agentConfigSchema.parse({
     machineName: 'maquina',
     gatewayUrl: 'https://gateway.example',
     machineToken: 'token-de-maquina-suficientemente-largo',
-    projects: { demo: { ...project(projectOverrides), path: worktree } },
+    projects: { demo: project({ path: repo, ...projectOverrides }), ...others },
   });
 }
 
@@ -56,7 +122,7 @@ function request(overrides: Partial<ApprovalRequest> = {}): ApprovalRequest {
     action: 'commit',
     projectAlias: 'demo',
     worktreePath: worktree,
-    branch: 'luxy/lux-a1b2-prueba',
+    branch: BRANCH,
     confirmedTwice: false,
     source: 'telegram',
     requestedBy: '12345',
@@ -67,17 +133,14 @@ function request(overrides: Partial<ApprovalRequest> = {}): ApprovalRequest {
 beforeEach(async () => {
   resetConsumedApprovals();
   base = realpathSync(mkdtempSync(join(tmpdir(), 'luxy-apr-')));
+  repo = join(base, 'repo');
   worktreesDir = join(base, 'worktrees');
-  worktree = join(worktreesDir, 'lux-a1b2-1');
   auditFile = auditFilePath(join(base, 'logs'));
-  mkdirSync(worktree, { recursive: true });
 
-  // repositorio de verdad: las puertas se prueban contra git real
-  const run = (args: string[]) =>
-    runProcess({ executable: 'git', args, cwd: worktree, timeoutMs: 30_000 });
-  await run(['init', '-b', 'luxy/lux-a1b2-prueba']);
-  await run(['config', 'user.email', 'luxy@example.com']);
-  await run(['config', 'user.name', 'Luxy']);
+  // git de verdad: las puertas se prueban contra repositorios reales
+  await initRepository(repo);
+  worktree = await addWorktree(repo, 'lux-a1b2-1', BRANCH);
+  // un cambio sin guardar, como el que deja el modelo al terminar
   writeFileSync(join(worktree, 'a.txt'), 'contenido\n');
 });
 
@@ -110,8 +173,19 @@ describe('puertas de politica', () => {
     );
   });
 
-  it('allowPush es false por defecto', () => {
-    expect(project().allowPush).toBe(false);
+  it('un proyecto que no declara allowPush no permite el push', () => {
+    // el valor por defecto lo pone el esquema al leer config.json, no la prueba
+    const declarado: Partial<ProjectConfig> = project();
+    delete declarado.allowPush;
+    const parsed = agentConfigSchema.parse({
+      machineName: 'maquina',
+      gatewayUrl: 'https://gateway.example',
+      machineToken: 'token-de-maquina-suficientemente-largo',
+      projects: { demo: declarado },
+    });
+    expect(parsed.projects.demo?.allowPush).toBe(false);
+    const push = request({ action: 'push', confirmedTwice: true });
+    expect(checkApprovalGates(push, parsed.projects.demo)).toContain('no permite hacer push');
   });
 
   it('un proyecto desconocido se rechaza', () => {
@@ -129,15 +203,8 @@ describe('puertas de politica', () => {
 describe('ejecucion de aprobaciones', () => {
   it('crea el commit cuando el proyecto lo permite', async () => {
     const outcome = await executeApproval(request(), deps());
-    expect(outcome.ok).toBe(true);
-
-    const log = await runProcess({
-      executable: 'git',
-      args: ['log', '--oneline'],
-      cwd: worktree,
-      timeoutMs: 30_000,
-    });
-    expect(log.stdout).toContain('LUX-A1B2');
+    expect(outcome).toMatchObject({ ok: true, message: `commit creado en ${BRANCH}` });
+    expect(await git(worktree, 'log', '-1', '--format=%B')).toContain('Luxy: LUX-A1B2');
   }, 60_000);
 
   it('NO crea el commit si el proyecto no lo permite', async () => {
@@ -148,14 +215,10 @@ describe('ejecucion de aprobaciones', () => {
     expect(outcome.ok).toBe(false);
     expect(outcome.deniedBy).toContain('no permite crear commits');
 
-    const log = await runProcess({
-      executable: 'git',
-      args: ['log', '--oneline'],
-      cwd: worktree,
-      timeoutMs: 30_000,
-    });
-    // sin commits: la puerta impidio de verdad que se escribiera
-    expect(log.stdout.trim()).toBe('');
+    // solo el commit inicial del proyecto, y el cambio sigue sin guardar: la
+    // puerta impidio de verdad que se escribiera
+    expect(await commitCount(worktree)).toBe(1);
+    expect(await git(worktree, 'status', '--porcelain')).toContain('a.txt');
   }, 60_000);
 
   it('NO hace push sin doble confirmacion, aunque allowPush sea true', async () => {
@@ -205,11 +268,257 @@ describe('ejecucion de aprobaciones', () => {
     expect(outcome.message).toContain('no hay cambios');
   }, 60_000);
 
-  it('descartar elimina el worktree de verdad', async () => {
-    // el descarte fallaba siempre: git worktree remove se ejecutaba sin
-    // repositorio base y devolvia "fatal: not a git repository"
+  it('descartar elimina el worktree y su rama de verdad', async () => {
+    // a.txt sigue sin guardar: descartar tira el trabajo entero, con sus cambios
     const outcome = await executeApproval(request({ action: 'discard' }), deps());
-    expect(outcome.deniedBy).toBeNull();
+    expect(outcome).toEqual({
+      ok: true,
+      action: 'discard',
+      message: 'worktree descartado',
+      deniedBy: null,
+    });
+    expect(existsSync(worktree)).toBe(false);
+    expect(await git(repo, 'branch', '--list', BRANCH)).toBe('');
+    expect(await git(repo, 'worktree', 'list', '--porcelain')).not.toContain('lux-a1b2-1');
+  }, 60_000);
+
+  it('descartar sin el repositorio del proyecto no borra nada', async () => {
+    // el worktree se comprueba contra el repositorio del proyecto antes de
+    // tocarlo: si la ruta del proyecto no es un repositorio, se deniega ahi, y
+    // no porque "git worktree remove" falle despues
+    const noEsRepo = join(base, 'no-es-repo');
+    mkdirSync(noEsRepo);
+    const outcome = await executeApproval(request({ action: 'discard' }), {
+      ...deps(),
+      config: config({ path: noEsRepo }),
+    });
+    expect(outcome.ok).toBe(false);
+    expect(outcome.deniedBy).toContain('el proyecto no es un repositorio de git');
+    expect(existsSync(join(worktree, 'a.txt'))).toBe(true);
+    expect(await git(repo, 'branch', '--list', BRANCH)).toContain(BRANCH);
+  }, 60_000);
+
+  it.runIf(process.platform === 'win32')(
+    'en Windows reconoce el worktree aunque la ruta llegue con otras mayusculas',
+    async () => {
+      const outcome = await executeApproval(
+        request({ worktreePath: worktree.toUpperCase() }),
+        deps(),
+      );
+      expect(outcome).toMatchObject({ ok: true, message: `commit creado en ${BRANCH}` });
+    },
+    60_000,
+  );
+});
+
+// -----------------------------------------------------------------------------
+// pertenencia: la ruta tiene que ser un worktree de Luxy del repositorio del
+// proyecto, y la rama, la que ese worktree tiene de verdad
+// -----------------------------------------------------------------------------
+describe('el worktree tiene que ser del repositorio del proyecto', () => {
+  it('el permiso de un proyecto no vale para el worktree de otro repositorio', async () => {
+    const repoB = join(base, 'repo-b');
+    const remoteB = join(base, 'remoto-b.git');
+    await initRepository(repoB);
+    await git(base, 'init', '--bare', '-b', 'main', remoteB);
+    await git(repoB, 'remote', 'add', 'origin', remoteB);
+    const branchB = 'luxy/lux-b1c2-otro';
+    const worktreeB = await addWorktree(repoB, 'lux-b1c2-1', branchB);
+    writeFileSync(join(worktreeB, 'b.txt'), 'cambio de B\n');
+
+    // demo lo permite todo; otro, nada
+    const conB = {
+      ...deps(),
+      config: config(
+        { allowCommit: true, allowPush: true },
+        { otro: project({ path: repoB, allowCommit: false, allowPush: false }) },
+      ),
+    };
+    const sobreB = { worktreePath: worktreeB, branch: branchB };
+
+    // con su propio alias, la puerta de B lo para
+    const propio = await executeApproval(request({ ...sobreB, projectAlias: 'otro' }), conB);
+    expect(propio.deniedBy).toContain('no permite crear commits');
+
+    // con el alias de demo, que si lo permite, tampoco
+    const commit = await executeApproval(request(sobreB), conB);
+    expect(commit.ok).toBe(false);
+    expect(commit.deniedBy).toContain(
+      'no es un worktree de Luxy del repositorio del proyecto "demo"',
+    );
+
+    const push = await executeApproval(
+      request({ ...sobreB, action: 'push', confirmedTwice: true }),
+      conB,
+    );
+    expect(push.ok).toBe(false);
+    expect(push.deniedBy).toContain(
+      'no es un worktree de Luxy del repositorio del proyecto "demo"',
+    );
+
+    expect(await commitCount(worktreeB)).toBe(1);
+    expect(await git(worktreeB, 'status', '--porcelain')).toContain('b.txt');
+    expect(await git(remoteB, 'for-each-ref', '--format=%(refname)')).toBe('');
+  }, 60_000);
+
+  it('el push solo publica la rama del trabajo, nunca main', async () => {
+    const remote = join(base, 'remoto.git');
+    await git(base, 'init', '--bare', '-b', 'main', remote);
+    await git(repo, 'remote', 'add', 'origin', remote);
+    await git(repo, 'push', '--no-verify', 'origin', 'main:main');
+    const publicado = await git(remote, 'rev-parse', 'main');
+
+    // main del usuario con un commit suyo que todavia no quiere publicar
+    writeFileSync(join(repo, 'privado.txt'), 'sin publicar\n');
+    await git(repo, 'add', '-A');
+    await git(repo, 'commit', '--no-verify', '-m', 'trabajo sin publicar');
+
+    const conPush = { ...deps(), config: config({ allowPush: true }) };
+    const main = await executeApproval(
+      request({ action: 'push', confirmedTwice: true, branch: 'main' }),
+      conPush,
+    );
+    expect(main.ok).toBe(false);
+    expect(main.deniedBy).toContain('no es la del worktree');
+    expect(await git(remote, 'rev-parse', 'main')).toBe(publicado);
+
+    // la rama del trabajo si se publica, y main sigue donde estaba
+    const propia = await executeApproval(
+      request({ action: 'push', confirmedTwice: true }),
+      conPush,
+    );
+    expect(propia).toMatchObject({ ok: true, message: `rama ${BRANCH} publicada` });
+    expect(lines(await git(remote, 'for-each-ref', '--format=%(refname)'))).toEqual([
+      `refs/heads/${BRANCH}`,
+      'refs/heads/main',
+    ]);
+    expect(await git(remote, 'rev-parse', 'main')).toBe(publicado);
+  }, 60_000);
+
+  it('descartar no borra una rama del usuario', async () => {
+    await git(repo, 'switch', '-c', 'rama-usuario');
+    writeFileSync(join(repo, 'idea.txt'), 'trabajo del usuario sin fusionar\n');
+    await git(repo, 'add', '-A');
+    await git(repo, 'commit', '--no-verify', '-m', 'idea sin fusionar');
+    await git(repo, 'switch', 'main');
+    const punta = await git(repo, 'rev-parse', 'rama-usuario');
+
+    const outcome = await executeApproval(
+      request({ action: 'discard', branch: 'rama-usuario' }),
+      deps(),
+    );
+    expect(outcome.ok).toBe(false);
+    expect(outcome.deniedBy).toContain('no es la del worktree');
+    expect(await git(repo, 'rev-parse', 'rama-usuario')).toBe(punta);
+    expect(existsSync(join(worktree, 'a.txt'))).toBe(true);
+  }, 60_000);
+
+  it('rechaza un repositorio suelto aunque este en la carpeta de worktrees', async () => {
+    // pasa el confinamiento y lleva una rama de Luxy, pero no es el trabajo
+    // aislado de ningun proyecto
+    const suelto = join(worktreesDir, 'lux-e5f6-1');
+    mkdirSync(suelto);
+    await git(suelto, 'init', '-b', 'luxy/lux-e5f6-suelto');
+    writeFileSync(join(suelto, 'e.txt'), 'cambio\n');
+    const conSuelto = { ...deps(), config: config({}, { suelto: project({ path: suelto }) }) };
+    const sobreSuelto = { worktreePath: suelto, branch: 'luxy/lux-e5f6-suelto' };
+
+    // ni con el alias de otro proyecto ni con uno cuya ruta es la propia
+    // carpeta: esa seria la carpeta del usuario, no un worktree aislado
+    for (const projectAlias of ['demo', 'suelto']) {
+      const outcome = await executeApproval(request({ ...sobreSuelto, projectAlias }), conSuelto);
+      expect(outcome.ok).toBe(false);
+      expect(outcome.deniedBy).toContain(
+        `no es un worktree de Luxy del repositorio del proyecto "${projectAlias}"`,
+      );
+    }
+    expect(await commitCount(suelto)).toBe(0);
+  }, 60_000);
+
+  it('el primer commit de un worktree huerfano sigue funcionando', async () => {
+    // un proyecto sin historia entra con una rama huerfana (createWorktree
+    // --orphan): HEAD todavia no resuelve y su rama tiene que reconocerse igual
+    const vacio = join(base, 'repo-vacio');
+    await initRepository(vacio, false);
+    writeFileSync(join(vacio, 'leeme.txt'), 'sin historia\n');
+    const huerfano = await createWorktree(vacio, 'LUX-C3D4', 'primer commit', worktreesDir);
+    const conVacio = { ...deps(), config: config({}, { vacio: project({ path: vacio }) }) };
+
+    const outcome = await executeApproval(
+      request({
+        shortId: 'LUX-C3D4',
+        projectAlias: 'vacio',
+        worktreePath: huerfano.path,
+        branch: huerfano.branch,
+      }),
+      conVacio,
+    );
+    expect(outcome).toMatchObject({ ok: true, message: `commit creado en ${huerfano.branch}` });
+    expect(await git(huerfano.path, 'log', '--format=%B')).toContain('Luxy: LUX-C3D4');
+    expect(await git(huerfano.path, 'ls-files')).toContain('leeme.txt');
+  }, 60_000);
+
+  it('una subcarpeta del worktree no vale', async () => {
+    // la raiz exacta la exige el registro del repositorio: una subcarpeta no
+    // figura en el aunque use su mismo .git y su misma rama
+    const sub = join(worktree, 'src');
+    mkdirSync(sub);
+    writeFileSync(join(sub, 'b.txt'), 'cambio\n');
+    const outcome = await executeApproval(request({ worktreePath: sub }), deps());
+    expect(outcome.ok).toBe(false);
+    expect(outcome.deniedBy).toContain('no esta registrado en el repositorio del proyecto');
+    expect(await commitCount(worktree)).toBe(1);
+  }, 60_000);
+
+  it('un worktree del usuario con su propia rama no se descarta', async () => {
+    // aunque este en la carpeta de worktrees y la peticion diga su rama, un
+    // worktree cuya rama no es de Luxy no es un trabajo aislado
+    const delUsuario = await addWorktree(repo, 'feature-1', 'feature-usuario');
+    writeFileSync(join(delUsuario, 'f.txt'), 'trabajo del usuario\n');
+
+    const outcome = await executeApproval(
+      request({ action: 'discard', worktreePath: delUsuario, branch: 'feature-usuario' }),
+      deps(),
+    );
+    expect(outcome.ok).toBe(false);
+    expect(outcome.deniedBy).toContain('no es una rama de Luxy');
+    expect(existsSync(join(delUsuario, 'f.txt'))).toBe(true);
+    expect(await git(repo, 'branch', '--list', 'feature-usuario')).toContain('feature-usuario');
+  }, 60_000);
+
+  it('un .git que lleva al de otro trabajo del mismo repositorio no vale', async () => {
+    // la lista de worktrees lee la rama en la carpeta de control que el
+    // repositorio guarda para esa ruta, y symbolic-ref la lee a traves del .git
+    // de la propia carpeta: si este apunta a la de otro trabajo, no coinciden
+    const otraRama = 'luxy/lux-d4e5-otro';
+    const otro = await addWorktree(repo, 'lux-d4e5-1', otraRama);
+    replaceGitFile(worktree, readFileSync(join(otro, '.git'), 'utf8'));
+
+    const outcome = await executeApproval(request({ branch: otraRama }), deps());
+    expect(outcome.ok).toBe(false);
+    expect(outcome.deniedBy).toContain('registrado en el proyecto con otra rama');
+    expect(await git(repo, 'rev-list', '--count', otraRama)).toBe('1');
+  }, 60_000);
+
+  it('un .git que lleva a otro repositorio no vale', async () => {
+    // el .git de un worktree es un archivo de la propia carpeta. Si apunta a
+    // una carpeta de control hecha a mano cuyo commondir es el de otro
+    // repositorio, la raiz, la rama y el registro siguen cuadrando con el
+    // trabajo, pero git escribiria en ese otro repositorio
+    const repoB = join(base, 'repo-b');
+    await initRepository(repoB);
+    const control = join(worktree, 'control');
+    mkdirSync(control);
+    writeFileSync(join(control, 'HEAD'), `ref: refs/heads/${BRANCH}\n`);
+    writeFileSync(join(control, 'commondir'), `${join(repoB, '.git')}\n`);
+    replaceGitFile(worktree, `gitdir: ${control}\n`);
+
+    const outcome = await executeApproval(request(), deps());
+    expect(lines(await git(repoB, 'for-each-ref', '--format=%(refname)'))).toEqual([
+      'refs/heads/main',
+    ]);
+    expect(outcome.ok).toBe(false);
+    expect(outcome.deniedBy).toContain('usa otro repositorio');
   }, 60_000);
 });
 
@@ -217,10 +526,15 @@ describe('ejecucion de aprobaciones', () => {
 // auditoria
 // -----------------------------------------------------------------------------
 describe('auditoria', () => {
+  const lastAuditLines = (count: number) =>
+    lines(readFileSync(auditFile, 'utf8'))
+      .slice(-count)
+      .map((line) => JSON.parse(line));
+
   it('registra la accion permitida con su origen y su usuario', async () => {
     await executeApproval(request({ source: 'desktop', requestedBy: 'daniel' }), deps());
 
-    const linea = JSON.parse(readFileSync(auditFile, 'utf8').trim().split('\n').at(-1)!);
+    const [linea] = lastAuditLines(1);
     expect(linea.action).toBe('commit');
     expect(linea.source).toBe('desktop');
     expect(linea.requestedBy).toBe('daniel');
@@ -235,17 +549,36 @@ describe('auditoria', () => {
       config: config({ allowPush: true }),
     });
 
-    const linea = JSON.parse(readFileSync(auditFile, 'utf8').trim().split('\n').at(-1)!);
+    const [linea] = lastAuditLines(1);
     expect(linea.ok).toBe(false);
     expect(linea.action).toBe('push');
     expect(linea.deniedBy).toContain('segunda confirmacion');
+  }, 60_000);
+
+  it('registra la rama que no cuadra y no gasta la aprobacion', async () => {
+    // el rechazo llega antes de tocar nada: la misma aprobacion, con la rama
+    // del trabajo, todavia se puede ejecutar
+    const aprobacion = request({ branch: 'main' });
+    const rechazada = await executeApproval(aprobacion, deps());
+    expect(rechazada.ok).toBe(false);
+    expect(await commitCount(worktree)).toBe(1);
+
+    const corregida = await executeApproval({ ...aprobacion, branch: BRANCH }, deps());
+    expect(corregida.ok).toBe(true);
+
+    const [primera, segunda] = lastAuditLines(2);
+    expect(primera.approvalId).toBe(aprobacion.approvalId);
+    expect(primera.ok).toBe(false);
+    expect(primera.deniedBy).toContain('no es la del worktree');
+    expect(segunda.approvalId).toBe(aprobacion.approvalId);
+    expect(segunda.ok).toBe(true);
   }, 60_000);
 
   it('el registro es append-only: no se pierde lo anterior', async () => {
     await executeApproval(request(), deps());
     await executeApproval(request({ action: 'push' }), deps());
 
-    const lineas = readFileSync(auditFile, 'utf8').trim().split('\n');
+    const lineas = lines(readFileSync(auditFile, 'utf8'));
     expect(lineas.length).toBe(2);
     expect(existsSync(auditFile)).toBe(true);
   }, 60_000);
