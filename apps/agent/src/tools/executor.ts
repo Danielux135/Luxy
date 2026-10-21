@@ -491,12 +491,6 @@ export class ToolExecutor {
     name: 'run_tests' | 'run_lint' | 'run_build',
     { commandIndex }: { commandIndex?: number },
   ): Promise<{ content: string; detail: string }> {
-    // sellado del vector npm run: si cambio un manifiesto, no se ejecuta
-    const changes = detectManifestChanges(this.context.root, this.manifestsAtStart);
-    if (changes.length > 0) {
-      return { content: describeManifestChanges(changes), detail: `${name} (bloqueado)` };
-    }
-
     const commands = this.context.project.testCommands;
     if (commands.length === 0) {
       return {
@@ -508,6 +502,13 @@ export class ToolExecutor {
     const blocked = hostChecksBlockedReason(this.context.project);
     if (blocked !== null) {
       return { content: `comprobaciones bloqueadas: ${blocked}`, detail: `${name} (bloqueado)` };
+    }
+
+    // sellado del vector npm run: si cambio un manifiesto, no se ejecuta. Va
+    // detras de lo anterior porque, sin nada que ejecutar, el motivo es otro
+    const changes = detectManifestChanges(this.context.root, this.manifestsAtStart);
+    if (changes.length > 0) {
+      return { content: describeManifestChanges(changes), detail: `${name} (bloqueado)` };
     }
 
     const selected = commandIndex === undefined ? undefined : commands[commandIndex];

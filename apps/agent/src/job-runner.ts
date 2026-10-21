@@ -809,7 +809,15 @@ export async function runJob(
     // de ejecutarse solas, porque `npm test` correria codigo escrito por el
     // modelo. El ejecutor de herramientas hace lo mismo por su cuenta; esta
     // comprobacion cubre la ejecucion automatica del paso 6.
-    const manifestsBefore = readOnlyStudioRun ? null : snapshotManifests(workingDirectory);
+    //
+    // sin comandos, o sin permiso en el host, el paso 6 no lanza nada: la huella
+    // solo costaria un recorrido y un aviso que mandaria a revisar algo que no
+    // iba a ejecutarse.
+    const checksBlocked = hostChecksBlockedReason(project);
+    const manifestsBefore =
+      readOnlyStudioRun || project.testCommands.length === 0 || checksBlocked !== null
+        ? null
+        : snapshotManifests(workingDirectory);
 
     // 5. ejecutar el proveedor
     //
@@ -1014,21 +1022,21 @@ export async function runJob(
 
     const manifestChanges =
       manifestsBefore === null ? [] : detectManifestChanges(workingDirectory, manifestsBefore);
-    const checksBlocked = hostChecksBlockedReason(project);
 
     if (readOnlyStudioRun) {
       deps.emit(
         'log',
         `${conversation ? 'conversacion' : 'evaluacion'} de solo lectura: no se ejecutan comprobaciones`,
       );
+    } else if (checksBlocked !== null) {
+      testsSkippedReason = checksBlocked;
+      deps.emit('warning', checksBlocked);
     } else if (manifestChanges.length > 0) {
       // el modelo cambio algo que decide que se ejecuta: no se lanza nada
       testsSkippedReason = describeManifestChanges(manifestChanges);
       deps.emit('warning', testsSkippedReason);
-    } else if (checksBlocked !== null) {
-      testsSkippedReason = checksBlocked;
-      deps.emit('warning', checksBlocked);
-    } else if (project.testCommands.length > 0 && !signal.aborted) {
+    } else if (manifestsBefore !== null && !signal.aborted) {
+      // la condicion es la huella y no los comandos: nada se ejecuta sin ella
       deps.emit('phase', 'ejecutando las pruebas del proyecto');
       testLogs = await runProjectTests({
         workingDirectory,
