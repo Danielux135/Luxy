@@ -73,7 +73,10 @@ async function hasCommitIdentity(cwd: string): Promise<boolean> {
   return result.exitCode === 0;
 }
 
-/** comprueba si una ruta es la raiz de un repositorio git */
+/**
+ * comprueba si una ruta esta dentro del arbol de trabajo de un repositorio git.
+ * vale una subcarpeta: no exige que sea la raiz.
+ */
 export async function isGitRepository(path: string): Promise<boolean> {
   if (!existsSync(path)) return false;
   const result = await git(['rev-parse', '--is-inside-work-tree'], path, 20_000);

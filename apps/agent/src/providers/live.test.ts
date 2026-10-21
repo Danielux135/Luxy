@@ -221,7 +221,7 @@ suite('pruebas contra la API real', () => {
 });
 
 // -----------------------------------------------------------------------------
-// trabajo completo: worktree de git real + proveedor real + herramientas
+// trabajo completo: carpeta temporal sin git + proveedor real + herramientas
 // -----------------------------------------------------------------------------
 suite('trabajo completo de extremo a extremo', () => {
   it('el proveedor HTTP usa herramientas y corrige el codigo en un worktree', async () => {

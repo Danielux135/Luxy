@@ -9,7 +9,13 @@
 //   3. Escribir exige allowEdits. La puerta se comprueba aqui, no en la interfaz.
 //   4. Los limites son techos duros: al alcanzarlos la herramienta falla con
 //      explicacion en vez de seguir gastando.
-//   5. Toda invocacion queda auditada, con los argumentos redactados.
+//   5. Cada invocacion que se resuelve, bien o con un rechazo, se notifica por
+//      onInvocation con la herramienta, si fue bien y la duracion. El detalle,
+//      redactado, resume los argumentos solo cuando sale bien; en un rechazo es
+//      el nombre pedido. Una herramienta que no existe se notifica como
+//      read_file, porque el campo solo admite nombres conocidos. La que choca
+//      con un limite o con la cancelacion lanza ToolLimitError y no pasa por
+//      onInvocation.
 import { readFileSync, writeFileSync, unlinkSync, readdirSync, statSync, mkdirSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { redact, type AgentToolName, type ModelLimits, type ProjectConfig } from '@luxy/shared';

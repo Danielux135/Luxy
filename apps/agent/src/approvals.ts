@@ -1,13 +1,8 @@
 // ejecucion de aprobaciones: commit, descartar y push.
 //
-// Hasta ahora esto no existia. El gateway creaba la aprobacion, respondia "la
-// maquina lo ejecutara" y nadie la leia; commitWorktree y removeWorktree eran
-// codigo muerto. Y allowCommit/allowPush estaban en el esquema sin que ningun
-// codigo los comprobase en tiempo de ejecucion.
-//
 // LAS PUERTAS SE COMPRUEBAN AQUI, en el agente, no en la interfaz de Telegram ni
 // en la de escritorio. Una interfaz puede estar comprometida; esta es la ultima
-// barrera antes de tocar el repositorio del usuario.
+// barrera antes de tocar el repositorio del usuario (D-005, D-034).
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { redact } from '@luxy/shared';
@@ -151,7 +146,9 @@ export function checkApprovalGates(
       return null;
 
     case 'discard':
-      // descartar no publica nada ni escribe en el repositorio principal
+      // descartar no publica nada ni toca los archivos del proyecto: en su
+      // repositorio solo borra el worktree de Luxy y su rama, que se verifican
+      // antes de borrarlos
       return null;
   }
 }

@@ -14,9 +14,9 @@ export function hostChecksBlockedReason(project: ProjectConfig): string | null {
 }
 
 /**
- * decide si un comando ha pasado.
- * el codigo de salida es la señal principal; ademas se detecta el caso de
- * `flutter analyze`, que puede devolver 0 con avisos.
+ * decide si un comando ha pasado: solo con codigo de salida 0 y sin timeout.
+ * no mira la salida, asi que un `flutter analyze` que devuelva 0 con avisos
+ * cuenta como pasado.
  */
 export function didCommandPass(exitCode: number | null, timedOut: boolean): boolean {
   if (timedOut) return false;

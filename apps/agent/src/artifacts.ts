@@ -1,9 +1,10 @@
-// escritura de artefactos: la unica ruta por la que texto generado por un
-// modelo acaba siendo un archivo en el disco.
+// escritura de artefactos: guarda como archivo la respuesta larga de una
+// conversacion cuando es un documento (D-013).
 //
-// POR QUE ESTA SEPARADO: hasta ahora el agente solo escribia dentro de un
-// worktree de git, y eso era una barrera de seguridad, no una casualidad. Esto
-// abre una carpeta mas, asi que las reglas estan todas juntas y en un sitio:
+// POR QUE ESTA SEPARADO: las herramientas de escritura del modelo (write_file,
+// apply_patch, delete_file) exigen allowEdits, y un trabajo con allowEdits
+// corre en un worktree. Esto escribe texto de un modelo fuera de el, en la
+// carpeta de datos de Luxy, asi que sus reglas estan juntas y en un sitio:
 //
 // 1. la carpeta es fija y se calcula aqui, nunca llega de fuera;
 // 2. el nombre lo construye Luxy a partir del identificador del trabajo; el
@@ -13,6 +14,11 @@
 // 4. hay tope de tamaño;
 // 5. si algo falla, el trabajo NO se cae: se avisa y la respuesta se guarda
 //    como siempre. Un artefacto es una mejora, no un requisito.
+//
+// Estas cinco reglas son solo de este modulo: no cubren otras escrituras de
+// texto de un modelo fuera del worktree, como los resultados de un trabajo por
+// lotes (batch/runner.ts) o las colas de eventos y de resultados que esperan al
+// gateway (event-queue.ts, outcome-queue.ts).
 import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';

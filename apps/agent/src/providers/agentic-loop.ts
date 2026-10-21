@@ -45,11 +45,10 @@ export interface AgenticLoopOptions {
   /**
    * motivo por el que NO se puede hacer otra llamada de pago, o null.
    *
-   * POR QUE ES UN CORTE LIMPIO Y NO UNA EXCEPCION: el limite diario de llamadas
-   * se comprobaba una sola vez, antes del bucle, asi que un trabajo de cincuenta
-   * vueltas podia pasarse del tope por cuarenta y nueve. Comprobarlo aqui lo
-   * frena de verdad, y hacerlo como un limite mas —no lanzando desde
-   * `callModel`— conserva el trabajo de las vueltas anteriores en vez de tirarlo.
+   * POR QUE ES UN CORTE LIMPIO Y NO UNA EXCEPCION: se mira en cada vuelta, no
+   * solo antes del bucle, para que un trabajo largo no se pase del tope diario
+   * de llamadas; y como un limite mas —no lanzando desde `callModel`— para
+   * conservar lo hecho en las vueltas anteriores en vez de tirarlo.
    */
   callBudgetReason?: () => string | null;
   onEvent: (event: { type: 'phase' | 'tool' | 'text' | 'warning'; message: string }) => void;
