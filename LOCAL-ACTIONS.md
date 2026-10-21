@@ -39,8 +39,10 @@ Pasos:
    `npm run build`, no con `npm run desktop:dev`: el agente empaquetado tiene
    que llevar `modelTools`. Abrir Luxy.
 2. Conexiones › Ollama Cloud › «Ajustes por modelo» › «Añadir modelo»:
-   `minimax-m3.1-flash`. En «Herramientas», «Con herramientas (protocolo de
-   reserva)»: que acepte las nativas está sin comprobar. Guardar.
+   `minimax-m3.1-flash`. En «Herramientas», «Con herramientas nativas
+   (tools)»: el 21/10 Ollama Cloud devolvió `tool_calls` nativos con este
+   modelo. Si el trabajo falla por las herramientas, «Con herramientas
+   (protocolo de reserva)». Guardar.
 3. Studio › Nueva tarea, en un proyecto de prueba con edición permitida, con
    ese modelo: «Crea un archivo hola.txt que diga hola».
 

@@ -1,5 +1,16 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-10-21 — Claude — `F42-HERRAMIENTAS-HTTP-001`: Ollama Cloud devuelve `tool_calls` nativos
+
+- Daniel lanzó en su consola la prueba en vivo de `live.test.ts` filtrada a
+  una petición («devuelve tool_calls nativos»), con `minimax-m3.1-flash` en
+  Ollama Cloud. Resultado: un `tool_calls` nativo, `list_files` en vez del
+  `read_file` que exige la prueba; ese fue el único fallo.
+- Cambiados con su sí: el estado y lo abierto de `D-113`, el paso 2 de
+  `LA-073` (ahora «nativas», con el protocolo de reserva si falla), `B8` en
+  `CURRENT-TASK.md` y `TEST-RESULTS.md`. La entrada anterior no se toca.
+- Siguiente paso exacto: unir `main` en la rama (`B7`) y `LA-073`.
+
 ### 2026-10-21 — Claude — `F42-HERRAMIENTAS-HTTP-001`: herramientas para un modelo de un proveedor HTTP (`D-113`, `LA-073`)
 
 - Estado anterior: solo los 19 modelos del catálogo de fábrica podían recibir

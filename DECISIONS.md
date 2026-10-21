@@ -6678,9 +6678,12 @@ borrador, tal cual.
 
 Estado (21/10): **implementada en la rama `claude/herramientas-conexiones-12bf3f`,
 con `lint`, `typecheck`, `npm test` y `build` en verde, sin verse en pantalla
-y sin ninguna llamada real con herramientas** (`LA-073`). Que Ollama Cloud
-acepte `tools` nativas con `minimax-m3.1-flash` está **sin comprobar**: la
-llamada de prueba no se ha hecho.
+y sin ninguna llamada real con herramientas** (`LA-073`). El 21/10, una
+llamada de prueba de Daniel (`live.test.ts`, «devuelve tool_calls nativos»,
+una petición) contra Ollama Cloud con `minimax-m3.1-flash` devolvió
+`tool_calls` nativos con el esquema de Luxy: pidió `list_files` en vez de
+`read_file`, lo único que la prueba marcó como fallo. Los argumentos no se
+comprobaron.
 
 ### Por qué
 
@@ -6751,8 +6754,8 @@ tras una sola llamada que solo anunciaba lo que iba a hacer.
 
 ### Lo que queda abierto
 
-- Si Ollama Cloud acepta `tools` nativas con `minimax-m3.1-flash`: sin
-  comprobar. Hasta entonces, `LA-073` usa el protocolo de reserva.
+- Que el bucle entero funcione con nativas en Ollama Cloud: solo se ha visto
+  una vuelta. Lo dirá `LA-073`.
 - La pantalla Modelos no pinta la etiqueta «herramientas» en un modelo de
   proveedor HTTP marcado: su ficha se construye en otro sitio y no se toca en
   este paso.

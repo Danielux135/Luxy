@@ -1,5 +1,13 @@
 # Luxy — resultados de comprobación
 
+### 2026-10-21 — F42-HERRAMIENTAS-HTTP-001 — prueba en vivo de Daniel contra Ollama Cloud
+
+- `live.test.ts -t "tool_calls nativos"` con `minimax-m3.1-flash` en
+  `https://ollama.com/v1`, lanzada por Daniel en su consola: **1 fallo de 1**
+  (esperaba `read_file`, llegó `list_files`), 11 omitidas, 2,28 s. La llamada
+  nativa funcionó: llegó al menos un `tool_calls` con el esquema de Luxy. Los
+  argumentos no se comprobaron.
+
 ### 2026-10-21 — F42-HERRAMIENTAS-HTTP-001 (D-113) — lint, typecheck, pruebas y build
 
 - En serie y por separado, en el worktree de la rama tras `npm ci`:

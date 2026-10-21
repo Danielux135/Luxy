@@ -292,9 +292,8 @@ Pasos:
 - `B7` — `pending`: unir con la rama de A. Toca los mismos archivos
   (`types.ts`, `job-runner.ts`, `http-provider.ts`) en sitios distintos; mirar
   si su aviso debe nombrar el selector «Herramientas».
-- `B8` — `pending`, **de Daniel**: `LA-073`. Antes, si quiere, la llamada de
-  prueba de `live.test.ts` que dice si Ollama Cloud acepta `tools` nativas con
-  ese modelo; sin ella se usa el protocolo de reserva.
+- `B8` — `pending`, **de Daniel**: `LA-073`. La llamada de prueba se hizo el
+  21/10: `tool_calls` nativos (`list_files`).
 
 Criterio de aceptación: un modelo de `providers.http` marcado recibe contexto
 de herramientas y uno sin marcar no (6 pruebas de
