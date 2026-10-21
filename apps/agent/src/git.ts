@@ -482,39 +482,6 @@ export async function commitWorktree(
 }
 
 /**
- * comprueba que una ruta objetivo no escapa del worktree ni mediante symlinks.
- * resuelve los enlaces reales antes de comparar.
- */
-export function assertInsideWorktree(candidate: string, worktreePath: string): void {
-  if (containsTraversal(candidate)) {
-    throw new GitError(`la ruta "${candidate}" contiene segmentos ".."`);
-  }
-
-  const root = resolve(worktreePath);
-  const target = resolve(candidate);
-
-  // comparacion textual primero, que ya descarta la mayoria de los casos
-  if (!isPathInside(target, root)) {
-    throw new GitError(`la ruta "${candidate}" queda fuera del worktree`);
-  }
-
-  // comprobacion real de enlaces simbolicos: un symlink dentro del worktree
-  // podria apuntar a cualquier sitio del disco
-  try {
-    const realRoot = realpathSync(root);
-    const realTarget = existsSync(target) ? realpathSync(target) : target;
-    if (!isPathInside(realTarget, realRoot)) {
-      throw new GitError(
-        `la ruta "${candidate}" apunta fuera del worktree a traves de un enlace simbolico`,
-      );
-    }
-  } catch (error) {
-    if (error instanceof GitError) throw error;
-    // si realpath falla, se mantiene el resultado de la comparacion textual
-  }
-}
-
-/**
  * empuja la rama del worktree a su remoto.
  *
  * es la unica funcion de todo Luxy que puede publicar algo, y por eso:

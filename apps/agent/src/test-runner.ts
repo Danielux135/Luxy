@@ -4,10 +4,6 @@ import { validateTestCommand } from '@luxy/shared';
 import type { TestRunResult, ProjectConfig } from '@luxy/shared';
 import { runProcess, BASE_ENV_ALLOWLIST } from './process.js';
 
-// compatibilidad para consumidores existentes; la politica autoritativa es la
-// misma funcion pura que usa ahora Studio antes de guardar.
-export { ALLOWED_TEST_EXECUTABLES, validateTestCommand } from '@luxy/shared';
-
 /** motivo por el que las comprobaciones del proyecto no pueden ejecutarse */
 export function hostChecksBlockedReason(project: ProjectConfig): string | null {
   if (project.testCommands.length === 0 || project.allowHostChecks) return null;

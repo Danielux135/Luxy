@@ -83,7 +83,7 @@ credencial ajena viaje por accidente; no sustituye un sandbox de sistema operati
   preparación no tiene remoto y excluye secretos y dependencias.
 - `isPathInside` compara **por segmentos**: `C:/wt/lux-1-malicioso` no cuenta
   como hijo de `C:/wt/lux-1`.
-- `assertInsideWorktree` además resuelve **enlaces simbólicos** con `realpath`,
+- `confinePath` además resuelve **enlaces simbólicos** con `realpath`,
   porque un symlink dentro del worktree podría apuntar a cualquier sitio.
 
 ## Comprobaciones del proyecto

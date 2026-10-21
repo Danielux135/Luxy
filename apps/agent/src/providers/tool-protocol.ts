@@ -24,59 +24,6 @@ export interface ToolCall {
 // A. tool calling nativo
 // -----------------------------------------------------------------------------
 
-/**
- * acumulador de tool_calls en streaming.
- *
- * en SSE los argumentos llegan TROCEADOS: cada delta trae un pedazo de la cadena
- * JSON y hay que concatenarlos por indice. El parser anterior los descartaba
- * enteros, por eso el tool calling no funcionaba.
- */
-export interface ToolCallAccumulator {
-  [index: number]: { id: string; name: string; args: string };
-}
-
-export function accumulateToolCallDelta(
-  accumulator: ToolCallAccumulator,
-  delta: unknown,
-): ToolCallAccumulator {
-  if (!Array.isArray(delta)) return accumulator;
-
-  for (const entry of delta) {
-    if (typeof entry !== 'object' || entry === null) continue;
-    const item = entry as {
-      index?: unknown;
-      id?: unknown;
-      function?: { name?: unknown; arguments?: unknown };
-    };
-    const index = typeof item.index === 'number' ? item.index : 0;
-    const current = accumulator[index] ?? { id: '', name: '', args: '' };
-
-    if (typeof item.id === 'string' && item.id.length > 0) current.id = item.id;
-    if (typeof item.function?.name === 'string' && item.function.name.length > 0) {
-      current.name = item.function.name;
-    }
-    if (typeof item.function?.arguments === 'string') {
-      current.args += item.function.arguments;
-    }
-    accumulator[index] = current;
-  }
-  return accumulator;
-}
-
-/** convierte el acumulador en llamadas listas para ejecutar */
-export function finalizeToolCalls(accumulator: ToolCallAccumulator): ToolCall[] {
-  const calls: ToolCall[] = [];
-  for (const [index, entry] of Object.entries(accumulator)) {
-    if (entry.name.length === 0) continue;
-    calls.push({
-      id: entry.id.length > 0 ? entry.id : `call_${index}`,
-      name: entry.name,
-      arguments: safeParseJson(entry.args),
-    });
-  }
-  return calls;
-}
-
 /** lee tool_calls de una respuesta sin streaming */
 export function parseNativeToolCalls(message: unknown): ToolCall[] {
   if (typeof message !== 'object' || message === null) return [];
@@ -259,9 +206,4 @@ export function parseXmlToolCall(text: string): ToolCall | null {
   }
 
   return { id: `xml_${fn[1]!}`, name: fn[1]!, arguments: args };
-}
-
-/** true si la respuesta parece final, es decir, sin ninguna llamada */
-export function looksFinal(text: string): boolean {
-  return parseFallbackToolCall(text) === null;
 }

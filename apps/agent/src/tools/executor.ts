@@ -78,12 +78,11 @@ function invalidJsonFragment(rawArgs: unknown): string | null {
 interface Counters {
   filesRead: number;
   bytesRead: number;
-  filesChanged: number;
   steps: number;
 }
 
 export class ToolExecutor {
-  private readonly counters: Counters = { filesRead: 0, bytesRead: 0, filesChanged: 0, steps: 0 };
+  private readonly counters: Counters = { filesRead: 0, bytesRead: 0, steps: 0 };
   /** archivos distintos modificados, para no contar dos veces el mismo */
   private readonly changed = new Set<string>();
   /**
@@ -95,10 +94,6 @@ export class ToolExecutor {
 
   constructor(private readonly context: ToolContext) {
     this.manifestsAtStart = snapshotManifests(context.root);
-  }
-
-  get stepsUsed(): number {
-    return this.counters.steps;
   }
 
   get filesChanged(): number {

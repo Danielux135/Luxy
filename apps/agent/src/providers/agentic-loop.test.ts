@@ -10,14 +10,7 @@ import { join } from 'node:path';
 import { AGENT_TOOL_NAMES, modelLimitsSchema, projectConfigSchema } from '@luxy/shared';
 import { ToolExecutor } from '../tools/executor.js';
 import { runAgenticLoop, buildSystemPrompt, type LoopMessage, type LoopTurnResult } from './agentic-loop.js';
-import {
-  accumulateToolCallDelta,
-  finalizeToolCalls,
-  parseNativeToolCalls,
-  parseFallbackToolCall,
-  parseXmlToolCall,
-  looksFinal,
-} from './tool-protocol.js';
+import { parseNativeToolCalls, parseFallbackToolCall, parseXmlToolCall } from './tool-protocol.js';
 
 let base: string;
 let root: string;
@@ -66,30 +59,6 @@ const sinTokens = { inputTokens: 10, outputTokens: 5 };
 // protocolo nativo
 // -----------------------------------------------------------------------------
 describe('tool calling nativo', () => {
-  it('acumula argumentos troceados por el streaming', () => {
-    // en SSE los argumentos llegan en pedazos; el parser anterior los tiraba
-    let acc = {};
-    acc = accumulateToolCallDelta(acc, [
-      { index: 0, id: 'call_1', function: { name: 'read_file', arguments: '{"pa' } },
-    ]);
-    acc = accumulateToolCallDelta(acc, [{ index: 0, function: { arguments: 'th":"src/' } }]);
-    acc = accumulateToolCallDelta(acc, [{ index: 0, function: { arguments: 'index.ts"}' } }]);
-
-    const calls = finalizeToolCalls(acc);
-    expect(calls).toHaveLength(1);
-    expect(calls[0]?.name).toBe('read_file');
-    expect(calls[0]?.arguments).toEqual({ path: 'src/index.ts' });
-  });
-
-  it('acumula varias herramientas en paralelo', () => {
-    let acc = {};
-    acc = accumulateToolCallDelta(acc, [
-      { index: 0, id: 'a', function: { name: 'read_file', arguments: '{}' } },
-      { index: 1, id: 'b', function: { name: 'git_status', arguments: '{}' } },
-    ]);
-    expect(finalizeToolCalls(acc)).toHaveLength(2);
-  });
-
   it('lee tool_calls de una respuesta sin streaming', () => {
     const calls = parseNativeToolCalls({
       tool_calls: [{ id: 'x', function: { name: 'git_diff', arguments: '{}' } }],
@@ -131,7 +100,6 @@ describe('protocolo JSON de reserva', () => {
 
   it('una respuesta de texto normal no es una llamada', () => {
     expect(parseFallbackToolCall('He terminado. Cambie dos archivos.')).toBeNull();
-    expect(looksFinal('He terminado.')).toBe(true);
   });
 
   it('un json que no es una llamada se ignora', () => {

@@ -199,8 +199,8 @@ describe('trampas de windows', () => {
 
 describe('enlaces y junctions reales', () => {
   it('rechaza escribir a traves de un enlace de directorio que sale', (ctx) => {
-    // ESTE es el hueco que tenia assertInsideWorktree: como el objetivo no
-    // existe, se saltaba realpath y solo comparaba texto
+    // ESTE es el hueco que tenia la comprobacion anterior a confinePath: como
+    // el objetivo no existe, se saltaba realpath y solo comparaba texto
     const tipo = esWindows ? 'junction' : 'dir';
     try {
       symlinkSync(fuera, join(root, 'puente'), tipo);

@@ -2,12 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import {
-  validateTestCommand,
-  didCommandPass,
-  summarizeTests,
-  ALLOWED_TEST_EXECUTABLES,
-} from './test-runner.js';
+import { didCommandPass, summarizeTests } from './test-runner.js';
 import { EventQueue } from './event-queue.js';
 import {
   parseCmdShim,
@@ -18,7 +13,6 @@ import {
 } from './resolve-executable.js';
 import {
   parseModifiedFiles,
-  assertInsideWorktree,
   GitError,
   isGitRepository,
   ensureGitRepository,
@@ -40,6 +34,8 @@ import {
   buildDefaultCatalog,
   connectionProfileSchema,
   projectConfigSchema,
+  validateTestCommand,
+  ALLOWED_TEST_EXECUTABLES,
 } from '@luxy/shared';
 import { familyProviderConfig } from './agent.js';
 import type { JobEventInput, TestRunResult, ClaimedJob } from '@luxy/shared';
@@ -345,28 +341,6 @@ describe('parseModifiedFiles', () => {
   it('devuelve una lista vacia si no hay cambios', () => {
     expect(parseModifiedFiles('')).toEqual([]);
     expect(parseModifiedFiles('\n\n')).toEqual([]);
-  });
-});
-
-describe('assertInsideWorktree', () => {
-  it('acepta rutas dentro del worktree', () => {
-    expect(() => assertInsideWorktree('C:/wt/lux-1/src/a.ts', 'C:/wt/lux-1')).not.toThrow();
-  });
-
-  it('rechaza rutas fuera del worktree', () => {
-    expect(() => assertInsideWorktree('C:/otro/a.ts', 'C:/wt/lux-1')).toThrow(GitError);
-  });
-
-  it('rechaza path traversal', () => {
-    expect(() => assertInsideWorktree('C:/wt/lux-1/../../secretos', 'C:/wt/lux-1')).toThrow(
-      /segmentos/,
-    );
-  });
-
-  it('rechaza un hermano con prefijo comun', () => {
-    expect(() => assertInsideWorktree('C:/wt/lux-1-malicioso/a.ts', 'C:/wt/lux-1')).toThrow(
-      GitError,
-    );
   });
 });
 
