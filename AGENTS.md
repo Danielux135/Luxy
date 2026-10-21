@@ -92,9 +92,11 @@ lo pida explícitamente.
 
 **Modelos de IA**
 
-- Prohibida la API de Anthropic.
+- La API de Anthropic, sólo con los créditos incluidos en el plan Max, como
+  conexión HTTP sin créditos comprados ni recarga automática, detrás del
+  guardián de bucles y solo en las tareas que elija el usuario (`D-112`).
 - Prohibida la API de OpenAI.
-- Prohibidas `ANTHROPIC_API_KEY` y `OPENAI_API_KEY`.
+- Prohibidas `ANTHROPIC_API_KEY` y `OPENAI_API_KEY` como variables de entorno.
 - Los proveedores HTTP configurables desde Studio deben hablar el contrato
   `chat completions`. Sus claves viven cifradas en `SecretStore`, nunca en
   `config.json`; las URLs remotas exigen HTTPS y HTTP sólo se admite en loopback.
@@ -126,8 +128,9 @@ lo pida explícitamente.
   (`D-093`). `npm run desktop:dev` no reconstruye el agente empaquetado: un
   cambio del agente se prueba con `npm run build`.
 - El trabajo de fondo de la bóveda —catalogar escenas, apuntar lo que queda
-  pendiente entre los dos— va **sólo** por Claude Code o Codex con la sesión
-  local, nunca por una API de pago (`D-087`). Lo resuelve
+  pendiente entre los dos— va por Claude Code o Codex con la sesión local o,
+  si el usuario lo elige, por los créditos incluidos (`D-112`). Nunca por una
+  API de pago (`D-087`). Lo resuelve
   `resolveAuxiliaryTarget`, y catálogo y extracción comparten un único carril.
   Su cursor sólo avanza sobre lo que se ha leído entero, una negativa pertenece
   al CLI que la dio y un fallo suyo jamás hace perder un turno del usuario

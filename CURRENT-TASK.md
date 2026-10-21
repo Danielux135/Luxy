@@ -113,6 +113,11 @@
 >    gasta toda la cuota de ChatGPT posible: cuando se agote, el trabajo de
 >    fondo de la bóveda falla hasta la renovación si va por Codex.** Bloque el
 >    primero, justo debajo de esta cabecera; plan en `docs/REVISION-CODEX.md`.
+> 14. **`PROVEEDORES-007` (21/10): los créditos de API del plan Max
+>    (`D-112`).** La regla está cambiada y aprobada por Daniel; no hay nada
+>    construido. `pending`: lo siguiente es de Daniel (`LA-072`), y después
+>    una llamada real que sólo se hace con su permiso. Bloque justo debajo del
+>    de `REV-CODEX-001`.
 >
 > `KIMI-K3-EXPERIMENT-001`, al final del archivo, está **abandonado**, no en
 > curso. No lo retomes sin que Daniel lo pida.
@@ -201,6 +206,57 @@ comprobaciones de autoría). Los `.cmd` no se convierten a mano:
 `.bat` del repositorio. Después, `REV-CODEX-03` (crear
 `%LOCALAPPDATA%\LuxyRevision`, la foto y la cola) y `REV-CODEX-04`: la prueba
 inicial sobre `agent-03-barrera-disco`, lanzada por Claude desacoplada.
+
+## PROVEEDORES-007 — los créditos de API que incluye el plan Max (2026-10-21)
+
+Estado: **`pending` — Claude, 2026-10-21. `PROVEEDORES-007.1` hecho: la
+regla. Nada construido. Lo siguiente es de Daniel (`LA-072`).** Decisión:
+`D-112`. No es un paso de `REV-CODEX-001` ni lo interrumpe: sólo cambia
+documentos, una prueba de coherencia y un comentario.
+
+Origen: Daniel vio en claude.ai que su plan Max 20x incluye 200 $ al mes en
+créditos de API y preguntó si eran gratis. Lo son, para una organización de la
+Claude Console vinculada al plan. Después: «La regla está escrita porque antes
+Anthropic no regalaba créditos de API, y se me habrían cobrado aparte. Con
+crédito API "gratis" sí podría utilizarse, de hecho vendría bien para no
+gastar la cuota de la subscripción en cosas como mirar una foto y describirla,
+describir un trabajo o lo que sea».
+
+Lo decidido por Daniel (21/10), sobre el borrador de Claude:
+
+- **Dos cuotas, y elige él.** Luxy distingue la cuota de la suscripción de la
+  de los créditos de API, y él elige desde Luxy cuál usa cada cosa.
+- **Sin límite de gasto en la Console, pero con protección contra bucles
+  siempre**, que no dependa de poner un límite de crédito.
+- **Qué tareas van por los créditos, las que él elija desde Luxy.** Por
+  defecto, la suscripción.
+- **Sin saldo, la tarea vuelve a la suscripción avisando.**
+- Texto final: «Apruebo el texto revisado tal cual, con la vuelta a la
+  suscripción avisada».
+
+Pasos:
+
+- `PROVEEDORES-007.1` — **`done`**. `D-112` escrita, `D-087` y la decisión 4
+  de la arquitectura anotadas, las reglas de `CLAUDE.md` y `AGENTS.md`
+  cambiadas con el texto aprobado, `docs.test.ts` busca `D-112` en los dos,
+  y `PROVIDERS.md`, `ARRANQUE-ORDENADOR-NUEVO.md`, `create-provider.md` y el
+  comentario de `claude.ts` ajustados.
+- `PROVEEDORES-007.2` — `pending`, **de Daniel**: `LA-072` (vincular la
+  organización sin compra ni recarga automática, y la clave sólo en
+  Conexiones).
+- `PROVEEDORES-007.3` — `pending`: una llamada real **con permiso de
+  Daniel**, porque gasta créditos. Comprueba `/v1/models` con `Bearer`, una
+  imagen como data URI y el texto del error de saldo agotado por la capa
+  compatible. Si algo falla, se decide si hace falta un proveedor nativo.
+- `PROVEEDORES-007.4` — `pending`, sin diseñar: construir lo que pide `D-112`
+  (las dos cuotas en Studio, el selector por tarea, el guardián de bucles y la
+  vuelta avisada). Se diseña después de `007.3`, enseñando el diseño antes.
+
+Criterio de aceptación de `007.1`: las reglas dicen lo aprobado y
+`npm run check` en verde. Resultado en `TEST-RESULTS.md`.
+
+**Siguiente paso exacto:** que Daniel haga `LA-072` y devuelva su evidencia;
+después, pedirle permiso para la llamada de `PROVEEDORES-007.3`.
 
 ## F36-RAZONAMIENTO-001 — elegir razonamiento y nivel en NanoGPT (2026-10-13)
 

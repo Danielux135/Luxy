@@ -230,8 +230,9 @@ antes de editar.
 
 **Lo que no debes hacer nunca:**
 
-- Usar la API de Anthropic o de OpenAI, ni `ANTHROPIC_API_KEY` /
-  `OPENAI_API_KEY`. Claude Code y Codex van con la sesión local.
+- Usar la API de OpenAI, ni `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`. Claude
+  Code y Codex van con la sesión local. La API de Anthropic, sólo con los
+  créditos incluidos en el plan Max y como conexión HTTP (`D-112`).
 - Automatizar las webs de Claude o ChatGPT.
 - `--dangerously-skip-permissions`, ni su equivalente en Codex.
 - `child_process.exec` o `shell: true` con contenido no confiable. Siempre

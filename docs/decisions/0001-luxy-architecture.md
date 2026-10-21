@@ -102,6 +102,11 @@ gestión de contexto del repositorio.
 
 - *API de Anthropic / OpenAI.* Coste adicional y habría que reimplementar el
   bucle de agente. Descartada, y prohibida explícitamente en el proyecto.
+
+**Revisada por `D-112` (2026-10-21).** Desde octubre de 2026 el plan Max incluye
+créditos mensuales de API, así que usarlos ya no es pagar dos veces. La API de
+Anthropic se permite sólo con esos créditos, como conexión HTTP y en las tareas
+que elija el usuario; Claude Code sigue yendo por el CLI con la sesión local.
 - *Automatizar la web de Claude o ChatGPT.* Frágil, contra los términos de uso, y
   requeriría un navegador en cada equipo. Descartada y prohibida.
 

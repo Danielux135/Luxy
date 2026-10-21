@@ -6,6 +6,12 @@ disfrazaba el error de respuesta y de negativa. Arreglado (`D-109`) con
 `npm run check` a solas en verde (233 archivos, 4942 pruebas), sin verse en
 Electron. La bóveda sigue sin copia.**
 
+> **Regla de proveedores, 21/10 (`D-112`, `PROVEEDORES-007`).** La API de
+> Anthropic ya no está prohibida del todo: se permite sólo con los créditos que
+> incluye el plan Max, como conexión HTTP y en las tareas que elija Daniel.
+> Comprar créditos sigue prohibido. Es sólo la regla: la organización no está
+> vinculada (`LA-072`) y no hay nada construido.
+
 > **Trabajo de fondo, 06/10 (`INV-FONDO-001`, `D-109`).** Desde el 28/09 no
 > se apuntaban promesas, no se catalogaban escenas y no se reescribía la
 > memoria del enganche. La sesión del CLI ya ha vuelto (`LA-059`), y el código

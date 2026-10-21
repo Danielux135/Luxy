@@ -7,7 +7,9 @@ Luxy tiene dos familias de proveedores, con reglas muy distintas.
 **Claude Code** y **Codex CLI**. Se ejecutan como procesos locales usando la
 sesión que iniciaste en ese ordenador.
 
-- **No se usa la API de Anthropic ni la de OpenAI.**
+- **El CLI no usa la API de Anthropic ni la de OpenAI.** Los créditos de API
+  que incluye el plan Max van por una conexión HTTP aparte (ver «Créditos
+  incluidos en Max», más abajo), nunca por el CLI.
 - **No se usa `ANTHROPIC_API_KEY` ni `OPENAI_API_KEY`.** Están además en la
   lista de variables que nunca se pasan a un proceso hijo.
 - **No se automatiza ninguna página web** ni la interfaz visual de ChatGPT o Claude.
@@ -166,6 +168,43 @@ encajan. Como base para roleplay adulto **no es sólida**: no es que esté permi
 y sea ambiguo, es que hay un documento firmado que lo prohíbe. Que la capa de
 compatibilidad no exponga `safety_mode` no cambia eso.
 
+### Créditos incluidos en Max (`D-112`)
+
+El plan Max incluye créditos mensuales de API (200 $ en Max 20x) para una
+organización de la Claude Console vinculada al plan desde claude.ai. Caducan al
+final de cada ciclo y no se acumulan. Son la **única** forma permitida de usar
+la API de Anthropic: comprar créditos sigue prohibido.
+
+**Lo que impide un cobro está en la cuenta, no en Luxy.** La organización no
+tiene créditos comprados ni recarga automática. Sin saldo, la API responde
+«Your credit balance is too low…» y deja de atender; según la documentación de
+Anthropic (21/10/2026), nunca se cobra al plan. No se pone límite de gasto en la
+Console: contra el derroche está el guardián de bucles.
+
+Se da de alta como una conexión más, contra la capa compatible:
+
+| Campo         | Valor                            |
+| ------------- | -------------------------------- |
+| URL base      | `https://api.anthropic.com/v1/`  |
+| Autenticación | `Authorization: Bearer <clave>`  |
+| Temperatura   | **ninguna**                      |
+
+**Sin temperatura.** En Claude 4.7 y posteriores, una `temperature` menor que 1
+da 400, y un 400 no se reintenta. La capa ignora además `reasoning_effort`,
+`response_format` y las penalizaciones, no devuelve el razonamiento y no tiene
+caché de prompts. Anthropic la presenta como una capa para probar, no para
+producción.
+
+**Pendiente de comprobar con una llamada real:** `/v1/models` con `Bearer`
+(lo usa _Probar conexión_), una imagen como data URI y el texto exacto del
+error de saldo agotado a través de esta capa.
+
+**Construido: nada todavía.** `D-112` pide además que Luxy distinga la cuota de
+la suscripción de la de los créditos, que el usuario elija desde Luxy qué tarea
+va por cuál (por defecto, la suscripción), un guardián de bucles siempre activo
+y que, sin saldo, la tarea vuelva a la suscripción avisando. Hasta que eso
+exista, la conexión sólo se usa donde se elija a mano un proveedor HTTP.
+
 ## Modo automático
 
 `/auto <proyecto> <tarea>` usa un **router determinista**. No consulta ningún
@@ -260,7 +299,9 @@ cambiarla se introduce una nueva; nunca se muestra la guardada.
 
 No son conexiones y no llevan clave: usan **tu sesión local** del CLI. Luxy nunca
 usa `ANTHROPIC_API_KEY` ni `OPENAI_API_KEY`, y `BASE_ENV_ALLOWLIST` las bloquea
-explícitamente en el entorno de los procesos hijo.
+explícitamente en el entorno de los procesos hijo. Si `ANTHROPIC_API_KEY` llegara
+al `claude` de consola, este usaría la clave en vez de la sesión, y los créditos
+incluidos en Max no cubren Claude Code: fallaría con «Credit balance too low».
 
 ### Migración desde `.env.providers`
 

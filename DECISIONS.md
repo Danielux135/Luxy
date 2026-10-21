@@ -2691,6 +2691,12 @@ Tambien: el bucle del panel ya no se para por una sola conversacion fallida
 —un CLI puede negarse a una con contenido explicito y aceptar las demas—; solo
 se para si una tanda no cataloga ninguna.
 
+**Ampliada por `D-112` (2026-10-21).** Si Daniel lo elige desde Luxy, el
+trabajo de fondo puede ir también por la conexión de los créditos de API que
+incluye el plan Max. Por defecto sigue por Claude o Codex, y ninguna otra
+conexión HTTP puede hacerlo. Sin construir: el esquema sigue admitiendo sólo
+Claude o Codex.
+
 ## D-088 — el trabajo de fondo no puede perder material en silencio
 
 Fecha: 2026-09-14. Autor: Claude. Origen: nueve hallazgos confirmados al
@@ -6596,3 +6602,68 @@ insinuaba un ajuste por modelo que no existía) queda cerrado: ahora existe.
 - La ficha de NanoGPT vive en el código. Pasarla a Conexiones, y reconocer
   el formato de otra pasarela con una llamada a Claude Code o Codex, es
   `F37-FICHAS-001`.
+
+## D-112 — los créditos de API que incluye el plan Max se pueden usar; pagar la API aparte sigue prohibido
+
+Fecha: 2026-10-21. Autor: Claude. Origen: Daniel, al ver en claude.ai que su
+plan Max 20x incluye 200 $ al mes en créditos de API. Contexto:
+`PROVEEDORES-007`. Texto aprobado por Daniel el 21/10: «Apruebo el texto
+revisado tal cual, con la vuelta a la suscripción avisada».
+
+Contexto. La prohibición de la API de Anthropic nació por el coste: la
+decisión 4 de `docs/decisions/0001-luxy-architecture.md` dice «Usar las APIs
+sería pagar dos veces». Desde octubre de 2026, los planes Max incluyen
+créditos mensuales para una organización de la Claude Console vinculada al
+plan. Caducan al final de cada ciclo y no se acumulan, así que lo que no se usa
+se pierde. Gastarlos en tareas pequeñas ahorra la cuota de la suscripción, que
+es la misma que usa Claude Code.
+
+Decisión.
+
+1. La API de Anthropic se permite **sólo con los créditos incluidos en el
+   plan**. Comprar créditos sigue prohibido, igual que la API de OpenAI.
+2. Lo que impide un cobro está en la cuenta: la organización vinculada no
+   tiene créditos comprados ni recarga automática. Sin saldo, la API responde
+   «Your credit balance is too low…» y deja de atender, sin cobrar nunca al
+   plan (documentación de Anthropic, leída el 2026-10-21). No se pone límite
+   de gasto en la Console: lo que protege del derroche es el punto 3.
+3. **Hay un guardián de bucles siempre activo.** No depende de un límite de
+   crédito ni se apaga desde Conexiones. Corta las llamadas por los créditos
+   en tres casos: si una tarea relanza la misma petición varias veces
+   seguidas, si la conexión supera un ritmo de llamadas que ningún uso normal
+   alcanza, o si encadena varios fallos. Cuando corta, Studio lo dice con el
+   motivo, y no se vuelve a llamar hasta que pase la espera. Los números
+   exactos se fijan al implementarlo, con pruebas. `dailyCallLimit` y
+   `dailyBudget` siguen siendo opcionales y no lo sustituyen.
+4. Entra como una conexión HTTP de Conexiones contra
+   `https://api.anthropic.com/v1/`, la capa compatible con
+   `chat completions`. La clave va cifrada en `SecretStore`.
+   `ANTHROPIC_API_KEY` sigue prohibida como variable de entorno y fuera de
+   `BASE_ENV_ALLOWLIST`. Si llegara al `claude` de consola, este usaría la
+   clave en vez de la sesión, y los créditos no cubren Claude Code: fallaría
+   con «Credit balance too low».
+5. **Luxy distingue dos cuotas:** la de la suscripción (Claude Code y Codex
+   por CLI) y la de los créditos de API. Studio muestra cuál usa cada cosa, y
+   Daniel elige desde Luxy, tarea por tarea, cuál va por cada una. Eso incluye
+   el trabajo de fondo de la bóveda (amplía `D-087`) y las tareas que él
+   marque, como describir una foto o un trabajo. Por defecto todo sigue por la
+   suscripción: nada pasa a los créditos sin elegirlo.
+6. Quedarse sin saldo es un fallo con motivo propio, nunca una respuesta
+   (`D-109`). La tarea vuelve a la suscripción y Studio lo avisa: no es una
+   sustitución silenciosa.
+
+Límites de la capa compatible (documentación de Anthropic, 2026-10-21):
+ignora `reasoning_effort`, `response_format` y las penalizaciones; una
+`temperature` menor que 1 da 400 en Claude 4.7 y posteriores; no devuelve el
+razonamiento; no tiene caché de prompts. Anthropic la presenta como una capa
+para probar, no para producción. Si se queda corta, el siguiente paso es un
+proveedor nativo.
+
+Pendiente de comprobar con una llamada real: el catálogo `/v1/models` con
+`Bearer`, una imagen como data URI y el texto exacto del error de saldo
+agotado a través de la capa compatible.
+
+Estado (21/10): **sólo la regla.** Cambiados `CLAUDE.md`, `AGENTS.md`, la
+prueba de coherencia de `docs.test.ts` y los documentos que repetían la
+prohibición. Nada de los puntos 3, 5 y 6 está construido, y la organización
+no está vinculada (`LA-072`).

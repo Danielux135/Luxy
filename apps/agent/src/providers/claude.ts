@@ -1,7 +1,8 @@
 // adaptador de Claude Code CLI.
 //
 // Claude se usa SIEMPRE mediante el CLI con la sesion local de la suscripcion.
-// Nunca se usa la API de Anthropic ni ANTHROPIC_API_KEY.
+// Nunca se usa la API de Anthropic ni ANTHROPIC_API_KEY: los creditos que
+// incluye el plan Max (D-112) van por una conexion HTTP, no por aqui.
 // Nunca se usa --dangerously-skip-permissions.
 import type {
   ProviderExecution,

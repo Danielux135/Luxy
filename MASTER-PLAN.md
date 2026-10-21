@@ -40,6 +40,9 @@
 >   el máximo de tokens por modelo en un proveedor HTTP, con lo que declara el
 >   catálogo de NanoGPT; sin ninguna llamada real (`LA-064`). Anotado y sin
 >   empezar, `F37-FICHAS-001`.
+> - Del 21/10: `PROVEEDORES-007` (`D-112`), la API de Anthropic sólo con los
+>   créditos que incluye el plan Max. Cambiada la regla; nada construido
+>   (`LA-072`).
 >
 > El detalle, en `CURRENT-TASK.md`.
 

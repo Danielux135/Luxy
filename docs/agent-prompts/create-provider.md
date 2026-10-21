@@ -79,7 +79,9 @@ según lo detectado.
 
 ## Restricciones
 
-- **Prohibido** usar la API de Anthropic o de OpenAI, y sus variables de entorno.
+- **Prohibido** usar la API de OpenAI y las variables de entorno de las dos. La
+  de Anthropic, sólo con los créditos incluidos en el plan Max y como conexión
+  HTTP (`D-112`).
 - **Prohibido** automatizar navegadores o interfaces web.
 - **Prohibido** cualquier flag que salte permisos o sandbox.
 - El prompt va como argumento separado o por stdin; **nunca concatenado**.

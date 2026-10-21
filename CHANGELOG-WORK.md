@@ -1,5 +1,39 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-10-21 — Claude — `PROVEEDORES-007.1`: la API de Anthropic, sólo con los créditos de Max (`D-112`)
+
+- Estado anterior: la API de Anthropic, prohibida del todo. Motivo escrito en
+  la decisión 4 de la arquitectura: «Usar las APIs sería pagar dos veces».
+- Objetivo: permitir los créditos de API que incluye el plan Max (200 $ al mes
+  en Max 20x) sin que nada pueda cobrar, con el texto que aprobó Daniel.
+- Hechos observados: documentación de Anthropic leída el 21/10. Sin saldo, la
+  API para y nunca cobra al plan; los créditos no cubren Claude Code; un plan
+  sólo se vincula a una organización. La capa compatible con `chat
+  completions` admite `image_url` y `Bearer`, ignora `reasoning_effort` y da
+  400 con `temperature` menor que 1 en Claude 4.7+. Los términos del programa
+  de créditos, sin nada raro para este uso. En el código: `http-provider.ts`
+  sólo manda `temperature` si está configurada y usa `tool_choice: 'auto'`;
+  `BASE_ENV_ALLOWLIST` es una lista blanca, y `ANTHROPIC_API_KEY` no está en
+  ella.
+- Decisiones de Daniel: dos cuotas y elige él; sin límite de gasto pero con
+  guardián de bucles siempre activo; él elige las tareas; sin saldo, vuelta a
+  la suscripción avisada. «Apruebo el texto revisado tal cual».
+- Archivos modificados: `DECISIONS.md` (`D-112`, nota en `D-087`),
+  `CLAUDE.md`, `AGENTS.md`, `packages/shared/src/docs.test.ts` (la regla
+  busca `D-112`), `docs/PROVIDERS.md` (apartado «Créditos incluidos en Max»),
+  `docs/decisions/0001-luxy-architecture.md`,
+  `docs/ARRANQUE-ORDENADOR-NUEVO.md`, `docs/agent-prompts/create-provider.md`,
+  el comentario de `apps/agent/src/providers/claude.ts` y los documentos de
+  continuidad (`LA-072` nueva).
+- Pruebas: `npm run check` en verde, 245 archivos y 5562 pruebas; después,
+  `docs.test.ts` a solas, 66 de 66. Detalle en `TEST-RESULTS.md`.
+- Sin commit: los commits los autoriza Daniel.
+- Riesgos o límites: nada construido. Hasta `PROVEEDORES-007.4`, el guardián
+  de bucles no existe y la conexión sólo se usaría eligiéndola a mano.
+- Estado nuevo: `PROVEEDORES-007` `pending`.
+- Siguiente paso exacto: `LA-072`, de Daniel; después, con su permiso, la
+  llamada real de `PROVEEDORES-007.3`.
+
 ### 2026-10-20 — Claude — `REV-CODEX-03` y arranque de `REV-CODEX-04`
 
 - `%LOCALAPPDATA%\LuxyRevision` montada: `herramientas\revision.mjs` (la de

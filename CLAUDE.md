@@ -359,7 +359,13 @@ inyección de shell, pero no convierte en seguro el código que la prueba import
 
 **Proveedores de IA**
 
-- No usar la API de Anthropic. No usar `ANTHROPIC_API_KEY`.
+- La API de Anthropic, **sólo con los créditos que incluye el plan Max**
+  (`D-112`). Va como conexión HTTP de Conexiones, contra la organización
+  vinculada, sin créditos comprados ni recarga automática, y siempre detrás del
+  guardián de bucles. Luxy distingue la cuota de la suscripción de la de los
+  créditos, y el usuario elige qué tarea va por cuál. Por defecto, la
+  suscripción. `ANTHROPIC_API_KEY` sigue prohibida: la clave vive en
+  `SecretStore` y nunca en el entorno de un proceso.
 - No usar la API de OpenAI. No usar `OPENAI_API_KEY`.
 - Los proveedores HTTP configurables desde Studio deben hablar el contrato
   `chat completions`. Sus claves viven cifradas en `SecretStore`, nunca en
@@ -392,8 +398,9 @@ inyección de shell, pero no convierte en seguro el código que la prueba import
   (`D-093`). `npm run desktop:dev` no reconstruye el agente empaquetado: un
   cambio del agente se prueba con `npm run build`.
 - El trabajo de fondo de la bóveda —catalogar escenas, apuntar lo que queda
-  pendiente entre los dos— va **sólo** por Claude Code o Codex con la sesión
-  local, nunca por una API de pago (`D-087`). Lo resuelve
+  pendiente entre los dos— va por Claude Code o Codex con la sesión local o,
+  si el usuario lo elige, por los créditos incluidos (`D-112`). Nunca por una
+  API de pago (`D-087`). Lo resuelve
   `resolveAuxiliaryTarget`, y catálogo y extracción comparten un único carril.
   Su cursor sólo avanza sobre lo que se ha leído entero, una negativa pertenece
   al CLI que la dio y un fallo suyo jamás hace perder un turno del usuario

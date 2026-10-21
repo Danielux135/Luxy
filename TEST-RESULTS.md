@@ -1,5 +1,13 @@
 # Luxy — resultados de comprobación
 
+### 2026-10-21 — PROVEEDORES-007.1 (D-112) — check completo
+
+- `npm run check` (lint, typecheck, pruebas y build) con salida 0 en 199 s:
+  **245 archivos, 5562 en verde y 13 omitidas (5575)**. Build del agente, del
+  escritorio y del gateway, sin errores.
+- Los documentos de continuidad se escribieron mientras corría. Después,
+  `docs.test.ts` a solas sobre el estado final: **66 de 66 en verde**.
+
 ### 2026-10-20 — REV-CODEX-02 y la prueba de identidad — lint, typecheck y pruebas, sin build
 
 - Primera pasada, con los documentos de la revisión ya copiados: `npm test`

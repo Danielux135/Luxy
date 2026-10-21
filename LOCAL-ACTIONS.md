@@ -23,7 +23,44 @@
 > `LA-023` no tiene ninguna. Desde ese día, una prueba de
 > `packages/shared/src/docs.test.ts` falla si se repite el número de una
 > cabecera `## LA-NNN` aquí o `## D-NNN` en `DECISIONS.md`. Un número nuevo
-> sigue al último del archivo (hoy, `LA-071`).
+> sigue al último del archivo (hoy, `LA-072`).
+
+## LA-072 — vincular los créditos de API del plan Max sin que nada pueda cobrar
+
+Estado: **`pending` — 2026-10-21. Es de Daniel.** Decisión: `D-112`.
+Tarea: `PROVEEDORES-007`.
+
+Motivo: `D-112` permite la API de Anthropic sólo con los créditos que incluye
+el plan Max, y lo que impide un cobro está en la cuenta, no en Luxy.
+
+Pasos, todos en el navegador:
+
+1. En claude.ai, **Ajustes > Facturación > Créditos de API**: crear la
+   organización (o elegir una) y vincularla. **Sólo se vincula una vez**: para
+   cambiarla después hay que escribir a soporte. Al vincular se aceptan los
+   términos del programa de créditos (revisados el 21/10: nada raro para este
+   uso).
+2. En la Console (`platform.claude.com/settings/billing`), comprobar que:
+   - los créditos salen en **Promotional credits**, con importe y caducidad;
+   - **no hay créditos comprados**;
+   - **la recarga automática está apagada**.
+   No se pone límite de gasto: lo decidió Daniel el 21/10; contra el derroche
+   va el guardián de bucles de `D-112`, que todavía no existe.
+3. Crear una clave de API en esa organización e introducirla **sólo** en
+   Studio > Conexiones. Nunca en el chat, en un comando ni como variable de
+   entorno.
+
+Resultado esperado: créditos visibles, sin compra ni recarga.
+
+Riesgo: si se activa la recarga automática o se compran créditos, el saldo
+agotado deja de ser un fallo y pasa a cobrarse en la tarjeta.
+
+Evidencia que devolver: una captura de la página de facturación de la Console
+con los créditos promocionales y la recarga apagada (sin la clave).
+
+Después, **con permiso explícito de Daniel** porque gasta créditos, una
+llamada real de prueba: `/v1/models` con `Bearer`, una imagen como data URI y,
+si se puede, el error de saldo agotado por la capa compatible.
 
 ## LA-071 — reglas de Windows que impiden a la caja de Codex leer tres secretos
 
