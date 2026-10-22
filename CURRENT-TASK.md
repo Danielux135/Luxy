@@ -119,8 +119,9 @@
 >    una llamada real que sólo se hace con su permiso. Bloque justo debajo del
 >    de `REV-CODEX-001`.
 > 15. **`F42-HERRAMIENTAS-HTTP-001` (21-22/10): herramientas para un modelo de
->    un proveedor HTTP (`D-113`). `done`: en `main` y probado por Daniel
->    (`LA-073`).** Bloque justo debajo del de `PROVEEDORES-007`.
+>    un proveedor HTTP (`D-113`). `blocked`: el corte, los límites y el tope
+>    por modelo están en `main`; falta que Daniel lo pruebe (`LA-074`).**
+>    Bloque justo debajo del de `PROVEEDORES-007`.
 >
 > `KIMI-K3-EXPERIMENT-001`, al final del archivo, está **abandonado**, no en
 > curso. No lo retomes sin que Daniel lo pida.
@@ -263,8 +264,9 @@ después, pedirle permiso para la llamada de `PROVEEDORES-007.3`.
 
 ## F42-HERRAMIENTAS-HTTP-001 — herramientas para un modelo de un proveedor HTTP (2026-10-21)
 
-Estado: **`done` — Claude, 2026-10-22. En `main` y probado por Daniel
-(`LA-073`).** Decisión: `D-113`.
+Estado: **`blocked` — Claude, 2026-10-22. `LA-073` hecha; el corte, los
+límites y el tope por modelo, en `main` y sin probar en Luxy (`LA-074`, de
+Daniel).** Decisión: `D-113`.
 
 Origen: LUX-M9ER (`minimax-m3.1-flash` en Ollama Cloud) salió «Completado»
 sin crear nada porque nunca recibió herramientas. Daniel aceptó tres
@@ -304,12 +306,25 @@ Pasos:
 - `B11` — **`done`**: Studio deja de repetir la respuesta en la lista de
   eventos (`visibleStudioEvents`); el comando de registro de Telegram sigue
   enseñándolos todos.
+- `B12` — **`done`**: un trabajo con herramientas que se para antes de
+  terminar (corte por longitud o límite de Luxy): no ejecuta lo pedido a
+  medias, falla si no cambió nada y con cambios se conserva con el aviso
+  delante (`D-113`, punto 9).
+- `B13` — **`done`**: «Límite de herramientas por trabajo» por modelo, con
+  «Sin límite» (`D-113`, punto 8).
+- `B14` — **`done`**: quitado el «Abrir carpeta» repetido del detalle de un
+  trabajo.
+- `B15` — `pending`, apuntado por Daniel: que Studio vaya contando llamadas y
+  herramientas mientras el trabajo se ejecuta.
+- `B16` — `pending`: que un trabajo fallido mande al gateway sus tokens y
+  llamadas.
+- `B17` — `pending`, **de Daniel**: `LA-074`.
 
 Criterio de aceptación: un modelo de `providers.http` marcado recibe contexto
 de herramientas y uno sin marcar no (6 pruebas de
 `job-runner-agentic.test.ts` fallaban antes del cambio); el check en verde.
 
-**Siguiente paso exacto:** ninguno en esta tarea. Queda suelto cambiar la
+**Siguiente paso exacto:** `LA-074`, de Daniel. Sigue suelto cambiar la
 clave de Ollama, que pasó por el chat.
 
 ## F36-RAZONAMIENTO-001 — elegir razonamiento y nivel en NanoGPT (2026-10-13)

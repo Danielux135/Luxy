@@ -6,7 +6,7 @@ herramientas y **Luxy las ejecuta localmente**. El modelo nunca toca el disco.
 Un modelo de un proveedor HTTP no trae esa marca de fábrica: se le pone en
 Studio, en Conexiones › el proveedor › «Ajustes por modelo» › «Herramientas»
 (`modelTools`, `D-113`). Recibe estas mismas doce, con el mismo confinamiento
-y los mismos límites.
+y los mismos límites, salvo el de herramientas, que se elige por modelo.
 
 ## Las doce
 

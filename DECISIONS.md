@@ -6708,9 +6708,9 @@ tras una sola llamada que solo anunciaba lo que iba a hacer.
    las doce herramientas de `AGENT_TOOL_NAMES`, el mismo `ToolExecutor`
    confinado al worktree y los mismos límites por defecto
    (`modelLimitsSchema`: 40 pasos de herramienta, 50 llamadas al modelo, 60
-   archivos cambiados, una hora). Los límites no se editan por modelo. El
-   proyecto sigue mandando: escribir exige `allowEdits` y las comprobaciones,
-   `allowHostChecks`.
+   archivos cambiados, una hora). El tope de herramientas sí se elige por
+   modelo (punto 8); los demás límites, no. El proyecto sigue mandando:
+   escribir exige `allowEdits` y las comprobaciones, `allowHostChecks`.
 3. **Solo en trabajos.** Conversaciones, Privado, evaluaciones y turnos
    técnicos siguen sin herramientas aunque el modelo esté marcado: ahí
    `agentic` es `undefined` antes de mirar nada.
@@ -6750,10 +6750,53 @@ tras una sola llamada que solo anunciaba lo que iba a hacer.
    (protocolo de reserva)» y «Con herramientas nativas (tools)». La fila lo
    resume y «Quitar» lo quita con lo demás. «Guardar proveedor» lo arrastra,
    como `modelSampling`. Con una de las dos elegida sale un aviso con lo que
-   hace y lo que puede gastar —hasta 50 llamadas por trabajo, cada una
-   cobrada, y el «Presupuesto diario» no lo ve en un proveedor HTTP— que no
-   promete nada (`D-093`). Un modelo con solo las herramientas marcadas no
-   sube arriba en el selector de Privado: allí no se aplican.
+   hace y lo que puede gastar —por defecto 40 herramientas y 50 llamadas por
+   trabajo, cada llamada cobrada, y el «Presupuesto diario» no lo ve en un
+   proveedor HTTP— que no promete nada (`D-093`). Un modelo con solo las
+   herramientas marcadas no sube arriba en el selector de Privado: allí no se
+   aplican.
+8. **Tope de herramientas por modelo** (22/10, tras LUX-U7UG, que escribió
+   una web de 12 archivos y se paró a mitad de los arreglos al llegar a 40).
+   Cuarto mapa hermano en `providers.http[]`: `modelToolSteps`,
+   `apiModel → número (1 a 100.000) o 'unlimited'`. Vacío, los 40 de siempre.
+   Las llamadas al modelo suben con él (`max(50, tope)`), porque si no
+   frenarían antes. Daniel pidió expresamente que no hubiera tope de 200 y
+   que se pudiera elegir «sin límite»: quita el tope de herramientas y el de
+   llamadas; la hora máxima del trabajo, los archivos leídos y cambiados, un
+   corte y cancelar lo siguen parando. En pantalla, «Límite de herramientas
+   por trabajo» con la casilla «Sin límite», solo con «Herramientas»
+   activadas; quitar las herramientas quita el tope.
+9. **Un trabajo con herramientas que se para antes de terminar** (LUX-BA54 y
+   LUX-U7UG, 22/10).
+   - Una vuelta cortada por longitud se para ahí: lo que dijo no es el final
+     y lo que pidió a medias no se ejecuta. LUX-BA54 gastó los 8192 tokens
+     razonando, escribió «Let me start with the HTML structure.» y salió
+     «Completado» sin archivos.
+   - Un límite de Luxy (herramientas, llamadas, archivos, duración, cupo
+     diario) ya no se pega al texto como «[se alcanzo…]»: viaja aparte y el
+     ejecutor escribe el aviso.
+   - **Sin ningún cambio de este trabajo**, el trabajo sale **Fallido**;
+     **con cambios**, sale **Completado** con el aviso delante, para que se
+     vea el diff y se pueda aplicar, descartar o continuar. «De este trabajo»
+     se mide con una huella de la carpeta tomada antes de empezar
+     (`worktreeFingerprint`: `git add -A` sobre una copia del índice y
+     `git write-tree`); así, en un worktree reanudado o preparado, lo de
+     antes no cuenta como suyo.
+   - Un corte que conserva cambios queda como `truncated` en
+     `responseOutcome`.
+   - Los avisos solo afirman lo medido (`D-093`): solo mandan a subir «Máximo
+     de tokens de este modelo» si se midió que se llegó a él, dicen los
+     límites con palabras y su cifra, y solo nombran botones de Studio en
+     trabajos de Studio.
+10. **La entrada de Conexiones la declara el transporte**
+    (`modelSettingsOwner`): los avisos y el corte de Studio de la sesión A
+    dejan de buscarla por id, que se equivocaba con una entrada sin clave
+    llamada como una familia.
+
+**Revisiones de 8 a 10:** tres revisiones independientes con verificación de
+cada hallazgo (`wf_86f6c680-9af`, `wf_48899a0e-3c6`, `wf_9d3d3a15-abb`) y una
+verificación final (`wf_b2653894-679`). Todo lo confirmado, corregido, salvo lo
+de «Lo que queda abierto».
 
 ### Volver a un Studio anterior
 
@@ -6773,3 +6816,12 @@ tras una sola llamada que solo anunciaba lo que iba a hacer.
 - Cambiar la URL base de un proveedor arrastra los modelos marcados como
   `native`; si el servidor nuevo no lo acepta, el error se ve en la primera
   llamada.
+- Un trabajo fallido no manda al gateway sus tokens ni sus llamadas: pasa con
+  cualquier fallo y toca el contrato con el gateway. Ahora también lo sufre la
+  parada sin cambios.
+- «Sin límite» no levanta los demás límites (200 archivos leídos, 20 MB, 60
+  archivos cambiados): un trabajo muy grande puede pararse por uno de ellos, y
+  el aviso lo dice.
+- Mientras un trabajo se ejecuta, Studio no va contando las llamadas ni las
+  herramientas: salen «No registradas» hasta el final (lo pidió Daniel el
+  22/10).

@@ -567,17 +567,9 @@ export function StudioPage({
                         ? 'En uso para la próxima tarea'
                         : 'Continuar en este worktree'}
                     </button>
-                    <button
-                      className="btn"
-                      type="button"
-                      onClick={() =>
-                        void window.luxy.openWorkspaceFolder(
-                          String(studio.detail!.job.metadata['worktreePath']),
-                        )
-                      }
-                    >
-                      Abrir carpeta
-                    </button>
+                    {/* aqui habia un «Abrir carpeta» que abria la misma carpeta
+                        que «Abrir en el Explorador», justo encima, y sin avisar
+                        si fallaba (22/10) */}
                   </div>
                 )}
               {continueError !== null && continueError.jobId === studio.detail.job.id && (

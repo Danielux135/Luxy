@@ -1499,6 +1499,94 @@ describe('herramientas por modelo de un proveedor HTTP', () => {
     expect(Object.keys(TOOLS_OPTION_LABELS).sort()).toEqual(['', 'json', 'native']);
   });
 
+  // LUX-U7UG (22/10): se paro a 40 herramientas; Daniel pidio elegir el
+  // numero, sin tope de 200, y tambien «Sin límite»
+  it('guarda el limite de herramientas en su mapa, numero o sin limite', () => {
+    const conTope = withProviderModelSampling(
+      ollama(),
+      MINIMAX,
+      con({ tools: 'native', toolSteps: ' 500 ' }),
+      SIN_CATALOGO,
+    );
+    expect(conTope.error).toBeNull();
+    expect(conTope.provider?.modelToolSteps).toEqual({ [MINIMAX]: 500 });
+    const fila = providerModelSettings(conTope.provider!)[0];
+    expect(describeProviderModelSettings(fila!)).toBe(
+      'Herramientas nativas · Límite de herramientas 500',
+    );
+    expect(providerModelSettingsToDraft(fila)).toEqual(con({ tools: 'native', toolSteps: '500' }));
+
+    const sinTope = withProviderModelSampling(
+      ollama(),
+      MINIMAX,
+      con({ tools: 'json', toolSteps: '40', toolStepsUnlimited: true }),
+      SIN_CATALOGO,
+    );
+    // «Sin límite» manda sobre lo que hubiera escrito en el campo
+    expect(sinTope.provider?.modelToolSteps).toEqual({ [MINIMAX]: 'unlimited' });
+    const filaSin = providerModelSettings(sinTope.provider!)[0];
+    expect(describeProviderModelSettings(filaSin!)).toBe(
+      'Herramientas (protocolo de reserva) · Sin límite de herramientas',
+    );
+    expect(providerModelSettingsToDraft(filaSin).toolStepsUnlimited).toBe(true);
+    expect(httpProviderConfigSchema.safeParse(sinTope.provider).success).toBe(true);
+  });
+
+  it('el limite solo se guarda con herramientas, y en digitos', () => {
+    // quitarle las herramientas le quita el limite, sin un error que mande a
+    // vaciar un campo que ya no se ve
+    const marcado = ollama({
+      temperature: 0.7,
+      modelTools: { [MINIMAX]: 'json' },
+      modelToolSteps: { [MINIMAX]: 200 },
+    });
+    const sinHerramientas = withProviderModelSampling(
+      marcado,
+      MINIMAX,
+      con({ temperature: '0,7', toolSteps: '200' }),
+      SIN_CATALOGO,
+    );
+    expect(sinHerramientas.error).toBeNull();
+    expect('modelTools' in (sinHerramientas.provider ?? {})).toBe(false);
+    expect('modelToolSteps' in (sinHerramientas.provider ?? {})).toBe(false);
+    expect(sinHerramientas.provider?.modelSampling).toEqual({ [MINIMAX]: { temperature: 0.7 } });
+
+    for (const toolSteps of ['0', '1.000', '1e3', '-5', 'muchas']) {
+      const result = withProviderModelSampling(
+        ollama(),
+        MINIMAX,
+        con({ tools: 'native', toolSteps }),
+        SIN_CATALOGO,
+      );
+      expect(result.provider, toolSteps).toBeNull();
+      expect(result.error, toolSteps).toContain('Límite de herramientas por trabajo');
+    }
+    // pasado el techo del esquema, el mismo mensaje y no un «Invalid input»
+    const enorme = withProviderModelSampling(
+      ollama(),
+      MINIMAX,
+      con({ tools: 'native', toolSteps: '100001' }),
+      SIN_CATALOGO,
+    );
+    expect(enorme.error).toContain('de 1 a 100000');
+  });
+
+  it('quitar el modelo quita tambien su limite, y «Guardar proveedor» lo conserva', () => {
+    const marcado = ollama({
+      modelTools: { [MINIMAX]: 'native' },
+      modelToolSteps: { [MINIMAX]: 'unlimited' },
+    });
+    const quitado = withProviderModelSampling(
+      marcado,
+      MINIMAX,
+      emptyProviderModelDraft(),
+      SIN_CATALOGO,
+    );
+    expect(quitado.provider).toEqual(ollama());
+    const guardado = buildHttpProvider(httpProviderToDraft(marcado), marcado);
+    expect(guardado.provider?.modelToolSteps).toEqual({ [MINIMAX]: 'unlimited' });
+  });
+
   it('una conexion no tiene herramientas por modelo: su borrador sale sin marcar', () => {
     expect(
       providerModelSettingsToDraft({ sampling: { temperature: 1 }, outputCap: undefined }),

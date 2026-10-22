@@ -1380,7 +1380,7 @@ function ModelSettingsSection({
   };
 
   const campo = (
-    key: Exclude<keyof ProviderModelDraft, 'reasoningMode' | 'tools'>,
+    key: Exclude<keyof ProviderModelDraft, 'reasoningMode' | 'tools' | 'toolStepsUnlimited'>,
     value: string,
   ): void => {
     if (editing === null) return;
@@ -1582,7 +1582,44 @@ function ModelSettingsSection({
                 </select>
               </Field>
               {editing.draft.tools !== '' && (
-                <Notice tone="warn">{PROVIDER_MODEL_TOOLS_NOTICE}</Notice>
+                <>
+                  <Notice tone="warn">{PROVIDER_MODEL_TOOLS_NOTICE}</Notice>
+                  {/* de TEXTO, como el tope de salida: lo que se escribe es lo
+                      que se ve, y un valor que no vale lo explica el guardado */}
+                  <Field
+                    label="Límite de herramientas por trabajo"
+                    hint={
+                      editing.draft.toolStepsUnlimited
+                        ? 'Sin límite de herramientas ni de llamadas al modelo.'
+                        : 'Vacío = 40, el de siempre. Las llamadas al modelo suben con él.'
+                    }
+                  >
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      placeholder={editing.draft.toolStepsUnlimited ? 'sin límite' : '40'}
+                      disabled={editing.draft.toolStepsUnlimited}
+                      value={editing.draft.toolStepsUnlimited ? '' : editing.draft.toolSteps}
+                      onChange={(event) => campo('toolSteps', event.target.value)}
+                    />
+                  </Field>
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={editing.draft.toolStepsUnlimited}
+                      onChange={(event) =>
+                        setEditing({
+                          ...editing,
+                          draft: { ...editing.draft, toolStepsUnlimited: event.target.checked },
+                        })
+                      }
+                    />
+                    <span>Sin límite</span>
+                  </label>
+                  {editing.draft.toolStepsUnlimited && (
+                    <Notice tone="warn">{TOOL_STEPS_UNLIMITED_NOTICE}</Notice>
+                  )}
+                </>
               )}
             </>
           )}
@@ -1720,12 +1757,30 @@ export const PROVIDER_MODEL_SETTINGS_NOTICE =
 export const PROVIDER_MODEL_TOOLS_NOTICE =
   'Los trabajos de Studio y de Telegram con este modelo trabajan en su worktree con el ejecutor ' +
   'confinado de Luxy: leen, buscan, escriben y borran archivos, aplican parches, miran git status ' +
-  'y git diff, y lanzan las comprobaciones del proyecto si este lo permite. Tienen los mismos ' +
-  'límites que los modelos de fábrica: hasta 50 llamadas al modelo por trabajo, cada una cobrada, ' +
-  'y el «Presupuesto diario» de Luxy no las ve en un proveedor HTTP. «Nativas» manda las ' +
-  'herramientas en la petición (`tools`) y sólo funciona si el servidor y el modelo lo aceptan; ' +
-  'Luxy no lo comprueba. El protocolo de reserva las describe en el texto y vale con cualquier ' +
-  'modelo que siga instrucciones.';
+  'y git diff, y lanzan las comprobaciones del proyecto si este lo permite. Por defecto tienen los ' +
+  'límites de los modelos de fábrica, 40 herramientas y 50 llamadas al modelo por trabajo, y el de ' +
+  'herramientas se cambia aquí debajo. Cada llamada puede cobrarse, y el «Presupuesto diario» de ' +
+  'Luxy no la ve en un proveedor HTTP. «Nativas» manda las herramientas en la petición (`tools`) y sólo ' +
+  'funciona si el servidor y el modelo lo aceptan; Luxy no lo comprueba. El protocolo de reserva ' +
+  'las describe en el texto y vale con cualquier modelo que siga instrucciones.';
+
+/**
+ * el aviso de «Sin límite» en el tope de herramientas de un modelo.
+ *
+ * Lo pidio Daniel el 22/10 (`D-113`). Quita el tope de herramientas y el de
+ * llamadas, y nada mas: la duracion maxima del bucle (una hora,
+ * `modelLimitsSchema`), los archivos leidos y cambiados, un corte y cancelar
+ * lo siguen parando. La primera version decia que «solo» lo paraban cuatro
+ * cosas y citaba el tope diario de llamadas, que viene apagado y no tiene
+ * campo en Studio (revision del 22/10, `D-093`). Ninguno de esos limites mira
+ * lo que se gasta.
+ */
+export const TOOL_STEPS_UNLIMITED_NOTICE =
+  'Sin límite de herramientas ni de llamadas al modelo. Lo demás sigue igual: un trabajo con ' +
+  'este modelo se para cuando termina, al llegar a una hora, si lo cancelas, si una respuesta se ' +
+  'corta o al llegar a los otros límites de Luxy, como los archivos que puede leer o cambiar. ' +
+  'Cada llamada puede cobrarse, y un modelo que se atasque arreglando cosas de una en una puede ' +
+  'gastar bastante hasta llegar a esa hora.';
 
 /** cuando se leyo un catalogo, con el formato de fecha y hora de esta pagina */
 function catalogReadWhen(fetchedAt: string): string {

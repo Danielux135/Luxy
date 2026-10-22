@@ -23,6 +23,7 @@ import {
   modelOutputCapsSchema,
   modelSamplingSchema,
   modelToolsSchema,
+  modelToolStepsSchema,
   samplingParametersShape,
 } from './sampling.js';
 import { modelEvaluationExecutionSchema } from './models/evaluations.js';
@@ -1169,6 +1170,11 @@ export const httpProviderConfigSchema = z.object({
    * solo cuenta la marca de la entrada que DE VERDAD ejecuta el trabajo.
    */
   modelTools: modelToolsSchema.optional(),
+  /**
+   * tope de herramientas por trabajo de cada modelo, o `'unlimited'`. Cuarto
+   * mapa hermano; el porque, en `modelToolStepsSchema`.
+   */
+  modelToolSteps: modelToolStepsSchema.optional(),
 });
 
 const httpProviderListSchema = z

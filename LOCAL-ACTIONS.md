@@ -23,7 +23,23 @@
 > `LA-023` no tiene ninguna. Desde ese día, una prueba de
 > `packages/shared/src/docs.test.ts` falla si se repite el número de una
 > cabecera `## LA-NNN` aquí o `## D-NNN` en `DECISIONS.md`. Un número nuevo
-> sigue al último del archivo (hoy, `LA-073`).
+> sigue al último del archivo (hoy, `LA-074`).
+
+## LA-074 — probar el corte, los límites y «Límite de herramientas por trabajo»
+
+Estado: **`pending` — 2026-10-22. Es de Daniel.** Decisión: `D-113`. Tarea:
+`F42-HERRAMIENTAS-HTTP-001`.
+
+Pasos:
+
+1. Con Luxy reconstruida (`npm run build`), en Conexiones › Ollama Cloud ›
+   «Ajustes por modelo» › `minimax-m3.1-flash`, pon «Límite de herramientas
+   por trabajo» a 100 (o marca «Sin límite») y guarda. La fila debe decirlo.
+2. Pide otra vez la web de LUX-U7UG en un proyecto de prueba.
+3. Si se para, el resultado debe empezar diciendo por qué (con su cifra), qué
+   cambió y cómo seguir; si no cambió nada, debe salir Fallido.
+
+Evidencia que devolver: el ID del trabajo y una captura del resultado.
 
 ## LA-073 — darle herramientas a `minimax-m3.1-flash` en Ollama Cloud y probar una tarea pequeña
 

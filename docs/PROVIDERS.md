@@ -135,9 +135,10 @@ proyecto. Para que trabaje en el worktree se marca en «Ajustes por modelo» ›
 - **Nativas** (`native`): van en la petición como `tools`. Solo si el servidor
   y el modelo lo aceptan; Luxy no lo comprueba.
 
-Cada vuelta del bucle es una llamada cobrada, hasta 50 por trabajo, y el
-«Presupuesto diario» no las ve en un proveedor HTTP. Conversaciones y Privado
-no reciben herramientas nunca.
+Por defecto, 40 herramientas y 50 llamadas al modelo por trabajo; el tope de
+herramientas se cambia en «Límite de herramientas por trabajo», con un número o
+«Sin límite». Cada llamada puede cobrarse, y el «Presupuesto diario» no las ve
+en un proveedor HTTP. Conversaciones y Privado no reciben herramientas nunca.
 
 ### Cohere
 

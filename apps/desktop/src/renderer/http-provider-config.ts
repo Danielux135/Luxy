@@ -8,6 +8,7 @@ import {
   reasoningNoteFor,
   reasoningOptionsFor,
   TOOL_PROTOCOLS,
+  UNLIMITED_TOOL_STEPS,
 } from '@luxy/shared';
 import type {
   CatalogDialect,
@@ -20,6 +21,7 @@ import type {
   SamplingParameters,
   StoredAgentConfig,
   ToolProtocol,
+  ToolSteps,
 } from '@luxy/shared';
 import { effectiveModelSettings } from '../shared/model-selection.js';
 import type { EffectiveModelSettings } from '../shared/model-selection.js';
@@ -600,6 +602,10 @@ export interface ProviderModelDraft extends SamplingDraft {
   outputCap: string;
   /** vacio = sin herramientas, y no se escribe nada en `modelTools` */
   tools: ToolsDraft;
+  /** tope de herramientas por trabajo, en digitos; vacio = el de siempre (40) */
+  toolSteps: string;
+  /** «Sin límite»: manda sobre `toolSteps` */
+  toolStepsUnlimited: boolean;
 }
 
 /** el selector de herramientas de un modelo: vacio, o uno de los dos protocolos */
@@ -611,10 +617,16 @@ export function toolsDraft(value: string): ToolsDraft {
 }
 
 export function emptyProviderModelDraft(): ProviderModelDraft {
-  return { ...emptySamplingDraft(), outputCap: '', tools: '' };
+  return {
+    ...emptySamplingDraft(),
+    outputCap: '',
+    tools: '',
+    toolSteps: '',
+    toolStepsUnlimited: false,
+  };
 }
 
-/** lo que un proveedor HTTP tiene guardado para UN modelo, en sus tres mapas */
+/** lo que un proveedor HTTP tiene guardado para UN modelo, en sus cuatro mapas */
 export interface ProviderModelSettings {
   apiModel: string;
   /** su entrada de `modelSampling`, si la tiene */
@@ -623,6 +635,8 @@ export interface ProviderModelSettings {
   outputCap: number | undefined;
   /** su protocolo en `modelTools`, si lo tiene */
   tools: ToolProtocol | undefined;
+  /** su tope en `modelToolSteps`, si lo tiene */
+  toolSteps?: ToolSteps | undefined;
 }
 
 /**
@@ -635,30 +649,32 @@ export interface ProviderModelSettings {
  * los que solo tienen herramientas.
  */
 export function providerModelSettings(
-  provider: Pick<HttpProviderConfig, 'modelSampling' | 'modelOutputCaps' | 'modelTools'>,
+  provider: Pick<
+    HttpProviderConfig,
+    'modelSampling' | 'modelOutputCaps' | 'modelTools' | 'modelToolSteps'
+  >,
 ): ProviderModelSettings[] {
   // `Object.entries` y `Map`, no indices: un modelo llamado `toString` no puede
   // sacar nada del prototipo
   const caps = new Map(Object.entries(provider.modelOutputCaps ?? {}));
   const tools = new Map(Object.entries(provider.modelTools ?? {}));
+  const steps = new Map(Object.entries(provider.modelToolSteps ?? {}));
+  const fila = (apiModel: string, sampling: SamplingParameters | undefined) => ({
+    apiModel,
+    sampling,
+    outputCap: caps.get(apiModel),
+    tools: tools.get(apiModel),
+    ...(steps.has(apiModel) ? { toolSteps: steps.get(apiModel) } : {}),
+  });
   const rows: ProviderModelSettings[] = Object.entries(provider.modelSampling ?? {}).map(
-    ([apiModel, sampling]) => ({
-      apiModel,
-      sampling,
-      outputCap: caps.get(apiModel),
-      tools: tools.get(apiModel),
-    }),
+    ([apiModel, sampling]) => fila(apiModel, sampling),
   );
   const seen = new Set(rows.map((row) => row.apiModel));
-  for (const [apiModel, outputCap] of caps) {
+  // despues, en este orden, los que solo tienen tope, herramientas o limite
+  for (const apiModel of [...caps.keys(), ...tools.keys(), ...steps.keys()]) {
     if (seen.has(apiModel)) continue;
     seen.add(apiModel);
-    rows.push({ apiModel, sampling: undefined, outputCap, tools: tools.get(apiModel) });
-  }
-  for (const [apiModel, protocol] of tools) {
-    if (!seen.has(apiModel)) {
-      rows.push({ apiModel, sampling: undefined, outputCap: undefined, tools: protocol });
-    }
+    rows.push(fila(apiModel, undefined));
   }
   return rows;
 }
@@ -700,13 +716,16 @@ export function providerModelSuggestions(
 export function providerModelSettingsToDraft(
   settings:
     | (Pick<ProviderModelSettings, 'sampling' | 'outputCap'> &
-        Partial<Pick<ProviderModelSettings, 'tools'>>)
+        Partial<Pick<ProviderModelSettings, 'tools' | 'toolSteps'>>)
     | undefined,
 ): ProviderModelDraft {
+  const steps = settings?.toolSteps;
   return {
     ...samplingToDraft(settings?.sampling),
     outputCap: numberToDraft(settings?.outputCap),
     tools: settings?.tools ?? '',
+    toolSteps: typeof steps === 'number' ? String(steps) : '',
+    toolStepsUnlimited: steps === UNLIMITED_TOOL_STEPS,
   };
 }
 
@@ -732,12 +751,45 @@ export const TOOLS_SUMMARY: Record<ToolProtocol, string> = {
  */
 export function describeProviderModelSettings(
   settings: Pick<ProviderModelSettings, 'sampling' | 'outputCap'> &
-    Partial<Pick<ProviderModelSettings, 'tools'>>,
+    Partial<Pick<ProviderModelSettings, 'tools' | 'toolSteps'>>,
 ): string {
   const partes = settings.sampling === undefined ? [] : samplingSummaryParts(settings.sampling);
   if (settings.outputCap !== undefined) partes.push(`Máximo de tokens ${settings.outputCap}`);
   if (settings.tools !== undefined) partes.push(TOOLS_SUMMARY[settings.tools]);
+  if (settings.toolSteps === UNLIMITED_TOOL_STEPS) partes.push('Sin límite de herramientas');
+  else if (settings.toolSteps !== undefined) {
+    partes.push(`Límite de herramientas ${settings.toolSteps}`);
+  }
   return partes.length === 0 ? 'sin parámetros' : partes.join(' · ');
+}
+
+const TOOL_STEPS_ERROR =
+  'Límite de herramientas por trabajo: tiene que ser un número entero de 1 a 100000, sin ' +
+  'puntos ni comas, o «Sin límite». Déjalo vacío para usar el de siempre (40).';
+
+/**
+ * el tope de herramientas del borrador, o un error. `undefined` = sin tope
+ * propio, y no se escribe nada.
+ *
+ * Solo digitos, por lo mismo que el tope de salida (`outputCapIsMalformed`):
+ * «1.000» no puede guardarse como 1. Y solo con herramientas: sin ellas el
+ * tope no se aplica a nada. Quitarle las herramientas a un modelo le quita
+ * tambien el tope, sin error: el campo deja de verse en cuanto el selector se
+ * vacia, y un error que manda a vaciar un campo oculto no deja guardar
+ * (revision del 22/10).
+ */
+function toolStepsFromDraft(
+  draft: Pick<ProviderModelDraft, 'tools' | 'toolSteps' | 'toolStepsUnlimited'>,
+): { steps: ToolSteps | undefined; error: string | null } {
+  if (draft.tools === '') return { steps: undefined, error: null };
+  const texto = draft.toolSteps.trim();
+  if (!draft.toolStepsUnlimited && texto.length === 0) return { steps: undefined, error: null };
+  if (draft.toolStepsUnlimited) return { steps: UNLIMITED_TOOL_STEPS, error: null };
+  if (!/^[0-9]+$/.test(texto)) return { steps: undefined, error: TOOL_STEPS_ERROR };
+  const numero = Number(texto);
+  return numero >= 1
+    ? { steps: numero, error: null }
+    : { steps: undefined, error: TOOL_STEPS_ERROR };
 }
 
 /**
@@ -815,6 +867,15 @@ function describeProviderIssue(issue: SchemaIssue): string {
   ) {
     return OUTPUT_CAP_ERROR;
   }
+  // lo mismo con el tope de herramientas: un numero pasado del techo llega
+  // como un «Invalid input» de la union, que no dice nada
+  if (
+    issue.path[0] === 'modelToolSteps' &&
+    issue.path.length === 2 &&
+    issue.code !== 'invalid_string'
+  ) {
+    return TOOL_STEPS_ERROR;
+  }
   return describeSamplingIssue(issue);
 }
 
@@ -867,19 +928,27 @@ export function withProviderModelSampling(
     Object.entries(provider.modelTools ?? {}).filter(([key]) => key !== model),
   );
   const tools = draft.tools === '' ? otherTools : { ...otherTools, [model]: draft.tools };
+  const tope = toolStepsFromDraft(draft);
+  if (tope.error !== null) return { provider: null, error: tope.error };
+  const otherSteps = Object.fromEntries(
+    Object.entries(provider.modelToolSteps ?? {}).filter(([key]) => key !== model),
+  );
+  const steps = tope.steps === undefined ? otherSteps : { ...otherSteps, [model]: tope.steps };
   const {
     modelSampling: _sampling,
     modelOutputCaps: _caps,
     modelTools: _tools,
+    modelToolSteps: _steps,
     ...base
   } = provider;
   const next: HttpProviderConfig = {
     ...base,
-    // las tres claves se OMITEN cuando no queda nada: ni `{}` ni `undefined`
+    // las cuatro claves se OMITEN cuando no queda nada: ni `{}` ni `undefined`
     // llegan a `config.json`
     ...(Object.keys(sampling).length === 0 ? {} : { modelSampling: sampling }),
     ...(Object.keys(caps).length === 0 ? {} : { modelOutputCaps: caps }),
     ...(Object.keys(tools).length === 0 ? {} : { modelTools: tools }),
+    ...(Object.keys(steps).length === 0 ? {} : { modelToolSteps: steps }),
   };
 
   const parsed = httpProviderConfigSchema.safeParse(next);
@@ -1107,6 +1176,7 @@ export function buildHttpProvider(
       ? {}
       : { modelOutputCaps: existing.modelOutputCaps }),
     ...(existing?.modelTools === undefined ? {} : { modelTools: existing.modelTools }),
+    ...(existing?.modelToolSteps === undefined ? {} : { modelToolSteps: existing.modelToolSteps }),
   });
   if (parsed.success) return { provider: parsed.data, error: null };
 

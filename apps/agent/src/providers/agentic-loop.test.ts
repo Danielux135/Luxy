@@ -137,6 +137,114 @@ describe('bucle agentic', () => {
     expect(result.toolCallsExecuted).toBe(0);
   });
 
+  // LUX-BA54 (2026-10-22): el anuncio de lo siguiente, cortado por el tope,
+  // se tomaba por la respuesta final y el trabajo salia «completado»
+  it('una vuelta cortada por el tope de salida no es la respuesta final', async () => {
+    const { promise } = run([
+      {
+        text: 'Let me start with the HTML structure.',
+        toolCalls: [],
+        ...sinTokens,
+        truncated: true,
+      },
+    ]);
+    const result = await promise;
+    expect(result.stopReason).toBe('output_cap');
+    expect(result.toolCallsExecuted).toBe(0);
+    // sin consumo medido no se inventa una cifra
+    expect(result.cutOutputTokens).toBeNull();
+  });
+
+  it('dice cual de los limites lo paro', async () => {
+    const llamadas = run(
+      [
+        {
+          text: '',
+          toolCalls: [{ id: '1', name: 'git_status', arguments: {} }],
+          ...sinTokens,
+        },
+      ],
+      { limits: { maxApiCalls: 1 } },
+    );
+    const porLlamadas = await llamadas.promise;
+    expect(porLlamadas.stopReason).toBe('max_api_calls');
+    expect(porLlamadas.limitKind).toBe('api_calls');
+
+    const pasos = run(
+      [
+        {
+          text: '',
+          toolCalls: [
+            { id: '1', name: 'git_status', arguments: {} },
+            { id: '2', name: 'git_status', arguments: {} },
+          ],
+          ...sinTokens,
+        },
+      ],
+      { limits: { maxToolSteps: 1 } },
+    );
+    const porPasos = await pasos.promise;
+    expect(porPasos.limitKind).toBe('tool_steps');
+
+    const final = await run([{ text: 'Hecho.', toolCalls: [], ...sinTokens }]).promise;
+    expect(final.limitKind).toBeNull();
+  });
+
+  it('una vuelta sin la marca de corte sigue valiendo como final', async () => {
+    const { promise } = run([{ text: 'Hecho.', toolCalls: [], ...sinTokens, truncated: false }]);
+    expect((await promise).stopReason).toBe('final');
+  });
+
+  // la revision del 22/10: un `write_file` cortado a mitad del contenido
+  it('una vuelta cortada no ejecuta la herramienta que pidio a medias', async () => {
+    const { promise } = run([
+      {
+        text: '',
+        toolCalls: [
+          {
+            id: '1',
+            name: 'write_file',
+            arguments: { path: 'src/index.ts', content: 'export const sal' },
+          },
+        ],
+        inputTokens: 10,
+        outputTokens: 8192,
+        truncated: true,
+        outputTokensReported: true,
+      },
+    ]);
+    const result = await promise;
+    expect(result.stopReason).toBe('output_cap');
+    expect(result.toolCallsExecuted).toBe(0);
+    expect(result.cutOutputTokens).toBe(8192);
+    // el archivo sigue como estaba
+    expect(readFileSync(join(root, 'src', 'index.ts'), 'utf8')).toBe(
+      'export const saludo = "hola";\n',
+    );
+  });
+
+  it('por el protocolo de reserva tampoco escribe un archivo a medias', async () => {
+    const { promise } = run(
+      [
+        {
+          text:
+            '<tool_call><function=write_file><parameter=path>src/index.ts' +
+            '<parameter=content>export const sal',
+          toolCalls: [],
+          ...sinTokens,
+          truncated: true,
+        },
+      ],
+      { useNativeTools: false },
+    );
+    const result = await promise;
+    expect(result.stopReason).toBe('output_cap');
+    expect(result.toolCallsExecuted).toBe(0);
+    expect(readFileSync(join(root, 'src', 'index.ts'), 'utf8')).toBe(
+      'export const saludo = "hola";\n',
+    );
+  });
+
   it('ejecuta una herramienta y devuelve su resultado al modelo', async () => {
     const { promise, model } = run([
       {

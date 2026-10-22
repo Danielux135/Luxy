@@ -14,6 +14,9 @@ import {
   samplingRequestFields,
   TOOL_PROTOCOLS,
   toolProtocolForModel,
+  modelToolStepsSchema,
+  toolStepsForModel,
+  UNLIMITED_TOOL_STEPS,
 } from './sampling.js';
 import { httpProviderConfigSchema, storedAgentConfigSchema } from './schemas.js';
 
@@ -489,5 +492,39 @@ describe('herramientas por modelo en un proveedor HTTP', () => {
     const sucio = { raro: 'si', nulo: null } as unknown as Record<string, 'json'>;
     expect(toolProtocolForModel('raro', sucio)).toBeUndefined();
     expect(toolProtocolForModel('nulo', sucio)).toBeUndefined();
+  });
+
+  // LUX-U7UG (22/10): se paro a 40 herramientas. Daniel pidio poder elegir el
+  // numero sin tope de 200, y tambien «sin limite»
+  it('el tope de herramientas por modelo admite un numero o «sin limite»', () => {
+    const parsed = httpProviderConfigSchema.parse({
+      ...proveedor,
+      modelToolSteps: { 'minimax-m3.1-flash': 500, 'gpt-oss:120b': UNLIMITED_TOOL_STEPS },
+    });
+    expect(parsed.modelToolSteps).toEqual({
+      'minimax-m3.1-flash': 500,
+      'gpt-oss:120b': 'unlimited',
+    });
+    expect('modelToolSteps' in httpProviderConfigSchema.parse(proveedor)).toBe(false);
+    for (const valor of [0, -1, 1.5, '40', 'sin limite', null, 100_001]) {
+      expect(modelToolStepsSchema.safeParse({ 'un-modelo': valor }).success, String(valor)).toBe(
+        false,
+      );
+    }
+    expect(modelToolStepsSchema.safeParse({ 'un-modelo': 100_000 }).success).toBe(true);
+  });
+
+  it('toolStepsForModel da el tope del modelo exacto, y nada si no lo tiene', () => {
+    const steps = { 'minimax-m3.1-flash': 120, otro: UNLIMITED_TOOL_STEPS } as const;
+    expect(toolStepsForModel('minimax-m3.1-flash', steps)).toBe(120);
+    expect(toolStepsForModel('otro', steps)).toBe('unlimited');
+    expect(toolStepsForModel('MiniMax-M3.1-Flash', steps)).toBeUndefined();
+    expect(toolStepsForModel('minimax-m3.1-flash', undefined)).toBeUndefined();
+    for (const model of ['toString', 'constructor', '__proto__']) {
+      expect(toolStepsForModel(model, steps), model).toBeUndefined();
+    }
+    const sucio = { cero: 0, texto: '40' } as unknown as Record<string, number>;
+    expect(toolStepsForModel('cero', sucio)).toBeUndefined();
+    expect(toolStepsForModel('texto', sucio)).toBeUndefined();
   });
 });

@@ -45,7 +45,10 @@
 >   (`LA-072`).
 > - Del 21/10: `F42-HERRAMIENTAS-HTTP-001` (`D-113`), herramientas para un
 >   modelo de un proveedor HTTP marcado en «Ajustes por modelo». En `main` y
->   probado por Daniel el 22/10 (`LA-073`).
+>   probado por Daniel el 22/10 (`LA-073`). El 22/10, un trabajo que se para
+>   por un corte o por un límite ya no sale «Completado» sin hacer nada, y el
+>   tope de herramientas se elige por modelo, con «Sin límite». Falta
+>   probarlo (`LA-074`).
 >
 > El detalle, en `CURRENT-TASK.md`.
 

@@ -18,7 +18,13 @@
 //      onInvocation.
 import { readFileSync, writeFileSync, unlinkSync, readdirSync, statSync, mkdirSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
-import { redact, type AgentToolName, type ModelLimits, type ProjectConfig } from '@luxy/shared';
+import {
+  redact,
+  type AgentToolName,
+  type LoopLimitKind,
+  type ModelLimits,
+  type ProjectConfig,
+} from '@luxy/shared';
 import { confinePath, isForbiddenName, PathConfinementError } from './confine.js';
 import { TOOL_SCHEMAS, TOOL_DESCRIPTIONS, isToolName } from './definitions.js';
 import { status as gitStatus, collectDiff } from '../git.js';
@@ -61,7 +67,14 @@ export interface ToolResult {
 }
 
 export class ToolLimitError extends Error {
-  constructor(message: string) {
+  /**
+   * @param kind cual de los limites, para que el aviso diga como seguir; null
+   *   en la cancelacion, que no es un limite
+   */
+  constructor(
+    message: string,
+    readonly kind: LoopLimitKind | null,
+  ) {
     super(message);
     this.name = 'ToolLimitError';
   }
@@ -136,10 +149,11 @@ export class ToolExecutor {
     if (this.counters.steps > this.context.limits.maxToolSteps) {
       throw new ToolLimitError(
         `se alcanzo el limite de ${this.context.limits.maxToolSteps} pasos de herramienta`,
+        'tool_steps',
       );
     }
     if (this.context.signal.aborted) {
-      throw new ToolLimitError('el trabajo se cancelo');
+      throw new ToolLimitError('el trabajo se cancelo', null);
     }
 
     // la escritura exige que el proyecto lo permita. Se comprueba aqui, en el
@@ -224,10 +238,11 @@ export class ToolExecutor {
     if (this.counters.filesRead > this.context.limits.maxFilesRead) {
       throw new ToolLimitError(
         `se alcanzo el limite de ${this.context.limits.maxFilesRead} archivos leidos`,
+        'files_read',
       );
     }
     if (this.counters.bytesRead > this.context.limits.maxBytesRead) {
-      throw new ToolLimitError('se alcanzo el limite de bytes leidos');
+      throw new ToolLimitError('se alcanzo el limite de bytes leidos', 'bytes_read');
     }
   }
 
@@ -236,6 +251,7 @@ export class ToolExecutor {
     if (this.changed.size > this.context.limits.maxFilesChanged) {
       throw new ToolLimitError(
         `se alcanzo el limite de ${this.context.limits.maxFilesChanged} archivos modificados`,
+        'files_changed',
       );
     }
   }

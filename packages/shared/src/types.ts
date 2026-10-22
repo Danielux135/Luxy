@@ -1,6 +1,6 @@
 // tipos derivados de las constantes y modelos de dominio
 import type { ModelLimits } from './models/types.js';
-import type { SamplingParameters, ToolProtocol } from './sampling.js';
+import type { SamplingParameters, ToolProtocol, ToolSteps } from './sampling.js';
 import type { ReasoningMode } from './reasoning-control.js';
 import type { ResponseTermination } from './schemas.js';
 import type {
@@ -266,6 +266,11 @@ export interface HttpProviderConfig {
    */
   modelTools?: Readonly<Record<string, ToolProtocol>>;
   /**
+   * tope de herramientas por trabajo de cada modelo, o `'unlimited'`. Se lee
+   * con `toolStepsForModel`; el porque, en `modelToolStepsSchema`.
+   */
+  modelToolSteps?: Readonly<Record<string, ToolSteps>>;
+  /**
    * sin marca en `modelTools`, el contrato de herramientas lo da el catalogo
    * de fabrica. SOLO lo pone `familyProviderConfig`: la familia de una conexion
    * sirve justo los modelos de ese catalogo. Una entrada de `providers.http`
@@ -407,6 +412,21 @@ export interface ProviderExecution {
    * darian herramientas a otro proveedor. Solo lo implementa `HttpApiProvider`.
    */
   toolProtocolFor?(model: string | undefined): ToolProtocol | null | undefined;
+  /**
+   * el tope de herramientas por trabajo que tiene puesto ese modelo, o
+   * `undefined` para el de siempre. Mismo modelo que `toolProtocolFor`.
+   */
+  toolStepsFor?(model: string | undefined): ToolSteps | undefined;
+  /**
+   * la entrada de Conexiones cuyos «Ajustes por modelo» se aplican a este
+   * transporte, por su nombre visible, o ausente.
+   *
+   * Lo declara el transporte porque buscarla por id se equivoca: una entrada
+   * llamada como una familia y sin clave no se registra, y el que ejecuta es
+   * la familia de la conexion, a la que esos ajustes no le llegan. Los avisos
+   * mandaban a cambiar un ajuste que no iba a viajar.
+   */
+  readonly modelSettingsOwner?: string;
 }
 
 /**
@@ -549,4 +569,47 @@ export interface ProviderRunResult {
    * impedir.
    */
   failureReason?: ProviderFailureReason;
+  /**
+   * el bucle de herramientas se paro porque una vuelta llego cortada por un
+   * limite de longitud (`finish_reason: length`). Lo que dijo en esa vuelta
+   * no es la respuesta final, y lo que pidio a medias no se ejecuto.
+   *
+   * El proveedor solo lo cuenta, con `ok: true` y `finalText` vacio: decidir
+   * si el trabajo falla o se conserva lo hecho es del ejecutor, que ve el
+   * diff, el origen del trabajo y la entrada de Conexiones (LUX-BA54,
+   * 2026-10-22).
+   */
+  outputCapped?: {
+    /** tokens de salida de esa vuelta, si el proveedor mando su consumo */
+    outputTokens: number | null;
+    /** el `max_tokens` que viajo en esa vuelta */
+    maxOutputTokens: number;
+  };
+  /**
+   * el bucle de herramientas se paro al llegar a un limite de Luxy. Como con
+   * `outputCapped`, el proveedor solo lo cuenta y el ejecutor decide: antes el
+   * resumen era «[se alcanzo el limite de 40 pasos de herramienta]» y nada
+   * mas (LUX-U7UG, 2026-10-22).
+   */
+  stoppedByLimit?: {
+    /**
+     * cual. `tool_steps` y `api_calls` se suben con «Límite de herramientas
+     * por trabajo»; los demas no tienen ajuste en pantalla.
+     */
+    kind: LoopLimitKind;
+    /** el texto del limite, tal como lo dice el bucle */
+    message: string;
+    /** la cifra del limite (pasos, llamadas, archivos, bytes, ms), o null */
+    limit: number | null;
+  };
 }
+
+/** los limites con los que el bucle de herramientas para un trabajo */
+export type LoopLimitKind =
+  | 'tool_steps'
+  | 'api_calls'
+  | 'files_read'
+  | 'bytes_read'
+  | 'files_changed'
+  | 'duration'
+  | 'daily_calls';

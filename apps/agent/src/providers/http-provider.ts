@@ -22,6 +22,7 @@ import type {
   SamplingParameters,
   ReasoningMode,
   ToolProtocol,
+  ToolSteps,
 } from '@luxy/shared';
 import {
   CALL_ATTENDED_AFTER_MS,
@@ -41,6 +42,7 @@ import {
   hasOwnModelSampling,
   outputCapForModel,
   toolProtocolForModel,
+  toolStepsForModel,
   samplingForModel,
   samplingLogFields,
   samplingRequestFields,
@@ -525,6 +527,11 @@ export class HttpApiProvider implements ProviderExecution {
   readonly acceptsImages = true;
   /** sin el bucle de herramientas de Luxy, una API solo contesta texto */
   readonly toolsFromLuxy = true;
+  /**
+   * la entrada de Conexiones cuyos «Ajustes por modelo» le llegan: la suya, si
+   * es una entrada de `providers.http`. La familia de una conexion no tiene.
+   */
+  readonly modelSettingsOwner?: string;
 
   constructor(
     private readonly config: HttpProviderConfig,
@@ -543,6 +550,7 @@ export class HttpApiProvider implements ProviderExecution {
   ) {
     this.id = config.id as ProviderId;
     this.displayName = config.displayName;
+    if (config.catalogTools !== true) this.modelSettingsOwner = config.displayName;
     // la clave se registra para que nunca aparezca en un log o mensaje
     secretRegistry.add(apiKey);
   }
@@ -996,15 +1004,50 @@ export class HttpApiProvider implements ProviderExecution {
         };
       }
 
-      // un limite alcanzado no es un fallo: hay trabajo hecho que conservar,
-      // pero el usuario tiene que saber que se corto y por que
+      // una vuelta cortada: se cuenta y no se decide. Si el trabajo falla o se
+      // conserva lo hecho lo decide el ejecutor, que ve el diff, el origen y la
+      // entrada de Conexiones. Sin texto: lo que dijo era el anuncio de lo
+      // siguiente, no el final (LUX-BA54)
+      if (result.stopReason === 'output_cap') {
+        return {
+          ok: true,
+          finalText: '',
+          sessionId: null,
+          exitCode: 0,
+          timedOut: false,
+          cancelled: false,
+          errorMessage: null,
+          usage,
+          callMetrics: this.callMetrics(tracker, result.toolCallsExecuted),
+          outputCapped: {
+            outputTokens: result.cutOutputTokens,
+            maxOutputTokens: this.maxTokensFor(request),
+          },
+        };
+      }
+
+      // un limite alcanzado tampoco se decide aqui: viaja aparte y el ejecutor
+      // escribe el aviso, delante, con lo que haya cambiado y como seguir.
+      // Antes se pegaba al final del texto como «[se alcanzo el limite de 40
+      // pasos de herramienta]» y era todo lo que se leia (LUX-U7UG)
+      const parada =
+        result.limitMessage !== null && result.limitKind !== null
+          ? {
+              stoppedByLimit: {
+                kind: result.limitKind,
+                message: result.limitMessage,
+                limit: result.limitValue,
+              },
+            }
+          : {};
       const summary =
-        result.limitMessage === null
+        result.limitMessage === null || result.limitKind !== null
           ? result.finalText
           : `${result.finalText}\n\n[${result.limitMessage}]`;
 
       return {
         ok: true,
+        ...parada,
         finalText: summary,
         sessionId: null,
         exitCode: 0,
@@ -1416,11 +1459,19 @@ export class HttpApiProvider implements ProviderExecution {
         textLength: text.length,
       });
 
+      const toolCalls = parseNativeToolCalls(message);
       return {
         text,
-        toolCalls: parseNativeToolCalls(message),
+        toolCalls,
         inputTokens,
         outputTokens,
+        truncated: this.outputCapReached(
+          request,
+          body.choices?.[0]?.finish_reason,
+          outputTokens,
+          text.trim().length === 0 && toolCalls.length === 0,
+        ),
+        outputTokensReported: outputTokens > 0,
       };
     } finally {
       clearTimeout(timer);
@@ -1549,6 +1600,14 @@ export class HttpApiProvider implements ProviderExecution {
     );
     if (marcado !== undefined) return marcado;
     return this.config.catalogTools === true ? undefined : null;
+  }
+
+  /** el tope de herramientas por trabajo de ese modelo, elegido igual que `modelFor` */
+  toolStepsFor(model: string | undefined): ToolSteps | undefined {
+    return toolStepsForModel(
+      model !== undefined && model.length > 0 ? model : this.config.model,
+      this.config.modelToolSteps,
+    );
   }
 
   /**
@@ -1796,13 +1855,52 @@ export class HttpApiProvider implements ProviderExecution {
     abortTransport: () => void,
     diagnostics?: RequestDiagnostics,
   ): Promise<LoopTurnResult> {
-    const turno = await this.consumeStream(body, request, abortTransport, diagnostics);
+    // un corte sin texto tambien vuelve al bucle, que lo trata igual que uno
+    // con texto: antes lanzaba aqui, con otro mensaje y otro consejo para la
+    // misma causa
+    const turno = await this.consumeStream(
+      body,
+      request,
+      abortTransport,
+      diagnostics,
+      undefined,
+      true,
+    );
     return {
       text: turno.text,
       toolCalls: turno.toolCalls,
       inputTokens: turno.inputTokens,
       outputTokens: turno.outputTokens,
+      truncated: this.outputCapReached(
+        request,
+        turno.finishReason,
+        turno.outputTokens,
+        turno.text.trim().length === 0 && turno.toolCalls.length === 0,
+      ),
+      // el consumo puede llegar en su bloque final o pegado al ultimo trozo: lo
+      // que cuenta es que haya una cifra, no por donde llego
+      outputTokensReported: turno.outputTokens > 0,
     };
+  }
+
+  /**
+   * si una vuelta se corto por un limite de longitud.
+   *
+   * `length` siempre. Si no, un consumo que llega al tope que viajo, pero solo
+   * cuando el cierre perdio `finish_reason` o cuando la vuelta no trae nada
+   * visible: gastar el tope entero sin decir nada es un corte aunque el cierre
+   * diga `stop`, y con texto o herramientas un `stop` justo en el tope termino
+   * bien. `consumeStream` aplica la misma cuenta a una vuelta vacia.
+   */
+  private outputCapReached(
+    request: ProviderRunRequest,
+    finishReason: string | null | undefined,
+    outputTokens: number,
+    sinNadaVisible: boolean,
+  ): boolean {
+    if (finishReason === 'length') return true;
+    const enElTope = outputTokens > 0 && outputTokens >= this.maxTokensFor(request);
+    return enElTope && (finishReason === null || finishReason === undefined || sinNadaVisible);
   }
 
   /** lee el flujo sse acumulando el texto y el consumo */
@@ -1875,6 +1973,11 @@ export class HttpApiProvider implements ProviderExecution {
     abortTransport: () => void,
     diagnostics?: RequestDiagnostics,
     parcial?: { text: string },
+    /**
+     * solo el bucle de herramientas: un corte por longitud sin texto se le
+     * devuelve, y el decide, en vez de lanzar aqui con un mensaje propio
+     */
+    cortesAlBucle = false,
   ): Promise<AssembledTurn> {
     const assembler = new TurnAssembler();
     let emitido = 0;
@@ -1978,6 +2081,16 @@ export class HttpApiProvider implements ProviderExecution {
     }
 
     if (turno.text.trim().length === 0 && turno.toolCalls.length === 0) {
+      // al bucle, con la MISMA cuenta que `readStreamingTurn` (`outputCapReached`
+      // sin nada visible): sale cortada y la decide el ejecutor, con el aviso
+      // de siempre. Antes lanzaba aqui, con otro mensaje para la misma causa
+      if (
+        cortesAlBucle &&
+        this.outputCapReached(request, turno.finishReason, turno.outputTokens, true)
+      ) {
+        if (diagnostics !== undefined) diagnostics.outputBudgetExhausted = true;
+        return turno;
+      }
       const maxOutputTokens = this.maxTokensFor(request);
       const reasoningChars = assembler.reasoningLength();
       const outputBudgetExhausted =

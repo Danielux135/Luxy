@@ -5,9 +5,10 @@
 // confinamiento y por las politicas del proyecto.
 //
 // Termina cuando el modelo responde sin pedir herramientas, o cuando se alcanza
-// un limite. Nunca gira indefinidamente.
+// un limite. Nunca gira indefinidamente: aunque un modelo tenga quitado el tope
+// de herramientas (`D-113`), la duracion maxima del trabajo lo para.
 import { redact } from '@luxy/shared';
-import type { AgentToolName, ModelLimits } from '@luxy/shared';
+import type { AgentToolName, LoopLimitKind, ModelLimits } from '@luxy/shared';
 import { type ToolExecutor, ToolLimitError } from '../tools/executor.js';
 import {
   buildFallbackInstructions,
@@ -31,6 +32,13 @@ export interface LoopTurnResult {
   toolCalls: ToolCall[];
   inputTokens: number;
   outputTokens: number;
+  /**
+   * el proveedor corto la vuelta por un limite de longitud. Opcional: quien no
+   * lo sabe no lo dice, y entonces la vuelta vale como siempre.
+   */
+  truncated?: boolean;
+  /** el proveedor mando el consumo de esta vuelta: `outputTokens` es medido */
+  outputTokensReported?: boolean;
 }
 
 export interface AgenticLoopOptions {
@@ -60,9 +68,19 @@ export interface AgenticLoopResult {
   toolCallsExecuted: number;
   inputTokens: number;
   outputTokens: number;
-  /** por que termino, para poder explicarselo al usuario */
-  stopReason: 'final' | 'max_turns' | 'max_api_calls' | 'limit' | 'cancelled';
+  /**
+   * por que termino, para poder explicarselo al usuario. `output_cap`: una
+   * vuelta llego cortada por un limite de longitud; lo que dijo no es el final
+   * y lo que pidio a medias no se ejecuto.
+   */
+  stopReason: 'final' | 'max_turns' | 'max_api_calls' | 'limit' | 'cancelled' | 'output_cap';
   limitMessage: string | null;
+  /** cual de los limites, cuando el bucle se paro por uno; null si no */
+  limitKind: LoopLimitKind | null;
+  /** la cifra de ese limite, de `limits`; null si no tiene (el cupo diario) */
+  limitValue: number | null;
+  /** con `output_cap`, los tokens de salida MEDIDOS de la vuelta cortada, o null */
+  cutOutputTokens: number | null;
 }
 
 /**
@@ -113,6 +131,7 @@ export async function runAgenticLoop(
   let inputTokens = 0;
   let outputTokens = 0;
   let finalText = '';
+  let cutOutputTokens: number | null = null;
   const startedAt = Date.now();
 
   for (;;) {
@@ -120,14 +139,18 @@ export async function runAgenticLoop(
       return done('cancelled', 'el trabajo se cancelo');
     }
     if (Date.now() - startedAt > limits.maxTotalDurationMs) {
-      return done('limit', 'se alcanzo la duracion maxima del trabajo');
+      return done('limit', 'se alcanzo la duracion maxima del trabajo', 'duration');
     }
     if (apiCalls >= limits.maxApiCalls) {
-      return done('max_api_calls', `se alcanzo el limite de ${limits.maxApiCalls} llamadas a la API`);
+      return done(
+        'max_api_calls',
+        `se alcanzo el limite de ${limits.maxApiCalls} llamadas a la API`,
+        'api_calls',
+      );
     }
     // el tope DIARIO de llamadas de pago, que es otro y se gasta entre trabajos
     const sinCupo = options.callBudgetReason?.() ?? null;
-    if (sinCupo !== null) return done('limit', sinCupo);
+    if (sinCupo !== null) return done('limit', sinCupo, 'daily_calls');
 
     apiCalls += 1;
     turns += 1;
@@ -135,6 +158,22 @@ export async function runAgenticLoop(
     const turn = await options.callModel(messages, tools);
     inputTokens += turn.inputTokens;
     outputTokens += turn.outputTokens;
+
+    // una vuelta cortada por un limite de longitud se para AQUI, antes de mirar
+    // si pide herramientas.
+    //
+    // Lo que dijo no es la respuesta final: LUX-BA54 (2026-10-22) gasto los
+    // 8192 tokens razonando, escribio «Let me start with the HTML structure.» y
+    // el trabajo salio «completado» con cero archivos. Y lo que pidio a medias
+    // tampoco se ejecuta: un `write_file` cortado llega con el JSON roto, el
+    // ejecutor lo rechaza y el modelo lo repite cortandose otra vez hasta el
+    // limite de pasos; por el protocolo de reserva, en cambio, el pseudo-XML
+    // sin cerrar SE LEE, y escribia el archivo a medias.
+    if (turn.truncated === true) {
+      finalText = turn.text;
+      cutOutputTokens = turn.outputTokensReported === true ? turn.outputTokens : null;
+      return done('output_cap', null);
+    }
 
     // el fallback JSON no viaja por tool_calls: se lee del propio texto
     const calls =
@@ -167,7 +206,7 @@ export async function runAgenticLoop(
         result = await executor.execute(call.name, call.arguments);
       } catch (error) {
         if (error instanceof ToolLimitError) {
-          return done('limit', error.message);
+          return done('limit', error.message, error.kind);
         }
         throw error;
       }
@@ -190,13 +229,18 @@ export async function runAgenticLoop(
     }
 
     if (turns >= limits.maxToolSteps) {
-      return done('max_turns', `se alcanzo el limite de ${limits.maxToolSteps} pasos`);
+      return done(
+        'max_turns',
+        `se alcanzo el limite de ${limits.maxToolSteps} pasos`,
+        'tool_steps',
+      );
     }
   }
 
   function done(
     stopReason: AgenticLoopResult['stopReason'],
     limitMessage: string | null,
+    limitKind: LoopLimitKind | null = null,
   ): AgenticLoopResult {
     if (limitMessage !== null) {
       options.onEvent({ type: 'warning', message: limitMessage });
@@ -209,7 +253,30 @@ export async function runAgenticLoop(
       outputTokens,
       stopReason,
       limitMessage,
+      limitKind,
+      limitValue: limitKind === null ? null : limitValueOf(limitKind, limits),
+      cutOutputTokens,
     };
+  }
+}
+
+/** la cifra de un limite, para que el aviso la diga con palabras */
+function limitValueOf(kind: LoopLimitKind, limits: ModelLimits): number | null {
+  switch (kind) {
+    case 'tool_steps':
+      return limits.maxToolSteps;
+    case 'api_calls':
+      return limits.maxApiCalls;
+    case 'files_read':
+      return limits.maxFilesRead;
+    case 'bytes_read':
+      return limits.maxBytesRead;
+    case 'files_changed':
+      return limits.maxFilesChanged;
+    case 'duration':
+      return limits.maxTotalDurationMs;
+    case 'daily_calls':
+      return null;
   }
 }
 

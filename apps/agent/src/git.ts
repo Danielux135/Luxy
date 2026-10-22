@@ -1,5 +1,16 @@
 // operaciones de git y gestion de worktrees aislados
-import { cpSync, mkdirSync, existsSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import {
+  copyFileSync,
+  cpSync,
+  mkdirSync,
+  existsSync,
+  realpathSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { buildBranchName, isPathInside, containsTraversal } from '@luxy/shared';
 import { runProcess } from './process.js';
@@ -446,6 +457,72 @@ export async function collectDiff(worktreePath: string, maxDiffBytes = 60_000): 
     modifiedFiles,
     filesChanged: modifiedFiles.length,
   };
+}
+
+/** el arbol vacio de git: lo que tiene una rama sin ningun commit */
+const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
+
+/**
+ * la huella del estado de un worktree: el arbol de git de TODO lo que hay en
+ * la carpeta, sin lo ignorado. Cambia si cambia cualquier archivo modificado,
+ * nuevo o borrado. `dirty` dice si difiere del ultimo commit.
+ *
+ * Se calcula con un indice TEMPORAL —una copia del de verdad, para que git no
+ * tenga que leer otra vez los archivos que no cambiaron—: `git add -A` sobre
+ * el y `git write-tree`. El indice del worktree no se toca. Lo unico que queda
+ * son los objetos de los archivos cambiados, que git recoge solo.
+ *
+ * POR QUE ASI, tras dos intentos que la revision del 22/10 tumbo:
+ *  - el texto del diff: `runProcess` guarda solo los ultimos 200.000
+ *    caracteres, y en un diff grande un cambio del principio no se veia;
+ *  - la lista de `git status` y el contenido de cada archivo: `runProcess`
+ *    pasa la salida por `redact()`, y una ruta que parece un secreto llegaba
+ *    tapada; y un renombrado en la segunda columna descolocaba la lista.
+ * Aqui la salida es un hash de 40 caracteres: ni se recorta ni se tapa.
+ *
+ * Null si git falla: entonces quien la usa no puede comparar.
+ */
+export async function worktreeFingerprint(
+  worktreePath: string,
+): Promise<{ fingerprint: string; dirty: boolean } | null> {
+  const temporal = join(tmpdir(), `luxy-huella-${randomUUID()}`);
+  try {
+    const rutaIndice = await git(['rev-parse', '--git-path', 'index'], worktreePath);
+    if (rutaIndice.exitCode !== 0) return null;
+    const indice = resolve(worktreePath, rutaIndice.stdout.trim());
+    if (existsSync(indice)) copyFileSync(indice, temporal);
+
+    const conIndice = { GIT_INDEX_FILE: temporal };
+    const add = await runProcess({
+      executable: 'git',
+      args: ['add', '-A'],
+      cwd: worktreePath,
+      timeoutMs: GIT_TIMEOUT_MS,
+      extraEnv: conIndice,
+    });
+    if (add.exitCode !== 0) return null;
+    const arbol = await runProcess({
+      executable: 'git',
+      args: ['write-tree'],
+      cwd: worktreePath,
+      timeoutMs: GIT_TIMEOUT_MS,
+      extraEnv: conIndice,
+    });
+    const huella = arbol.stdout.trim();
+    if (arbol.exitCode !== 0 || !/^[0-9a-f]{40,64}$/.test(huella)) return null;
+
+    const head = await git(['rev-parse', '--verify', '--quiet', 'HEAD^{tree}'], worktreePath);
+    const deHead = head.exitCode === 0 ? head.stdout.trim() : EMPTY_TREE;
+    return { fingerprint: huella, dirty: huella !== deHead };
+  } catch {
+    return null;
+  } finally {
+    try {
+      unlinkSync(temporal);
+    } catch {
+      // no se llego a crear, o ya no esta
+    }
+  }
 }
 
 /**

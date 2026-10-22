@@ -132,7 +132,11 @@ lo pida explícitamente.
   ejecutor confinado y los mismos límites que un agentic de fábrica, y nunca
   en conversaciones, Privado ni evaluaciones. La marca la declara el
   transporte que ejecuta (`toolProtocolFor`); no se busca por nombre en la
-  configuración, porque una entrada sin clave cede su id a la conexión.
+  configuración, porque una entrada sin clave cede su id a la conexión. El
+  tope de herramientas por trabajo de ese modelo se elige en `modelToolSteps`
+  (número o `'unlimited'`); un trabajo que se para por un corte o por un
+  límite sin haber cambiado nada sale fallido, y con cambios se conserva con
+  el aviso delante.
 - El trabajo de fondo de la bóveda —catalogar escenas, apuntar lo que queda
   pendiente entre los dos— va por Claude Code o Codex con la sesión local o,
   si el usuario lo elige, por los créditos incluidos (`D-112`). Nunca por una

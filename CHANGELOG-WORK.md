@@ -1,5 +1,34 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-10-22 — Claude — `F42-HERRAMIENTAS-HTTP-001` `B12` a `B14`: el corte, los límites y el tope por modelo
+
+- `B12`: en LUX-BA54, `minimax-m3.1-flash` gastó los 8192 tokens razonando,
+  se cortó antes de pedir `write_file` y el bucle tomó el anuncio por la
+  respuesta final: «Completado» sin archivos. Ahora una vuelta cortada
+  (`finish_reason: length`, o un consumo que llega al tope sin final o sin
+  nada visible) para el bucle sin ejecutar lo pedido a medias
+  (`agentic-loop.ts`, `http-provider.ts`). Los límites de Luxy llevan su tipo
+  (`ToolLimitError.kind`, `LoopLimitKind`) y su cifra. `runJob` compara la
+  huella de la carpeta de antes y de después (`worktreeFingerprint`,
+  `git.ts`): sin cambios de este trabajo, fallido; con cambios, completado
+  con el aviso delante (`outputCapText`, `limitStopText`).
+- `B13`: en LUX-U7UG se paró a las 40 herramientas con la web a medias.
+  «Límite de herramientas por trabajo» por modelo, con «Sin límite»
+  (`modelToolSteps`, `sampling.ts`, `http-provider-config.ts`, `Config.tsx`,
+  `limitsWithToolSteps` en `job-runner.ts`).
+- `B14`: el detalle de un trabajo tenía dos «Abrir carpeta»; queda el de
+  arriba (`Studio.tsx`).
+- Revisión en tres rondas y verificación final, por workflows; todo lo
+  confirmado, corregido. La huella de la carpeta pasó por tres versiones: el
+  texto del diff (lo cortaba el tope de salida de `runProcess`), la lista de
+  `git status` (pasaba por `redact()`) y, la buena, `git write-tree` sobre una
+  copia del índice.
+- Con `agentic-loop.ts` y `http-provider.ts` de `HEAD`, 13 de las pruebas
+  nuevas fallan (4 del bucle y 9 del proveedor); con los nuevos, pasan. Las
+  21 de `job-runner-corte.test.ts` usan funciones que no existían.
+- Check completo en verde; números en `TEST-RESULTS.md`.
+- Siguiente paso exacto: `LA-074`, de Daniel.
+
 ### 2026-10-22 — Claude — `F42-HERRAMIENTAS-HTTP-001` `B10` y `B11`: la ficha de fábrica y los eventos repetidos
 
 - `B10`, decidido por Daniel sobre el apunte de la sesión A: una entrada de

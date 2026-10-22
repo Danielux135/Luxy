@@ -10,7 +10,10 @@ Electron. La bóveda sigue sin copia.**
 > `D-113`).** Un modelo de `providers.http` ya puede trabajar en el worktree
 > si se le marca en «Ajustes por modelo»; sin marca, sigue sin herramientas.
 > En `main`; el 22/10 Daniel lo probó con `minimax-m3.1-flash` en Ollama
-> Cloud, con herramientas nativas (`LA-073`).
+> Cloud, con herramientas nativas (`LA-073`). El 22/10, un trabajo que se para
+> por un corte o por un límite ya no sale «Completado» sin hacer nada, y el
+> tope de herramientas se elige por modelo, con «Sin límite». Falta probarlo
+> (`LA-074`).
 
 > **Regla de proveedores, 21/10 (`D-112`, `PROVEEDORES-007`).** La API de
 > Anthropic ya no está prohibida del todo: se permite sólo con los créditos que

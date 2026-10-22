@@ -1269,6 +1269,219 @@ describe('HttpApiProvider: diagnostico del final de la respuesta', () => {
     });
   });
 
+  // LUX-BA54 (2026-10-22): minimax-m3.1-flash gasto los 8192 tokens razonando,
+  // escribio el anuncio de lo siguiente y se corto antes de pedir `write_file`.
+  // El bucle lo tomo por la respuesta final y el trabajo salio «completado»
+  describe('un trabajo con herramientas cortado por el tope de salida', () => {
+    const flujo = (lineas: string[]): Response =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode(lineas.join('\n') + '\n'));
+            controller.close();
+          },
+        }),
+        { status: 200 },
+      );
+    const conHerramientas = (runner: { execute: ReturnType<typeof vi.fn> }) => ({
+      ...peticion({ model: 'minimax-m3.1-flash', readOnly: false }),
+      agentic: {
+        runner,
+        allowedTools: ['write_file'],
+        limits: modelLimitsSchema.parse({}),
+        useNativeTools: true,
+      },
+    });
+
+    it('lo cuenta sin decidir: sin texto que guardar y con lo medido', async () => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        flujo([
+          'data: {"choices":[{"delta":{"content":"Let me start with the HTML structure."},"finish_reason":"length"}]}',
+          `data: {"choices":[],"usage":{"prompt_tokens":1856,"completion_tokens":${config.maxOutputTokens}}}`,
+          'data: [DONE]',
+        ]),
+      );
+      const runner = { execute: vi.fn(async () => ({ ok: true, content: 'ok' })) };
+      const provider = new HttpApiProvider({ ...config, displayName: 'Ollama Cloud' }, 'una-clave');
+
+      const result = await provider.run(conHerramientas(runner));
+
+      // si falla o se conserva lo hecho lo decide el ejecutor, que ve el diff
+      expect(result.ok).toBe(true);
+      expect(result.finalText).toBe('');
+      expect(result.outputCapped).toEqual({
+        outputTokens: config.maxOutputTokens,
+        maxOutputTokens: config.maxOutputTokens,
+      });
+      expect(runner.execute).not.toHaveBeenCalled();
+    });
+
+    it('sin finish_reason, un consumo que llega al tope tambien es un corte', async () => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        flujo([
+          'data: {"choices":[{"delta":{"content":"Voy a crear el archivo."}}]}',
+          `data: {"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":${config.maxOutputTokens}}}`,
+          'data: [DONE]',
+        ]),
+      );
+      const runner = { execute: vi.fn(async () => ({ ok: true, content: 'ok' })) };
+      const result = await new HttpApiProvider(config, 'una-clave').run(conHerramientas(runner));
+
+      expect(result.outputCapped?.outputTokens).toBe(config.maxOutputTokens);
+    });
+
+    it('con finish_reason stop, acabar justo en el tope no es un corte', async () => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        flujo([
+          'data: {"choices":[{"delta":{"content":"Hecho."},"finish_reason":"stop"}]}',
+          `data: {"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":${config.maxOutputTokens}}}`,
+          'data: [DONE]',
+        ]),
+      );
+      const runner = { execute: vi.fn(async () => ({ ok: true, content: 'ok' })) };
+      const result = await new HttpApiProvider(config, 'una-clave').run(conHerramientas(runner));
+
+      expect(result.outputCapped).toBeUndefined();
+      expect(result).toMatchObject({ ok: true, finalText: 'Hecho.' });
+    });
+
+    it('un corte sin ningun texto vuelve al bucle como los demas', async () => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        flujo([
+          'data: {"choices":[{"delta":{"reasoning_content":"pensando..."},"finish_reason":"length"}]}',
+          `data: {"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":${config.maxOutputTokens}}}`,
+          'data: [DONE]',
+        ]),
+      );
+      const runner = { execute: vi.fn(async () => ({ ok: true, content: 'ok' })) };
+      const result = await new HttpApiProvider(config, 'una-clave').run(conHerramientas(runner));
+
+      expect(result.ok).toBe(true);
+      expect(result.outputCapped?.outputTokens).toBe(config.maxOutputTokens);
+    });
+
+    it('una vuelta vacia que gasta el tope entero es un corte aunque diga stop', async () => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        flujo([
+          'data: {"choices":[{"delta":{"reasoning_content":"pensando..."},"finish_reason":"stop"}]}',
+          `data: {"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":${config.maxOutputTokens}}}`,
+          'data: [DONE]',
+        ]),
+      );
+      const runner = { execute: vi.fn(async () => ({ ok: true, content: 'ok' })) };
+      const result = await new HttpApiProvider(config, 'una-clave').run(conHerramientas(runner));
+
+      // antes salia el «agoto el limite de salida… aumenta max_tokens» de siempre
+      expect(result.ok).toBe(true);
+      expect(result.outputCapped?.outputTokens).toBe(config.maxOutputTokens);
+    });
+
+    it('si el consumo llega pegado al ultimo trozo, la cifra no se pierde', async () => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        flujo([
+          `data: {"choices":[{"delta":{"content":"Empiezo."},"finish_reason":"length"}],"usage":{"prompt_tokens":10,"completion_tokens":${config.maxOutputTokens}}}`,
+          'data: [DONE]',
+        ]),
+      );
+      const runner = { execute: vi.fn(async () => ({ ok: true, content: 'ok' })) };
+      const result = await new HttpApiProvider(config, 'una-clave').run(conHerramientas(runner));
+
+      expect(result.outputCapped?.outputTokens).toBe(config.maxOutputTokens);
+    });
+
+    it('un write_file cortado a mitad no se ejecuta', async () => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        flujo([
+          'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"name":"write_file","arguments":"{\\"path\\":\\"index.html\\",\\"content\\":\\"<html><bo"}}]},"finish_reason":"length"}]}',
+          'data: [DONE]',
+        ]),
+      );
+      const runner = { execute: vi.fn(async () => ({ ok: true, content: 'ok' })) };
+      const result = await new HttpApiProvider(config, 'una-clave').run(conHerramientas(runner));
+
+      expect(runner.execute).not.toHaveBeenCalled();
+      expect(result.outputCapped).toEqual({
+        outputTokens: null,
+        maxOutputTokens: config.maxOutputTokens,
+      });
+    });
+
+    it('sin transmision, igual', async () => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: { content: 'Let me start with the HTML structure.' },
+                finish_reason: 'length',
+              },
+            ],
+            usage: { prompt_tokens: 10, completion_tokens: 20 },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+      const runner = { execute: vi.fn(async () => ({ ok: true, content: 'ok' })) };
+      const provider = new HttpApiProvider({ ...config, supportsStreaming: false }, 'una-clave');
+
+      const result = await provider.run(conHerramientas(runner));
+
+      expect(result.ok).toBe(true);
+      expect(result.outputCapped).toEqual({
+        outputTokens: 20,
+        maxOutputTokens: config.maxOutputTokens,
+      });
+    });
+
+    // LUX-U7UG: el limite viaja aparte, y el ejecutor escribe el aviso
+    it('un limite de Luxy viaja aparte en vez de pegarse al texto', async () => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        flujo([
+          'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"name":"write_file","arguments":"{\\"path\\":\\"a.txt\\",\\"content\\":\\"ok\\"}"}}]},"finish_reason":"tool_calls"}]}',
+          'data: [DONE]',
+        ]),
+      );
+      const runner = { execute: vi.fn(async () => ({ ok: true, content: 'ok' })) };
+      const result = await new HttpApiProvider(config, 'una-clave').run({
+        ...conHerramientas(runner),
+        agentic: {
+          runner,
+          allowedTools: ['write_file'],
+          limits: modelLimitsSchema.parse({ maxApiCalls: 1 }),
+          useNativeTools: true,
+        },
+      });
+
+      expect(result.ok).toBe(true);
+      expect(result.stoppedByLimit).toEqual({
+        kind: 'api_calls',
+        message: 'se alcanzo el limite de 1 llamadas a la API',
+        limit: 1,
+      });
+      expect(result.finalText).not.toContain('[se alcanzo');
+    });
+
+    it('declara de quien son sus «Ajustes por modelo»: de la entrada, no de una familia', () => {
+      expect(new HttpApiProvider(config, 'una-clave').modelSettingsOwner).toBe(config.displayName);
+      expect(
+        new HttpApiProvider({ ...config, catalogTools: true }, 'una-clave').modelSettingsOwner,
+      ).toBeUndefined();
+    });
+
+    it('un final normal sigue saliendo completado', async () => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        flujo([
+          'data: {"choices":[{"delta":{"content":"Hecho."},"finish_reason":"stop"}]}',
+          'data: [DONE]',
+        ]),
+      );
+      const runner = { execute: vi.fn(async () => ({ ok: true, content: 'ok' })) };
+      const result = await new HttpApiProvider(config, 'una-clave').run(conHerramientas(runner));
+
+      expect(result).toMatchObject({ ok: true, finalText: 'Hecho.' });
+    });
+  });
+
   it('reintenta un fetch failed de Kimi sin volver a ejecutar la herramienta anterior', async () => {
     const responses: Array<Response | Error> = [
       new Response(

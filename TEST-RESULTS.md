@@ -1,5 +1,15 @@
 # Luxy — resultados de comprobación
 
+### 2026-10-22 — F42-HERRAMIENTAS-HTTP-001 B12 a B14 — check completo
+
+- En serie, con salida 0: `npm run lint` (12 s), `npm run typecheck` (22 s),
+  `npm test` (169 s: **249 archivos y 1 omitido, 5700 en verde y 13
+  omitidas, 5713**) y `npm run build` (9 s).
+- Con `agentic-loop.ts` y `http-provider.ts` de `HEAD` (`0417771`),
+  `agentic-loop.test.ts` y `providers.test.ts`: **13 fallan y 215 pasan**.
+  Restaurados después, con la misma suma SHA-256.
+- Sin probar en Luxy: es `LA-074`.
+
 ### 2026-10-22 — F42-HERRAMIENTAS-HTTP-001 B10 y B11 — check completo
 
 - En serie, con salida 0: `npm run lint` (13 s), `npm run typecheck` (34 s),

@@ -14,9 +14,13 @@ import type {
   ReasoningEffort,
   ProviderCallMetrics,
   ProviderFailureReason,
+  ModelLimits,
+  ToolSteps,
+  LoopLimitKind,
 } from '@luxy/shared';
 import {
   AGENT_TOOL_NAMES,
+  UNLIMITED_TOOL_STEPS,
   modelLimitsSchema,
   redact,
   artifactFileName,
@@ -58,6 +62,7 @@ import {
   ensureGitRepository,
   isGitRepository,
   resumeWorktree,
+  worktreeFingerprint,
   type Worktree,
 } from './git.js';
 import { hostChecksBlockedReason, runProjectTests, summarizeTests } from './test-runner.js';
@@ -254,6 +259,26 @@ function findDefaultModel(apiModel: string, config: AgentConfig): ModelDefinitio
 type ToolContract = Pick<ModelDefinition, 'allowedTools' | 'limits' | 'supportsNativeTools'>;
 
 /**
+ * los limites de un modelo con su tope de herramientas propio (`D-113`).
+ *
+ * Las llamadas al modelo suben con el: en LUX-U7UG 40 herramientas fueron 28
+ * llamadas, y con un tope de herramientas mayor las 50 llamadas de siempre lo
+ * frenarian antes. «Sin limite» quita los dos; la duracion maxima del trabajo
+ * sigue, y es la que lo para.
+ */
+function limitsWithToolSteps(base: ModelLimits, steps: ToolSteps | undefined): ModelLimits {
+  if (steps === undefined) return base;
+  if (steps === UNLIMITED_TOOL_STEPS) {
+    return {
+      ...base,
+      maxToolSteps: Number.POSITIVE_INFINITY,
+      maxApiCalls: Number.POSITIVE_INFINITY,
+    };
+  }
+  return { ...base, maxToolSteps: steps, maxApiCalls: Math.max(base.maxApiCalls, steps) };
+}
+
+/**
  * el contrato de herramientas del modelo de un trabajo, o undefined si no tiene.
  *
  * Primero lo que diga el transporte que lo va a mandar: un modelo marcado en el
@@ -279,14 +304,14 @@ type ToolContract = Pick<ModelDefinition, 'allowedTools' | 'limits' | 'supportsN
 function toolContractFor(
   apiModel: string | undefined,
   config: AgentConfig,
-  provider: Pick<ProviderExecution, 'toolProtocolFor'> | undefined,
+  provider: Pick<ProviderExecution, 'toolProtocolFor' | 'toolStepsFor'> | undefined,
 ): ToolContract | undefined {
   const protocol = provider?.toolProtocolFor?.(apiModel);
   if (protocol === null) return undefined;
   if (protocol !== undefined) {
     return {
       allowedTools: [...AGENT_TOOL_NAMES],
-      limits: modelLimitsSchema.parse({}),
+      limits: limitsWithToolSteps(modelLimitsSchema.parse({}), provider?.toolStepsFor?.(apiModel)),
       supportsNativeTools: protocol === 'native',
     };
   }
@@ -315,7 +340,7 @@ export function buildAgenticContext(
   workingDirectory: string,
   project: ProjectConfig,
   signal: AbortSignal,
-  provider?: Pick<ProviderExecution, 'toolProtocolFor'>,
+  provider?: Pick<ProviderExecution, 'toolProtocolFor' | 'toolStepsFor'>,
 ): AgenticContext | undefined {
   const definition = toolContractFor(resolveJobModel(job, deps.config), deps.config, provider);
   if (definition === undefined) return undefined;
@@ -848,14 +873,14 @@ export async function runJob(
           : `${apiModel} no tiene herramientas en Luxy`;
       // la salida de `D-113`: a un modelo de una entrada de `providers.http` se
       // le pueden activar. Solo se dice si este proveedor ES una de esas
-      // entradas: a la familia de una conexion no se le puede marcar nada
-      const entrada = deps.config.providers.http.find(
-        (entry) => entry.id === provider.id && entry.enabled,
-      );
+      // entradas, y lo dice el (`modelSettingsOwner`): buscandola por id, una
+      // entrada sin clave llamada como una familia mandaba a marcar un ajuste
+      // que la familia que ejecuta no recibe
+      const entrada = provider.modelSettingsOwner;
       const activar =
         entrada === undefined
           ? ''
-          : `, o activale «Herramientas» a este en Conexiones › ${entrada.displayName} › ` +
+          : `, o activale «Herramientas» a este en Conexiones › ${entrada} › ` +
             '«Ajustes por modelo»';
       if (job.origin === 'studio') {
         return {
@@ -1007,6 +1032,19 @@ export async function runJob(
         (modeloElegido === undefined ? '' : ` con el modelo ${modeloElegido}`) +
         (job.provider === provider.id ? '' : ` (pediste ${job.provider})`),
     );
+    // si el modelo es agentic y hay worktree, se le dan herramientas locales
+    const agentic = readOnlyStudioRun
+      ? undefined
+      : buildAgenticContext(job, deps, workingDirectory, project, signal, provider);
+    // lo que ya habia en el worktree ANTES de este trabajo.
+    //
+    // Si el bucle se para por un corte o por un limite, el desenlace depende de
+    // si ESTE trabajo cambio algo. Un worktree reanudado o preparado ya trae
+    // cambios —los del trabajo anterior, o el contexto que añadio Daniel—, y sin
+    // esta foto un corte en la primera vuelta salia «completado» presentando
+    // como suyo un diff ajeno (revision del 22/10).
+    const huellaAntes =
+      agentic !== undefined && worktree !== null ? await worktreeFingerprint(worktree.path) : null;
     // latido mientras el modelo piensa.
     //
     // Sin esto el mensaje de Telegram se queda con la ultima fase y la duracion
@@ -1043,10 +1081,7 @@ export async function runJob(
         // y el esfuerzo con el, por el mismo motivo que se explica arriba: un
         // ajuste que no llega al proveedor es un selector que no hace nada
         ...(deps.effort === undefined ? {} : { effort: deps.effort }),
-        // si el modelo es agentic y hay worktree, se le dan herramientas locales
-        agentic: readOnlyStudioRun
-          ? undefined
-          : buildAgenticContext(job, deps, workingDirectory, project, signal, provider),
+        agentic,
         onEvent: (event) => {
           // el modelo ha dicho algo: el latido deja de hacer falta un rato
           latido.postpone();
@@ -1121,6 +1156,69 @@ export async function runJob(
         responseTermination,
         executedModel,
       );
+    }
+
+    // el bucle de herramientas se paro antes de terminar: una vuelta cortada por
+    // longitud (`D-113`, LUX-BA54) o un limite de Luxy (LUX-U7UG). En el corte,
+    // lo que dijo no es el final y lo que pidio a medias no se ejecuto.
+    //
+    // Sin ningun archivo cambiado POR ESTE TRABAJO no hay nada que conservar, y
+    // «completado» mentiria: falla, diciendo que hacer. Con cambios, fallar los
+    // dejaba varados —un trabajo fallido no enseña el diff ni deja aplicar,
+    // descartar ni continuar— y se conserva todo, con el aviso DELANTE.
+    let notaDeParada: string | null = null;
+    const cortadoPorLongitud = providerResult.outputCapped !== undefined;
+    if (providerResult.outputCapped !== undefined || providerResult.stoppedByLimit !== undefined) {
+      const despues = worktree ? await worktreeFingerprint(worktree.path) : null;
+      // sin huella de antes no se puede comparar: vale cualquier cambio, que
+      // es lo que se hacia antes de tenerla
+      const cambiado =
+        despues !== null &&
+        (huellaAntes === null ? despues.dirty : despues.fingerprint !== huellaAntes.fingerprint);
+      const comun = {
+        modelLabel:
+          executedModel === undefined
+            ? provider.displayName
+            : `${provider.displayName} (${executedModel})`,
+        // solo la entrada de `providers.http` que ejecuta tiene «Ajustes por
+        // modelo» que le lleguen, y lo dice ella
+        entry: provider.modelSettingsOwner ?? null,
+        studio: job.origin === 'studio',
+        changed: cambiado,
+        // la carpeta ya traia cambios de antes —reanudada o preparada—: el diff
+        // no es solo de este trabajo, y el aviso no puede decir que lo sea
+        hadEarlierChanges: huellaAntes?.dirty === true,
+        hasFolder: worktree !== null,
+      };
+      const texto =
+        providerResult.outputCapped !== undefined
+          ? outputCapText({
+              ...comun,
+              outputTokens: providerResult.outputCapped.outputTokens,
+              maxOutputTokens: providerResult.outputCapped.maxOutputTokens,
+            })
+          : limitStopText({
+              ...comun,
+              kind: providerResult.stoppedByLimit!.kind,
+              message: providerResult.stoppedByLimit!.message,
+              limit: providerResult.stoppedByLimit!.limit,
+            });
+      if (!cambiado) {
+        return {
+          kind: 'failed',
+          errorMessage: texto,
+          // la carpeta puede traer cambios de antes: se conserva igual
+          hasLocalChanges: despues?.dirty === true,
+          worktreePath: worktree?.path ?? null,
+          durationMs: elapsed(),
+          ...(executedModel === undefined ? {} : { executedModel }),
+          ...(providerResult.callMetrics === undefined
+            ? {}
+            : { callMetrics: providerResult.callMetrics }),
+        };
+      }
+      notaDeParada = texto;
+      deps.emit('warning', texto);
     }
 
     // un fallo con respuesta parcial NO es una respuesta perdida.
@@ -1241,8 +1339,15 @@ export async function runJob(
       };
     }
 
-    // el resumen dice exactamente lo que se verifico, sin exagerar
-    const summaryLines = [visibleResult || 'El proveedor no devolvio resumen.'];
+    // el resumen dice exactamente lo que se verifico, sin exagerar. Tras una
+    // parada el aviso va DELANTE: tras un corte, ademas, no hay respuesta final
+    // que enseñar
+    const summaryLines =
+      notaDeParada === null
+        ? [visibleResult || 'El proveedor no devolvio resumen.']
+        : visibleResult.length > 0
+          ? [notaDeParada, '', visibleResult]
+          : [notaDeParada];
     // delante y no detras: sin herramientas el modelo suele escribir el
     // resultado entero en la respuesta, y el resumen se corta por el final
     if (sinHerramientas) {
@@ -1331,7 +1436,10 @@ export async function runJob(
         worktreePath: worktree?.path ?? null,
         sessionId: providerResult.sessionId,
         testLogs,
-        responseOutcome,
+        // un corte que conserva cambios no es una respuesta entera: si contara
+        // como `completed`, la evidencia por modelo sumaria cada corte como una
+        // finalizacion buena
+        responseOutcome: cortadoPorLongitud ? 'truncated' : responseOutcome,
         ...(executedModel === undefined ? {} : { executedModel }),
         ...(responseTermination === null ? {} : { responseTermination }),
         // la memoria SOLO se sustituye con un bloque completo, valido, sin
@@ -1400,6 +1508,73 @@ async function buildCancelledOutcome(
   };
 }
 
+/**
+ * lo que se dice de un trabajo con herramientas cortado por longitud.
+ *
+ * Solo afirma lo medido (`D-093`): el corte puede ser el tope que pidio Luxy
+ * o un limite del servidor —el suyo propio, o el de contexto en un bucle
+ * largo—, y subir el tope solo sirve en el primer caso. Los botones que
+ * nombra son los de Studio, y solo en un trabajo de Studio: en Telegram no
+ * existen, y reanudar solo se puede desde el Studio que lo pidio.
+ */
+export function outputCapText(input: {
+  modelLabel: string;
+  /** tokens de salida medidos de la vuelta cortada, o null si no llego el consumo */
+  outputTokens: number | null;
+  maxOutputTokens: number;
+  /** la entrada de `providers.http` que lo ejecuto, o null (familia de una conexion) */
+  entry: string | null;
+  studio: boolean;
+  /** ESTE trabajo cambio algo: el trabajo se conserva y no falla */
+  changed: boolean;
+  /** la carpeta ya traia cambios de antes: el diff no es solo de este trabajo */
+  hadEarlierChanges: boolean;
+  /** hubo worktree: un reintento sigue en el */
+  hasFolder: boolean;
+}): string {
+  const { modelLabel, outputTokens, maxOutputTokens, entry, studio } = input;
+  const llego = outputTokens !== null && outputTokens >= maxOutputTokens;
+  const que =
+    outputTokens === null
+      ? `${modelLabel} se cortó antes de terminar: el servidor dijo que llegó a un límite de ` +
+        'longitud, sin decir cuántos tokens gastó.'
+      : llego
+        ? `${modelLabel} se quedó sin sitio: gastó ${outputTokens} tokens de salida, el máximo ` +
+          'que pidió Luxy, y se cortó antes de terminar.'
+        : `${modelLabel} se cortó antes de terminar: el servidor paró la respuesta en ` +
+          `${outputTokens} tokens de salida, por debajo del máximo de ${maxOutputTokens} que pidió ` +
+          'Luxy.';
+  const loHecho = whatChanged(input);
+
+  const seguir = howToContinue(input);
+  // solo se manda a subir el maximo cuando se MIDIO que se llego a el. Sin
+  // cifra, o por debajo del tope, pudo ser un limite del servidor, o que su
+  // cifra no cuente el razonamiento: no se sabe, y no se afirma ninguna de las
+  // dos cosas
+  const consejo = !llego
+    ? `No se sabe si fue el máximo de Luxy (${maxOutputTokens}) o un límite del servidor: ` +
+      `acota la tarea o divídela en partes más pequeñas y ${seguir}.`
+    : entry === null
+      ? 'Acota la tarea o divídela en partes más pequeñas: el máximo de esta conexión no se ' +
+        `cambia desde Studio. Después, ${seguir}.`
+      : `Sube «Máximo de tokens de este modelo» en Conexiones › ${entry} › «Ajustes por ` +
+        `modelo»${studio ? '' : ', en Studio,'} y ${seguir}.`;
+  return `${que} ${loHecho} ${consejo}`;
+}
+
+/**
+ * lo que se dice del diff tras una parada. Si la carpeta ya traia cambios
+ * —un worktree reanudado o preparado—, el diff no es solo de este trabajo, y
+ * decir «es lo que llegó a hacer» le atribuia lo de antes.
+ */
+function whatChanged(input: { changed: boolean; hadEarlierChanges: boolean }): string {
+  if (!input.changed) return 'No llegó a cambiar ningún archivo.';
+  return input.hadEarlierChanges
+    ? 'El diff incluye lo que ya había en la carpeta antes de este trabajo: revísalo antes de ' +
+        'aplicarlo.'
+    : 'Lo que hay en el diff es lo que llegó a hacer: revísalo antes de aplicarlo.';
+}
+
 /** recoger el diff nunca debe tumbar el cierre del trabajo */
 async function safeCollectDiff(
   worktreePath: string,
@@ -1408,5 +1583,86 @@ async function safeCollectDiff(
     return await collectDiff(worktreePath);
   } catch {
     return null;
+  }
+}
+
+/**
+ * como seguir tras una parada, segun donde se pidio el trabajo.
+ *
+ * Los botones son de Studio, y solo se nombran en un trabajo de Studio: en
+ * Telegram no existen, y reanudar solo se puede desde el Studio que lo pidio.
+ * Con cambios se sigue sobre ellos; sin cambios, un reintento vuelve a la misma
+ * carpeta si la hubo.
+ */
+function howToContinue(input: { studio: boolean; changed: boolean; hasFolder: boolean }): string {
+  if (!input.studio) return 'vuelve a pedirlo';
+  if (input.changed) return 'sigue con «Continuar en este worktree»';
+  return input.hasFolder
+    ? 'pulsa «Reintentar trabajo» desde el Studio que lo pidió: sigue en la misma carpeta'
+    : 'pulsa «Reintentar trabajo»';
+}
+
+/**
+ * lo que se dice de un trabajo con herramientas parado por un limite de Luxy.
+ *
+ * Antes era solo «[se alcanzo el limite de 40 pasos de herramienta]»
+ * (LUX-U7UG, 2026-10-22). Solo manda a subir «Límite de herramientas por
+ * trabajo» cuando ese es el limite que paro, y el modelo es de una entrada de
+ * `providers.http`, que es donde se cambia.
+ */
+export function limitStopText(input: {
+  modelLabel: string;
+  kind: LoopLimitKind;
+  /** el texto del limite, tal como lo dice el bucle; solo si falta la cifra */
+  message: string;
+  /** la cifra del limite, o null */
+  limit: number | null;
+  entry: string | null;
+  studio: boolean;
+  changed: boolean;
+  hadEarlierChanges: boolean;
+  hasFolder: boolean;
+}): string {
+  const { modelLabel, kind, entry, studio } = input;
+  const seguir = howToContinue(input);
+  const que = `${modelLabel} se paró: ${limitDescription(input)}.`;
+  const loHecho = whatChanged(input);
+  const subible = kind === 'tool_steps' || kind === 'api_calls';
+  const consejo =
+    subible && entry !== null
+      ? `Sube «Límite de herramientas por trabajo» en Conexiones › ${entry} › «Ajustes por ` +
+        `modelo»${studio ? '' : ', en Studio,'} y ${seguir}.`
+      : kind === 'daily_calls'
+        ? `Cuando vuelva a haber cupo, ${seguir}.`
+        : `Divide la tarea en partes más pequeñas y ${seguir}.`;
+  return `${que} ${loHecho} ${consejo}`;
+}
+
+/**
+ * el limite, dicho con palabras y su cifra. El texto del bucle va sin tildes y
+ * llama «pasos» a lo que la pantalla llama «herramientas»: solo se usa si
+ * falta la cifra.
+ */
+function limitDescription(input: {
+  kind: LoopLimitKind;
+  limit: number | null;
+  message: string;
+}): string {
+  const { kind, limit, message } = input;
+  if (kind === 'daily_calls') return 'se acabó el tope diario de llamadas de este proveedor';
+  if (limit === null || !Number.isFinite(limit)) return message;
+  switch (kind) {
+    case 'tool_steps':
+      return `usó las ${limit} herramientas que tiene por trabajo`;
+    case 'api_calls':
+      return `hizo las ${limit} llamadas al modelo que tiene por trabajo`;
+    case 'files_read':
+      return `leyó los ${limit} archivos que puede leer por trabajo`;
+    case 'bytes_read':
+      return `leyó todo lo que puede leer por trabajo (${Math.round(limit / 1_000_000)} MB)`;
+    case 'files_changed':
+      return `cambió los ${limit} archivos que puede cambiar por trabajo`;
+    case 'duration':
+      return `llegó a la duración máxima del trabajo (${Math.round(limit / 60_000)} minutos)`;
   }
 }

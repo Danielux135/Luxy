@@ -70,6 +70,11 @@ function proveedor(
      * hereda la ficha de fabrica. Sin esto, como una familia de una conexion
      */
     entradaHttp?: boolean;
+    /**
+     * la entrada de Conexiones que declara como suya (`modelSettingsOwner`):
+     * los avisos solo nombran «Ajustes por modelo» si el transporte la declara
+     */
+    owner?: string;
   } = {},
 ): ProviderExecution {
   const marcados = opciones.marcados;
@@ -78,6 +83,7 @@ function proveedor(
     id: id as ProviderId,
     displayName: `${id} simulado`,
     ...(opciones.toolsFromLuxy === undefined ? {} : { toolsFromLuxy: opciones.toolsFromLuxy }),
+    ...(opciones.owner === undefined ? {} : { modelSettingsOwner: opciones.owner }),
     ...(marcados === undefined && opciones.entradaHttp !== true
       ? {}
       : {
@@ -320,7 +326,11 @@ describe('trabajo con una API sin herramientas', () => {
     const { outcome } = await ejecuta(
       proyecto,
       tarea('studio', 'ollama', 'minimax-m3.1-flash'),
-      proveedor('ollama', vistos, { toolsFromLuxy: true, marcados: { 'gpt-oss:120b': 'json' } }),
+      proveedor('ollama', vistos, {
+        toolsFromLuxy: true,
+        marcados: { 'gpt-oss:120b': 'json' },
+        owner: 'Ollama Cloud',
+      }),
     );
 
     expect(outcome.kind).toBe('failed');
@@ -356,7 +366,11 @@ describe('trabajo con una API sin herramientas', () => {
     const { outcome } = await ejecuta(
       proyecto,
       tarea('studio', 'ollama', 'MiniMax-M3'),
-      proveedor('ollama', vistos, { toolsFromLuxy: true, entradaHttp: true }),
+      proveedor('ollama', vistos, {
+        toolsFromLuxy: true,
+        entradaHttp: true,
+        owner: 'Ollama Cloud',
+      }),
     );
 
     expect(outcome.kind).toBe('failed');

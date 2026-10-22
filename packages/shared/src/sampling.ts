@@ -203,6 +203,32 @@ export const modelToolsSchema = z
 
 export type ModelTools = z.infer<typeof modelToolsSchema>;
 
+/** sin tope de herramientas: el trabajo solo lo paran su hora, cancelar o el cupo diario */
+export const UNLIMITED_TOOL_STEPS = 'unlimited' as const;
+
+/**
+ * tope de herramientas POR TRABAJO de un modelo de proveedor HTTP:
+ * `apiModel -> numero o 'unlimited'`. Sin entrada, el de siempre (40, de
+ * `modelLimitsSchema`).
+ *
+ * POR QUE: LUX-U7UG (2026-10-22) escribio una web de 12 archivos y se paro a
+ * mitad de los arreglos al llegar a 40 herramientas. Daniel quiso poder elegir
+ * el numero, y tambien «sin limite». Sin tope de 200 a proposito: lo pidio asi.
+ * El techo de 100.000 no es una politica, es lo que no se escribe sin querer.
+ * Cuarto mapa hermano de los de muestreo, tope y herramientas, con sus claves.
+ */
+export const modelToolStepsSchema = z
+  .record(
+    z.string().regex(API_MODEL_NAME_PATTERN, 'modelo no valido'),
+    z.union([z.number().int().min(1).max(100_000), z.literal(UNLIMITED_TOOL_STEPS)]),
+  )
+  .refine(
+    (value) => Object.keys(value).length <= MAX_MODEL_SAMPLING_ENTRIES,
+    `como mucho ${MAX_MODEL_SAMPLING_ENTRIES} modelos con limite de herramientas por proveedor`,
+  );
+
+export type ToolSteps = number | typeof UNLIMITED_TOOL_STEPS;
+
 /**
  * el muestreo que corresponde a un modelo: su entrada propia si la tiene, o si
  * no el del nivel superior.
@@ -279,6 +305,20 @@ export function toolProtocolForModel(
   if (tools === undefined || !Object.hasOwn(tools, model)) return undefined;
   const value: unknown = tools[model];
   return TOOL_PROTOCOLS.find((protocol) => protocol === value);
+}
+
+/**
+ * el tope de herramientas propio de un modelo, o `undefined` si no tiene:
+ * entonces manda el de siempre. Con las mismas guardas que los otros mapas.
+ */
+export function toolStepsForModel(
+  model: string,
+  steps: Readonly<Record<string, ToolSteps>> | undefined,
+): ToolSteps | undefined {
+  if (steps === undefined || !Object.hasOwn(steps, model)) return undefined;
+  const value: unknown = steps[model];
+  if (value === UNLIMITED_TOOL_STEPS) return UNLIMITED_TOOL_STEPS;
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 ? value : undefined;
 }
 
 /**

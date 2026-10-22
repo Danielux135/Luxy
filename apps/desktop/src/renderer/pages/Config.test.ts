@@ -28,6 +28,7 @@ import type { StoredCatalog } from '../useCatalog.js';
 import {
   PROVIDER_MODEL_SETTINGS_NOTICE,
   PROVIDER_MODEL_TOOLS_NOTICE,
+  TOOL_STEPS_UNLIMITED_NOTICE,
   REFRESH_PROVIDER_MODELS,
   catalogGatewayLabel,
   catalogNoticeText,
@@ -688,12 +689,28 @@ describe('el aviso fijo de «Ajustes por modelo» en un proveedor HTTP', () => {
   it('el aviso de herramientas dice donde actuan, lo que cuestan y que no se comprobo', () => {
     expect(PROVIDER_MODEL_TOOLS_NOTICE).toContain('Los trabajos de Studio y de Telegram');
     expect(PROVIDER_MODEL_TOOLS_NOTICE).toContain('ejecutor confinado de Luxy');
-    expect(PROVIDER_MODEL_TOOLS_NOTICE).toContain('hasta 50 llamadas al modelo por trabajo');
     expect(PROVIDER_MODEL_TOOLS_NOTICE).toContain(
-      'el «Presupuesto diario» de Luxy no las ve en un proveedor HTTP',
+      '40 herramientas y 50 llamadas al modelo por trabajo',
+    );
+    // «puede»: Luxy no sabe como factura cada servidor (`D-093`)
+    expect(PROVIDER_MODEL_TOOLS_NOTICE).toContain('Cada llamada puede cobrarse');
+    expect(PROVIDER_MODEL_TOOLS_NOTICE).toContain(
+      'el «Presupuesto diario» de Luxy no la ve en un proveedor HTTP',
     );
     expect(PROVIDER_MODEL_TOOLS_NOTICE).toContain('Luxy no lo comprueba');
     soloLoDeclarado(PROVIDER_MODEL_TOOLS_NOTICE, 'aviso de herramientas');
+  });
+
+  // `D-113`, 22/10: Daniel pidio poder quitar el tope de herramientas
+  it('el aviso de «Sin límite» dice que lo sigue parando y que cuesta', () => {
+    expect(TOOL_STEPS_UNLIMITED_NOTICE).toContain('al llegar a una hora, si lo cancelas');
+    // no es una lista cerrada: los demas limites siguen
+    expect(TOOL_STEPS_UNLIMITED_NOTICE).toContain('los archivos que puede leer o cambiar');
+    expect(TOOL_STEPS_UNLIMITED_NOTICE).not.toMatch(/solo se para/);
+    // el tope diario viene apagado y no tiene campo en Studio: no se promete
+    expect(TOOL_STEPS_UNLIMITED_NOTICE).not.toContain('tope diario');
+    expect(TOOL_STEPS_UNLIMITED_NOTICE).toContain('Cada llamada puede cobrarse');
+    soloLoDeclarado(TOOL_STEPS_UNLIMITED_NOTICE, 'aviso de sin limite');
   });
 });
 

@@ -20,6 +20,7 @@ import { AGENT_TOOL_NAMES, agentConfigSchema, httpProviderConfigSchema } from '@
 import type {
   AgentConfig,
   ClaimedJob,
+  HttpProviderConfig,
   ProjectConfig,
   ProviderExecution,
   ProviderRunRequest,
@@ -140,7 +141,7 @@ describe('buildAgenticContext con un modelo de providers.http', () => {
     rmSync(root, { recursive: true, force: true });
   });
 
-  function ollama(modelTools?: Record<string, ToolProtocol>) {
+  function ollama(modelTools?: Record<string, ToolProtocol>): HttpProviderConfig {
     return httpProviderConfigSchema.parse({
       id: 'ollama',
       displayName: 'Ollama Cloud',
@@ -266,6 +267,75 @@ describe('buildAgenticContext con un modelo de providers.http', () => {
       );
       expect(entrada, id).toBeUndefined();
     }
+  });
+
+  // `D-113`, 22/10: LUX-U7UG se paro a 40 herramientas a mitad de los arreglos
+  it('el tope de herramientas del modelo sube tambien el de llamadas', () => {
+    const conTope = buildAgenticContext(
+      trabajoOllama('minimax-m3.1-flash'),
+      deps(configConConexiones('hcnsec')),
+      root,
+      project,
+      new AbortController().signal,
+      new HttpApiProvider(
+        {
+          ...ollama({ 'minimax-m3.1-flash': 'native' }),
+          modelToolSteps: { 'minimax-m3.1-flash': 120 },
+        },
+        'clave-de-prueba',
+      ),
+    );
+    expect(conTope?.limits.maxToolSteps).toBe(120);
+    expect(conTope?.limits.maxApiCalls).toBe(120);
+    // el resto de limites, los de siempre
+    expect(conTope?.limits.maxTotalDurationMs).toBe(3_600_000);
+
+    // por debajo de 50, las llamadas se quedan en las 50 de siempre
+    const corto = buildAgenticContext(
+      trabajoOllama('minimax-m3.1-flash'),
+      deps(configConConexiones('hcnsec')),
+      root,
+      project,
+      new AbortController().signal,
+      new HttpApiProvider(
+        {
+          ...ollama({ 'minimax-m3.1-flash': 'native' }),
+          modelToolSteps: { 'minimax-m3.1-flash': 10 },
+        },
+        'clave-de-prueba',
+      ),
+    );
+    expect(corto?.limits.maxToolSteps).toBe(10);
+    expect(corto?.limits.maxApiCalls).toBe(50);
+  });
+
+  it('«sin limite» quita los dos topes, y la hora sigue', () => {
+    const sinTope = buildAgenticContext(
+      trabajoOllama('minimax-m3.1-flash'),
+      deps(configConConexiones('hcnsec')),
+      root,
+      project,
+      new AbortController().signal,
+      new HttpApiProvider(
+        {
+          ...ollama({ 'minimax-m3.1-flash': 'native' }),
+          modelToolSteps: { 'minimax-m3.1-flash': 'unlimited' },
+        },
+        'clave-de-prueba',
+      ),
+    );
+    expect(sinTope?.limits.maxToolSteps).toBe(Number.POSITIVE_INFINITY);
+    expect(sinTope?.limits.maxApiCalls).toBe(Number.POSITIVE_INFINITY);
+    expect(sinTope?.limits.maxTotalDurationMs).toBe(3_600_000);
+  });
+
+  it('sin tope propio, los 40 de siempre', () => {
+    const deSiempre = contextoOllama(
+      ollama({ 'minimax-m3.1-flash': 'native' }),
+      'minimax-m3.1-flash',
+    );
+    expect(deSiempre?.limits.maxToolSteps).toBe(40);
+    expect(deSiempre?.limits.maxApiCalls).toBe(50);
   });
 
   it('sin transporte que conteste, decide la ficha de fabrica, como antes', () => {
