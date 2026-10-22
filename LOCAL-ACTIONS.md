@@ -35,7 +35,7 @@ de verdad solo lo dice una tarea real.
 
 Pasos:
 
-1. Unir la rama `claude/herramientas-conexiones-12bf3f` y reconstruir con
+1. Llevar la rama `claude/herramientas-conexiones-12bf3f` a `main` y reconstruir con
    `npm run build`, no con `npm run desktop:dev`: el agente empaquetado tiene
    que llevar `modelTools`. Abrir Luxy.
 2. Conexiones › Ollama Cloud › «Ajustes por modelo» › «Añadir modelo»:

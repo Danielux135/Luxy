@@ -6722,7 +6722,10 @@ tras una sola llamada que solo anunciaba lo que iba a hacer.
    ejecuta la conexión: buscando la entrada por nombre se le darían
    herramientas a otro; un proveedor de familia no tiene `modelTools` y nunca
    las recibe por aquí; (b) cuando `resolveJobModel` no puede decidir el
-   modelo, solo el proveedor sabe cuál va a mandar.
+   modelo, solo el proveedor sabe cuál va a mandar. El corte de Studio de la
+   sesión A (paso 2c de `runJob`) pregunta lo mismo y al mismo proveedor, y su
+   mensaje dice dónde activar «Herramientas» cuando el proveedor es una
+   entrada de Conexiones.
 5. **Precedencia.** Lo marcado en la entrada HTTP gana a la ficha de fábrica
    para ese modelo en esa entrada. Sin marca, todo sigue como antes.
 6. **Dos protocolos, y se elige.** `json` es el protocolo de reserva de Luxy:
@@ -6764,6 +6767,3 @@ tras una sola llamada que solo anunciaba lo que iba a hacer.
 - Cambiar la URL base de un proveedor arrastra los modelos marcados como
   `native`; si el servidor nuevo no lo acepta, el error se ve en la primera
   llamada.
-- El aviso de la sesión A («un trabajo de Studio con un modelo HTTP sin
-  herramientas falla antes de llamar») puede nombrar este selector; se mira
-  al unir las dos ramas.

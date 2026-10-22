@@ -1,5 +1,5 @@
 // primer corte vertical de Luxy Studio: crear, seguir y cancelar trabajos.
-import { useEffect, useMemo, useState, type JSX } from 'react';
+import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { TERMINAL_JOB_STATUSES } from '@luxy/shared';
 import type { JobStatus, ProviderId, StudioJob, StudioJobAction } from '@luxy/shared';
 import { Empty, Field, Notice, Panel, Readout, Tag } from '../ui/primitives.js';
@@ -7,15 +7,13 @@ import { FormattedResponse } from '../formatted-response.js';
 import { callMetricsOf } from '../studio-detail.js';
 import { preferredMachineForProject } from '../project-context.js';
 import { canDecideStudioJob, parseStudioDecision } from '../studio-decision.js';
+import {
+  discardedWorktreePaths,
+  workspaceFromJob,
+  type PreparedWorkspace,
+} from '../studio-workspace.js';
 import { ProjectScopeBar } from '../ui/ProjectScopeBar.js';
 import { useStudio } from '../useStudio.js';
-
-interface PreparedWorkspace {
-  machineId: string;
-  projectAlias: string;
-  path: string;
-  branch: string;
-}
 
 const WORKSPACE_STORAGE_KEY = 'luxy:studio-workspace';
 
@@ -73,10 +71,13 @@ export function StudioPage({
   projectScope = null,
   projectLabel = projectScope ?? '',
   onClearProjectScope = () => {},
+  localMachineId = null,
 }: {
   projectScope?: string | null;
   projectLabel?: string;
   onClearProjectScope?: () => void;
+  /** la maquina de este equipo: solo en ella se puede continuar un worktree */
+  localMachineId?: string | null;
 }): JSX.Element {
   const studio = useStudio(projectScope);
   const [machineId, setMachineId] = useState('');
@@ -89,6 +90,13 @@ export function StudioPage({
   const [workspace, setWorkspace] = useState<PreparedWorkspace | null>(readStoredWorkspace);
   const [workspaceBusy, setWorkspaceBusy] = useState(false);
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
+  const [workspaceNotice, setWorkspaceNotice] = useState<string | null>(null);
+  // va atado al trabajo: al elegir otro en el historial no debe seguir viendose
+  const [continueError, setContinueError] = useState<{ jobId: string; message: string } | null>(
+    null,
+  );
+  const formRef = useRef<HTMLDivElement>(null);
+  const taskRef = useRef<HTMLTextAreaElement>(null);
   const [pendingAction, setPendingAction] = useState<
     { kind: 'decide'; action: StudioJobAction } | { kind: 'retry' } | null
   >(null);
@@ -126,6 +134,8 @@ export function StudioPage({
   useEffect(() => {
     if (workspace === null) window.localStorage.removeItem(WORKSPACE_STORAGE_KEY);
     else window.localStorage.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify(workspace));
+    // el aviso habla de ESTE espacio: si se deja de usar, ya no es verdad
+    if (workspace === null) setWorkspaceNotice(null);
   }, [workspace]);
 
   useEffect(() => {
@@ -148,7 +158,23 @@ export function StudioPage({
   const callMetrics = studio.detail === null ? null : callMetricsOf(studio.detail.job);
   const worktreePath =
     typeof metadata['worktreePath'] === 'string' ? metadata['worktreePath'] : null;
+  const workspaceInUse =
+    workspace !== null && worktreePath !== null && workspace.path === worktreePath;
   const canDecide = studio.detail !== null && canDecideStudioJob(studio.detail.job);
+
+  // descartar borra la carpeta: si era el espacio elegido, la proxima tarea iria
+  // a una ruta que ya no existe y el boton seguiria diciendo «En uso». El
+  // detalle entra aparte porque suele ir por delante de la lista
+  const discardedPaths = useMemo(
+    () =>
+      discardedWorktreePaths(
+        studio.detail === null ? studio.jobs : [...studio.jobs, studio.detail.job],
+      ),
+    [studio.detail, studio.jobs],
+  );
+  useEffect(() => {
+    if (workspace !== null && discardedPaths.has(workspace.path)) setWorkspace(null);
+  }, [discardedPaths, workspace]);
 
   const orderedJobs = useMemo(
     () => [...studio.jobs].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
@@ -166,7 +192,10 @@ export function StudioPage({
       priority: 0,
       ...(workspace === null ? {} : { workspacePath: workspace.path }),
     });
-    if (created) setPrompt('');
+    if (created) {
+      setPrompt('');
+      setWorkspaceNotice(null);
+    }
   };
 
   const decide = async (action: StudioJobAction): Promise<void> => {
@@ -214,6 +243,7 @@ export function StudioPage({
     if (projectAlias.length === 0 || workspaceLabel.trim().length === 0 || workspaceBusy) return;
     setWorkspaceBusy(true);
     setWorkspaceError(null);
+    setWorkspaceNotice(null);
     const result = await window.luxy.prepareWorkspace(projectAlias, workspaceLabel.trim());
     if (result.ok) setWorkspace({ ...result.value, machineId });
     else setWorkspaceError(result.error);
@@ -223,14 +253,27 @@ export function StudioPage({
   const useJobWorkspace = (): void => {
     const job = studio.detail?.job;
     if (job === undefined) return;
-    const path = job.metadata['worktreePath'];
-    const branch = job.metadata['branch'];
-    if (typeof path !== 'string' || typeof branch !== 'string') return;
-    setProjectAlias(job.projectAlias);
-    if (typeof job.targetMachineId !== 'string') return;
-    setMachineId(job.targetMachineId);
-    setWorkspace({ machineId: job.targetMachineId, projectAlias: job.projectAlias, path, branch });
+    const choice = workspaceFromJob(job, {
+      machines: studio.machines,
+      localMachineId,
+      discardedPaths,
+    });
+    if (!choice.ok) {
+      setContinueError({ jobId: job.id, message: choice.reason });
+      return;
+    }
+    setContinueError(null);
+    setMachineId(choice.workspace.machineId);
+    setProjectAlias(choice.workspace.projectAlias);
+    setWorkspace(choice.workspace);
     setWorkspaceError(null);
+    setWorkspaceNotice(
+      `Listo: la próxima tarea seguirá en ${choice.workspace.branch}. Escribe la tarea y pulsa «Crear y ejecutar».`,
+    );
+    // el boton esta al final del detalle y el formulario arriba del todo: sin
+    // llevar alli la vista, el clic cambiaba algo que no se veia y parecia roto
+    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    taskRef.current?.focus({ preventScroll: true });
   };
 
   return (
@@ -264,7 +307,7 @@ export function StudioPage({
             Arranca y registra al menos una maquina para crear trabajos desde Studio.
           </Empty>
         ) : (
-          <div className="studio-form">
+          <div className="studio-form" ref={formRef}>
             <Field label="Maquina">
               <select value={machineId} onChange={(event) => setMachineId(event.target.value)}>
                 {studio.machines.map((item) => (
@@ -330,6 +373,9 @@ export function StudioPage({
                 )}
               </Field>
               {workspaceError !== null && <Notice tone="fault">{workspaceError}</Notice>}
+              {workspace !== null && workspaceNotice !== null && (
+                <Notice tone="ok">{workspaceNotice}</Notice>
+              )}
             </div>
             <Field label="Proveedor">
               <select
@@ -355,6 +401,7 @@ export function StudioPage({
             <div className="studio-form__prompt">
               <Field label="Tarea">
                 <textarea
+                  ref={taskRef}
                   value={prompt}
                   onChange={(event) => setPrompt(event.target.value)}
                   rows={5}
@@ -488,8 +535,17 @@ export function StudioPage({
               {typeof studio.detail.job.metadata['worktreePath'] === 'string' &&
                 typeof studio.detail.job.metadata['branch'] === 'string' && (
                   <div className="studio-decision__actions">
-                    <button className="btn" type="button" onClick={useJobWorkspace}>
-                      Continuar en este worktree
+                    <button
+                      className="btn"
+                      type="button"
+                      // mientras «Preparar carpeta» trabaja, su resultado pisaria esta
+                      // eleccion y el aviso hablaria de otra rama
+                      disabled={workspaceBusy}
+                      onClick={useJobWorkspace}
+                    >
+                      {workspaceInUse
+                        ? 'En uso para la próxima tarea'
+                        : 'Continuar en este worktree'}
                     </button>
                     <button
                       className="btn"
@@ -504,6 +560,9 @@ export function StudioPage({
                     </button>
                   </div>
                 )}
+              {continueError !== null && continueError.jobId === studio.detail.job.id && (
+                <Notice tone="fault">{continueError.message}</Notice>
+              )}
               {diffStat !== null && (
                 <div className="studio-detail__block">
                   <div className="list__meta">Resumen del diff</div>

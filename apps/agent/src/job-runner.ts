@@ -263,6 +263,13 @@ type ToolContract = Pick<ModelDefinition, 'allowedTools' | 'limits' | 'supportsN
  * que se marca. Sin marca, la ficha de fabrica, como siempre: antes de esto un
  * modelo de `providers.http` no recibia herramientas por ningun camino
  * (LUX-M9ER, 2026-10-21).
+ *
+ * La consultan dos sitios que tienen que dar la MISMA respuesta: el paso 2c de
+ * `runJob`, que corta un trabajo de Studio antes de preparar nada, y
+ * `buildAgenticContext`, que monta las herramientas. Si discreparan, Studio
+ * cortaria trabajos que si las tendrian, o dejaria pasar otros sin ellas. Por
+ * eso los dos le pasan el MISMO proveedor: sin el, el corte no veria la marca
+ * y cortaria un modelo marcado.
  */
 function toolContractFor(
   apiModel: string | undefined,
@@ -335,7 +342,20 @@ function safePromptBlock(value: string, closingMarker: string): string {
   return value.trim().replaceAll(closingMarker, `[${closingMarker} omitido]`);
 }
 
-export function buildProviderPrompt(job: ClaimedJob, project?: ProjectConfig): string {
+/**
+ * `tools: false` cuando el modelo va a contestar sin herramientas.
+ *
+ * el cierre de una tarea le pide que use las herramientas hasta crear y
+ * comprobar los archivos. Dicho a un modelo que no las tiene, la respuesta de
+ * LUX-M9ER (2026-10-21) fue anunciar lo que iba a revisar y crear, y ahi
+ * acabo: no tenia con que hacerlo.
+ */
+export function buildProviderPrompt(
+  job: ClaimedJob,
+  project?: ProjectConfig,
+  options: { tools?: boolean } = {},
+): string {
+  const tools = options.tools ?? true;
   if (isStudioConversation(job) && job.metadata['luxyPrivateLocalTurn'] === true) {
     return [
       'Conversacion privada solicitada desde Luxy Studio.',
@@ -445,6 +465,18 @@ export function buildProviderPrompt(job: ClaimedJob, project?: ProjectConfig): s
   }
 
   parts.push('Tarea solicitada:', job.prompt);
+
+  // sin herramientas no hay worktree que revisar ni archivos que crear: el
+  // bloque de reanudacion y el cierre de abajo solo le pedirian pasos que no
+  // puede dar
+  if (!tools) {
+    parts.push(
+      '',
+      'En este trabajo no tienes herramientas: no puedes leer, crear ni cambiar archivos, ni ejecutar comandos.',
+      'Responde solo con texto. No anuncies pasos que no puedes dar, como revisar el proyecto o crear archivos.',
+    );
+    return parts.join('\n');
+  }
 
   const resumedFromJob = job.metadata['resumeFromJobId'];
   const resumedWorktree = job.metadata['resumeWorktreePath'];
@@ -772,10 +804,79 @@ export async function runJob(
       return await runBatchOutcome(job, batchRequest, provider, deps, signal, elapsed);
     }
 
-    // 3. decidir si la tarea puede modificar archivos
     const conversation = isStudioConversation(job);
     const evaluation = isStudioEvaluation(job);
     const readOnlyStudioRun = conversation || evaluation;
+
+    // 2c. una API sin herramientas no puede trabajar sobre el proyecto.
+    //
+    // Sin el bucle de Luxy, `HttpApiProvider` hace UNA consulta de texto: no lee
+    // ni escribe nada. LUX-M9ER (2026-10-21) le pidio una pagina web a
+    // `minimax-m3.1-flash`, que no tiene contrato agentic, y salio «completado»
+    // con el plan de lo que iba a hacer, cero archivos y la llamada cobrada.
+    //
+    // Studio corta aqui, antes de inicializar git, del worktree y de la
+    // llamada: para hablar sin tocar archivos ya esta Conversaciones. Telegram y
+    // el movil siguen consultando, porque ahi una pregunta rapida tiene
+    // sentido, pero se avisa y el prompt deja de pedirle herramientas.
+    //
+    // Con el MISMO proveedor que recibe `buildAgenticContext`: un modelo marcado
+    // en el `modelTools` de su entrada de `providers.http` si tiene herramientas
+    // (`D-113`), y sin el proveedor el corte no lo veria.
+    const sinHerramientas =
+      !readOnlyStudioRun &&
+      provider.toolsFromLuxy === true &&
+      toolContractFor(apiModel, deps.config, provider) === undefined;
+    if (sinHerramientas) {
+      // sin modelo resuelto no es que el modelo no las tenga: es que desde aqui
+      // no se sabe cual usara el proveedor (el choque de nombres de
+      // `resolveJobModel`), y sin saberlo no se le pueden dar. Culpar al modelo
+      // mandaba a buscar una etiqueta que el de verdad quiza ya lleva.
+      //
+      // Y no se manda a elegir uno con la etiqueta de Modelos: si gana la
+      // entrada de Conexiones, ese modelo es de la conexion y su servidor no lo
+      // sirve, que es justo el envio cobrado que `resolveJobModel` evita.
+      const motivo =
+        apiModel === undefined
+          ? `Luxy no sabe que modelo usara ${provider.displayName}, asi que no puede darle herramientas`
+          : `${apiModel} no tiene herramientas en Luxy`;
+      // la salida de `D-113`: a un modelo de una entrada de `providers.http` se
+      // le pueden activar. Solo se dice si este proveedor ES una de esas
+      // entradas: a la familia de una conexion no se le puede marcar nada
+      const entrada = deps.config.providers.http.find(
+        (entry) => entry.id === provider.id && entry.enabled,
+      );
+      const activar =
+        entrada === undefined
+          ? ''
+          : `, o activale «Herramientas» a este en Conexiones › ${entrada.displayName} › ` +
+            '«Ajustes por modelo»';
+      if (job.origin === 'studio') {
+        return {
+          kind: 'failed',
+          errorMessage:
+            apiModel === undefined
+              ? `${motivo}. Pasa cuando una entrada de Conexiones y una conexion se llaman ` +
+                'igual, o cuando la entrada no tiene un modelo configurado. Escribe en «Modelo ' +
+                'exacto» el modelo que quieres y crea el trabajo otra vez. No se ha llamado al ' +
+                'modelo ni se ha preparado ninguna carpeta.'
+              : `${motivo}: puede contestar, pero no leer, crear ni cambiar archivos, asi que ` +
+                'este trabajo acabaria sin hacer nada. No se ha llamado al modelo ni se ha ' +
+                'preparado ninguna carpeta. Para tareas sobre el proyecto elige Claude, Codex o ' +
+                `un modelo con la etiqueta «herramientas» en Modelos${activar}; para solo ` +
+                'preguntar, usa Conversaciones.',
+          hasLocalChanges: false,
+          worktreePath: null,
+          durationMs: elapsed(),
+        };
+      }
+      deps.emit(
+        'warning',
+        `${motivo}: contestara solo con texto, sin leer ni cambiar archivos del proyecto.`,
+      );
+    }
+
+    // 3. decidir si la tarea puede modificar archivos
     let isRepository = false;
     if (!readOnlyStudioRun && project.allowEdits) {
       const prepared = await ensureGitRepository(project.path);
@@ -909,7 +1010,7 @@ export async function runJob(
     let providerResult;
     try {
       providerResult = await provider.run({
-        prompt: buildProviderPrompt(job, project),
+        prompt: buildProviderPrompt(job, project, { tools: !sinHerramientas }),
         // sin imagenes el campo no se manda: ausente y vacio significan lo
         // mismo, y omitirlo deja intacta la peticion de los proveedores que
         // solo hablan texto
@@ -1136,6 +1237,14 @@ export async function runJob(
 
     // el resumen dice exactamente lo que se verifico, sin exagerar
     const summaryLines = [visibleResult || 'El proveedor no devolvio resumen.'];
+    // delante y no detras: sin herramientas el modelo suele escribir el
+    // resultado entero en la respuesta, y el resumen se corta por el final
+    if (sinHerramientas) {
+      summaryLines.unshift(
+        'Sin herramientas: este modelo no ha leido ni cambiado ningun archivo.',
+        '',
+      );
+    }
     if (!readOnlyStudioRun && testLogs.length === 0) {
       summaryLines.push(
         '',

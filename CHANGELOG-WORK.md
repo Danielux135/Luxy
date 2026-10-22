@@ -1,5 +1,20 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-10-22 — Claude — `F42-HERRAMIENTAS-HTTP-001` `B7`: `main` unida en la rama
+
+- `main` traía A (`a6d7a69`, el corte de Studio para una API sin
+  herramientas) y C (`03c7bcb`, «Continuar en este worktree»). Choque en
+  `apps/agent/src/job-runner.ts`: A había sacado `agenticDefinitionFor`, sin
+  el proveedor, para su corte y para `buildAgenticContext`.
+- Resuelto con una sola función, `toolContractFor`, y el MISMO proveedor en
+  los dos sitios. El mensaje de Studio añade dónde activar «Herramientas»
+  cuando el proveedor es una entrada de Conexiones. Texto enseñado a Daniel.
+- Tres pruebas nuevas en `job-runner-sin-herramientas.test.ts`. La del modelo
+  marcado falla si el corte no pregunta al proveedor (comprobado).
+- `npm run lint`, `typecheck`, `test` y `build` con salida 0 sobre la unión;
+  números en `TEST-RESULTS.md`.
+- Siguiente paso exacto: llevar la rama a `main` y `LA-073`.
+
 ### 2026-10-21 — Claude — `F42-HERRAMIENTAS-HTTP-001`: Ollama Cloud devuelve `tool_calls` nativos
 
 - Daniel lanzó en su consola la prueba en vivo de `live.test.ts` filtrada a

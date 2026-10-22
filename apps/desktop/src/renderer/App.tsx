@@ -150,6 +150,7 @@ export function App(): JSX.Element {
               projectScope={projectScope}
               projectLabel={projectLabel}
               onClearProjectScope={() => setProjectScope(null)}
+              localMachineId={summary.config?.machineId ?? null}
             />
           )}
           {seccion === 'proyectos' && (

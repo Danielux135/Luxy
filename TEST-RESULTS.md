@@ -1,5 +1,13 @@
 # Luxy — resultados de comprobación
 
+### 2026-10-22 — F42-HERRAMIENTAS-HTTP-001 B7 — check sobre la unión con `main`
+
+- En serie, con salida 0: `npm run lint` (13 s), `npm run typecheck` (34 s),
+  `npm test` (149 s: **248 archivos y 1 omitido, 5644 en verde y 13
+  omitidas, 5657**) y `npm run build`.
+- Con el corte de A sin el proveedor, «un modelo marcado en «Ajustes por
+  modelo» no se corta» falla; con el proveedor, pasa.
+
 ### 2026-10-21 — F42-HERRAMIENTAS-HTTP-001 — prueba en vivo de Daniel contra Ollama Cloud
 
 - `live.test.ts -t "tool_calls nativos"` con `minimax-m3.1-flash` en

@@ -363,6 +363,20 @@ export interface ProviderExecution {
    * mensaje de error que decia que Codex «solo acepta texto», lo cual es falso.
    */
   readonly acceptsImagePaths?: boolean;
+  /**
+   * las herramientas de este transporte las pone Luxy, no el proveedor.
+   *
+   * Claude Code y Codex leen y escriben archivos con las suyas. Una API HTTP
+   * solo devuelve texto: toca el proyecto unicamente si Luxy le presta su
+   * bucle de herramientas, y Luxy solo se lo presta a un modelo con contrato
+   * agentic. Sin saber esto, un trabajo de Studio con un modelo sin contrato
+   * salia «completado» tras una sola llamada que solo anunciaba lo que iba a
+   * hacer (LUX-M9ER, 2026-10-21).
+   *
+   * Se declara en el transporte, como `acceptsImages`, y no se deduce del
+   * identificador del proveedor.
+   */
+  readonly toolsFromLuxy?: boolean;
   /** comprueba si el proveedor puede usarse en esta maquina */
   detect(): Promise<ToolPresence>;
   /** ejecuta la tarea dentro de un directorio de trabajo aislado */
