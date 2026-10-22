@@ -25,6 +25,8 @@ import { createWorktree } from './git.js';
 import { runProcess } from './process.js';
 
 const BRANCH = 'luxy/lux-a1b2-prueba';
+/** el signo Kelvin, U+212A: toLowerCase lo pasa a «k», y NTFS no */
+const KELVIN = String.fromCharCode(0x212a);
 
 let base: string;
 let repo: string;
@@ -496,6 +498,50 @@ describe('el worktree tiene que ser del repositorio del proyecto', () => {
     expect(await git(accentedRepository, 'log', '-1', '--format=%B', created.branch)).toContain(
       'Luxy: LUX-E6F7',
     );
+  }, 60_000);
+
+  it('no actua sobre un worktree de la hermana de worktrees con el signo Kelvin', async (ctx) => {
+    // toLowerCase pasa el signo Kelvin (U+212A) a «k», pero NTFS lo trata como
+    // otra letra: la hermana esta fuera de la carpeta de worktrees aunque en
+    // minusculas lo parezca, y su worktree es del repositorio y de una rama luxy/
+    const sibling = join(base, `wor${KELVIN}trees`);
+    // un disco que pliega el Kelvin sobre la k (APFS) no tiene este hueco
+    if (existsSync(sibling)) ctx.skip();
+    const branch = 'luxy/lux-k1-kelvin';
+    const outside = join(sibling, 'lux-k1-1');
+    await git(repo, 'worktree', 'add', '-b', branch, outside, 'HEAD');
+    writeFileSync(join(outside, 'k.txt'), 'cambio\n');
+
+    const commit = await executeApproval(request({ worktreePath: outside, branch }), deps());
+    expect(commit.ok).toBe(false);
+    expect(commit.deniedBy).toContain('no es valida');
+    const discard = await executeApproval(
+      request({ action: 'discard', worktreePath: outside, branch }),
+      deps(),
+    );
+    expect(discard.ok).toBe(false);
+    expect(discard.deniedBy).toContain('no es valida');
+    expect(await git(repo, 'rev-list', '--count', branch)).toBe('1');
+    expect(existsSync(join(outside, 'k.txt'))).toBe(true);
+  }, 60_000);
+
+  it('una carpeta que solo coincide en minusculas con un worktree registrado no vale', async (ctx) => {
+    // dentro de la carpeta de worktrees, con el .git del registrado, la gemela
+    // escrita con el signo Kelvin lee su repositorio y su rama: solo el
+    // registro, comparado letra a letra, dice que no es la suya
+    const branch = 'luxy/lux-k1-kelvin';
+    const registered = await addWorktree(repo, 'lux-k1-1', branch);
+    const twin = join(worktreesDir, `lux-${KELVIN}1-1`);
+    // un disco que pliega el Kelvin sobre la k (APFS) no admite la gemela
+    if (existsSync(twin)) ctx.skip();
+    mkdirSync(twin);
+    writeFileSync(join(twin, '.git'), readFileSync(join(registered, '.git'), 'utf8'));
+    writeFileSync(join(twin, 'gemela.txt'), 'cambio\n');
+
+    const outcome = await executeApproval(request({ worktreePath: twin, branch }), deps());
+    expect(outcome.ok).toBe(false);
+    expect(outcome.deniedBy).toContain('no esta registrado en el repositorio del proyecto');
+    expect(await git(repo, 'rev-list', '--count', branch)).toBe('1');
   }, 60_000);
 
   it('una subcarpeta del worktree no vale', async () => {

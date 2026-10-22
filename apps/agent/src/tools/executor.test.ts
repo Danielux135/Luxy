@@ -145,6 +145,24 @@ describe('confinamiento', () => {
     expect(result.ok).toBe(false);
     expect(existsSync(join(base, 'fuera', 'secreto.txt'))).toBe(true);
   });
+
+  it('no escribe en la hermana de worktrees con el signo Kelvin', async (ctx) => {
+    // toLowerCase pasa el signo Kelvin (U+212A) a «k», pero NTFS lo trata como
+    // otra letra: la carpeta escrita con el esta fuera, y la sonda vio a
+    // write_file crearla con ok=true
+    root = join(base, 'worktrees', 'lux-k1-1');
+    mkdirSync(root, { recursive: true });
+    const hermana = join(base, `wor${String.fromCharCode(0x212a)}trees`);
+    // un disco que pliega el Kelvin sobre la k (APFS) no tiene este hueco
+    if (existsSync(hermana)) ctx.skip();
+
+    const result = await build().execute('write_file', {
+      path: join(hermana, 'lux-k1-1', 'nuevo', 'escape.txt'),
+      content: 'fuera',
+    });
+    expect(result.ok).toBe(false);
+    expect(existsSync(hermana)).toBe(false);
+  });
 });
 
 describe('politicas del proyecto', () => {
@@ -195,6 +213,24 @@ describe('escritura', () => {
     expect(result.ok).toBe(true);
     expect(readFileSync(join(root, 'src', 'nuevo', 'a.ts'), 'utf8')).toContain('export');
   });
+
+  it.runIf(process.platform === 'win32')(
+    'con la raiz escrita con su nombre corto 8.3 la ruta sale relativa al worktree',
+    async (ctx) => {
+      // confinePath devuelve la forma que da el disco, con el nombre largo:
+      // contra la raiz tal cual, el mensaje diria «../../worktrees-largos/...»
+      const largo = join(base, 'worktrees-largos');
+      mkdirSync(join(largo, 'lux-1'), { recursive: true });
+      const corto = join(base, 'WORKTR~1');
+      // el disco solo los crea si los tiene activados (fsutil 8dot3name)
+      if (!existsSync(corto)) ctx.skip();
+      root = join(corto, 'lux-1');
+
+      const result = await build().execute('write_file', { path: 'nuevo/a.txt', content: 'x' });
+      expect(result).toMatchObject({ ok: true, content: 'escrito nuevo/a.txt (1 caracteres)' });
+      expect(readFileSync(join(largo, 'lux-1', 'nuevo', 'a.txt'), 'utf8')).toBe('x');
+    },
+  );
 
   it('apply_patch sustituye un fragmento unico', async () => {
     const result = await build().execute('apply_patch', {

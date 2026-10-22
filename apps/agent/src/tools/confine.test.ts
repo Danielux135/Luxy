@@ -3,7 +3,17 @@
 // se crean junctions y symlinks DE VERDAD en disco: el hueco que tenia el codigo
 // anterior solo aparece con un enlace real, no con rutas de texto.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync, realpathSync } from 'node:fs';
+import {
+  mkdtempSync,
+  mkdirSync,
+  writeFileSync,
+  rmSync,
+  symlinkSync,
+  realpathSync,
+  existsSync,
+  readdirSync,
+  statSync,
+} from 'node:fs';
 import type * as NodeFs from 'node:fs';
 import { tmpdir, platform } from 'node:os';
 import { join } from 'node:path';
@@ -15,7 +25,9 @@ import { confinePath, isForbiddenName, PathConfinementError } from './confine.js
  * Un EACCES o un EPERM de verdad exige cambiar permisos del equipo, y eso no lo
  * hace una prueba; asi que se simula aqui. Cada entrada hace fallar su ruta y
  * todo lo que cuelga de ella. Sin entradas, `node:fs` es el de verdad, y las
- * junctions y los archivos de las demas pruebas siguen siendo reales.
+ * junctions y los archivos de las demas pruebas siguen siendo reales. Fallan
+ * las dos realpath: la barrera resuelve con la nativa, y si alguien la cambia
+ * por la de JS estas pruebas siguen mirando lo mismo.
  */
 const diskFailures = vi.hoisted(() => ({
   realpath: [] as Array<{ path: string; code: string }>,
@@ -50,7 +62,12 @@ vi.mock('node:fs', async (importOriginal) => {
         simula(diskFailures.realpath, args[0]);
         return real.realpathSync(...args);
       },
-      { native: real.realpathSync.native },
+      {
+        native: (...args: Parameters<typeof real.realpathSync.native>) => {
+          simula(diskFailures.realpath, args[0]);
+          return real.realpathSync.native(...args);
+        },
+      },
     ),
     lstatSync: (...args: Parameters<typeof real.lstatSync>) => {
       simula(diskFailures.lstat, args[0]);
@@ -66,7 +83,8 @@ let root: string;
 let fuera: string;
 
 beforeEach(() => {
-  base = realpathSync(mkdtempSync(join(tmpdir(), 'luxy-confine-')));
+  // con la forma que da el disco, que es la que devuelve confinePath
+  base = realpathSync.native(mkdtempSync(join(tmpdir(), 'luxy-confine-')));
   root = join(base, 'worktree');
   fuera = join(base, 'fuera');
   mkdirSync(root, { recursive: true });
@@ -228,6 +246,76 @@ describe('enlaces y junctions reales', () => {
       ctx.skip();
     }
     expect(() => confina('atajo.txt')).toThrow(PathConfinementError);
+  });
+});
+
+describe('letra a letra, con la forma que da el disco', () => {
+  // toLowerCase pasa el signo Kelvin (U+212A) a «k», pero NTFS lo trata como
+  // otra letra: «worktrees» escrito con el es una carpeta hermana, no la misma
+  const KELVIN = String.fromCharCode(0x212a);
+
+  /** raiz <base>/worktrees/<id>, como las de Luxy */
+  function worktreeRoot(): string {
+    const path = join(base, 'worktrees', 'lux-k1-1');
+    mkdirSync(join(path, 'src'), { recursive: true });
+    return path;
+  }
+
+  it('rechaza la hermana de worktrees con el signo Kelvin, aunque no exista', (ctx) => {
+    const raiz = worktreeRoot();
+    const hermana = join(base, `wor${KELVIN}trees`);
+    // un disco que pliega el Kelvin sobre la k (APFS) no tiene este hueco
+    if (existsSync(hermana)) ctx.skip();
+
+    const candidato = join(hermana, 'lux-k1-1', 'nuevo', 'escape.txt');
+    expect(() => confinePath({ root: raiz, candidate: candidato })).toThrow(PathConfinementError);
+    expect(existsSync(hermana)).toBe(false);
+  });
+
+  it('rechaza la hermana de worktrees con el signo Kelvin cuando ya existe', (ctx) => {
+    const raiz = worktreeRoot();
+    const hermana = join(base, `wor${KELVIN}trees`, 'lux-k1-1');
+    mkdirSync(hermana, { recursive: true });
+    if (!readdirSync(base).includes(`wor${KELVIN}trees`)) ctx.skip();
+
+    expect(() => confinePath({ root: raiz, candidate: hermana })).toThrow(PathConfinementError);
+    expect(() =>
+      confinePath({ root: raiz, candidate: join(hermana, 'nuevo', 'escape.txt') }),
+    ).toThrow(PathConfinementError);
+  });
+
+  it.runIf(esWindows)('acepta la raiz y el candidato escritos con otras mayusculas', () => {
+    const esperado = join(root, 'src', 'index.ts');
+    expect(confinePath({ root: root.toUpperCase(), candidate: 'SRC/Index.ts' })).toBe(esperado);
+    expect(confinePath({ root, candidate: esperado.toUpperCase() })).toBe(esperado);
+    // lo que aun no existe conserva lo escrito; lo que existe, lo del disco
+    expect(confinePath({ root: root.toUpperCase(), candidate: 'Src/Nuevo.ts' })).toBe(
+      join(root, 'src', 'Nuevo.ts'),
+    );
+  });
+
+  it.runIf(esWindows)('acepta la raiz o el candidato escritos con su nombre corto 8.3', (ctx) => {
+    // la sonda lo vio: con la de JS, una base con su nombre corto no casaba con
+    // un candidato escrito con el largo, y se rechazaba lo legitimo
+    const largo = join(base, 'worktrees-largos');
+    const raiz = join(largo, 'lux-1');
+    mkdirSync(join(raiz, 'src'), { recursive: true });
+    const corto = join(base, 'WORKTR~1');
+    // el disco solo los crea si los tiene activados (fsutil 8dot3name)
+    if (
+      !existsSync(corto) ||
+      statSync(corto, { bigint: true }).ino !== statSync(largo, { bigint: true }).ino
+    ) {
+      ctx.skip();
+    }
+
+    const esperado = join(raiz, 'src', 'nuevo.ts');
+    const raizCorta = join(corto, 'lux-1');
+    expect(confinePath({ root: raizCorta, candidate: 'src/nuevo.ts' })).toBe(esperado);
+    expect(confinePath({ root: raiz, candidate: join(raizCorta, 'src', 'nuevo.ts') })).toBe(
+      esperado,
+    );
+    expect(confinePath({ root: raizCorta, candidate: esperado })).toBe(esperado);
   });
 });
 

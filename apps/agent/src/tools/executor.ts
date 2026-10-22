@@ -16,7 +16,15 @@
 //      read_file, porque el campo solo admite nombres conocidos. La que choca
 //      con un limite o con la cancelacion lanza ToolLimitError y no pasa por
 //      onInvocation.
-import { readFileSync, writeFileSync, unlinkSync, readdirSync, statSync, mkdirSync } from 'node:fs';
+import {
+  readFileSync,
+  writeFileSync,
+  unlinkSync,
+  readdirSync,
+  statSync,
+  mkdirSync,
+  realpathSync,
+} from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import {
   redact,
@@ -110,6 +118,8 @@ export class ToolExecutor {
    * package.json, asi que un manifiesto editado por el modelo es codigo suyo.
    */
   private readonly manifestsAtStart: ManifestSnapshot;
+  /** la raiz resuelta en el disco, para mostrar las rutas relativas a ella */
+  private rootOnDisk: string | null = null;
 
   constructor(private readonly context: ToolContext) {
     this.manifestsAtStart = snapshotManifests(context.root);
@@ -229,7 +239,24 @@ export class ToolExecutor {
   }
 
   private relativeToRoot(absolute: string): string {
-    return relative(this.context.root, absolute).split(sep).join('/') || '.';
+    return relative(this.rootAsOnDisk(), absolute).split(sep).join('/') || '.';
+  }
+
+  /**
+   * la raiz con la forma que da el disco. confinePath devuelve asi las rutas, y
+   * relative() contra una raiz escrita de otra manera (con un nombre corto 8.3,
+   * o detras de una junction) daria «../../...» en vez de la ruta en el worktree
+   */
+  private rootAsOnDisk(): string {
+    if (this.rootOnDisk === null) {
+      try {
+        this.rootOnDisk = realpathSync.native(this.context.root);
+      } catch {
+        // si la raiz no se deja resolver, confinePath ya habra denegado la ruta
+        return this.context.root;
+      }
+    }
+    return this.rootOnDisk;
   }
 
   private countRead(bytes: number): void {

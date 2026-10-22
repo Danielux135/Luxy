@@ -610,6 +610,17 @@ describe('worktrees reales', () => {
     120_000,
   );
 
+  it('devuelve la carpeta que comprobo aunque la ruta llegue relativa a la carpeta segura', async () => {
+    // confinePath la resuelve contra la base; devolverla resuelta contra la
+    // carpeta del proceso pondria al CLI en otra que nadie ha comprobado
+    const proyecto = await proyectoConCommit('proyecto-relativa');
+    const worktrees = join(temporal, 'worktrees-relativa');
+    const original = await createWorktree(proyecto, 'LUX-REL', 'pagina web', worktrees);
+
+    const resumed = await resumeWorktree(proyecto, basename(original.path), worktrees);
+    expect(resumed.path).toBe(original.path);
+  }, 120_000);
+
   it('no reanuda una subcarpeta del worktree', async () => {
     const proyecto = await proyectoConCommit('proyecto-subcarpeta');
     const worktrees = join(temporal, 'worktrees-subcarpeta');
@@ -681,7 +692,8 @@ describe('worktrees reales', () => {
 
   it('reanuda con la carpeta segura detras de una junction, por el enlace y por la ruta real', async () => {
     // tener la carpeta segura enlazada es legitimo: se confina contra su ruta
-    // real y se devuelve la ruta sin el enlace, llegue por donde llegue
+    // real, y se devuelve la ruta tal como llego, porque Studio la compara por
+    // texto con la que guardo al crearla
     const project = await proyectoConCommit('proyecto-base-enlazada');
     const realBase = join(temporal, 'base-real');
     const linkedBase = join(temporal, 'base-enlace');
@@ -692,11 +704,28 @@ describe('worktrees reales', () => {
 
     const viaLink = await resumeWorktree(project, original.path, linkedBase);
     expect(viaLink.branch).toBe(original.branch);
-    expect(viaLink.path).toBe(realPath);
+    expect(viaLink.path).toBe(original.path);
 
     const viaRealPath = await resumeWorktree(project, realPath, linkedBase);
     expect(viaRealPath.branch).toBe(original.branch);
     expect(viaRealPath.path).toBe(realPath);
+  }, 120_000);
+
+  it('no reanuda un worktree luxy/ registrado en la hermana de la carpeta segura con el signo Kelvin', async (ctx) => {
+    // toLowerCase pasa el signo Kelvin (U+212A) a «k», pero NTFS lo trata como
+    // otra letra: la hermana esta fuera aunque en minusculas lo parezca, y
+    // verifyLuxyWorktree la acepta porque esta registrada con una rama luxy/
+    const project = await proyectoConCommit('proyecto-kelvin');
+    const base = join(temporal, 'worktrees-kelvin');
+    mkdirSync(base, { recursive: true });
+    const sibling = join(temporal, `wor${String.fromCharCode(0x212a)}trees-kelvin`);
+    // un disco que pliega el Kelvin sobre la k (APFS) no tiene este hueco
+    if (existsSync(sibling)) ctx.skip();
+    const outside = join(sibling, 'lux-k');
+    await runGit(project, ['worktree', 'add', '-b', 'luxy/kelvin', outside, 'HEAD']);
+    expect(existsSync(join(base, 'lux-k'))).toBe(false);
+
+    await expect(resumeWorktree(project, outside, base)).rejects.toThrow(GitError);
   }, 120_000);
 });
 

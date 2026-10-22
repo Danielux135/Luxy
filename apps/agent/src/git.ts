@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { buildBranchName, isPathInside, containsTraversal } from '@luxy/shared';
 import { runProcess } from './process.js';
-import { isWindows, worktreesDir } from './paths.js';
+import { worktreesDir } from './paths.js';
 import { confinePath } from './tools/confine.js';
 
 export class GitError extends Error {
@@ -261,8 +261,11 @@ export async function resumeWorktree(
   }
   // comparar el texto de la ruta deja pasar una junction de la base que lleve a
   // un worktree luxy/ del mismo repositorio fuera de ella, y verifyLuxyWorktree
-  // lo da por bueno. Se confina en el disco, cualquier error deniega, y se
-  // devuelve la ruta real para que el CLI no cruce despues ningun enlace.
+  // lo da por bueno. Se confina en el disco y cualquier error deniega. Eso
+  // garantiza que, AL COMPROBARLO, la ruta cae dentro de la base sin cruzar
+  // ningun enlace de dentro de ella; no que siga asi: una carpeta se puede
+  // cambiar por una junction entre la comprobacion y el uso, y el CLI trabaja
+  // despues sobre una ruta, no sobre una carpeta ya abierta.
   let real: string;
   try {
     real = confinePath({ root: baseDirectory, candidate: worktreePath });
@@ -276,27 +279,38 @@ export async function resumeWorktree(
     throw new GitError('el proyecto base ya no es un repositorio Git');
   }
 
+  let verified: Worktree;
   try {
-    return await verifyLuxyWorktree(repositoryPath, real);
+    verified = await verifyLuxyWorktree(repositoryPath, real);
   } catch (error) {
     if (!(error instanceof GitError)) throw error;
     throw new GitError(`el worktree anterior no se puede reanudar: ${error.message}`);
   }
+  // se comprueba la ruta real, pero se devuelve la que llego: Studio compara por
+  // texto la del trabajo con la del espacio elegido («En uso») y con las
+  // descartadas, y con la base detras de una junction la real no casaria con
+  // ninguna. Lo que esa ruta cruza de mas son los enlaces de la base o de
+  // encima de ella, que el confinamiento ya resolvio: dentro no admite ninguno.
+  // Se resuelve contra la base, como la resolvio confinePath: contra la carpeta
+  // del proceso, una relativa seria otra carpeta que nadie ha comprobado
+  return { ...verified, path: resolve(baseDirectory, worktreePath) };
 }
 
 /**
- * forma comparable de una ruta. realpathSync.native da en los dos lados las
- * mayusculas reales del disco y los nombres largos; pasar a minusculas en
- * Windows, como hace confinePath, solo cuenta cuando realpath falla en uno.
+ * forma comparable de una ruta: la que da realpathSync.native, con las
+ * mayusculas reales del disco y los nombres largos, comparada letra a letra.
+ * Pasarla a minusculas igualaria letras que NTFS distingue, como el signo
+ * Kelvin y la k (cabecera de tools/confine.ts), y una carpeta hermana del
+ * worktree registrado con su mismo .git pasaria por el.
  */
 function comparablePath(value: string): string {
-  let absolute = resolve(value);
+  const absolute = resolve(value);
   try {
-    absolute = realpathSync.native(absolute);
+    return realpathSync.native(absolute);
   } catch {
     // una ruta que ya no existe se compara por su texto: si no coincide, deniega
+    return absolute;
   }
-  return isWindows ? absolute.toLowerCase() : absolute;
 }
 
 /** ruta y rama de cada entrada de `git worktree list --porcelain`, en orden */

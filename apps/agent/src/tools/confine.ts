@@ -3,8 +3,8 @@
 // ESTA ES LA BARRERA. Toda operacion de archivo de una herramienta pasa por
 // aqui, y si aqui hay un hueco, el aislamiento del worktree no existe.
 //
-// Lo que hacia la comprobacion anterior a confinePath, ya retirada, y por que
-// no bastaba:
+// Lo que hacian la comprobacion anterior a confinePath, ya retirada, y la
+// primera version de confinePath, y por que no bastaba:
 //
 //   1. hacia realpath del OBJETIVO. Si el objetivo no existe todavia -que es
 //      justo el caso de crear un archivo- se saltaba realpath entero y solo
@@ -13,12 +13,33 @@
 //      con el resultado textual. Fallaba ABIERTO.
 //   3. solo normalizaba a mayusculas la letra de unidad, asi que dos rutas
 //      equivalentes de Windows podian no coincidir.
+//   4. la primera version de confinePath lo arreglo pasando las dos rutas a
+//      minusculas, y eso abrio otro hueco. toLowerCase convierte el signo
+//      Kelvin (U+212A) en «k», y el de ohmio y el de angstrom en «ω» y «å»,
+//      pero NTFS los trata como letras distintas: «worktrees» escrito con el
+//      Kelvin en lugar de la k es otra carpeta, hermana de la de verdad, y una
+//      escritura alli pasaba como si fuera dentro del worktree. Lo mismo en una
+//      carpeta que distingue mayusculas. Ademas resolvia con realpathSync, la
+//      version de JS, que conserva las mayusculas y los nombres cortos 8.3 de
+//      la entrada: una raiz escrita con su nombre corto no casaba con un
+//      candidato escrito con el largo, y se rechazaba lo legitimo.
 //
-// Aqui se resuelve el antepasado EXISTENTE mas cercano, se recompone el resto,
-// se compara en minusculas completas en Windows y cualquier error deniega.
+// Aqui se resuelve el antepasado EXISTENTE mas cercano con realpathSync.native
+// (GetFinalPathNameByHandle en Windows: las mayusculas reales del disco y los
+// nombres largos), se recompone el resto, se compara letra a letra, sin pasar a
+// minusculas, y cualquier error deniega. Comparar exacto es correcto por dos
+// razones:
+//
+//   - lo que de verdad esta dentro de la raiz tiene la raiz como antepasado
+//     existente, y el disco da de los dos la misma forma canonica: la del
+//     candidato empieza exactamente por la de la raiz, se escriba como se
+//     escriba;
+//   - la cola que todavia no existe no puede ser otra forma de escribir un
+//     componente que si existe, porque NTFS lo habria encontrado al resolver y
+//     seria parte del antepasado. Si no lo encuentra es que para el disco es
+//     otro nombre, y tratarlo como distinto es lo correcto.
 import { realpathSync, lstatSync } from 'node:fs';
 import { isAbsolute, resolve, sep, parse, relative } from 'node:path';
-import { isWindows } from '../paths.js';
 
 export class PathConfinementError extends Error {
   constructor(
@@ -71,17 +92,27 @@ export interface ConfineOptions {
   candidate: string;
 }
 
-/** true si el nombre del archivo es de los que nunca se exponen */
+/**
+ * true si el nombre del archivo es de los que nunca se exponen.
+ *
+ * aqui si se pasa a minusculas: no decide si una ruta esta dentro, decide si un
+ * nombre esta prohibido, y NTFS abre «.ENV» como «.env». Los nombres de la lista
+ * son ASCII, y lo unico que toLowerCase iguala de mas (el Kelvin con la k)
+ * solo puede rechazar de mas.
+ */
 export function isForbiddenName(name: string): boolean {
   const lower = name.toLowerCase();
   if (FORBIDDEN_NAMES.has(lower)) return true;
   return FORBIDDEN_PATTERNS.some((pattern) => pattern.test(name));
 }
 
-/** normaliza para comparar. en windows el sistema de archivos ignora mayusculas */
+/**
+ * normaliza los separadores para comparar. No pasa a minusculas: las dos rutas
+ * llegan con la forma que da el disco, y toLowerCase igualaria letras que NTFS
+ * distingue (punto 4 de la cabecera)
+ */
 function forCompare(value: string): string {
-  const normalized = value.replace(/[\\/]+/g, sep).replace(new RegExp(`\\${sep}+$`), '');
-  return isWindows ? normalized.toLowerCase() : normalized;
+  return value.replace(/[\\/]+/g, sep).replace(new RegExp(`\\${sep}+$`), '');
 }
 
 /**
@@ -98,7 +129,8 @@ function isMissingComponent(error: unknown): boolean {
 }
 
 /**
- * resuelve el antepasado existente mas cercano con realpath y recompone el resto.
+ * resuelve el antepasado existente mas cercano con realpathSync.native y
+ * recompone el resto.
  *
  * es la pieza que cierra el hueco: para crear un archivo nuevo, el objetivo no
  * existe, pero su carpeta padre si, y es ahi donde puede haber una junction.
@@ -109,7 +141,7 @@ function realpathOfNearestAncestor(target: string): string {
 
   for (;;) {
     try {
-      const real = realpathSync(current);
+      const real = realpathSync.native(current);
       return segments.length === 0 ? real : resolve(real, ...segments.reverse());
     } catch (error) {
       // subir al padre con un componente que no se deja resolver recompondria
@@ -157,8 +189,9 @@ function assertNoReparsePoints(root: string, resolved: string): void {
 /**
  * resuelve una ruta de herramienta dentro de la raiz permitida.
  *
- * devuelve la ruta absoluta ya verificada, o lanza. NUNCA devuelve algo dudoso:
- * ante cualquier error, deniega.
+ * devuelve la ruta absoluta ya verificada, con la forma que da el disco para lo
+ * que ya existe, o lanza. NUNCA devuelve algo dudoso: ante cualquier error,
+ * deniega.
  */
 export function confinePath(options: ConfineOptions): string {
   const { root, candidate } = options;
@@ -215,7 +248,7 @@ export function confinePath(options: ConfineOptions): string {
   let realRoot: string;
   let realTarget: string;
   try {
-    realRoot = realpathSync(root);
+    realRoot = realpathSync.native(root);
     realTarget = realpathOfNearestAncestor(absolute);
   } catch (error) {
     // FALLA CERRADO: si no se puede verificar, no se permite
@@ -227,7 +260,8 @@ export function confinePath(options: ConfineOptions): string {
     );
   }
 
-  // 4. comparacion por segmento, en minusculas completas si es windows
+  // 4. comparacion por segmento y letra a letra, sin pasar a minusculas: las
+  // dos son la forma que da el disco (ver la cabecera)
   const rootCompare = forCompare(realRoot);
   const targetCompare = forCompare(realTarget);
   if (targetCompare !== rootCompare && !targetCompare.startsWith(rootCompare + sep)) {
@@ -237,7 +271,8 @@ export function confinePath(options: ConfineOptions): string {
   // 5. ningun componente puede ser un enlace que salga
   assertNoReparsePoints(realRoot, realTarget);
 
-  // 6. archivos que nunca se exponen, ni para leer
+  // 6. archivos que nunca se exponen, ni para leer. Si el archivo ya existe, el
+  // nombre es el que da el disco, no el que se escribio
   const name = parse(realTarget).base;
   if (isForbiddenName(name)) {
     throw new PathConfinementError(
@@ -246,7 +281,9 @@ export function confinePath(options: ConfineOptions): string {
     );
   }
 
-  // 7. el .git interno solo se toca con las herramientas de git, nunca a mano
+  // 7. el .git interno solo se toca con las herramientas de git, nunca a mano.
+  // En minusculas por lo mismo que los nombres prohibidos: «.GIT» es el mismo
+  // .git, y esto no decide pertenencia
   const relativeToRoot = relative(realRoot, realTarget);
   if (relativeToRoot.split(sep).some((segment) => segment.toLowerCase() === '.git')) {
     throw new PathConfinementError('no se puede acceder al directorio .git', candidate);
