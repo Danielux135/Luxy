@@ -143,7 +143,7 @@ function assertNoReparsePoints(root: string, resolved: string): void {
       // cualquier otro error no se sabe si es un enlace que sale
       if (!isMissingComponent(error)) {
         throw new PathConfinementError(
-          'no se pudo comprobar en el disco si la ruta atraviesa un enlace',
+          'no se pudo comprobar en el disco si la ruta atraviesa un enlace; revisa los permisos y el estado de la ruta antes de reintentar',
           resolved,
         );
       }

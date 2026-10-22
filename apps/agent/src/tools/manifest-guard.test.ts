@@ -21,8 +21,8 @@ import {
  * hace una prueba; asi que se simula aqui. Sin entradas, `readFileSync` y
  * `readdirSync` son los de verdad.
  */
-const lecturasQueFallan = vi.hoisted(() => [] as Array<{ ruta: string; codigo: string }>);
-const listadosQueFallan = vi.hoisted(() => [] as Array<{ ruta: string; codigo: string }>);
+const failingReads = vi.hoisted(() => [] as Array<{ path: string; code: string }>);
+const listadosQueFallan = vi.hoisted(() => [] as Array<{ path: string; code: string }>);
 /**
  * nombres que el listado da como enlace sin serlo, como hace Node con un archivo
  * de OneDrive: lleva un punto de reanalisis, pero lstat lo da por archivo
@@ -45,14 +45,14 @@ vi.mock('node:fs', async (importOriginal) => {
     const absoluta = resolve(ruta);
     return process.platform === 'win32' ? absoluta.toLowerCase() : absoluta;
   };
-  const simula = (fallos: Array<{ ruta: string; codigo: string }>, ruta: unknown): void => {
+  const simula = (fallos: Array<{ path: string; code: string }>, ruta: unknown): void => {
     const fallo =
       typeof ruta === 'string'
-        ? fallos.find((entrada) => comparable(entrada.ruta) === comparable(ruta))
+        ? fallos.find((entrada) => comparable(entrada.path) === comparable(ruta))
         : undefined;
     if (fallo !== undefined) {
-      throw Object.assign(new Error(`${fallo.codigo}: simulado, '${String(ruta)}'`), {
-        code: fallo.codigo,
+      throw Object.assign(new Error(`${fallo.code}: simulado, '${String(ruta)}'`), {
+        code: fallo.code,
       });
     }
   };
@@ -60,7 +60,7 @@ vi.mock('node:fs', async (importOriginal) => {
     ...real,
     default: real,
     readFileSync: (...args: Parameters<typeof real.readFileSync>) => {
-      simula(lecturasQueFallan, args[0]);
+      simula(failingReads, args[0]);
       return real.readFileSync(...args);
     },
     readdirSync: (...args: Parameters<typeof real.readdirSync>) => {
@@ -85,7 +85,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  lecturasQueFallan.length = 0;
+  failingReads.length = 0;
   listadosQueFallan.length = 0;
   puntosDeReanalisis.length = 0;
   rmSync(base, { recursive: true, force: true });
@@ -331,7 +331,7 @@ describe('recorridos que no ven el worktree entero', () => {
   it('bloquea si una carpeta no se deja listar', () => {
     escribe('package.json', '{}');
     escribe('packages/secreta/package.json', '{}');
-    listadosQueFallan.push({ ruta: join(root, 'packages', 'secreta'), codigo: 'EACCES' });
+    listadosQueFallan.push({ path: join(root, 'packages', 'secreta'), code: 'EACCES' });
     const antes = snapshotManifests(root);
     expect(detectManifestChanges(root, antes)).toEqual([
       { file: 'no se deja listar packages/secreta', kind: 'sin revisar' },
@@ -342,35 +342,35 @@ describe('recorridos que no ven el worktree entero', () => {
 describe('manifiestos que no se dejan leer', () => {
   it('bloquea si un manifiesto no se deja leer en ninguna de las dos huellas', () => {
     // su contenido cambia entre las dos huellas y ninguna de ellas lo ve
-    const manifiesto = join(root, 'package.json');
-    writeFileSync(manifiesto, '{"scripts":{"test":"vitest run"}}');
-    lecturasQueFallan.push({ ruta: manifiesto, codigo: 'EACCES' });
-    const antes = snapshotManifests(root);
-    writeFileSync(manifiesto, '{"scripts":{"test":"node otra-cosa.js"}}');
-    expect(detectManifestChanges(root, antes)).toEqual([
+    const manifestPath = join(root, 'package.json');
+    writeFileSync(manifestPath, '{"scripts":{"test":"vitest run"}}');
+    failingReads.push({ path: manifestPath, code: 'EACCES' });
+    const before = snapshotManifests(root);
+    writeFileSync(manifestPath, '{"scripts":{"test":"node otra-cosa.js"}}');
+    expect(detectManifestChanges(root, before)).toEqual([
       { file: 'package.json', kind: 'ilegible' },
     ]);
   });
 
   it('dice ilegible, no borrado, si un manifiesto legible deja de poder leerse', () => {
     // el archivo sigue ahi: «borrado» mandaria a buscar algo que no ha pasado
-    const manifiesto = join(root, 'package.json');
-    writeFileSync(manifiesto, '{}');
-    const antes = snapshotManifests(root);
-    lecturasQueFallan.push({ ruta: manifiesto, codigo: 'EPERM' });
-    expect(detectManifestChanges(root, antes)).toEqual([
+    const manifestPath = join(root, 'package.json');
+    writeFileSync(manifestPath, '{}');
+    const before = snapshotManifests(root);
+    failingReads.push({ path: manifestPath, code: 'EPERM' });
+    expect(detectManifestChanges(root, before)).toEqual([
       { file: 'package.json', kind: 'ilegible' },
     ]);
   });
 
   it('dice ilegible si la huella inicial no pudo leer un manifiesto que luego si se lee', () => {
     // sin la primera lectura no hay con que comparar la segunda
-    const manifiesto = join(root, 'package.json');
-    writeFileSync(manifiesto, '{}');
-    lecturasQueFallan.push({ ruta: manifiesto, codigo: 'EBUSY' });
-    const antes = snapshotManifests(root);
-    lecturasQueFallan.length = 0;
-    expect(detectManifestChanges(root, antes)).toEqual([
+    const manifestPath = join(root, 'package.json');
+    writeFileSync(manifestPath, '{}');
+    failingReads.push({ path: manifestPath, code: 'EBUSY' });
+    const before = snapshotManifests(root);
+    failingReads.length = 0;
+    expect(detectManifestChanges(root, before)).toEqual([
       { file: 'package.json', kind: 'ilegible' },
     ]);
   });
@@ -399,9 +399,9 @@ describe('manifiestos que no se dejan leer', () => {
 
   it('cuenta como creada una carpeta que aparece con nombre de manifiesto', () => {
     // error de lectura real, sin simular: leer una carpeta da EISDIR
-    const antes = snapshotManifests(root);
+    const before = snapshotManifests(root);
     mkdirSync(join(root, 'pyproject.toml'));
-    expect(detectManifestChanges(root, antes)).toEqual([
+    expect(detectManifestChanges(root, before)).toEqual([
       { file: 'pyproject.toml', kind: 'creado' },
     ]);
   });
@@ -409,7 +409,7 @@ describe('manifiestos que no se dejan leer', () => {
   it('no ve cambios si los manifiestos siguen igual', () => {
     writeFileSync(join(root, 'package.json'), '{}');
     writeFileSync(join(root, 'Cargo.toml'), '[package]\n');
-    const antes = snapshotManifests(root);
-    expect(detectManifestChanges(root, antes)).toEqual([]);
+    const before = snapshotManifests(root);
+    expect(detectManifestChanges(root, before)).toEqual([]);
   });
 });

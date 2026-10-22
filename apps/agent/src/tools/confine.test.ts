@@ -17,7 +17,7 @@ import { confinePath, isForbiddenName, PathConfinementError } from './confine.js
  * todo lo que cuelga de ella. Sin entradas, `node:fs` es el de verdad, y las
  * junctions y los archivos de las demas pruebas siguen siendo reales.
  */
-const fallosDeDisco = vi.hoisted(() => ({
+const diskFailures = vi.hoisted(() => ({
   realpath: [] as Array<{ ruta: string; codigo: string }>,
   lstat: [] as Array<{ ruta: string; codigo: string }>,
 }));
@@ -47,13 +47,13 @@ vi.mock('node:fs', async (importOriginal) => {
     default: real,
     realpathSync: Object.assign(
       (...args: Parameters<typeof real.realpathSync>) => {
-        simula(fallosDeDisco.realpath, args[0]);
+        simula(diskFailures.realpath, args[0]);
         return real.realpathSync(...args);
       },
       { native: real.realpathSync.native },
     ),
     lstatSync: (...args: Parameters<typeof real.lstatSync>) => {
-      simula(fallosDeDisco.lstat, args[0]);
+      simula(diskFailures.lstat, args[0]);
       return real.lstatSync(...args);
     },
   };
@@ -77,8 +77,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  fallosDeDisco.realpath.length = 0;
-  fallosDeDisco.lstat.length = 0;
+  diskFailures.realpath.length = 0;
+  diskFailures.lstat.length = 0;
   rmSync(base, { recursive: true, force: true });
 });
 
@@ -156,25 +156,25 @@ describe('trampas de windows', () => {
     // la documentacion de Windows reserva COM¹..COM³ y LPT¹..LPT³ igual que
     // COM1..COM9: se rechazan por lo que promete, no por lo que haga una
     // version concreta al abrirlos
-    const aceptados = ['COM¹', 'com²', 'COM³', 'LPT¹', 'lpt²', 'LPT³', 'LPT².txt'].filter(
-      (nombre) => {
+    const acceptedNames = ['COM¹', 'com²', 'COM³', 'LPT¹', 'lpt²', 'LPT³', 'LPT².txt'].filter(
+      (name) => {
         try {
-          confina(`src/${nombre}`);
+          confina(`src/${name}`);
           return true;
         } catch (error) {
           return !(error instanceof PathConfinementError);
         }
       },
     );
-    expect(aceptados).toEqual([]);
+    expect(acceptedNames).toEqual([]);
   });
 
   it('acepta los nombres que solo se parecen a un dispositivo', () => {
     // la lista de Microsoft («Naming Files, Paths, and Namespaces») reserva COM y
     // LPT seguidos de UN digito del 1 al 9 o de un superindice; con dos ya es un
     // archivo normal, y rechazarlo seria inventarse una regla que Windows no tiene
-    for (const nombre of ['COM1¹', 'LPT9²³', 'COM10', 'lpt10.txt']) {
-      expect(confina(`src/${nombre}`)).toBe(join(root, 'src', nombre));
+    for (const name of ['COM1¹', 'LPT9²³', 'COM10', 'lpt10.txt']) {
+      expect(confina(`src/${name}`)).toBe(join(root, 'src', name));
     }
   });
 
@@ -288,22 +288,22 @@ describe('errores del disco', () => {
   // es un disco que no se deja verificar, y eso deniega
 
   it('deniega si realpath y lstat de un archivo fallan con EACCES', () => {
-    const archivo = join(root, 'src', 'index.ts');
-    fallosDeDisco.realpath.push({ ruta: archivo, codigo: 'EACCES' });
-    fallosDeDisco.lstat.push({ ruta: archivo, codigo: 'EACCES' });
+    const filePath = join(root, 'src', 'index.ts');
+    diskFailures.realpath.push({ ruta: filePath, codigo: 'EACCES' });
+    diskFailures.lstat.push({ ruta: filePath, codigo: 'EACCES' });
     expect(() => confina('src/index.ts')).toThrow(PathConfinementError);
   });
 
   it('deniega si solo realpath falla con EACCES y lstat responde', () => {
     // lstat no ve nada raro; lo que deniega es no haber podido resolver la ruta,
     // porque subir al padre la recompondria por texto
-    fallosDeDisco.realpath.push({ ruta: join(root, 'src', 'index.ts'), codigo: 'EACCES' });
+    diskFailures.realpath.push({ ruta: join(root, 'src', 'index.ts'), codigo: 'EACCES' });
     expect(() => confina('src/index.ts')).toThrow(PathConfinementError);
   });
 
   it('deniega si lstat de un componente falla con EPERM aunque realpath responda', () => {
     // sin lstat no se sabe si ese componente es un enlace que sale
-    fallosDeDisco.lstat.push({ ruta: join(root, 'src'), codigo: 'EPERM' });
+    diskFailures.lstat.push({ ruta: join(root, 'src'), codigo: 'EPERM' });
     expect(() => confina('src/index.ts')).toThrow(PathConfinementError);
   });
 
@@ -316,16 +316,16 @@ describe('errores del disco', () => {
       ctx.skip();
     }
     // el enlace es real y atravesarlo sigue funcionando; solo falla preguntar por el
-    fallosDeDisco.realpath.push({ ruta: join(root, 'puente'), codigo: 'EPERM' });
-    fallosDeDisco.lstat.push({ ruta: join(root, 'puente'), codigo: 'EPERM' });
+    diskFailures.realpath.push({ ruta: join(root, 'puente'), codigo: 'EPERM' });
+    diskFailures.lstat.push({ ruta: join(root, 'puente'), codigo: 'EPERM' });
     expect(() => confina('puente/secreto.txt')).toThrow(PathConfinementError);
   });
 
   it('sigue aceptando ENOTDIR como componente que aun no existe', () => {
     // es lo que da POSIX cuando un archivo hace de carpeta; Windows da ENOENT
-    const nuevo = join(root, 'src', 'nuevo.ts');
-    fallosDeDisco.realpath.push({ ruta: nuevo, codigo: 'ENOTDIR' });
-    fallosDeDisco.lstat.push({ ruta: nuevo, codigo: 'ENOTDIR' });
-    expect(confina('src/nuevo.ts')).toBe(nuevo);
+    const newPath = join(root, 'src', 'nuevo.ts');
+    diskFailures.realpath.push({ ruta: newPath, codigo: 'ENOTDIR' });
+    diskFailures.lstat.push({ ruta: newPath, codigo: 'ENOTDIR' });
+    expect(confina('src/nuevo.ts')).toBe(newPath);
   });
 });
