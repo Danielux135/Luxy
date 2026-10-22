@@ -1,7 +1,17 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync, existsSync, readFileSync } from 'node:fs';
+import {
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+  mkdirSync,
+  existsSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  symlinkSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { didCommandPass, summarizeTests } from './test-runner.js';
 import { EventQueue } from './event-queue.js';
 import {
@@ -607,6 +617,86 @@ describe('worktrees reales', () => {
     const sub = join(original.path, 'src');
     mkdirSync(sub);
     await expect(resumeWorktree(proyecto, sub, worktrees)).rejects.toThrow(GitError);
+  }, 120_000);
+
+  /** salida de git en cualquier carpeta; lanza si git falla */
+  async function runGit(cwd: string, args: string[]): Promise<string> {
+    const r = await runProcess({ executable: 'git', args, cwd, timeoutMs: 60_000 });
+    if (r.exitCode !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`);
+    return r.stdout.trim();
+  }
+
+  /** worktree luxy/x del proyecto registrado fuera de cualquier carpeta segura */
+  async function outsideWorktree(project: string, name: string): Promise<string> {
+    const parent = join(temporal, name);
+    mkdirSync(parent, { recursive: true });
+    const path = join(parent, 'wt-x');
+    await runGit(project, ['worktree', 'add', '-b', 'luxy/x', path, 'HEAD']);
+    return path;
+  }
+
+  it('no reanuda por una junction de la carpeta segura hacia un worktree de Luxy de fuera', async () => {
+    // es del mismo repositorio y esta en una rama luxy/: verifyLuxyWorktree lo
+    // acepta, y solo la carpeta segura puede pararlo antes de que se edite alli
+    const project = await proyectoConCommit('proyecto-junction-base');
+    const base = join(temporal, 'worktrees-junction-base');
+    mkdirSync(base, { recursive: true });
+    const outside = await outsideWorktree(project, 'fuera-junction-base');
+    const linkPath = join(base, 'jx');
+    symlinkSync(outside, linkPath, 'junction');
+    const filesBefore = readdirSync(outside).sort();
+    const headBefore = await runGit(outside, ['rev-parse', 'HEAD']);
+
+    await expect(resumeWorktree(project, linkPath, base)).rejects.toThrow(GitError);
+
+    expect(readdirSync(outside).sort()).toEqual(filesBefore);
+    expect(await runGit(outside, ['rev-parse', 'HEAD'])).toBe(headBefore);
+  }, 120_000);
+
+  it('no reanuda por una junction dentro de un worktree legitimo que lleva fuera', async () => {
+    // un CLI con escritura en su propio worktree puede dejar ahi el enlace
+    const project = await proyectoConCommit('proyecto-junction-dentro');
+    const base = join(temporal, 'worktrees-junction-dentro');
+    const outside = await outsideWorktree(project, 'fuera-junction-dentro');
+    const legit = await createWorktree(project, 'LUX-IN', 'pagina web', base);
+    const linkPath = join(legit.path, 'jn');
+    symlinkSync(outside, linkPath, 'junction');
+
+    await expect(resumeWorktree(project, linkPath, base)).rejects.toThrow(GitError);
+  }, 120_000);
+
+  it('no reanuda por una junction hacia el proyecto cuando es un worktree luxy/ de fuera', async () => {
+    // el proyecto configurado figura en su propia lista de worktrees, asi que
+    // verifyLuxyWorktree tampoco lo distingue de uno creado por Luxy
+    const mainRepository = await proyectoConCommit('repo-principal-enlazado');
+    const project = join(temporal, 'proyecto-enlazado');
+    await runGit(mainRepository, ['worktree', 'add', '-b', 'luxy/proyecto', project, 'HEAD']);
+    const base = join(temporal, 'worktrees-proyecto-enlazado');
+    mkdirSync(base, { recursive: true });
+    const linkPath = join(base, 'jp');
+    symlinkSync(project, linkPath, 'junction');
+
+    await expect(resumeWorktree(project, linkPath, base)).rejects.toThrow(GitError);
+  }, 120_000);
+
+  it('reanuda con la carpeta segura detras de una junction, por el enlace y por la ruta real', async () => {
+    // tener la carpeta segura enlazada es legitimo: se confina contra su ruta
+    // real y se devuelve la ruta sin el enlace, llegue por donde llegue
+    const project = await proyectoConCommit('proyecto-base-enlazada');
+    const realBase = join(temporal, 'base-real');
+    const linkedBase = join(temporal, 'base-enlace');
+    mkdirSync(realBase, { recursive: true });
+    symlinkSync(realBase, linkedBase, 'junction');
+    const original = await createWorktree(project, 'LUX-C', 'pagina web', linkedBase);
+    const realPath = join(realpathSync(realBase), basename(original.path));
+
+    const viaLink = await resumeWorktree(project, original.path, linkedBase);
+    expect(viaLink.branch).toBe(original.branch);
+    expect(viaLink.path).toBe(realPath);
+
+    const viaRealPath = await resumeWorktree(project, realPath, linkedBase);
+    expect(viaRealPath.branch).toBe(original.branch);
+    expect(viaRealPath.path).toBe(realPath);
   }, 120_000);
 });
 

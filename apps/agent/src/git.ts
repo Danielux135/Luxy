@@ -15,6 +15,7 @@ import { join, resolve, sep } from 'node:path';
 import { buildBranchName, isPathInside, containsTraversal } from '@luxy/shared';
 import { runProcess } from './process.js';
 import { isWindows, worktreesDir } from './paths.js';
+import { confinePath } from './tools/confine.js';
 
 export class GitError extends Error {
   constructor(
@@ -255,13 +256,20 @@ export async function resumeWorktree(
   worktreePath: string,
   baseDirectory: string,
 ): Promise<Worktree> {
-  const resolvedWorktree = resolve(worktreePath);
-  const resolvedBase = resolve(baseDirectory);
-  if (
-    containsTraversal(worktreePath) ||
-    !isPathInside(resolvedWorktree, resolvedBase) ||
-    !existsSync(resolvedWorktree)
-  ) {
+  if (containsTraversal(worktreePath)) {
+    throw new GitError('el worktree anterior no esta dentro de la carpeta segura de Luxy');
+  }
+  // comparar el texto de la ruta deja pasar una junction de la base que lleve a
+  // un worktree luxy/ del mismo repositorio fuera de ella, y verifyLuxyWorktree
+  // lo da por bueno. Se confina en el disco, cualquier error deniega, y se
+  // devuelve la ruta real para que el CLI no cruce despues ningun enlace.
+  let real: string;
+  try {
+    real = confinePath({ root: baseDirectory, candidate: worktreePath });
+  } catch {
+    throw new GitError('el worktree anterior no esta dentro de la carpeta segura de Luxy');
+  }
+  if (!existsSync(real)) {
     throw new GitError('el worktree anterior no esta dentro de la carpeta segura de Luxy');
   }
   if (!(await isGitRepository(repositoryPath))) {
@@ -269,7 +277,7 @@ export async function resumeWorktree(
   }
 
   try {
-    return await verifyLuxyWorktree(repositoryPath, resolvedWorktree);
+    return await verifyLuxyWorktree(repositoryPath, real);
   } catch (error) {
     if (!(error instanceof GitError)) throw error;
     throw new GitError(`el worktree anterior no se puede reanudar: ${error.message}`);
