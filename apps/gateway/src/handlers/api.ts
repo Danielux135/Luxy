@@ -424,6 +424,9 @@ export const handleJobComplete = withMachineAuth(async (request, deps, machine, 
       testsPassed: result.testsPassed,
       testsFailed: result.testsFailed,
       durationMs: result.durationMs,
+      // el primer texto, del mismo reloj que `durationMs`: la tarjeta de
+      // Conversaciones enseña los dos juntos y no pueden contradecirse
+      ...(result.firstOutputMs === undefined ? {} : { firstOutputMs: result.firstOutputMs }),
       diffStat: result.diffStat,
       branch: result.branch,
       worktreePath: result.worktreePath,

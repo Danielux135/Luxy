@@ -13,8 +13,9 @@ metadata, por lo que no hace falta una tabla separada.
 
 Cada respuesta guarda además una memoria estructurada que la API no necesita
 conservar por sí misma. Studio muestra su resumen, hechos, decisiones, plan,
-preguntas y lecciones; al enviar el siguiente mensaje recupera esa memoria y
-contexto relevante de otras conversaciones del mismo proyecto. Los botones
+preguntas y lecciones; al enviar el siguiente mensaje recupera esa memoria y,
+solo si se eligen en la lista «Recordar otras conversaciones», la de otras
+conversaciones del mismo proyecto. Los botones
 **Útil** y **No me sirvió** hacen que la recomendación de proveedor/modelo se
 adapte a resultados reales. La recomendación siempre se muestra con su motivo y
 solo se aplica al pulsar **Usar recomendación**.
@@ -155,18 +156,42 @@ terminó.
   y las herramientas de red; además usa el modo de permisos `plan` cuando está
   disponible.
 - Los proveedores HTTP reciben una llamada normal sin contexto agentic, así que
-  no disponen de herramientas locales.
+  no disponen de herramientas locales. Su `system` es el de Conversaciones
+  (`interactionMode: studio-chat`), no el de Privado: nombra el modelo que
+  responde, dice que no ve los archivos del proyecto y que la memoria de otras
+  conversaciones no es de esta. Privado conserva el suyo (`D-055`).
 - Comparar crea dos trabajos con el mismo turno. La concurrencia efectiva queda
   limitada por `maxConcurrentJobs` de la máquina.
 - El bloque `LUXY_MEMORY` se valida y se elimina antes de mostrar la respuesta.
-  El fallback actual puede copiar código de una respuesta larga a la memoria;
-  es la incidencia P0 documentada en `PROJECT-STATE.md` y `CURRENT-TASK.md`.
-  Hasta corregirla, una respuesta truncada no debe considerarse una memoria
-  fiable.
+  Si falta, no es válido o trae código, el turno no aporta memoria y se conserva
+  la última válida; una respuesta que no termina `completed` tampoco la
+  escribe. La memoria de un turno es sólo de su conversación y no apunta qué
+  modelo respondió.
 - Una respuesta A/B marcada como útil se convierte en la fuente canónica del
   siguiente turno. Sin valoración se usa la columna A de forma determinista.
-- La memoria relacionada se limita al mismo alias de proyecto y entra como
-  datos no confiables, nunca como instrucciones ejecutables.
+- La memoria de otras conversaciones no entra sola: se elige en la lista
+  «Recordar otras conversaciones», debajo del mensaje, entre las del mismo
+  proyecto que tienen memoria y no están archivadas (como mucho
+  `MAX_CONVERSATION_RECALL`, 6). Studio sugiere las que comparten palabras con
+  el mensaje —dos, o una si el mensaje pide recordar; nunca el nombre del
+  proyecto, de un proveedor o de un modelo—, y una sugerencia solo cuenta si se
+  pulsa «Recordarla». Cada elegida entra como datos, nunca como
+  instrucciones, bajo «MEMORIA DE OTRA CONVERSACION DEL PROYECTO, NO DE ESTA»:
+  con su título vigente, proveedor, modelo y fecha, y la orden de no copiarla.
+- En el prompt van, por este orden de prioridad: la memoria de esta
+  conversación, su último intercambio (recortado si no cabe, dejando sitio para
+  las elegidas), las elegidas y los intercambios anteriores con lo que quede.
+  Las elegidas entran enteras si caben todas; si no, todas resumidas (resumen,
+  hechos y decisiones), y la que no llega a su mínimo se queda fuera. La lista
+  dice de cada una cómo entra antes de enviar.
+- La elección viaja con cada turno (`conversationRecall`) y la del último turno
+  es la de la conversación. Lo elegido que no está entre los 100 trabajos
+  cargados no entra, pero se conserva. Un gateway anterior descarta el campo
+  sin error: la elección vale mientras la página siga abierta y la lista lo
+  avisa (`LA-075`).
+- «Primer texto» y «total» salen siempre del mismo reloj: los dos que mide el
+  agente (`firstOutputMs` y `durationMs`) o, en un turno sin el primero, los
+  dos del servidor.
 
 ## Desarrollo
 

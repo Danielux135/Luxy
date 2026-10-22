@@ -717,6 +717,71 @@ describe('Luxy Studio API', () => {
     );
   });
 
+  // la memoria de otras conversaciones ya no entra sola: se elige, y la eleccion
+  // tiene que seguir marcada al volver a la conversacion (`CONV-MEMORIA-001`)
+  it('guarda las conversaciones que este turno eligio recordar', async () => {
+    const context = await deps();
+    const recordada = '88888888-8888-4888-8888-888888888888';
+    const response = await handleStudioJobCreate(
+      request({
+        targetMachineId: TARGET_ID,
+        provider: 'deepseek',
+        model: 'DeepSeek-V4-Pro',
+        projectAlias: 'luxy',
+        prompt: 'Usuario:\n¿te acuerdas?\n\nAsistente:',
+        mode: 'conversation',
+        conversationId: '55555555-5555-4555-8555-555555555555',
+        conversationTurnId: '66666666-6666-4666-8666-666666666666',
+        conversationTitle: 'Hola',
+        conversationUserMessage: '¿te acuerdas?',
+        conversationRecall: [recordada],
+      }),
+      context,
+    );
+
+    expect(response.status).toBe(201);
+    expect(context.repo.createJob).toHaveBeenCalledWith(
+      expect.objectContaining({
+        metadata: expect.objectContaining({ conversationRecall: [recordada] }),
+      }),
+    );
+  });
+
+  it('rechaza recordar la propia conversacion o recordar fuera de una conversacion', async () => {
+    const context = await deps();
+    const propia = await handleStudioJobCreate(
+      request({
+        targetMachineId: TARGET_ID,
+        provider: 'deepseek',
+        model: 'DeepSeek-V4-Pro',
+        projectAlias: 'luxy',
+        prompt: 'Usuario:\nhola\n\nAsistente:',
+        mode: 'conversation',
+        conversationId: '55555555-5555-4555-8555-555555555555',
+        conversationTurnId: '66666666-6666-4666-8666-666666666666',
+        conversationTitle: 'Hola',
+        conversationUserMessage: 'hola',
+        conversationRecall: ['55555555-5555-4555-8555-555555555555'],
+      }),
+      context,
+    );
+    const tarea = await handleStudioJobCreate(
+      request({
+        targetMachineId: TARGET_ID,
+        provider: 'deepseek',
+        model: 'DeepSeek-V4-Pro',
+        projectAlias: 'luxy',
+        prompt: 'revisa el proyecto',
+        conversationRecall: ['88888888-8888-4888-8888-888888888888'],
+      }),
+      context,
+    );
+
+    expect(propia.status).toBe(422);
+    expect(tarea.status).toBe(422);
+    expect(context.repo.createJob).not.toHaveBeenCalled();
+  });
+
   it('un turno normal no arrastra el enlace de continuacion', async () => {
     const context = await deps();
     await handleStudioJobCreate(
@@ -739,6 +804,34 @@ describe('Luxy Studio API', () => {
       context.repo.createJob as unknown as { mock: { calls: [{ metadata: object }][] } }
     ).mock.calls[0]!;
     expect(metadata).not.toHaveProperty('continuesJobId');
+    // y sin elegir nada no se guarda ninguna eleccion
+    expect(metadata).not.toHaveProperty('conversationRecall');
+  });
+
+  it('una eleccion vacia tampoco se guarda', async () => {
+    const context = await deps();
+    const response = await handleStudioJobCreate(
+      request({
+        targetMachineId: TARGET_ID,
+        provider: 'deepseek',
+        model: 'DeepSeek-V4-Pro',
+        projectAlias: 'luxy',
+        prompt: 'Usuario:\nhola\n\nAsistente:',
+        mode: 'conversation',
+        conversationId: '55555555-5555-4555-8555-555555555555',
+        conversationTurnId: '66666666-6666-4666-8666-666666666666',
+        conversationTitle: 'Hola',
+        conversationUserMessage: 'hola',
+        conversationRecall: [],
+      }),
+      context,
+    );
+
+    expect(response.status).toBe(201);
+    const [{ metadata }] = (
+      context.repo.createJob as unknown as { mock: { calls: [{ metadata: object }][] } }
+    ).mock.calls[0]!;
+    expect(metadata).not.toHaveProperty('conversationRecall');
   });
 
   it('rechaza el proveedor pedido en vez de sustituirlo', async () => {

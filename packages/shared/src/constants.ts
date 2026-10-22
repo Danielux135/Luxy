@@ -15,6 +15,10 @@ export const TELEGRAM_MAX_MESSAGE_LENGTH = 4096;
 // limite de longitud del prompt aceptado desde telegram
 export const MAX_PROMPT_LENGTH = 8000;
 
+// conversaciones que una conversacion de Studio puede elegir recordar. Con el
+// prompt en MAX_PROMPT_LENGTH, mas de seis no dejarian sitio ni al resumen
+export const MAX_CONVERSATION_RECALL = 6;
+
 // segundos sin heartbeat tras los que una maquina se considera desconectada
 export const DEFAULT_MACHINE_OFFLINE_SECONDS = 45;
 

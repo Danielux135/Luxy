@@ -770,6 +770,153 @@ describe('HttpApiProvider', () => {
     expect(body?.messages[0]?.content).not.toContain('directivas de personaje');
   });
 
+  // POR QUE EXISTE: la pagina Conversaciones usaba el system de Privado, que
+  // llama canon a toda memoria marcada como DATOS y no dice que modelo responde.
+  // Con la memoria de una conversacion con Claude delante, minimax-m3.1-flash
+  // contesto «¡Hola, Eira! Soy Claude» a un «¿Hola?» (2026-10-21).
+  it('Conversaciones dice que modelo responde y no es el system de Privado', async () => {
+    let sentBody: unknown = null;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      sentBody = JSON.parse(String(init?.body)) as unknown;
+      return new Response(
+        JSON.stringify({
+          choices: [{ message: { content: 'hola' }, finish_reason: 'stop' }],
+          usage: { prompt_tokens: 10, completion_tokens: 2 },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    });
+
+    // un proveedor de familia lleva como `displayName` el nombre del modelo
+    // PREDETERMINADO: nombrarlo como «conexion» daba a este otro nombre de modelo
+    const provider = new HttpApiProvider(
+      { ...config, displayName: 'MiniMax M3', enabled: true, supportsStreaming: false },
+      'una-clave',
+    );
+    const result = await provider.run({
+      prompt: '¿Hola?',
+      workingDirectory: 'C:/wt',
+      timeoutMs: 1000,
+      signal: new AbortController().signal,
+      readOnly: true,
+      interactionMode: 'studio-chat',
+      model: 'minimax-m3.1-flash',
+      onEvent: () => undefined,
+    });
+
+    const body = sentBody as { messages: Array<{ role: string; content: string }> } | null;
+    const system = body?.messages[0]?.content ?? '';
+    expect(result.ok).toBe(true);
+    expect(body?.messages[0]?.role).toBe('system');
+    expect(system).toContain('Eres el modelo minimax-m3.1-flash.');
+    expect(system).not.toContain('MiniMax M3');
+    expect(system).toContain('No te presentes como otro modelo');
+    // no ve el proyecto, y lo que pide el usuario manda
+    expect(system).toContain('No ves los archivos del proyecto ni tienes herramientas');
+    expect(system).toContain('El mensaje nuevo del usuario es lo que respondes');
+    expect(system).toContain('si no te dice su nombre en esta conversacion, no le pongas uno');
+    expect(system).toContain('La memoria de OTRAS conversaciones del proyecto es de aquellas');
+    expect(system).toContain('Luxy es el nombre del programa');
+    // nada de Privado: ni roleplay, ni canon, ni personaje
+    expect(system).not.toContain('conversacion privada');
+    expect(system).not.toContain('canon');
+    expect(system).not.toContain('directivas de personaje');
+    expect(system).not.toContain('asistente tecnico');
+  });
+
+  // el «primer texto» de la tarjeta es la primera palabra: esperar a 400
+  // caracteres lo retrasaba lo que tardara el modelo en escribirlos
+  it('publica la primera palabra en cuanto llega y despues cada 400', async () => {
+    const largo = 'x'.repeat(450);
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          new TextEncoder().encode(
+            [
+              'data: {"choices":[{"delta":{"content":"Hola"}}]}',
+              `data: {"choices":[{"delta":{"content":"${largo}"}}]}`,
+              'data: {"choices":[{"delta":{"content":" fin"},"finish_reason":"stop"}]}',
+              'data: [DONE]',
+            ].join('\n') + '\n',
+          ),
+        );
+        controller.close();
+      },
+    });
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }),
+    );
+
+    const provider = new HttpApiProvider(
+      { ...config, enabled: true, supportsStreaming: true },
+      'una-clave',
+    );
+    const texts: string[] = [];
+    const result = await provider.run({
+      prompt: 'saludame',
+      workingDirectory: 'C:/wt',
+      timeoutMs: 5000,
+      signal: new AbortController().signal,
+      readOnly: true,
+      onEvent: (event) => {
+        if (event.type === 'text') texts.push(event.message);
+      },
+    });
+
+    expect(result.ok).toBe(true);
+    expect(texts[0]).toBe('Hola');
+    expect(texts[1]).toBe(`Hola${largo}`);
+    expect(texts.at(-1)).toBe(`Hola${largo} fin`);
+    expect(texts).toHaveLength(3);
+  });
+
+  // tras el razonamiento muchos servidores abren el texto con "\n\n", y un «<»
+  // suelto puede ser media marca de memoria: el agente descarta los dos, asi que
+  // gastar en ellos la primera publicacion devolvia la espera a los 400
+  it.each([
+    ['un salto de linea', '\\n\\n'],
+    ['un «<» suelto', '<'],
+  ])('la primera palabra es texto que se ve, no %s', async (_caso, primero) => {
+    const largo = 'x'.repeat(450);
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          new TextEncoder().encode(
+            [
+              `data: {"choices":[{"delta":{"content":"${primero}"}}]}`,
+              'data: {"choices":[{"delta":{"content":"Hola"}}]}',
+              `data: {"choices":[{"delta":{"content":"${largo}"},"finish_reason":"stop"}]}`,
+              'data: [DONE]',
+            ].join('\n') + '\n',
+          ),
+        );
+        controller.close();
+      },
+    });
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }),
+    );
+
+    const provider = new HttpApiProvider(
+      { ...config, enabled: true, supportsStreaming: true },
+      'una-clave',
+    );
+    const texts: string[] = [];
+    await provider.run({
+      prompt: 'saludame',
+      workingDirectory: 'C:/wt',
+      timeoutMs: 5000,
+      signal: new AbortController().signal,
+      readOnly: true,
+      onEvent: (event) => {
+        if (event.type === 'text') texts.push(event.message);
+      },
+    });
+
+    const inicio = primero === '<' ? '<' : '\n\n';
+    expect(texts[0]).toBe(`${inicio}Hola`);
+  });
+
   it('no esta disponible sin clave', async () => {
     const provider = new HttpApiProvider({ ...config, enabled: true }, undefined);
     expect((await provider.detect()).available).toBe(false);

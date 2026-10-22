@@ -130,6 +130,189 @@
 - Estado nuevo: `F42-HERRAMIENTAS-HTTP-001` `blocked` (unir y `LA-073`).
 - Siguiente paso exacto: unir con la rama de A y `LA-073`.
 
+### 2026-10-21 — Claude — `CONV-MEMORIA-001.7`: commit y rebase; `main`, todavía no
+
+- Autorización de Daniel: «commit the branch as Danielux135 and merge it into
+  main when the Codex review has no lot in progress».
+- Hecho: commit del trabajo como `Danielux135` (autor y committer
+  comprobados, sin `Co-Authored-By`) y rebase sobre `fe575c6`, sin
+  conflictos; `npm run check` en verde sobre el resultado (`TEST-RESULTS.md`).
+- No hecho: avanzar `main`. La revisión de Codex no tiene ningún lote a
+  medias, pero otra sesión («MiniMax se queda en el plan y no ejecuta nada»,
+  sobre `LUX-M9ER`) escribe en `main`, con `job-runner.ts`,
+  `http-provider.ts`, `types.ts` y `Studio.tsx` sin commitear y tres archivos
+  nuevos. Tres de esos los toca también esta rama: `git merge --ff-only` se
+  negaría y, aunque no, pisaría su trabajo a medias.
+- Estado nuevo: `blocked` hasta que `main` quede limpio.
+- Siguiente paso exacto: el de `CURRENT-TASK.md`.
+
+### 2026-10-21 — Claude — `CONV-MEMORIA-001.5`: `D-114`, `CLAUDE.md` y `AGENTS.md`
+
+- Estado anterior: el texto propuesto a Daniel en la conversación, sin
+  escribir.
+- Objetivo: escribirlo tal como se le enseñó. Daniel: «Sí, escribe D-113 y las
+  líneas de CLAUDE.md y AGENTS.md tal como me las has enseñado».
+- Archivos modificados: `DECISIONS.md` (`D-114`, al final, con la línea de su
+  aprobación como en `D-112`), `CLAUDE.md` (la frase de lo que combina Studio,
+  y el `system` de Conversaciones), `AGENTS.md` (un párrafo detrás del de
+  `D-055`), `CURRENT-TASK.md`.
+- Comandos: `docs.test.ts` a solas, 66 de 66; finales de línea CRLF y ningún
+  carácter combinante en los tres archivos.
+- Decisiones: `D-114`. `main` no tenía ninguna `D-114` el 21/10 (último
+  commit `fe575c6`).
+- Estado nuevo: `CONV-MEMORIA-001.5` `done`; el bloque, `blocked` a la espera
+  de la autorización para commitear y unir a `main`.
+- Siguiente paso exacto: el de `CURRENT-TASK.md`.
+
+### 2026-10-21 — Claude — `CONV-MEMORIA-001.6`: elegir de una lista qué conversaciones recordar
+
+- Estado anterior: tras la entrada de abajo, la memoria de otras
+  conversaciones seguía entrando sola (las dos más recientes, ya dichas como
+  ajenas), a la espera de que Daniel decidiera.
+- Objetivo, en palabras de Daniel: primero «Ponla detrás de una casilla
+  apagada por defecto, como D-105», y enseguida «¿No podríamos programar algo
+  que consulte y use la memoria disponible dependiendo de lo que le pidamos, o
+  una manera de que si queremos que recuerde una, dos o más conversaciones, las
+  podamos elegir de una lista?». Se le comparó: elegir solo por palabras ya
+  falló con «¿Hola?»; una llamada extra cuesta en cada turno; una herramienta
+  de búsqueda no la tienen las conexiones HTTP aquí. Eligió: «Construye la
+  lista para elegir conversaciones, con sugerencias que yo acepto o no». La
+  casilla no se llegó a escribir.
+- Archivos modificados: `packages/shared/src/constants.ts`
+  (`MAX_CONVERSATION_RECALL`), `packages/shared/src/schemas.ts`
+  (`conversationRecall` en `studioJobCreateRequestSchema`),
+  `apps/gateway/src/handlers/studio.ts`,
+  `apps/desktop/src/renderer/conversation.ts` (`recallCandidates`,
+  `storedConversationRecall`, `recallToStore`, `suggestRecall`,
+  `composeConversationPrompt`), `apps/desktop/src/renderer/useConversations.ts`,
+  `apps/desktop/src/renderer/pages/Conversations.tsx` (`RecallPicker`),
+  `apps/desktop/src/renderer/styles.css`; pruebas en `conversation.test.ts`,
+  `studio.test.ts` y `packages/shared/src/studio-conversation.test.ts`;
+  `docs/DESKTOP.md`, `docs/ARCHITECTURE.md`, `LOCAL-ACTIONS.md` (`LA-075`,
+  `LA-076`) y los de continuidad.
+- Resultado real: lo descrito en `CURRENT-TASK.md`, paso 6. Se quitó el
+  camino automático (`projectMemorySnapshots`, `memoryRelevance`).
+- Revisión: cuatro revisores y un verificador por hallazgo: 19 hallazgos, todos
+  reales, 2 importantes. Los turnos viejos se comían el sitio de las elegidas
+  (en una charla normal salían «no cabe»), y la elección se borraba sola si la
+  elegida quedaba fuera de los 100 trabajos cargados o si el compositor estaba
+  en otro proyecto. Los menores: el reparto resumido decidía con tamaños
+  teóricos; la elección solo duraba mientras la página siguiera abierta con el
+  gateway viejo; los textos prometían de más; los rechazos se olvidaban al
+  enviar el primer turno; se podía cambiar la lista mientras se enviaba; y las
+  sugerencias contaban el nombre del proyecto y los de los modelos, no
+  entendían «¿te acuerdas…?», ni el plural, ni las siglas. Todos corregidos.
+- Incidente de herramienta: en `conversation.ts` el editor dejó los «» y el ¿
+  de varios comentarios como secuencias de escape literales (barra invertida,
+  «u» y el código) cuando la misma edición llevaba una expresión regular con
+  esas secuencias. Se corrigió con un script que construye la barra desde su
+  código (31 cambios, solo en comentarios) y se comprobó con `grep`.
+- Pruebas: las nuevas se vieron rojas con el código anterior o con una
+  mutación de cada arreglo (8 mutaciones; la del reparto a partes iguales no
+  la cazaba ninguna prueba hasta que se exigió que las dos resumidas entraran
+  enteras). Detalle en `TEST-RESULTS.md`.
+- Decisiones: ninguna escrita. El texto de `D-114` cambia para recoger la
+  lista y se le vuelve a enseñar a Daniel.
+- Riesgos o límites: nada visto en Luxy; la elección solo se guarda con el
+  gateway desplegado (`LA-075`); las sugerencias son heurística de palabras y
+  pueden fallar en los dos sentidos, pero nunca meten nada sin «Recordarla».
+- Estado nuevo: `CONV-MEMORIA-001.6` `done`; el bloque sigue `blocked` por el
+  paso 5.
+- Siguiente paso exacto: el de `CURRENT-TASK.md`.
+
+### 2026-10-21 — Claude — `CONV-MEMORIA-001`: Conversaciones, la memoria de otra conversación, la identidad del modelo y los tiempos de la tarjeta
+
+- Estado anterior: Daniel probó Ollama (`minimax-m3.1-flash`) en
+  Conversaciones. A «¿Hola?», en una conversación nueva del proyecto
+  `luxy-test`, contestó «¡Hola, Eira! 👋 Soy Claude…» con la memoria de otra
+  conversación de la mañana, con Claude. Su memoria copió hechos de aquella y
+  llamó Eira a quien le escribía; el resumen salió con palabras pegadas. La
+  tarjeta dijo «primer texto 29 s · total 22 s». Pidió saber si la memoria
+  entre conversaciones era un plan nuestro y corregir el resto.
+- Dónde: worktree aparte `%USERPROFILE%\.claude\worktrees\luxy-conversaciones-memoria`,
+  rama `luxy/conversaciones-memoria-001` desde `aba8ae3`, con `npm install`
+  propio. La sesión de `REV-CODEX-001` escribía en `main` (lote L6 de
+  `agent-03`) y sólo una IA escribe en un worktree a la vez. Nada tocado en
+  `main`.
+- Hipótesis o causa demostrada (observado en código y en `luxy.log`, líneas
+  3258-3266; cinco lectores y un verificador adversario por causa):
+  1. La memoria entre conversaciones la construyó «ChatGPT Work»
+     (`MEMORY-001`, en el historial consolidado) y entró en `9012eda`. Está
+     descrita como diseño, sin decisión `D-` ni petición de Daniel, y el
+     código nunca tuvo umbral de relevancia: entran las dos más recientes del
+     proyecto. A «¿Hola?» le llegaron ~1.970 caracteres de la memoria de
+     Claude (`promptChars` 3.437 menos 1.434 fijos y el mensaje).
+  2. En las conexiones HTTP, Conversaciones usaba el `system` de Privado
+     (`interactionMode: conversation` para todo trabajo de Studio de tipo
+     conversación, desde `0f456a9`), que llama canon a lo marcado DATOS; y
+     nada nombraba el modelo.
+  3. La instrucción de memoria no decía de qué conversación es la «memoria
+     anterior»; en el primer turno la única delante era la ajena.
+  4. La tarjeta: «primer texto» = hora de Postgres del primer evento menos el
+     arranque del Worker; «total» = lo que mide el agente. Dos relojes; en
+     `LUX-U9NX` hubo 9,25 s entre el final de la llamada y el cierre.
+  5. `EventQueue.flush()` devolvía `true` al instante con una entrega en
+     marcha: el vaciado previo al cierre podía no vaciar.
+  6. El resumen roto queda como **hipótesis** (el modelo): ningún paso de Luxy
+     toca el interior del texto y los hechos del mismo bloque salieron
+     limpios, pero la única copia está en Supabase y no se ha leído.
+- Archivos modificados: `packages/shared/src/types.ts`,
+  `packages/shared/src/schemas.ts`, `apps/agent/src/job-runner.ts`,
+  `apps/agent/src/providers/http-provider.ts`, `apps/agent/src/event-queue.ts`,
+  `apps/agent/src/agent.ts`, `apps/gateway/src/handlers/api.ts`,
+  `apps/desktop/src/renderer/conversation.ts`,
+  `apps/desktop/src/renderer/pages/Conversations.tsx`; pruebas en
+  `conversation.test.ts`, `conversation-job.test.ts`, `providers.test.ts`,
+  `final-outcome.test.ts` y la nueva `apps/agent/src/event-queue.test.ts`;
+  documentos `docs/DESKTOP.md`, `docs/ARCHITECTURE.md`, `docs/PROVIDERS.md` y
+  los de continuidad.
+- Resultado real:
+  - `interactionModeFor`: `studio-chat` para Conversaciones; Privado y sus
+    turnos técnicos siguen en `conversation`, con su envoltorio y su `system`
+    byte a byte (prueba). El `system` nuevo nombra el modelo, no la conexión;
+    dice que no ve el proyecto, que el mensaje del usuario es lo que responde
+    y que la memoria de otras conversaciones no es de esta.
+  - La memoria ajena va como «MEMORIA DE OTRA CONVERSACION DEL PROYECTO, NO DE
+    ESTA», con título vigente, proveedor, modelo, fecha local y la orden de no
+    copiarla; delante en el texto, detrás en el reparto (memoria propia,
+    turnos y sólo después la ajena, con un mínimo de 600 caracteres); el
+    último intercambio entra recortado si no cabe; una conversación archivada
+    no presta la suya. Todo bloque se corta con `clipAtWord`.
+  - El envoltorio de Conversaciones dice que la memoria que se escribe es sólo
+    de esa conversación y que no apunte qué modelo es.
+  - `firstOutputMs`: el agente lo mide con el reloj de `durationMs`, ahora
+    monótono (`performance.now()`), lo manda al completar y el gateway lo
+    guarda. La tarjeta usa `conversationCardTiming`: el par del agente o el
+    del servidor entero, nunca mezclados; el directo resta la recogida del
+    agente, no el arranque del Worker. Retirado de las cancelaciones: Studio
+    cierra el trabajo antes de que el agente avise.
+  - El proveedor HTTP publica la primera palabra visible al llegar (no un
+    "\n\n" ni media marca de memoria) y después cada 400. En Conversaciones,
+    las señales de herramienta del CLI van como `phase`.
+  - `flush()` espera a la entrega en curso y envía lo que llegó mientras
+    tanto; si falló, no encadena reintentos, y el cierre del trabajo llama
+    una segunda vez.
+- Revisión: cinco revisores y un verificador por hallazgo. 18 hallazgos, 17
+  reales (2 importantes: la «conexión» de un proveedor de familia era el
+  nombre del modelo predeterminado, y el último intercambio que no cabía
+  entero cedía su sitio a la memoria ajena) y uno descartado. Todos
+  corregidos.
+- Pruebas: cada prueba nueva se vio roja con el código anterior (primera
+  tanda: 4 del agente y 3 de Studio; tras la revisión: 9) y verde con el
+  nuevo. Detalle en `TEST-RESULTS.md`.
+- Decisiones: `D-114` propuesta a Daniel, **no escrita**. Las líneas de
+  `CLAUDE.md` y `AGENTS.md`, igual.
+- Riesgos o límites: nada visto en Luxy ni con el modelo real; el gateway sin
+  desplegar descarta `firstOutputMs` sin error y la tarjeta enseña el par del
+  servidor; la memoria ya contaminada de la conversación de MiniMax sigue ahí
+  hasta archivarla; el resumen roto no se valida (decide Daniel si se rechaza
+  una memoria con palabras pegadas, que afectaría también a Privado).
+- Estado nuevo: `blocked` (pasos 5 y 6 de Daniel); código sin commitear en la
+  rama.
+- Siguiente paso exacto: con el sí de Daniel, escribir `D-114`, `CLAUDE.md` y
+  `AGENTS.md`, commitear como `Danielux135`, unir a `main` (renumerando
+  `LA-075`/`LA-076`/`D-114` si choca) y seguir con `LA-075` y `LA-076`.
+
 ### 2026-10-21 — Claude — `PROVEEDORES-007.1`: la API de Anthropic, sólo con los créditos de Max (`D-112`)
 
 - Estado anterior: la API de Anthropic, prohibida del todo. Motivo escrito en

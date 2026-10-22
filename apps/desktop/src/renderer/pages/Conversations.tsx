@@ -1,6 +1,6 @@
 // Conversaciones: chat persistente y comparacion de dos modelos sobre trabajos reales.
-import { useEffect, useMemo, useState, type JSX } from 'react';
-import { describeArtifactSize } from '@luxy/shared';
+import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
+import { MAX_CONVERSATION_RECALL, describeArtifactSize } from '@luxy/shared';
 import type {
   JobStatus,
   ModelDefinition,
@@ -16,7 +16,8 @@ import {
   conversationDocumentOf,
   conversationFeedbackOf,
   conversationOutcomeView,
-  conversationTiming,
+  composeConversationPrompt,
+  conversationCardTiming,
   continuationMessageFor,
   type ConversationDocument,
   formatConversationCount,
@@ -26,9 +27,13 @@ import {
   isConversationRunning,
   latestConversationMemory,
   liveConversationPreview,
-  localFirstTokenMs,
+  recallCandidates,
   recommendConversationTarget,
+  suggestRecall,
+  RECALL_FORM_LABELS,
   type LocalJobStream,
+  type RecallCandidate,
+  type RecallPlanEntry,
 } from '../conversation.js';
 import { useConversations } from '../useConversations.js';
 import { modelsForProvider } from '../../shared/model-selection.js';
@@ -148,7 +153,7 @@ function ResponseCard({
   onContinue: (job: StudioJob) => void;
 }): JSX.Element {
   const events = detail?.events ?? [];
-  const timing = conversationTiming(detail?.job ?? job, events);
+  const timing = conversationCardTiming(detail?.job ?? job, events, stream);
   // el texto que publica el agente local llega antes y sin pasar por la red;
   // el de los eventos guardados es el respaldo y el de otra maquina
   const preview = stream?.text.trim() || liveConversationPreview(events);
@@ -178,8 +183,8 @@ function ResponseCard({
             {current.model === null ? '' : ` / ${current.model}`}
           </div>
           <div className="list__meta mono">
-            primer texto {formatDuration(timing.firstTokenMs ?? localFirstTokenMs(current, stream))}{' '}
-            · total {formatDuration(outcome?.durationMs ?? timing.durationMs)}
+            primer texto {formatDuration(timing.firstTextMs)} · total{' '}
+            {formatDuration(timing.totalMs)}
             {outcome?.tokens != null &&
               ` · tokens ${outcome.tokens.input}/${outcome.tokens.output}`}
           </div>
@@ -260,6 +265,156 @@ function ResponseCard({
   );
 }
 
+/**
+ * que otras conversaciones recuerda esta: una lista para elegirlas y las
+ * sugerencias de las que parecen hablar de lo mismo.
+ *
+ * Nada entra solo: antes entraban las dos mas recientes del proyecto en cada
+ * turno, y a un «¿Hola?» un modelo contesto con la memoria de otra
+ * (`CONV-MEMORIA-001`). Debajo de cada elegida se dice como entra, con el
+ * mismo calculo que el envio.
+ */
+function RecallPicker({
+  candidates,
+  selected,
+  unloaded,
+  plan,
+  suggestions,
+  warning,
+  disabled,
+  onChange,
+  onDismiss,
+}: {
+  candidates: RecallCandidate[];
+  selected: string[];
+  /** elegidas que no estan entre las cargadas: no entran, pero siguen elegidas */
+  unloaded: string[];
+  plan: RecallPlanEntry[];
+  suggestions: RecallCandidate[];
+  warning: string | null;
+  /** mientras se envia: un cambio hecho ahora lo pisaria el envio */
+  disabled: boolean;
+  onChange: (conversationIds: string[]) => void;
+  onDismiss: (conversationId: string) => void;
+}): JSX.Element {
+  // se guarda en el orden de la lista, que es el que siguen en el prompt, y
+  // conserva las que no estan cargadas: marcar otra no puede borrarlas
+  const toggle = (conversationId: string): void => {
+    const next = selected.includes(conversationId)
+      ? selected.filter((id) => id !== conversationId)
+      : [...selected, conversationId];
+    onChange([
+      ...candidates.map((candidate) => candidate.conversationId).filter((id) => next.includes(id)),
+      ...unloaded,
+    ]);
+  };
+  const chosenCount = selected.length + unloaded.length;
+  const full = chosenCount >= MAX_CONVERSATION_RECALL;
+  const entering = plan.filter((entry) => entry.form !== 'omitted');
+  const left = plan.filter((entry) => entry.form === 'omitted');
+
+  return (
+    <div className="conversation-recall">
+      {warning !== null && <Notice tone="warn">{warning}</Notice>}
+      {suggestions.map((candidate) => (
+        <div className="conversation-recall__suggestion" key={candidate.conversationId}>
+          <span>¿Recordar «{candidate.title}»? Parece que hablas de lo mismo.</span>
+          <button
+            className="btn btn--quiet"
+            disabled={disabled || full}
+            onClick={() => toggle(candidate.conversationId)}
+          >
+            Recordarla
+          </button>
+          <button
+            className="btn btn--quiet"
+            disabled={disabled}
+            onClick={() => onDismiss(candidate.conversationId)}
+          >
+            No
+          </button>
+        </div>
+      ))}
+      {entering.length > 0 && (
+        <p className="list__meta">
+          Recordará:{' '}
+          {entering
+            .map((entry) => `«${entry.title}» (${RECALL_FORM_LABELS[entry.form]})`)
+            .join(' · ')}
+        </p>
+      )}
+      {left.length > 0 && (
+        <p className="list__meta">
+          No caben en este envío: {left.map((entry) => `«${entry.title}»`).join(' · ')}
+        </p>
+      )}
+      {unloaded.length > 0 && (
+        <p className="list__meta">
+          {unloaded.length === 1
+            ? 'Una elegida no está entre las conversaciones cargadas'
+            : `${unloaded.length} elegidas no están entre las conversaciones cargadas`}
+          : no entran en este envío, pero siguen elegidas.{' '}
+          <button
+            className="btn btn--quiet"
+            disabled={disabled}
+            onClick={() =>
+              onChange(
+                candidates
+                  .map((candidate) => candidate.conversationId)
+                  .filter((id) => selected.includes(id)),
+              )
+            }
+          >
+            Olvidarlas
+          </button>
+        </p>
+      )}
+      <details className="conversation-recall__list">
+        <summary>
+          Recordar otras conversaciones
+          {chosenCount > 0 ? ` · ${chosenCount} elegida${chosenCount === 1 ? '' : 's'}` : ''}
+        </summary>
+        {candidates.length === 0 ? (
+          <p className="list__meta">
+            Entre las conversaciones cargadas no hay otra de este proyecto con memoria.
+          </p>
+        ) : (
+          <ul className="conversation-recall__options">
+            {candidates.map((candidate) => {
+              const checked = selected.includes(candidate.conversationId);
+              const form = plan.find(
+                (entry) => entry.conversationId === candidate.conversationId,
+              )?.form;
+              return (
+                <li key={candidate.conversationId}>
+                  <label className="conversation-recall__option">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      disabled={disabled || (!checked && full)}
+                      onChange={() => toggle(candidate.conversationId)}
+                    />
+                    <span>
+                      «{candidate.title}» · {candidate.origin} · {candidate.day}
+                      {form === undefined ? '' : ` · ${RECALL_FORM_LABELS[form]}`}
+                    </span>
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <p className="list__meta">
+          Solo se manda lo que marques, marcado como memoria de otra conversación: al modelo se le
+          dice que no pasó en esta y que no la copie a la suya. Como mucho {MAX_CONVERSATION_RECALL}
+          . Si no caben enteras van resumidas, y las que no caben ni así se quedan fuera: lo dice
+          cada una antes de enviar.
+        </p>
+      </details>
+    </div>
+  );
+}
+
 export function ConversationsPage({
   summary,
   projectScope = null,
@@ -302,6 +457,22 @@ export function ConversationsPage({
     setEditingTitle(false);
   }, [conversations.selected?.id, conversations.selected?.title]);
 
+  // sin proyecto fijado, el compositor se iba a otro proyecto que el de la
+  // conversacion abierta: su turno se archivaba alli y la lista de recordar
+  // ofrecia conversaciones ajenas y escondia lo que esta habia elegido. Se
+  // alinea al abrirla, y solo entonces: si despues se cambia a mano, manda lo
+  // elegido a mano
+  const selectedProject = conversations.selected?.jobs.at(-1)?.projectAlias ?? null;
+  const machineProjects = machine?.projects;
+  const alignedFor = useRef<string | null>(null);
+  useEffect(() => {
+    const id = conversations.selected?.id ?? null;
+    if (projectScope !== null || id === null || selectedProject === null) return;
+    if (alignedFor.current === id || !(machineProjects ?? []).includes(selectedProject)) return;
+    alignedFor.current = id;
+    setProjectAlias(selectedProject);
+  }, [conversations.selected?.id, machineProjects, projectScope, selectedProject, setProjectAlias]);
+
   const visibleConversations = useMemo(
     () => filterConversationLibrary(conversations.conversations, historyQuery, showArchived),
     [conversations.conversations, historyQuery, showArchived],
@@ -322,6 +493,57 @@ export function ConversationsPage({
   const recommendation = useMemo(
     () => recommendConversationTarget(conversations.history, providers, projectAlias, message),
     [conversations.history, message, projectAlias, providers],
+  );
+  // lo que se puede recordar sale del proyecto del envio, que es el que usa el
+  // prompt. De lo elegido, lo que esta cargado pero ya no se ofrece (archivada,
+  // otro proyecto, sin memoria) se deja; lo que no esta cargado, fuera de los
+  // 100 trabajos que se piden, no entra pero se conserva y se dice
+  const projectHistory = useMemo(
+    () => conversations.history.filter((job) => job.projectAlias === projectAlias),
+    [conversations.history, projectAlias],
+  );
+  const recallOptions = useMemo(
+    () => recallCandidates(projectHistory, conversations.selected?.id ?? null),
+    [projectHistory, conversations.selected?.id],
+  );
+  const recall = useMemo(
+    () =>
+      conversations.recall.filter((id) =>
+        recallOptions.some((candidate) => candidate.conversationId === id),
+      ),
+    [conversations.recall, recallOptions],
+  );
+  const unloadedRecall = useMemo(() => {
+    const loaded = new Set(conversations.conversations.map((conversation) => conversation.id));
+    return conversations.recall.filter((id) => !loaded.has(id));
+  }, [conversations.conversations, conversations.recall]);
+  const continuedPartial =
+    continuesJobId === null
+      ? null
+      : (conversations.selected?.jobs.find((job) => job.id === continuesJobId)?.resultSummary ??
+        null);
+  const recallPlan = useMemo(
+    () =>
+      recall.length === 0
+        ? []
+        : composeConversationPrompt(
+            conversations.selected?.jobs ?? [],
+            message,
+            projectHistory,
+            continuedPartial,
+            recall,
+          ).recall,
+    [conversations.selected?.jobs, continuedPartial, message, projectHistory, recall],
+  );
+  const recallSuggestions = useMemo(
+    () =>
+      suggestRecall(
+        message,
+        recallOptions,
+        new Set([...recall, ...conversations.dismissedRecall]),
+        projectAlias,
+      ),
+    [conversations.dismissedRecall, message, projectAlias, recall, recallOptions],
   );
   // memoizadas: la pagina se repinta con cada tecla del mensaje, y con cientos
   // de modelos ordenarlas dos veces por tecla ya se nota
@@ -362,6 +584,8 @@ export function ConversationsPage({
       message: message.trim(),
       targets,
       continuesJobId,
+      recall,
+      keepRecall: unloadedRecall,
     });
     if (sent) {
       setMessage('');
@@ -627,8 +851,8 @@ export function ConversationsPage({
                 )}
               </div>
               <p className="list__meta">
-                Luxy guarda este resumen con el trabajo y lo reenvia en el siguiente turno. Tambien
-                recupera memorias relacionadas del mismo proyecto.
+                Luxy guarda este resumen con el trabajo y lo reenvía en el siguiente turno. De otras
+                conversaciones solo recuerda las que elijas al enviar.
               </p>
             </Panel>
           )}
@@ -786,6 +1010,17 @@ export function ConversationsPage({
                     placeholder="Escribe tu pregunta…"
                   />
                 </Field>
+                <RecallPicker
+                  candidates={recallOptions}
+                  selected={recall}
+                  unloaded={unloadedRecall}
+                  plan={recallPlan}
+                  suggestions={recallSuggestions}
+                  warning={conversations.recallWarning}
+                  disabled={conversations.busy}
+                  onChange={conversations.setRecall}
+                  onDismiss={conversations.dismissRecall}
+                />
                 <div className="conversation-send">
                   <span className="list__meta">
                     Solo lectura · guardado automático · sin commit ni push

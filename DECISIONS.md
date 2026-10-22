@@ -6825,3 +6825,42 @@ de «Lo que queda abierto».
 - Mientras un trabajo se ejecuta, Studio no va contando las llamadas ni las
   herramientas: salen «No registradas» hasta el final (lo pidió Daniel el
   22/10).
+
+## D-114 — Conversaciones no es Privado: su propio `system`, y la memoria de otra conversación solo si se elige
+
+Fecha: 2026-10-21. Estado: aceptada, implementada.
+
+Antes `D-113`. Se escribió en la rama `luxy/conversaciones-memoria-001` el
+mismo día que la `D-113` de `main` (herramientas por modelo en un proveedor
+HTTP) y se renumeró al unirla, por decisión de Daniel el 22/10: «Renumera las
+tuyas (D-114, LA-075, LA-076) con su línea «Antes»».
+
+Texto aprobado por Daniel el 21/10: «Sí, escribe D-113 y las líneas de
+CLAUDE.md y AGENTS.md tal como me las has enseñado». Contexto:
+`CONV-MEMORIA-001`.
+
+`D-055` dio `interactionMode: conversation` a todo trabajo de Studio de tipo
+conversación, y la página Conversaciones heredó el `system` de Privado, que
+llama canon a lo marcado como DATOS. Además, cada turno llevaba sin pedirlo la
+memoria de las dos conversaciones más recientes del proyecto (`MEMORY-001`,
+sin decisión). A un «¿Hola?», MiniMax saludó a Eira, se presentó como Claude y
+copió a su memoria hechos de otra conversación.
+
+- `interactionMode` tiene tres valores. `studio-chat` es Conversaciones: su
+  `system` nombra el modelo (no la conexión), dice que no ve los archivos del
+  proyecto, que el mensaje del usuario es lo que responde y que la memoria de
+  otras conversaciones no es de esta. Privado y sus turnos técnicos siguen con
+  el de `D-055`, byte a byte.
+- La memoria de otra conversación no entra sola. Se elige de una lista, como
+  mucho seis; Studio sugiere las que comparten palabras con el mensaje y solo
+  cuentan si Daniel las acepta. Sin ninguna elegida, el prompt sale byte a
+  byte como sin otras conversaciones. La elección viaja como
+  `conversationRecall` con cada turno.
+- Cada elegida entra como «MEMORIA DE OTRA CONVERSACION DEL PROYECTO, NO DE
+  ESTA», con título, proveedor, modelo y fecha y la orden de no copiarla, como
+  en `D-105`. Va detrás de la memoria propia y del último intercambio, y
+  delante de los intercambios anteriores.
+- La memoria que escribe un turno de Conversaciones es solo de su conversación
+  y no apunta qué modelo respondió.
+- «Primer texto» y «total» salen del mismo reloj: los dos del agente o, sin el
+  primero, los dos del servidor.

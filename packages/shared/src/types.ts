@@ -479,8 +479,13 @@ export interface ProviderRunRequest {
    * "asistente tecnico" contradice cualquier personaje configurado dentro del
    * prompt. Es opcional para que proveedores que no usan system prompts puedan
    * ignorarlo y para conservar compatibilidad con llamadas antiguas.
+   *
+   * `conversation` es Privado (`D-055`); `studio-chat`, la pagina
+   * Conversaciones, que no es un roleplay: alli el `system` de Privado llamaba
+   * «canon» a la memoria de otra conversacion y el modelo se presento como el
+   * de aquella.
    */
-  interactionMode?: 'technical' | 'conversation';
+  interactionMode?: 'technical' | 'conversation' | 'studio-chat';
   /** callback incremental para reportar progreso al gateway */
   onEvent: (event: ProviderStreamEvent) => void;
   /** identificador de modelo opcional que sobrescribe el de la configuracion */

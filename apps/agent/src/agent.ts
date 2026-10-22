@@ -728,8 +728,13 @@ export class LuxyAgent {
         apiKeyFor: (connectionId) => this.providerKeys[`connection:${connectionId}`],
       });
 
-      // se vacia la cola antes de cerrar, para que el orden sea correcto
-      await this.queue.flush().catch(() => undefined);
+      // se vacia la cola antes de cerrar, para que el orden sea correcto. Si la
+      // entrega que estaba en marcha fallo, lo que llego mientras tanto no se ha
+      // intentado nunca, y tras el cierre el gateway ignora los eventos y
+      // `forget` borra el resto: un intento propio antes de cerrar
+      if (!(await this.queue.flush().catch(() => false))) {
+        await this.queue.flush().catch(() => undefined);
+      }
 
       switch (outcome.kind) {
         case 'completed':

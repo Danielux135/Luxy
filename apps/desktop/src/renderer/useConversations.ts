@@ -11,7 +11,9 @@ import {
   groupConversations,
   isConversationRunning,
   parseConversationMetadata,
+  recallToStore,
   reduceLocalJobStream,
+  storedConversationRecall,
   type ConversationSummary,
   type LocalJobStreams,
 } from './conversation.js';
@@ -34,7 +36,14 @@ export interface SendConversationRequest {
   targets: ConversationTarget[];
   /** trabajo cuya respuesta cortada continua este turno */
   continuesJobId?: string | null;
+  /** otras conversaciones del proyecto que este turno recuerda, elegidas a mano */
+  recall?: string[];
+  /** elegidas que no estan cargadas: no entran en el prompt, pero no se borran */
+  keepRecall?: string[];
 }
+
+// clave de la eleccion de una conversacion que todavia no existe
+const DRAFT_RECALL_KEY = '';
 
 export interface ConversationLibraryUpdate {
   title?: string;
@@ -68,6 +77,14 @@ export function useConversations(projectScope: string | null = null): {
   cancellingIds: ReadonlySet<string>;
   error: string | null;
   scopeFallback: boolean;
+  /** conversaciones que la seleccionada (o la nueva) eligio recordar */
+  recall: string[];
+  setRecall: (conversationIds: string[]) => void;
+  /** sugerencias rechazadas en la seleccionada (o la nueva) */
+  dismissedRecall: string[];
+  dismissRecall: (conversationId: string) => void;
+  /** aviso de que el gateway desplegado no guarda la eleccion */
+  recallWarning: string | null;
   select: (conversationId: string) => void;
   startNew: () => void;
   send: (request: SendConversationRequest) => Promise<boolean>;
@@ -104,6 +121,40 @@ export function useConversations(projectScope: string | null = null): {
 
   const conversations = useMemo(() => groupConversations(jobs), [jobs]);
   const selected = conversations.find((item) => item.id === selectedId) ?? null;
+
+  // la eleccion de cada conversacion mientras esta pagina siga abierta. La
+  // guardada viaja con los turnos; esto cubre el rato entre elegir y que el
+  // turno vuelva guardado, y la conversacion nueva que aun no tiene id. Un
+  // gateway que no conoce `conversationRecall` lo descarta: entonces la
+  // eleccion dura solo hasta salir de la pagina, y `recallWarning` lo dice
+  const [recallSelections, setRecallSelections] = useState<Record<string, string[]>>({});
+  const [dismissals, setDismissals] = useState<Record<string, string[]>>({});
+  const [recallWarning, setRecallWarning] = useState<string | null>(null);
+  const recallKey = selectedId ?? DRAFT_RECALL_KEY;
+  const recall = useMemo(
+    () =>
+      recallSelections[recallKey] ??
+      (selected === null ? [] : storedConversationRecall(selected.jobs)),
+    [recallKey, recallSelections, selected],
+  );
+  const setRecall = useCallback(
+    (conversationIds: string[]): void => {
+      setRecallSelections((current) => ({ ...current, [recallKey]: conversationIds }));
+    },
+    [recallKey],
+  );
+  // un «No» vale para toda la sesion de esa conversacion, tambien despues de
+  // que la nueva reciba su id al enviar el primer turno
+  const dismissedRecall = useMemo(() => dismissals[recallKey] ?? [], [dismissals, recallKey]);
+  const dismissRecall = useCallback(
+    (conversationId: string): void => {
+      setDismissals((current) => ({
+        ...current,
+        [recallKey]: [...(current[recallKey] ?? []), conversationId],
+      }));
+    },
+    [recallKey],
+  );
 
   const reload = useCallback(async (): Promise<void> => {
     if (refreshingRef.current) return;
@@ -277,6 +328,9 @@ export function useConversations(projectScope: string | null = null): {
     detailsRef.current = {};
     setDetails({});
     setError(null);
+    // una conversacion nueva no recuerda nada hasta que se elija
+    setRecallSelections((current) => ({ ...current, [DRAFT_RECALL_KEY]: [] }));
+    setDismissals((current) => ({ ...current, [DRAFT_RECALL_KEY]: [] }));
   }, []);
 
   const send = useCallback(
@@ -303,11 +357,14 @@ export function useConversations(projectScope: string | null = null): {
           request.continuesJobId == null
             ? null
             : (existingJobs.find((job) => job.id === request.continuesJobId) ?? null);
+        const recall = request.recall ?? [];
+        const stored = recallToStore(recall, request.keepRecall ?? [], conversationId);
         const prompt = buildConversationPrompt(
           existingJobs,
           request.message,
           projectJobs,
           continued?.resultSummary ?? null,
+          recall,
         );
 
         const results = await Promise.all(
@@ -326,6 +383,7 @@ export function useConversations(projectScope: string | null = null): {
               conversationUserMessage: request.message.trim(),
               comparisonIndex,
               ...(continued === null ? {} : { continuesJobId: continued.id }),
+              ...(stored.length === 0 ? {} : { conversationRecall: stored }),
             }),
           ),
         );
@@ -340,6 +398,32 @@ export function useConversations(projectScope: string | null = null): {
         }
         if (failures.length === results.length) return false;
 
+        // la eleccion y los rechazos pasan a ser los de esta conversacion,
+        // exista o no todavia
+        setRecallSelections((current) => ({
+          ...current,
+          [DRAFT_RECALL_KEY]: [],
+          [conversationId]: stored,
+        }));
+        if (existingId === null) {
+          setDismissals((current) => ({
+            ...current,
+            [DRAFT_RECALL_KEY]: [],
+            [conversationId]: current[DRAFT_RECALL_KEY] ?? [],
+          }));
+        }
+        // un gateway que no conoce `conversationRecall` lo descarta sin error:
+        // la eleccion vale para este turno, pero no se guarda con la conversacion
+        const created = results.find(
+          (result): result is Extract<typeof result, { ok: true }> => result.ok,
+        );
+        const storedByGateway = created?.value.job.metadata['conversationRecall'];
+        if (stored.length > 0 && !Array.isArray(storedByGateway)) {
+          setRecallWarning(
+            'El gateway desplegado todavía no guarda qué conversaciones recordar: la elección vale ' +
+              'mientras esta página siga abierta. Se arregla desplegándolo (LA-075).',
+          );
+        }
         draftingRef.current = false;
         selectedRef.current = conversationId;
         setSelectedId(conversationId);
@@ -484,6 +568,11 @@ export function useConversations(projectScope: string | null = null): {
     cancellingIds,
     error,
     scopeFallback,
+    recall,
+    setRecall,
+    dismissedRecall,
+    dismissRecall,
+    recallWarning,
     select,
     startNew,
     send,

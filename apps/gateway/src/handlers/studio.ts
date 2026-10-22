@@ -205,6 +205,12 @@ export const handleStudioJobCreate = withMachineAuth(async (request, deps, creat
             ...(body.data.continuesJobId === undefined
               ? {}
               : { continuesJobId: body.data.continuesJobId }),
+            // las conversaciones que esta eligio recordar, para que la eleccion
+            // siga marcada al volver a ella; vacia no se guarda
+            ...(body.data.conversationRecall === undefined ||
+            body.data.conversationRecall.length === 0
+              ? {}
+              : { conversationRecall: body.data.conversationRecall }),
           }
         : body.data.mode === 'evaluation'
           ? {

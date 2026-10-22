@@ -99,12 +99,20 @@ visible y lo entrega dentro del resultado idempotente. El gateway lo guarda en
 la metadata del mismo trabajo; en la siguiente llamada Studio combina:
 
 1. la memoria acumulativa de la conversación;
-2. los últimos intercambios verbatim que todavía caben;
-3. hasta dos memorias relevantes de otras conversaciones del mismo proyecto;
-4. el mensaje actual, que nunca se sacrifica por contexto antiguo.
+2. su último intercambio, entero si cabe y si no recortado, dejando el mínimo
+   de las conversaciones elegidas;
+3. las otras conversaciones del proyecto que el usuario eligió recordar en la
+   lista (hasta `MAX_CONVERSATION_RECALL`, 6). Ninguna entra sola: Studio
+   sugiere las que comparten palabras con el mensaje, pero solo cuentan si se
+   aceptan. Entran como ajenas («NO DE ESTA»), con su título, proveedor, modelo
+   y fecha y la orden de no copiarlas: enteras si caben todas, si no todas
+   resumidas, y la que no llega a su mínimo se queda fuera. La elección viaja
+   como `conversationRecall` en la metadata de cada turno;
+4. los intercambios anteriores verbatim que todavía caben;
+5. el mensaje actual, que nunca se sacrifica por contexto antiguo.
 
-Si un proveedor ignora el protocolo se genera un resumen de reserva y la
-respuesta no se pierde. En comparaciones, la respuesta marcada como útil pasa a
+Si un proveedor ignora el protocolo, la respuesta no se pierde: el turno no
+aporta memoria y se conserva la última válida. En comparaciones, la respuesta marcada como útil pasa a
 ser la memoria canónica; sin feedback se usa la columna A. La recomendación de
 modelo pondera tipo de tarea, finalizaciones, fallos, duración y valoraciones,
 pero solo cambia la selección cuando el usuario pulsa **Usar recomendación**.

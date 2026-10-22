@@ -7,6 +7,7 @@ import {
   APPROVAL_ACTIONS,
   JOB_ORIGINS,
   MAX_PROMPT_LENGTH,
+  MAX_CONVERSATION_RECALL,
   STREAM_TRANSPORT_ENDS,
   RESPONSE_ABORT_SOURCES,
   RESPONSE_OUTCOMES,
@@ -271,6 +272,25 @@ export type ConversationMemory = z.infer<typeof conversationMemorySchema>;
 
 export const CONVERSATION_MEMORY_OPEN = '<LUXY_MEMORY>';
 export const CONVERSATION_MEMORY_CLOSE = '</LUXY_MEMORY>';
+
+/**
+ * quita del final un trozo que podria ser el principio de la marca de memoria.
+ *
+ * El texto se publica desde la primera palabra, asi que la marca puede llegar
+ * partida entre dos eventos: «Hola <LUXY_» no es respuesta todavia, y un «<»
+ * suelto tampoco. Lo usan el agente, para no enseñarlo, y el proveedor HTTP,
+ * para no gastar en ello la publicacion de la primera palabra.
+ */
+export function withoutPartialMemoryMarker(text: string): string {
+  for (
+    let length = Math.min(CONVERSATION_MEMORY_OPEN.length - 1, text.length);
+    length > 0;
+    length--
+  ) {
+    if (text.endsWith(CONVERSATION_MEMORY_OPEN.slice(0, length))) return text.slice(0, -length);
+  }
+  return text;
+}
 
 export const CONVERSATION_MEMORY_INSTRUCTION = [
   'Al final de tu respuesta añade una memoria acumulativa para Luxy.',
@@ -616,6 +636,16 @@ export const jobCompleteRequestSchema = z.object({
   testsPassed: z.number().int().min(0),
   testsFailed: z.number().int().min(0),
   durationMs: z.number().int().min(0),
+  /**
+   * cuando salio el primer texto visible, con el MISMO reloj y el mismo origen
+   * que `durationMs`.
+   *
+   * Studio lo sacaba restando la hora en que Postgres guardo el primer evento al
+   * arranque que pone el Worker, y lo enseñaba junto a la duracion que mide el
+   * agente: dos relojes y dos origenes. Con una entrega de eventos lenta salio
+   * «primer texto 29 s · total 22 s». Opcional: un agente anterior no lo manda.
+   */
+  firstOutputMs: z.number().int().min(0).optional(),
   diffStat: z.string().max(8000).nullable(),
   branch: z.string().max(256).nullable(),
   worktreePath: z.string().max(1024).nullable(),
@@ -765,6 +795,15 @@ export const studioJobCreateRequestSchema = z
      * dos respuestas son el mismo documento.
      */
     continuesJobId: z.string().uuid().optional(),
+    /**
+     * otras conversaciones del proyecto que esta eligio recordar.
+     *
+     * Studio ya las mete en el prompt; aqui viajan para que la eleccion quede
+     * guardada con la conversacion y siga marcada al volver a ella. Antes la
+     * memoria de otras conversaciones entraba sola, sin que nadie la eligiera,
+     * y a un «¿Hola?» un modelo contesto con la de otra (`CONV-MEMORIA-001`).
+     */
+    conversationRecall: z.array(z.string().uuid()).max(MAX_CONVERSATION_RECALL).optional(),
     /** trabajo agentic fallido cuyo worktree debe reanudarse */
     resumeJobId: z.string().uuid().optional(),
     /** espacio local preparado o conservado que debe reutilizar esta tarea */
@@ -808,7 +847,23 @@ export const studioJobCreateRequestSchema = z
           message: 'es obligatorio en una conversacion',
         });
       }
+      const recall = value.conversationRecall ?? [];
+      if (new Set(recall).size !== recall.length || recall.includes(value.conversationId ?? '')) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['conversationRecall'],
+          message: 'una conversacion recuerda otras distintas, cada una una vez',
+        });
+      }
       return;
+    }
+
+    if (value.conversationRecall !== undefined) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['conversationRecall'],
+        message: 'solo una conversacion puede recordar otras',
+      });
     }
 
     if (value.mode === 'evaluation') {

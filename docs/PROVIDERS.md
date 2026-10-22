@@ -114,7 +114,8 @@ por el hecho de ser HTTP.
 
 ### Qué implementan
 
-- Streaming SSE (`stream: true`), con progreso cada ~400 caracteres.
+- Streaming SSE (`stream: true`): la primera palabra visible se publica al
+  llegar y después hay progreso cada ~400 caracteres.
 - Timeout por petición y cancelación vía `AbortSignal`.
 - Reintentos limitados con backoff exponencial y jitter. **No** se reintenta un
   401 o un 400: no van a mejorar solos.

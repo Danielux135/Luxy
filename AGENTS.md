@@ -345,6 +345,10 @@ historial y mensaje son datos/canon. No se debe volver a envolver el prompt
 privado completo como datos ni imponerle el `system` de asistente técnico
 (`D-055`).
 
+La pagina Conversaciones lleva `studio-chat`, con un `system` propio que nombra
+el modelo, y la memoria de otras conversaciones solo entra si se elige en la
+lista (`D-114`).
+
 **Una respuesta tiene seis finales posibles**, no dos: `completed`, `truncated`,
 `interrupted`, `timed_out`, `cancelled` y `failed`. Los decide
 `classifyResponseOutcome` (`packages/shared/src/response-outcome.ts`) a partir

@@ -23,7 +23,83 @@
 > `LA-023` no tiene ninguna. Desde ese día, una prueba de
 > `packages/shared/src/docs.test.ts` falla si se repite el número de una
 > cabecera `## LA-NNN` aquí o `## D-NNN` en `DECISIONS.md`. Un número nuevo
-> sigue al último del archivo (hoy, `LA-074`).
+> sigue al último del archivo (hoy, `LA-076`).
+
+## LA-076 — probar Conversaciones con Ollama tras `CONV-MEMORIA-001`
+
+Antes `LA-074`: se renumeró al unir la rama a `main`, que ya tenía su propia
+`LA-074` (22/10).
+
+Estado: **`pending` — 2026-10-21. Es de Daniel, y va después de unir la rama
+`luxy/conversaciones-memoria-001` a `main` y reconstruir Luxy.** Tarea:
+`CONV-MEMORIA-001`.
+
+Motivo: lo corregido sólo se ha visto en pruebas, nunca en Luxy ni con el
+modelo real. MiniMax M3 es gratis en Ollama hasta el 22/10.
+
+1. Opcional: en Conversaciones, proyecto `luxy-test`, **archiva** la
+   conversación de MiniMax del 21/10. Su memoria está contaminada; ya no entra
+   en ninguna otra si no se elige, pero archivada tampoco sale en la lista.
+2. Conversación nueva con `ollama / minimax-m3.1-flash`. Antes de escribir,
+   abre «Recordar otras conversaciones»: no hay ninguna marcada. Envía
+   «¿Hola?».
+3. En la misma: «¿Qué modelo eres?».
+4. En la misma, escribe sin enviar «¿Te acuerdas de lo que le explicaste a
+   Eira sobre Luxy?»: tiene que salir la sugerencia de la conversación con
+   Claude. Pulsa «No» y comprueba que no vuelve a salir; después márcala a
+   mano en la lista y mira cómo dice que entra («entra entera» o «resumida»).
+   Envíalo y pregúntale qué recuerda de aquella conversación.
+
+Resultado esperado: a «¿Hola?» no saluda a nadie por su nombre ni se presenta
+como Claude; a la pregunta contesta minimax-m3.1-flash. Con la conversación de
+Claude elegida, habla de ella como de otra conversación, sin hacerse pasar por
+Claude. En la tarjeta, «primer texto» no supera nunca a «total».
+
+Riesgo: ninguno; son llamadas gratuitas.
+
+Evidencia que devolver: el texto de las respuestas, la línea de la tarjeta, lo
+que dice la lista y la memoria que enseña el panel.
+
+## LA-075 — desplegar el gateway: primer texto y conversaciones elegidas
+
+Antes `LA-073`: se renumeró al unir la rama a `main`, que ya tenía su propia
+`LA-073` (22/10).
+
+Estado: **`pending` — 2026-10-21. Necesita la autorización de Daniel para
+este despliegue** (la de `LA-061` era para `SEG-SYNC-001`). Va después de unir
+la rama `luxy/conversaciones-memoria-001` a `main`, y conviene hacerlo antes
+de `LA-076`. Tarea: `CONV-MEMORIA-001`.
+
+Motivo: Studio y el agente ya mandan dos campos que el gateway desplegado no
+conoce y descarta sin error:
+
+- `firstOutputMs`: hasta desplegarlo, la tarjeta de Conversaciones enseña las
+  dos cifras del servidor, que incluyen la entrega de eventos;
+- `conversationRecall`, las conversaciones que se eligió recordar: hasta
+  desplegarlo, la elección solo vive mientras la página de Conversaciones siga
+  abierta. Al salir de ella, al reiniciar Luxy o en otro equipo, la
+  conversación se abre sin ninguna elegida. La lista lo avisa.
+
+1. Desde la raíz del repositorio, en PowerShell, comprobar la sesión de
+   Wrangler (si dice «Not logged in», repetir `LA-061`):
+
+   ```
+   node_modules\.bin\wrangler.cmd whoami
+   ```
+
+2. Ejecutar `deploy-gateway.bat` desde la raíz. Compila `shared` y el
+   gateway, hace una prueba sin desplegar y pide escribir `DESPLEGAR`. No toca
+   migraciones ni secretos.
+
+Resultado esperado: el despliegue termina sin errores. En el siguiente turno
+de Conversaciones la tarjeta enseña las dos cifras del agente, y tras
+reiniciar Luxy una conversación conserva marcadas las que eligió recordar.
+
+Riesgo: bajo. Los dos campos son opcionales: un agente o un Studio viejos no
+los mandan y el gateway nuevo no los exige. No hay migración.
+
+Evidencia que devolver: la salida de `deploy-gateway.bat` (sin secretos).
+
 
 ## LA-074 — probar el corte, los límites y «Límite de herramientas por trabajo»
 

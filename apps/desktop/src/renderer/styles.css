@@ -1325,6 +1325,46 @@ input[aria-invalid='true'] {
   align-items: flex-end;
 }
 
+.conversation-recall {
+  display: grid;
+  gap: 8px;
+}
+
+.conversation-recall__suggestion {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid #ffb45455;
+  border-radius: 5px;
+  background: #ffb4540a;
+  font-size: 13px;
+}
+
+.conversation-recall__suggestion span {
+  flex: 1;
+}
+
+.conversation-recall__list summary {
+  color: var(--dim);
+  cursor: pointer;
+}
+
+.conversation-recall__options {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.conversation-recall__option {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--dim);
+}
+
 @keyframes sweep {
   to {
     background-position: -200% 0;
@@ -1478,6 +1518,7 @@ input[aria-invalid='true'] {
     grid-template-columns: 1fr;
   }
   .conversation-recommendation,
+  .conversation-recall__suggestion,
   .conversation-feedback {
     align-items: stretch;
     flex-direction: column;

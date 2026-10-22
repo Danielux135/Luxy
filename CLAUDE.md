@@ -90,9 +90,12 @@ crea worktree, no concede herramientas y no ejecuta comprobaciones. Codex exige
 sandbox `read-only`; Claude bloquea herramientas de escritura, comandos y red.
 Cada respuesta produce una memoria estructurada separada del texto visible. El
 gateway la persiste con su trabajo; Studio combina la memoria acumulativa, los
-ultimos turnos y recuerdos relevantes del mismo proyecto. Las recomendaciones
-de proveedor usan resultados y feedback guardados, y siempre se aceptan de forma
-explicita: no hay sustituciones silenciosas.
+ultimos turnos y, solo si se eligen en una lista (con sugerencias que se
+aceptan o no), la memoria de otras conversaciones del mismo proyecto, dicha como
+ajena (`D-114`). En las conexiones HTTP, Conversaciones lleva su propio `system`
+(`studio-chat`), que nombra el modelo; el de Privado no se toca. Las
+recomendaciones de proveedor usan resultados y feedback guardados, y siempre se
+aceptan de forma explicita: no hay sustituciones silenciosas.
 
 ### Finales de una respuesta
 

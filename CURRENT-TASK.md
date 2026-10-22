@@ -122,9 +122,154 @@
 >    un proveedor HTTP (`D-113`). `blocked`: el corte, los límites y el tope
 >    por modelo están en `main`; falta que Daniel lo pruebe (`LA-074`).**
 >    Bloque justo debajo del de `PROVEEDORES-007`.
+> 16. **`CONV-MEMORIA-001` (21/10): Conversaciones mandaba la memoria de otra
+>    conversación como canon, sin decir qué modelo respondía, y la tarjeta
+>    mezclaba dos relojes. Corregido en la rama
+>    `luxy/conversaciones-memoria-001` (worktree aparte, porque
+>    `REV-CODEX-001` escribía en `main`), con `npm run check` en verde y SIN
+>    unir a `main`, sin desplegar el gateway y sin verse en Luxy. Daniel
+>    decidió que la memoria de otras conversaciones se elija de una lista, con
+>    sugerencias que él acepta o no: construido. `D-114`, `CLAUDE.md` y
+>    `AGENTS.md` escritos con su sí. Commiteado en la rama y rebasado sobre
+>    `fe575c6`, con `npm run check` en verde. `blocked`: Daniel autorizó unirlo
+>    a `main`, pero otra sesión tiene cambios sin commitear en `main` en
+>    `job-runner.ts`, `http-provider.ts` y `types.ts`, los mismos archivos.**
+>    Bloque el primero, justo debajo de esta cabecera.
 >
 > `KIMI-K3-EXPERIMENT-001`, al final del archivo, está **abandonado**, no en
 > curso. No lo retomes sin que Daniel lo pida.
+
+## CONV-MEMORIA-001 — la memoria de otra conversación, la identidad del modelo y los tiempos de la tarjeta (2026-10-21)
+
+Estado: **`blocked` — Claude, 2026-10-21. Código corregido y verificado con
+pruebas en la rama `luxy/conversaciones-memoria-001`, sin commitear, en el
+worktree `%USERPROFILE%\.claude\worktrees\luxy-conversaciones-memoria`. La
+lista para elegir qué conversaciones recordar (paso 6), construida y revisada;
+`D-114`, `CLAUDE.md` y `AGENTS.md` (paso 5), escritos con el sí de Daniel.
+Commiteado como `Danielux135` y rebasado sobre `fe575c6`. Daniel autorizó
+unirlo a `main` «cuando la revisión de Codex no tenga un lote a medias»: no
+lo tiene, pero la sesión «MiniMax se queda en el plan y no ejecuta nada»
+escribe en `main` y tiene sin commitear `job-runner.ts`, `http-provider.ts`,
+`types.ts` y `Studio.tsx`.** No es un paso
+de `REV-CODEX-001` ni lo interrumpe: se hizo aparte para no escribir a la vez
+en su worktree.
+
+Origen: Daniel, con Ollama (`minimax-m3.1-flash`, gratis hasta el 22/10) en
+Conversaciones, proyecto `luxy-test`. Por la mañana, una conversación con
+Claude: «Hola Claude, saluda a Eira. ¿Eres capaz de explicarle cómo funciona
+Luxy a nivel de usuario?». Después, una conversación NUEVA con MiniMax y sólo
+«¿Hola?»: «¡Hola, Eira! 👋 Soy Claude. Daniel me pidió saludarte…». Siguió
+diciendo que era Claude hasta que Daniel lo negó dos veces. Su memoria copió
+hechos de la otra (la carpeta `Luxy test`, los permisos), llamó Eira a quien le
+escribía y el resumen salió con palabras pegadas («Eira.GetterAa0presentóLuxy y
+corrigió laidentidaddelmodelo…»). La tarjeta del segundo turno: «primer texto
+29 s · total 22 s». Daniel: «Quiero que mires si lo de la memoria entre
+conversaciones lo planeamos nosotros, y corrige el resto de errores».
+
+**Respuesta a la pregunta (verificada en git y en los documentos).** Lo
+construyó «ChatGPT Work» como `MEMORY-001` (fechado el 03/08, en el historial
+consolidado de `CHANGELOG-WORK.md`) y entró en git en `9012eda` (05/08), una
+migración de trabajo sin commitear. Está descrito como diseño en
+`docs/ARCHITECTURE.md` («hasta dos memorias relevantes de otras conversaciones
+del mismo proyecto»), `docs/DESKTOP.md`, `CLAUDE.md` y el pie del panel. No hay
+ninguna decisión `D-` ni ninguna petición de Daniel. Y el código nunca cumplió
+lo de «relevantes»: no hay umbral, entran las dos más recientes del mismo
+proyecto aunque no compartan una palabra. En Privado, lo mismo lo trató Daniel
+como «una fuga» (`D-062`) y quedó detrás de una casilla apagada (`D-105`).
+
+Plan y estado de cada paso:
+
+1. `CONV-MEMORIA-001.1` — diagnóstico con evidencia. **`done`.** Cinco
+   lectores y un verificador adversario por causa. Causas observadas en el
+   código y en `luxy.log` (líneas 3258-3266, UTC):
+   - a «¿Hola?» se le mandaron ~1.970 caracteres de memoria de otra
+     conversación (`promptChars` 3.437 menos el `system`, el envoltorio y la
+     instrucción de memoria), con la cabecera «MEMORIA RELACIONADA DEL
+     PROYECTO · Hola Claude, saluda a Eira… (DATOS)» y nada más;
+   - en las conexiones HTTP, Conversaciones recibía el `system` de Privado
+     («conversación privada», lo marcado como DATOS «es el canon»), porque
+     `D-055` puso `interactionMode: conversation` a todo trabajo de Studio de
+     tipo conversación; y nada nombraba el modelo;
+   - la instrucción de memoria («conserva lo válido de la memoria anterior»)
+     no decía de qué conversación;
+   - la tarjeta restaba la hora de Postgres del primer evento al arranque que
+     pone el Worker («primer texto») y lo enseñaba junto a la duración que mide
+     el agente («total»): dos relojes. En `LUX-U9NX` pasaron 9,25 s entre el
+     final de la llamada y el cierre del trabajo;
+   - `EventQueue.flush()` devolvía `true` al instante con una entrega en
+     marcha, así que el vaciado previo al cierre podía no vaciar.
+   - El resumen roto: **hipótesis, no causa demostrada.** Ningún paso de Luxy
+     toca el interior del texto (verificado en todo el camino: SSE, parseo,
+     `redact`, gateway, pantalla) y los hechos del mismo bloque salieron
+     limpios, así que apunta al modelo. La única copia está en Supabase y no
+     se ha leído.
+2. `CONV-MEMORIA-001.2` — identidad y memoria ajena. **`done`.**
+   `interactionModeFor` da `studio-chat` a Conversaciones y deja Privado y sus
+   turnos técnicos en `conversation`, con su `system` byte a byte. El `system`
+   nuevo nombra el modelo (no la conexión: en una familia `displayName` es el
+   modelo predeterminado), dice que no ve el proyecto, que el mensaje del
+   usuario es lo que responde y que la memoria de otras conversaciones no es
+   de esta. La memoria ajena entra como «MEMORIA DE OTRA CONVERSACION DEL
+   PROYECTO, NO DE ESTA», con su título vigente, proveedor y modelo, fecha
+   local y la orden de no copiarla; detrás de la propia y de los turnos en el
+   reparto; y una conversación archivada no presta la suya. El último
+   intercambio entra recortado si no cabe entero. La memoria que escribe un
+   turno es sólo de esa conversación y no apunta qué modelo es.
+3. `CONV-MEMORIA-001.3` — tiempos y cola. **`done`.** El agente mide
+   `firstOutputMs` con el mismo reloj, ya monótono, que `durationMs`; el
+   gateway lo guarda; la tarjeta usa el par del agente o, si falta, el del
+   servidor entero, nunca mezclados. El proveedor HTTP publica la primera
+   palabra visible al llegar; en Conversaciones las señales de herramienta del
+   CLI van como fase. `flush()` espera a la entrega en curso y el cierre de un
+   trabajo reintenta una vez.
+4. `CONV-MEMORIA-001.4` — revisión adversaria. **`done`.** Cinco revisores y
+   un verificador por hallazgo: 18 hallazgos, 17 reales (2 importantes), todos
+   corregidos; uno descartado. Cada prueba nueva se vio roja con el código
+   anterior.
+5. `CONV-MEMORIA-001.5` — `D-114`, `CLAUDE.md` y `AGENTS.md`. **`done`.**
+   Daniel aprobó el texto el 21/10: «Sí, escribe D-113 y las líneas de
+   CLAUDE.md y AGENTS.md tal como me las has enseñado». Escrito tal cual;
+   `docs.test.ts`, 66 de 66. `docs/DESKTOP.md`, `docs/ARCHITECTURE.md` y
+   `docs/PROVIDERS.md` describen lo construido.
+6. `CONV-MEMORIA-001.6` — elegir qué conversaciones recordar. **`done`
+   (código y pruebas; sin verse en Luxy).** Daniel descartó primero una casilla
+   como la de `D-105` y pidió: «una manera de que si queremos que recuerde una,
+   dos o más conversaciones, las podamos elegir de una lista», y después
+   «Construye la lista para elegir conversaciones, con sugerencias que yo
+   acepto o no». Construido:
+   - nada entra solo: sin elegir ninguna, el prompt sale byte a byte como sin
+     otras conversaciones (prueba);
+   - la lista «Recordar otras conversaciones», debajo del mensaje: las del
+     proyecto con memoria y sin archivar, con modelo y fecha, como mucho
+     `MAX_CONVERSATION_RECALL` (6), y cómo entra cada una antes de enviar
+     («entra entera», «entra resumida», «no cabe»);
+   - sugerencias «¿Recordar…?» con «Recordarla» y «No»: dos palabras con
+     contenido en común, o una si el mensaje pide recordar; nunca el nombre
+     del proyecto, de un proveedor o de un modelo, ni números sueltos, ni lo
+     que sale en más de la mitad de las memorias; singular y plural, siglas
+     de tres letras y `D-105`/`LA-041` cuentan. Un «No» dura toda la sesión
+     de esa conversación;
+   - reparto: memoria propia, último intercambio (entero si cabe; recortado
+     dejando el mínimo de las elegidas), elegidas (enteras si caben todas; si
+     no, resumidas y repartidas por tamaño real) e intercambios anteriores;
+   - la elección viaja como `conversationRecall` en cada turno (esquema,
+     gateway) y la del último turno manda; lo elegido fuera de los 100
+     trabajos cargados no entra pero se conserva; sin proyecto fijado, el
+     compositor se alinea con el de la conversación abierta; con un gateway
+     anterior la lista avisa de que la elección no se guarda (`LA-075`).
+   - Revisión: cuatro revisores y un verificador por hallazgo, 19 hallazgos
+     reales (2 importantes: los turnos viejos se comían el sitio de las
+     elegidas, y la elección se borraba sola), todos corregidos. Cada prueba
+     nueva se vio roja con el código anterior o con su mutación.
+7. `CONV-MEMORIA-001.7` — unir a `main`, reconstruir Luxy, desplegar el
+   gateway (`LA-075`) y probarlo en pantalla (`LA-076`). **`pending`.**
+
+**Siguiente paso exacto:** cuando `main` no tenga cambios sin commitear de
+otra sesión, rebasar la rama sobre el `main` de ese momento en el worktree
+(resolviendo `job-runner.ts`, `http-provider.ts` y `types.ts` si esa sesión
+los commiteó; renumerar `LA-075`/`LA-076` y `D-114` si `main` ya los usa),
+pasar `npm run check` y avanzar `main` con `git merge --ff-only`, con las dos
+comprobaciones de autoría. Después, `LA-075` y `LA-076`.
 
 ## REV-CODEX-001 — Codex revisa todo el código, Claude verifica y Daniel decide (2026-10-20)
 

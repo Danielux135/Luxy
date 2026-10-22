@@ -23,7 +23,8 @@ export class EventQueue {
   private pending: QueuedEvent[] = [];
   private readonly sequences = new Map<string, number>();
   private readonly file: string;
-  private flushing = false;
+  /** la entrega en curso; resuelve a true si fallo algun envio */
+  private inFlight: Promise<boolean> | null = null;
 
   constructor(
     private readonly sender: EventSender,
@@ -102,46 +103,68 @@ export class EventQueue {
   /**
    * intenta enviar todo lo pendiente.
    * si falla, los eventos siguen en la cola para el siguiente intento.
+   *
+   * Con una entrega ya en marcha ESPERA a que acabe y despues envia lo que llego
+   * mientras tanto. Antes devolvia `true` al instante sin enviar nada, y el
+   * vaciado que precede al cierre de un trabajo podia no vaciar: el cierre
+   * llegaba al gateway antes que los ultimos eventos, el gateway los descartaba
+   * por llegar a un trabajo terminado y `forget` borraba el resto. Si la entrega
+   * en curso fallo, no se reintenta aqui —encadenaria esperas contra un gateway
+   * caido—: en un trabajo abierto lo reintenta el bucle de reenvio, y el cierre
+   * de un trabajo, que despues ya no tiene bucle que valga, llama otra vez.
    */
   async flush(): Promise<boolean> {
-    if (this.flushing || this.pending.length === 0) return true;
-    this.flushing = true;
+    while (this.inFlight !== null) {
+      const failed = await this.inFlight;
+      if (failed) return false;
+    }
+    if (this.pending.length === 0) return true;
 
+    const delivery = this.deliver();
+    this.inFlight = delivery;
     try {
-      // se agrupan por trabajo, porque el endpoint es por trabajo
-      const byJob = new Map<string, QueuedEvent[]>();
-      for (const event of this.pending) {
-        byJob.set(event.jobId, [...(byJob.get(event.jobId) ?? []), event]);
-      }
+      await delivery;
+    } finally {
+      if (this.inFlight === delivery) this.inFlight = null;
+    }
+    return this.pending.length === 0;
+  }
 
-      const delivered = new Set<QueuedEvent>();
-      for (const [jobId, events] of byJob) {
-        // el endpoint acepta como maximo 50 eventos por peticion
-        for (let index = 0; index < events.length; index += 50) {
-          const batch = events.slice(index, index + 50);
-          try {
-            await this.sender.sendEvents(
-              jobId,
-              batch.map(({ jobId: _jobId, ...rest }) => rest),
-              this.options.renewLeaseSeconds,
-            );
-            for (const event of batch) delivered.add(event);
-          } catch (error) {
-            this.options.onError?.(error);
-            // se deja de intentar con este trabajo, pero se guarda lo entregado
-            break;
-          }
+  /** un pase de envio sobre lo pendiente; true si fallo algun envio */
+  private async deliver(): Promise<boolean> {
+    // se agrupan por trabajo, porque el endpoint es por trabajo
+    const byJob = new Map<string, QueuedEvent[]>();
+    for (const event of this.pending) {
+      byJob.set(event.jobId, [...(byJob.get(event.jobId) ?? []), event]);
+    }
+
+    const delivered = new Set<QueuedEvent>();
+    let failed = false;
+    for (const [jobId, events] of byJob) {
+      // el endpoint acepta como maximo 50 eventos por peticion
+      for (let index = 0; index < events.length; index += 50) {
+        const batch = events.slice(index, index + 50);
+        try {
+          await this.sender.sendEvents(
+            jobId,
+            batch.map(({ jobId: _jobId, ...rest }) => rest),
+            this.options.renewLeaseSeconds,
+          );
+          for (const event of batch) delivered.add(event);
+        } catch (error) {
+          this.options.onError?.(error);
+          failed = true;
+          // se deja de intentar con este trabajo, pero se guarda lo entregado
+          break;
         }
       }
-
-      if (delivered.size > 0) {
-        this.pending = this.pending.filter((event) => !delivered.has(event));
-        this.persist();
-      }
-      return this.pending.length === 0;
-    } finally {
-      this.flushing = false;
     }
+
+    if (delivered.size > 0) {
+      this.pending = this.pending.filter((event) => !delivered.has(event));
+      this.persist();
+    }
+    return failed;
   }
 
   get size(): number {

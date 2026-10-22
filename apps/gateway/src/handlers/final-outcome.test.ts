@@ -201,6 +201,27 @@ describe('resultado final idempotente', () => {
     );
   });
 
+  // la tarjeta de Conversaciones enseña el primer texto junto a la duracion, y
+  // sacarlo de otro reloj dio «primer texto 29 s · total 22 s» (LUX-U9NX)
+  it('guarda el primer texto junto a la duracion, y nada si no llega', async () => {
+    const con = await run('running', { durationMs: 21_698, firstOutputMs: 16_500 });
+    expect(con.response.status).toBe(200);
+    expect(con.repo.updateJob).toHaveBeenCalledWith(
+      JOB_ID,
+      expect.objectContaining({
+        metadata: expect.objectContaining({ durationMs: 21_698, firstOutputMs: 16_500 }),
+      }),
+    );
+
+    // un agente anterior no lo manda: no se inventa
+    const sin = await run('running');
+    const [, patch] = sin.repo.updateJob.mock.calls[0] as [
+      string,
+      { metadata: Record<string, unknown> },
+    ];
+    expect(patch.metadata).not.toHaveProperty('firstOutputMs');
+  });
+
   it('persiste las llamadas medidas sin derivarlas de los eventos', async () => {
     const { response, repo } = await run('running', {
       callMetrics: { modelCalls: 4, toolCalls: 6 },

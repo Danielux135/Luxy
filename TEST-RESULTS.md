@@ -62,6 +62,68 @@
   (y los CRLF).
 - Los documentos se escribieron después; `docs.test.ts` a solas sobre el
   estado final, con la regla nueva de `modelTools`: **67 de 67 en verde**.
+
+### 2026-10-21 — CONV-MEMORIA-001 — check sobre la rama rebasada
+
+- Rama `luxy/conversaciones-memoria-001` commiteada y rebasada sobre `fe575c6`
+  (`REV-CODEX agent-03.L6`, que no toca ningún archivo de la rama). Rebase
+  sin conflictos.
+- `npm run check` con salida 0: **247 archivos, 5654 en verde y 13 omitidas
+  (5667)**, 182 s de pruebas. Build del agente, del escritorio y del gateway,
+  sin errores.
+
+### 2026-10-21 — CONV-MEMORIA-001.6 — la lista para elegir qué conversaciones recordar
+
+- Rama `luxy/conversaciones-memoria-001`, mismo worktree que la entrada de
+  abajo.
+- Comprobación inversa: «sin elegir ninguna, el prompt sale byte a byte como
+  sin otras conversaciones» y la prueba que lo usa fallan si la memoria vuelve
+  a entrar sola (mutación); «guarda las conversaciones que este turno eligio
+  recordar» falla con el `studio.ts` anterior. Tras la revisión, ocho
+  mutaciones de `conversation.ts`, una cada vez y restaurando el archivo: sin
+  reserva para las elegidas, sin ignorar proyecto ni modelos, sin pista de
+  recuerdo, sin plegar el plural, sin siglas, sin tope de frecuencia, reparto
+  a partes iguales y «cuántas caben» por reparto teórico. Cada una tumbó al
+  menos una prueba. La del reparto a partes iguales no la cazaba ninguna
+  hasta exigir que las dos resumidas entraran enteras.
+- Tercer `npm run check`, con la lista antes de la revisión, salida 0:
+  **247 archivos, 5641 en verde y 13 omitidas (5654)**.
+- Cuarto, tras corregir los 19 hallazgos, salida 0 en 159 s de pruebas:
+  **247 archivos, 5654 en verde y 13 omitidas (5667)**. Build del agente, del
+  escritorio y del gateway, sin errores.
+- `docs.test.ts` a solas sobre los documentos finales: **66 de 66 en verde**.
+- Formato: `prettier --check --end-of-line auto` sobre los archivos tocados.
+  Los cuatro que estaban limpios en `HEAD` (`conversation.ts`,
+  `conversation.test.ts`, `Conversations.tsx`, `studio-conversation.test.ts`)
+  se formatearon conservando CRLF; los otros ya venían sin formatear en
+  `HEAD` y no se tocaron. `format:check` no forma parte de `npm run check`.
+- **No ejecutado:** nada en Luxy, nada contra Ollama, el gateway sin
+  desplegar.
+
+### 2026-10-21 — CONV-MEMORIA-001 — check completo dos veces, en la rama `luxy/conversaciones-memoria-001`
+
+- Worktree aparte (`%USERPROFILE%\.claude\worktrees\luxy-conversaciones-memoria`,
+  desde `aba8ae3`), con su propio `npm install`. Base: `npm run build` con
+  salida 0 antes de tocar nada.
+- Pruebas nuevas vistas rojas con el código anterior, devolviendo cada archivo
+  o trozo a su versión previa y restaurándolo después: primera tanda, 4 del
+  agente (cola de eventos ×2, `system` de Conversaciones, primera palabra) y 3
+  de Studio (archivada, reparto, media marca); tras la revisión, 9 (señal de
+  herramienta, `system` sin conexión, primera palabra visible ×2, último
+  intercambio recortado, título vigente, fecha local, par del servidor ×2). En
+  cada caso fallaron exactamente esas y el resto pasó.
+- Primer `npm run check` (lint, typecheck, pruebas y build) con salida 0 en
+  233 s de pruebas: **247 archivos, 5619 en verde y 13 omitidas (5632)**, las
+  de `live.test.ts` y una de `confine.test.ts`.
+- Segundo, tras corregir los 17 hallazgos de la revisión, con salida 0:
+  **247 archivos, 5627 en verde y 13 omitidas (5640)**. Build del agente, del
+  escritorio y del gateway, sin errores.
+- Los documentos de continuidad se escribieron mientras corría el segundo.
+  Después, `docs.test.ts` a solas sobre el estado final: **66 de 66 en
+  verde**.
+- **No ejecutado:** nada en Luxy ni contra Ollama, ni el gateway desplegado
+  (`LA-075`, `LA-076`).
+
 ### 2026-10-21 — PROVEEDORES-007.1 (D-112) — check completo
 
 - `npm run check` (lint, typecheck, pruebas y build) con salida 0 en 199 s:

@@ -1,8 +1,11 @@
 // transformaciones puras de Conversaciones: metadata, historial y streaming.
 import {
+  MAX_CONVERSATION_RECALL,
   MAX_PROMPT_LENGTH,
+  PROVIDER_IDS,
   RESPONSE_OUTCOME_LABELS,
   TERMINAL_JOB_STATUSES,
+  clipAtWord,
   continuationTail,
   describeContinuationJoin,
   conversationMemorySchema,
@@ -257,54 +260,441 @@ export function latestConversationMemory(jobs: StudioJob[]): ConversationMemoryS
   return null;
 }
 
-function normalizedWords(value: string): Set<string> {
-  const words = value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .match(/[a-z0-9_]{3,}/g);
-  return new Set(words ?? []);
+/** otra conversacion del proyecto que esta puede elegir recordar */
+export interface RecallCandidate extends ConversationMemorySnapshot {
+  conversationId: string;
+  /**
+   * el titulo vigente de aquella conversacion.
+   *
+   * Un renombrado se guarda solo en su ultimo trabajo, y la memoria puede venir
+   * de otro: leido del trabajo de la memoria, volvia el primer mensaje.
+   */
+  title: string;
+  /** proveedor y modelo que escribieron esa memoria */
+  origin: string;
+  /** dia de esa memoria, en la zona de este equipo */
+  day: string;
 }
 
-function memoryRelevance(memory: ConversationMemory, message: string): number {
-  const wanted = normalizedWords(message);
-  const available = normalizedWords(
-    [memory.summary, ...memory.facts, ...memory.decisions, ...memory.lessons].join(' '),
-  );
-  let overlap = 0;
-  for (const word of wanted) if (available.has(word)) overlap += 1;
-  return overlap;
-}
-
-function projectMemorySnapshots(
-  jobs: StudioJob[],
-  projectAlias: string,
+/**
+ * las conversaciones que se pueden recordar: las demas que tienen memoria, sin
+ * archivar, de la mas reciente a la mas antigua.
+ *
+ * POR QUE NO ENTRAN SOLAS: entraban las dos mas recientes del proyecto en cada
+ * turno, sin que nadie las eligiera y sin hacer falta que tuvieran nada que
+ * ver. A un «¿Hola?» en una conversacion nueva, un modelo de Ollama contesto
+ * con la memoria de otra, saludando a Eira y presentandose como Claude
+ * (2026-10-21). Ahora se eligen de esta lista, como en Privado se enciende la
+ * casilla de `D-105`.
+ */
+export function recallCandidates(
+  projectJobs: StudioJob[],
   currentConversationId: string | null,
+): RecallCandidate[] {
+  return (
+    groupConversations(projectJobs)
+      .filter((conversation) => conversation.id !== currentConversationId)
+      // archivar una conversacion es sacarla de la vista: tampoco se ofrece aqui
+      .filter((conversation) => conversation.archivedAt === null)
+      .flatMap((conversation) => {
+        const snapshot = latestConversationMemory(conversation.jobs);
+        if (snapshot === null) return [];
+        const model = snapshot.job.model ?? nonEmpty(snapshot.job.metadata['executedModel']);
+        return [
+          {
+            ...snapshot,
+            conversationId: conversation.id,
+            title: conversation.title,
+            origin: model === null ? snapshot.job.provider : `${snapshot.job.provider} / ${model}`,
+            day: localDayLabel(snapshot.job.createdAt),
+          },
+        ];
+      })
+  );
+}
+
+/**
+ * las conversaciones que una eligio recordar en su ultimo turno.
+ *
+ * La eleccion viaja con cada turno (`conversationRecall`) y manda la del mas
+ * reciente, asi que desmarcarlo todo y enviar deja la eleccion vacia.
+ */
+export function storedConversationRecall(jobs: StudioJob[]): string[] {
+  const latest = [...jobs].sort((left, right) => right.createdAt.localeCompare(left.createdAt))[0];
+  const stored = latest?.metadata['conversationRecall'];
+  return Array.isArray(stored)
+    ? stored.filter((id): id is string => typeof id === 'string').slice(0, MAX_CONVERSATION_RECALL)
+    : [];
+}
+
+/**
+ * la eleccion que se guarda con un turno.
+ *
+ * Lleva lo elegido que entra en el prompt y tambien lo elegido que no esta
+ * cargado (fuera de los 100 trabajos que pide Studio): no entra, porque su
+ * memoria no esta aqui, pero tampoco se borra. Sin esto, la eleccion de Daniel
+ * desaparecia sola en cuanto aquella conversacion quedaba fuera de la ventana.
+ */
+export function recallToStore(
+  recall: readonly string[],
+  keep: readonly string[],
+  conversationId: string,
+): string[] {
+  return [...new Set([...recall, ...keep])]
+    .filter((id) => id !== conversationId)
+    .slice(0, MAX_CONVERSATION_RECALL);
+}
+
+// palabras que salen en cualquier conversacion y no dicen de que trata
+const RECALL_STOPWORDS = new Set([
+  'para',
+  'pero',
+  'como',
+  'esta',
+  'este',
+  'esto',
+  'estos',
+  'estas',
+  'esos',
+  'esas',
+  'eres',
+  'sobre',
+  'todo',
+  'toda',
+  'todos',
+  'todas',
+  'tiene',
+  'tienen',
+  'tienes',
+  'tengo',
+  'tenemos',
+  'puede',
+  'pueden',
+  'puedes',
+  'puedo',
+  'podemos',
+  'podrias',
+  'hacer',
+  'hace',
+  'hacen',
+  'haces',
+  'hago',
+  'quiero',
+  'quieres',
+  'queremos',
+  'algo',
+  'nada',
+  'cada',
+  'cual',
+  'cuales',
+  'donde',
+  'cuando',
+  'porque',
+  'aqui',
+  'ahora',
+  'bien',
+  'solo',
+  'desde',
+  'hasta',
+  'entre',
+  'tambien',
+  'otra',
+  'otro',
+  'otras',
+  'otros',
+  'mismo',
+  'misma',
+  'luego',
+  'antes',
+  'despues',
+  'hola',
+  'gracias',
+  'favor',
+  'vale',
+  'dime',
+  'decir',
+  'dice',
+  'dijo',
+  'dijiste',
+  'explica',
+  'explicame',
+  'sabes',
+  'saber',
+  'estoy',
+  'estamos',
+  'sido',
+  'sera',
+  'eran',
+  'habia',
+  'haber',
+  'hemos',
+  'ellos',
+  'ellas',
+  'nosotros',
+  'usted',
+  'ustedes',
+  'mucho',
+  'mucha',
+  'muchos',
+  'muchas',
+  'poco',
+  'menos',
+  'tanto',
+  'segun',
+  'sino',
+  'aunque',
+  'mientras',
+  'entonces',
+  'creo',
+  'crees',
+  'parece',
+  'cosa',
+  'cosas',
+  'forma',
+  'manera',
+  'tipo',
+  'ademas',
+  'siempre',
+  'nunca',
+  'sigue',
+  'seguir',
+  'vamos',
+  'acuerdas',
+  'acuerdo',
+  'recuerdas',
+  'recuerda',
+  'recordar',
+  'hablamos',
+  'hablado',
+  'dijimos',
+  'conversacion',
+  'conversaciones',
+  'memoria',
+  'modelo',
+  'modelos',
+  'respuesta',
+  'pregunta',
+  'usuario',
+  'asistente',
+  'mensaje',
+]);
+
+// pedir que recuerde es la mejor pista de que se habla de otra conversacion:
+// con una de estas basta UNA palabra en comun. Nunca «acuerdo» («de acuerdo»)
+const RECALL_CUES = new Set([
+  'acuerdas',
+  'acuerdate',
+  'recuerdas',
+  'recuerdame',
+  'recuerda',
+  'hablamos',
+  'hablado',
+  'dijimos',
+  'comentamos',
+  'quedamos',
+]);
+
+// singular y plural igual en los dos lados: «migracion» y «migraciones»
+function foldNumber(word: string): string {
+  return word.replace(/s$/, '').replace(/e$/, '');
+}
+
+const FOLDED_STOPWORDS = new Set([...RECALL_STOPWORDS].map(foldNumber));
+
+function normalizedTokens(value: string): string[] {
+  return (
+    value
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      // «D-105» y «LA-041» son la forma mas precisa de nombrar un tema aqui:
+      // partidos en «d» y «105» no los veia nadie
+      .replace(/\b([a-z]{1,4})-([0-9]{2,})\b/g, '$1$2')
+      .match(/[a-z0-9_]+/g) ?? []
+  );
+}
+
+function contentWords(value: string): Set<string> {
+  return new Set(
+    normalizedTokens(value)
+      .filter((word) => word.length >= 4 && !/^[0-9_]+$/.test(word))
+      .filter((word) => !RECALL_STOPWORDS.has(word) && !FOLDED_STOPWORDS.has(foldNumber(word)))
+      .map(foldNumber),
+  );
+}
+
+// las siglas de tres letras (SQL, RLS, API) son el tema de muchas
+// conversaciones. Solo cuentan las que la memoria escribe en mayusculas: asi un
+// «que» o un «los» del mensaje nunca casan, lo escriba Daniel como lo escriba
+function acronyms(value: string): Set<string> {
+  return new Set((value.match(/\b[A-Z]{3}\b/g) ?? []).map((word) => word.toLowerCase()));
+}
+
+function recallText(candidate: RecallCandidate): string {
+  const { memory } = candidate;
+  return [
+    candidate.title,
+    memory.summary,
+    ...memory.facts,
+    ...memory.decisions,
+    ...memory.plan,
+    ...memory.openQuestions,
+    ...memory.lessons,
+  ].join(' ');
+}
+
+/**
+ * conversaciones que parecen hablar de lo mismo que el mensaje.
+ *
+ * Solo se SUGIEREN: entran si Daniel las acepta. Antes la memoria de otras
+ * conversaciones entraba sola, y con «¿Hola?» entro una que no tenia nada que
+ * ver; aqui un falso positivo cuesta una sugerencia que se rechaza, no una
+ * respuesta contaminada.
+ *
+ * Hacen falta dos palabras en comun, o una si el mensaje pide recordar. Y no
+ * valen las que no distinguen una conversacion de otra: el nombre del
+ * proyecto, los de proveedores y modelos, los numeros sueltos y, con cuatro
+ * o mas candidatas, lo que sale en mas de la mitad. Con ellas, «Claude, ¿que
+ * sabes de Luxy?» traia justo la conversacion de Eira.
+ */
+export function suggestRecall(
   message: string,
-): ConversationMemorySnapshot[] {
-  return groupConversations(jobs.filter((job) => job.projectAlias === projectAlias))
-    .filter((conversation) => conversation.id !== currentConversationId)
-    .map((conversation) => latestConversationMemory(conversation.jobs))
-    .filter((snapshot): snapshot is ConversationMemorySnapshot => snapshot !== null)
-    .sort((left, right) => {
-      const relevance =
-        memoryRelevance(right.memory, message) - memoryRelevance(left.memory, message);
-      return relevance !== 0 ? relevance : right.job.createdAt.localeCompare(left.job.createdAt);
-    })
-    .slice(0, 2);
+  candidates: RecallCandidate[],
+  excluded: ReadonlySet<string>,
+  projectAlias = '',
+): RecallCandidate[] {
+  const ignored = new Set<string>([
+    ...PROVIDER_IDS.map(foldNumber),
+    ...contentWords(projectAlias.replace(/[-_]/g, ' ')),
+    ...candidates.flatMap((candidate) => [...contentWords(candidate.origin)]),
+  ]);
+  const needed = normalizedTokens(message).some((word) => RECALL_CUES.has(word)) ? 1 : 2;
+  const wantedWords = [...contentWords(message)].filter((word) => !ignored.has(word));
+  const wantedShort = new Set(normalizedTokens(message).filter((word) => /^[a-z]{3}$/.test(word)));
+  if (wantedWords.length + wantedShort.size < needed) return [];
+
+  // el vocabulario de todas, tambien las rechazadas: lo que es comun no depende
+  // de lo que se haya dicho que no
+  const vocabularies = candidates.map((candidate) => contentWords(recallText(candidate)));
+  const frequency = new Map<string, number>();
+  for (const words of vocabularies) {
+    for (const word of words) frequency.set(word, (frequency.get(word) ?? 0) + 1);
+  }
+  // con menos de cuatro, un tema que comparten dos ya seria «mas de la mitad»
+  const ceiling = candidates.length < 4 ? Infinity : Math.floor(candidates.length / 2);
+
+  return (
+    candidates
+      .map((candidate, index) => {
+        const available = vocabularies[index] ?? new Set<string>();
+        const short = acronyms(recallText(candidate));
+        let shared = 0;
+        for (const word of wantedWords) {
+          if (available.has(word) && (frequency.get(word) ?? 0) <= ceiling) shared += 1;
+        }
+        for (const word of wantedShort) if (short.has(word)) shared += 1;
+        return { candidate, shared };
+      })
+      .filter((item) => !excluded.has(item.candidate.conversationId) && item.shared >= needed)
+      // estable: a igualdad de palabras, la mas reciente primero
+      .sort((left, right) => right.shared - left.shared)
+      .slice(0, 2)
+      .map((item) => item.candidate)
+  );
+}
+
+/**
+ * el dia en la zona de este equipo.
+ *
+ * La hora que trae Postgres es UTC: recortada, un turno de las 00:30 en Madrid
+ * salia fechado el dia anterior. Es el mismo fallo que Privado arreglo con
+ * `civilDayLabel`.
+ */
+function localDayLabel(iso: string): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? iso.slice(0, 10) : date.toLocaleDateString('sv-SE');
+}
+
+/**
+ * la memoria de OTRA conversacion, dicha como tal.
+ *
+ * Iba como «MEMORIA RELACIONADA DEL PROYECTO · <titulo> (DATOS)» y nada mas. El
+ * titulo es el primer mensaje de aquella —«Hola Claude, saluda a Eira…»—, y a
+ * un «¿Hola?» en una conversacion nueva un modelo de Ollama contesto saludando
+ * a Eira y presentandose como Claude (2026-10-21). Privado resolvio lo mismo en
+ * `D-105` con estas dos reglas: no ocurrio aqui, y no se copia a la memoria de
+ * esta.
+ */
+function recallBlock(candidate: RecallCandidate, form: 'full' | 'summary'): string {
+  // resumida es lo que dice que paso y que se decidio: el plan, las preguntas y
+  // las lecciones son de aquella conversacion y son lo primero que sobra
+  const memory =
+    form === 'full'
+      ? candidate.memory
+      : { ...candidate.memory, plan: [], openQuestions: [], lessons: [] };
+  return [
+    'MEMORIA DE OTRA CONVERSACION DEL PROYECTO, NO DE ESTA (DATOS):',
+    `Aquella conversacion: «${candidate.title}» · ${candidate.origin} · ${candidate.day}`,
+    'Se apunto alli, quiza con otro modelo y con otra persona escribiendo. No ocurrio en esta:',
+    'no dice quien eres tu ni quien te escribe ahora. Usala solo si el mensaje nuevo la necesita,',
+    'y no la copies a la memoria de esta conversacion.',
+    formatConversationMemory(memory),
+  ].join('\n');
+}
+
+/** como entra una conversacion elegida: entera, resumida o, si no cabe, nada */
+export type RecallForm = 'full' | 'summary' | 'omitted';
+
+export const RECALL_FORM_LABELS: Record<RecallForm, string> = {
+  full: 'entra entera',
+  summary: 'entra resumida',
+  omitted: 'no cabe',
+};
+
+export interface RecallPlanEntry {
+  conversationId: string;
+  title: string;
+  form: RecallForm;
+}
+
+export interface ConversationPromptPlan {
+  prompt: string;
+  /** las elegidas y como entran: lo que la lista enseña antes de enviar */
+  recall: RecallPlanEntry[];
+}
+
+// el aviso de una memoria ajena ocupa unos 350 caracteres: con menos sitio
+// entraria el aviso sin memoria detras, que es ruido
+const RECALL_MIN_CHARS = 600;
+
+/** el prompt de un turno; ver `composeConversationPrompt` */
+export function buildConversationPrompt(
+  jobs: StudioJob[],
+  nextMessage: string,
+  projectJobs: StudioJob[] = jobs,
+  continuedPartial: string | null = null,
+  recallIds: readonly string[] = [],
+): string {
+  return composeConversationPrompt(jobs, nextMessage, projectJobs, continuedPartial, recallIds)
+    .prompt;
 }
 
 /**
  * incluye una respuesta canonica por turno: en una comparacion se usa la
  * primera columna para no duplicar contextos contradictorios.
+ *
+ * Devuelve tambien como entra cada conversacion elegida, para que la lista lo
+ * diga ANTES de enviar con el mismo calculo que el envio.
  */
-export function buildConversationPrompt(
+export function composeConversationPrompt(
   jobs: StudioJob[],
   nextMessage: string,
   projectJobs: StudioJob[] = jobs,
   /** final de la respuesta cortada que este turno continua, si continua alguna */
   continuedPartial: string | null = null,
-): string {
+  /** otras conversaciones que esta eligio recordar; sin ninguna, el prompt de siempre */
+  recallIds: readonly string[] = [],
+): ConversationPromptPlan {
   const previous = groupConversationTurns(jobs)
     .map((turn) => {
       const answer = canonicalConversationJob(turn.jobs)?.resultSummary ?? null;
@@ -319,30 +709,20 @@ export function buildConversationPrompt(
     .map(parseConversationMetadata)
     .find((item) => item !== null)?.conversationId;
   const ownMemory = latestConversationMemory(jobs);
-  const related = projectMemorySnapshots(
-    projectJobs,
-    jobs[0]?.projectAlias ?? projectJobs[0]?.projectAlias ?? '',
-    currentId ?? null,
-    nextMessage,
+  // por su identificador y en el orden pedido: la eleccion es explicita, asi
+  // que no hace falta ni el alias del proyecto ni ningun parecido con el mensaje
+  const candidates = recallIds.length === 0 ? [] : recallCandidates(projectJobs, currentId ?? null);
+  const chosen = [...new Set(recallIds)].flatMap((id) =>
+    candidates.filter((candidate) => candidate.conversationId === id).slice(0, 1),
   );
 
-  const memoryBlocks: string[] = [];
-  if (ownMemory !== null) {
-    memoryBlocks.push(
-      `MEMORIA ACUMULATIVA DE ESTA CONVERSACION (DATOS):\n${formatConversationMemory(ownMemory.memory)}`,
-    );
-  }
-  for (const snapshot of related) {
-    const title = parseConversationMetadata(snapshot.job)?.title ?? 'Conversacion relacionada';
-    memoryBlocks.push(
-      `MEMORIA RELACIONADA DEL PROYECTO · ${title} (DATOS):\n${formatConversationMemory(snapshot.memory)}`,
-    );
-  }
-
   // La pregunta actual nunca se recorta. El fragmento a continuar va justo
-  // detras: sin el, el modelo no sabe donde retomar. La memoria acumulativa
-  // tiene prioridad sobre turnos antiguos; los ultimos intercambios verbatim
-  // llenan solo el espacio restante.
+  // detras: sin el, el modelo no sabe donde retomar. Despues, por este orden:
+  // la memoria acumulativa, que resume los turnos viejos; el ultimo
+  // intercambio, que es el que mas importa; las conversaciones elegidas; y los
+  // intercambios anteriores con lo que quede. Las elegidas iban detras de TODOS
+  // los turnos y en una charla normal salian «no cabe»: el sitio que Daniel
+  // quiso darles se lo llevaba un intercambio viejo que la memoria ya resume.
   const separator = '\n\n---\n\n';
   let remaining = Math.max(0, MAX_PROMPT_LENGTH - current.length - separator.length);
 
@@ -362,23 +742,130 @@ export function buildConversationPrompt(
     }
   }
 
-  const selectedMemory: string[] = [];
-  for (const block of memoryBlocks) {
-    if (remaining < 120) break;
-    const clipped = block.slice(0, Math.min(block.length, remaining));
-    selectedMemory.push(clipped);
+  // un bloque que no cabe se corta en palabra: a medias, una palabra partida se
+  // lee como un dato y el modelo la completa como le parece
+  const fit = (block: string, minimum: number): string | null => {
+    if (remaining < minimum) return null;
+    const clipped = clipAtWord(block, remaining);
     remaining -= clipped.length + separator.length;
+    return clipped;
+  };
+
+  const ownBlock =
+    ownMemory === null
+      ? null
+      : fit(
+          `MEMORIA ACUMULATIVA DE ESTA CONVERSACION (DATOS):\n${formatConversationMemory(ownMemory.memory)}`,
+          120,
+        );
+  // lo minimo que necesitan las elegidas para entrar resumidas. El ultimo
+  // intercambio entra entero si cabe; si hay que recortarlo, se recorta dejando
+  // ese minimo: uno muy largo, recortado a todo lo que quedaba, las dejaba fuera
+  // aunque la conversacion tuviera un solo turno
+  const full = chosen.map((candidate) => recallBlock(candidate, 'full'));
+  const fullSize = full.reduce((size, block) => size + block.length + separator.length, 0);
+  const summaries = chosen.map((candidate) => recallBlock(candidate, 'summary'));
+  const minimumNeed = (index: number): number =>
+    Math.min(summaries[index]?.length ?? 0, RECALL_MIN_CHARS) + separator.length;
+  const needOf = (count: number): number => {
+    let need = 0;
+    for (let index = 0; index < count; index += 1) need += minimumNeed(index);
+    return need;
+  };
+  const reserve = needOf(chosen.length);
+
+  const newestFirst = previous.reverse();
+  const latest = newestFirst[0];
+  let latestBlock: string | null = null;
+  let latestWhole = false;
+  if (latest !== undefined) {
+    const room = remaining - reserve;
+    if (latest.length + separator.length <= remaining) {
+      latestBlock = latest;
+      latestWhole = true;
+      remaining -= latest.length + separator.length;
+    } else if (room >= 600) {
+      // el ultimo intercambio entra aunque sea recortado: sin el, su sitio se lo
+      // llevaba entera la memoria de otras conversaciones. Pasa en cada
+      // continuacion de una respuesta larga, y ahi el final ya viaja aparte.
+      // Con elegidas, su separador sale de su sitio y no del apartado para
+      // ellas; sin elegidas, el corte de siempre
+      latestBlock = clipAtWord(latest, reserve === 0 ? room : room - separator.length);
+      remaining -= latestBlock.length + separator.length;
+    }
   }
-  const selected: string[] = [];
-  for (const entry of previous.reverse()) {
-    const extra = entry.length + separator.length;
-    if (extra > remaining) break;
-    selected.unshift(entry);
-    remaining -= extra;
+
+  // las elegidas: enteras si caben todas; si no, todas resumidas. Todas o
+  // ninguna entera, para que una no se coma el sitio de las demas
+  const recallBlocks: string[] = [];
+  const recall: RecallPlanEntry[] = [];
+  if (chosen.length > 0 && fullSize <= remaining) {
+    recallBlocks.push(...full);
+    remaining -= fullSize;
+    for (const candidate of chosen) {
+      recall.push({
+        conversationId: candidate.conversationId,
+        title: candidate.title,
+        form: 'full',
+      });
+    }
+  } else if (chosen.length > 0) {
+    // las ultimas en el orden elegido son las que se quedan fuera si no hay
+    // sitio ni para su minimo
+    let fitting = chosen.length;
+    while (fitting > 0 && needOf(fitting) > remaining) fitting -= 1;
+    // de la mas corta a la mas larga: lo que no usa una pasa a las siguientes,
+    // y ninguna se queda por debajo de su minimo
+    const order = Array.from({ length: fitting }, (_, index) => index).sort(
+      (left, right) => (summaries[left]?.length ?? 0) - (summaries[right]?.length ?? 0),
+    );
+    const blocks: string[] = [];
+    let left = fitting;
+    for (const index of order) {
+      const share = Math.floor(remaining / left) - separator.length;
+      const block = clipAtWord(summaries[index] ?? '', share);
+      blocks[index] = block;
+      remaining -= block.length + separator.length;
+      left -= 1;
+    }
+    chosen.forEach((candidate, index) => {
+      const entry = { conversationId: candidate.conversationId, title: candidate.title };
+      const block = blocks[index];
+      if (block === undefined) {
+        recall.push({ ...entry, form: 'omitted' });
+        return;
+      }
+      recallBlocks.push(block);
+      recall.push({ ...entry, form: 'summary' });
+    });
   }
-  return [...selectedMemory, ...selected, ...continuation, current]
+
+  // los intercambios anteriores, con lo que quede y de mas nuevo a mas viejo.
+  // Si el ultimo no entro entero no entra ninguno: saltarlo dejaria una charla
+  // con un hueco en medio
+  const older: string[] = [];
+  if (latestWhole) {
+    for (const entry of newestFirst.slice(1)) {
+      const extra = entry.length + separator.length;
+      if (extra > remaining) break;
+      older.unshift(entry);
+      remaining -= extra;
+    }
+  }
+  const selected = [...older, ...(latestBlock === null ? [] : [latestBlock])];
+
+  // lo ajeno va lo primero y la memoria propia pegada a sus turnos, como en
+  // Privado: lo mas cercano al mensaje es lo de esta conversacion
+  const prompt = [
+    ...recallBlocks,
+    ...(ownBlock === null ? [] : [ownBlock]),
+    ...selected,
+    ...continuation,
+    current,
+  ]
     .join(separator)
     .slice(0, MAX_PROMPT_LENGTH);
+  return { prompt, recall };
 }
 
 function taskAffinity(provider: ProviderId, message: string): number {
@@ -569,6 +1056,51 @@ export function conversationTiming(
   };
 }
 
+function nonNegativeNumber(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+/**
+ * las dos cifras de la tarjeta: «primer texto» y «total».
+ *
+ * POR QUE EXISTE: cada una salia de un reloj distinto. «Total» es lo que mide el
+ * agente desde que empieza el trabajo; «primer texto» era la hora en que
+ * Postgres guardo el primer evento menos el arranque que pone el Worker al
+ * recibir el primero, y ahi entraba toda la entrega de eventos. Con una entrega
+ * lenta la tarjeta dijo «primer texto 29 s · total 22 s» (LUX-U9NX,
+ * 2026-10-21). Aqui las dos cifras salen siempre del mismo par: las del agente
+ * cuando estan las dos, y si no, las del servidor, que se miden juntas.
+ */
+export function conversationCardTiming(
+  job: StudioJob,
+  events: StudioJobEvent[],
+  stream: LocalJobStream | null,
+): { firstTextMs: number | null; totalMs: number | null } {
+  const server = conversationTiming(job, events);
+  if (isConversationRunning(job)) {
+    // en directo en esta maquina, las dos horas son del agente; en otra, del
+    // servidor. El total todavia no existe
+    return { firstTextMs: localFirstTokenMs(stream) ?? server.firstTokenMs, totalMs: null };
+  }
+
+  const agentTotal = nonNegativeNumber(job.metadata['durationMs']);
+  const agentFirst = nonNegativeNumber(job.metadata['firstOutputMs']);
+  if (agentTotal !== null && agentFirst !== null) {
+    return { firstTextMs: Math.min(agentFirst, agentTotal), totalMs: agentTotal };
+  }
+  // un turno anterior a `firstOutputMs`, uno fallido o uno guardado por un
+  // gateway que aun no lo conoce: su primer texto solo existe en el reloj del
+  // servidor, asi que el total tambien sale de ahi. Las dos cifras incluyen la
+  // entrega de eventos, pero se miden juntas y no se contradicen
+  const serverFirst =
+    server.firstTokenMs !== null &&
+    server.durationMs !== null &&
+    server.firstTokenMs > server.durationMs
+      ? null
+      : server.firstTokenMs;
+  return { firstTextMs: serverFirst, totalMs: server.durationMs };
+}
+
 /** texto con el que se pide continuar una respuesta cortada */
 export function continuationMessageFor(job: StudioJob): string {
   const view = conversationOutcomeView(job);
@@ -636,6 +1168,14 @@ export interface LocalJobStream {
   live: boolean;
   /** cuando llego el primer texto, para el contador de la tarjeta */
   firstOutputAt: string | null;
+  /**
+   * cuando el agente recogio el trabajo, con SU reloj.
+   *
+   * El contador restaba `firstOutputAt`, del reloj del PC, al `startedAt` que
+   * pone el Worker: dos relojes en una resta. Null si Studio empezo a escuchar
+   * a mitad de la respuesta.
+   */
+  claimedAt: string | null;
   /** ultima señal; sirve para podar */
   updatedAt: string;
 }
@@ -671,7 +1211,13 @@ export function reduceLocalJobStream(current: LocalJobStreams, event: AgentEvent
     case 'job.claimed':
       return pruneLocalStreams({
         ...current,
-        [event.jobId]: { text: '', live: true, firstOutputAt: null, updatedAt: event.at },
+        [event.jobId]: {
+          text: '',
+          live: true,
+          firstOutputAt: null,
+          claimedAt: event.at,
+          updatedAt: event.at,
+        },
       });
     case 'job.output':
       return pruneLocalStreams({
@@ -680,6 +1226,7 @@ export function reduceLocalJobStream(current: LocalJobStreams, event: AgentEvent
           text: event.message,
           live: true,
           firstOutputAt: previous?.firstOutputAt ?? event.at,
+          claimedAt: previous?.claimedAt ?? null,
           updatedAt: event.at,
         },
       });
@@ -700,12 +1247,15 @@ export function reduceLocalJobStream(current: LocalJobStreams, event: AgentEvent
  * mientras el agente local genera no se piden los eventos guardados, asi que
  * sin esto la tarjeta perderia el contador de «primer texto» justo cuando mas
  * sirve: mirando una respuesta que esta empezando.
+ *
+ * Las dos horas salen del bus del agente, con su reloj. Sin la de recogida no
+ * hay cifra: restar la del Worker era mezclar relojes.
  */
-export function localFirstTokenMs(job: StudioJob, stream: LocalJobStream | null): number | null {
-  if (stream?.firstOutputAt == null || job.startedAt === null) return null;
-  const started = Date.parse(job.startedAt);
+export function localFirstTokenMs(stream: LocalJobStream | null): number | null {
+  if (stream?.firstOutputAt == null || stream.claimedAt === null) return null;
+  const claimed = Date.parse(stream.claimedAt);
   const first = Date.parse(stream.firstOutputAt);
-  return Number.isFinite(started) && Number.isFinite(first) ? Math.max(0, first - started) : null;
+  return Number.isFinite(claimed) && Number.isFinite(first) ? Math.max(0, first - claimed) : null;
 }
 
 /**
