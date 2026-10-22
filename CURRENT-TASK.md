@@ -118,11 +118,9 @@
 >    construido. `pending`: lo siguiente es de Daniel (`LA-072`), y después
 >    una llamada real que sólo se hace con su permiso. Bloque justo debajo del
 >    de `REV-CODEX-001`.
-> 15. **`F42-HERRAMIENTAS-HTTP-001` (21/10): herramientas para un modelo de un
->    proveedor HTTP (`D-113`). Construido en la rama
->    `claude/herramientas-conexiones-12bf3f`, ya unida con A y C de `main`,
->    con el check en verde y sin verse en pantalla.** Falta llevarla a `main`
->    y `LA-073`. Bloque justo debajo del de `PROVEEDORES-007`.
+> 15. **`F42-HERRAMIENTAS-HTTP-001` (21-22/10): herramientas para un modelo de
+>    un proveedor HTTP (`D-113`). `done`: en `main` y probado por Daniel
+>    (`LA-073`).** Bloque justo debajo del de `PROVEEDORES-007`.
 >
 > `KIMI-K3-EXPERIMENT-001`, al final del archivo, está **abandonado**, no en
 > curso. No lo retomes sin que Daniel lo pida.
@@ -265,9 +263,8 @@ después, pedirle permiso para la llamada de `PROVEEDORES-007.3`.
 
 ## F42-HERRAMIENTAS-HTTP-001 — herramientas para un modelo de un proveedor HTTP (2026-10-21)
 
-Estado: **`blocked` — Claude, 2026-10-21. Construido y comprobado en la rama
-`claude/herramientas-conexiones-12bf3f`, ya unida con A y C de `main`, con el
-check en verde; falta llevarla a `main` y `LA-073`.** Decisión: `D-113`.
+Estado: **`done` — Claude, 2026-10-22. En `main` y probado por Daniel
+(`LA-073`).** Decisión: `D-113`.
 
 Origen: LUX-M9ER (`minimax-m3.1-flash` en Ollama Cloud) salió «Completado»
 sin crear nada porque nunca recibió herramientas. Daniel aceptó tres
@@ -294,14 +291,22 @@ Pasos:
   misma `toolContractFor` con el mismo proveedor; el mensaje de Studio añade
   dónde activar «Herramientas» si el proveedor es una entrada de Conexiones.
   Tres pruebas nuevas en `job-runner-sin-herramientas.test.ts`.
-- `B8` — `pending`, **de Daniel**: `LA-073`. La llamada de prueba se hizo el
-  21/10: `tool_calls` nativos (`list_files`).
+- `B8` — **`done`**, de Daniel: `LA-073`. La llamada de prueba se hizo el
+  21/10: `tool_calls` nativos (`list_files`). El 22/10, LUX-NARG (corte),
+  LUX-LFWE (herramientas nativas, completado) y LUX-SZNU (continuar).
+- `B9` — **`done`**. Visto en `LA-073`: «Continuar en este worktree» solo
+  cambiaba la carpeta, y LUX-SZNU salió con Claude Code, lo que tenía el
+  formulario. Ahora pone también el proveedor y el modelo del trabajo de
+  origen (`runnerFromJob`), y la línea «Listo» dice con cuáles irá, con lo que
+  haya en el formulario en cada momento (`continueNotice`).
 
 Criterio de aceptación: un modelo de `providers.http` marcado recibe contexto
 de herramientas y uno sin marcar no (6 pruebas de
 `job-runner-agentic.test.ts` fallaban antes del cambio); el check en verde.
 
-**Siguiente paso exacto:** llevar la rama a `main` y `LA-073`.
+**Siguiente paso exacto:** ninguno en esta tarea. Quedan sueltos: cambiar la
+clave de Ollama, que pasó por el chat, y decidir si la ficha de fábrica deja
+de valer en una entrada de `providers.http` (apunte de la sesión A).
 
 ## F36-RAZONAMIENTO-001 — elegir razonamiento y nivel en NanoGPT (2026-10-13)
 

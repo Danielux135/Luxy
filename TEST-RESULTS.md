@@ -1,5 +1,18 @@
 # Luxy — resultados de comprobación
 
+### 2026-10-22 — F42-HERRAMIENTAS-HTTP-001 B9 — «Continuar en este worktree» con su proveedor
+
+- Primera pasada en serie: `npm run lint` con salida 0; **`npm run
+  typecheck` con salida 1**: tres `TS2322` en `studio-workspace.test.ts`, el
+  literal `'ollama'` no es un `ProviderId` sin conversión; `npm test` con
+  salida 0 (**248 archivos y 1 omitido, 5647 en verde y 13 omitidas,
+  5660**); `npm run build` con salida 0.
+- Tras convertir el literal en la prueba: `npm run typecheck` y
+  `npm run lint` con salida 0, y `studio-workspace.test.ts` 12 de 12.
+- `LA-073`, de Daniel, el 22/10: LUX-NARG (el corte), LUX-LFWE (herramientas
+  nativas, 6 llamadas y 8 herramientas) y LUX-SZNU (continuar, que salió con
+  Claude Code: el fallo que arregla `B9`).
+
 ### 2026-10-22 — F42-HERRAMIENTAS-HTTP-001 B7 — check sobre la unión con `main`
 
 - En serie, con salida 0: `npm run lint` (13 s), `npm run typecheck` (34 s),

@@ -6683,7 +6683,8 @@ llamada de prueba de Daniel (`live.test.ts`, «devuelve tool_calls nativos»,
 una petición) contra Ollama Cloud con `minimax-m3.1-flash` devolvió
 `tool_calls` nativos con el esquema de Luxy: pidió `list_files` en vez de
 `read_file`, lo único que la prueba marcó como fallo. Los argumentos no se
-comprobaron.
+comprobaron. Confirmado manualmente el 22/10 (`LA-073`): Ollama Cloud con
+`minimax-m3.1-flash` en nativas completó una tarea con herramientas.
 
 ### Por qué
 
@@ -6757,8 +6758,6 @@ tras una sola llamada que solo anunciaba lo que iba a hacer.
 
 ### Lo que queda abierto
 
-- Que el bucle entero funcione con nativas en Ollama Cloud: solo se ha visto
-  una vuelta. Lo dirá `LA-073`.
 - La pantalla Modelos no pinta la etiqueta «herramientas» en un modelo de
   proveedor HTTP marcado: su ficha se construye en otro sitio y no se toca en
   este paso.

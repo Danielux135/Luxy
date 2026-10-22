@@ -8,7 +8,10 @@
 // antes de tocar el formulario, para poder decir por que no.
 //
 // Queda un caso que desde aqui no se ve: una carpeta borrada fuera de Studio.
-import type { StudioJob, StudioMachine } from '@luxy/shared';
+//
+// Y el boton solo cambiaba la carpeta: la tarea siguiente salia con el
+// proveedor que tuviera el formulario (`runnerFromJob`, 2026-10-22).
+import type { ProviderId, StudioJob, StudioMachine } from '@luxy/shared';
 import { parseStudioDecision } from './studio-decision.js';
 
 export interface PreparedWorkspace {
@@ -128,4 +131,63 @@ export function workspaceFromJob(
     ok: true,
     workspace: { machineId: machine.id, projectAlias: job.projectAlias, path, branch },
   };
+}
+
+/** con que proveedor y modelo sigue la proxima tarea */
+export interface ContinuedRunner {
+  provider: ProviderId;
+  /** vacio = el predeterminado del proveedor, como en el formulario */
+  model: string;
+}
+
+/**
+ * el proveedor y el modelo del trabajo de origen, para la proxima tarea.
+ *
+ * POR QUE: el boton solo cambiaba la carpeta, y el formulario se quedaba con el
+ * proveedor que tuviera. El 22/10 (`LA-073`) Daniel continuo un trabajo de
+ * `minimax-m3.1-flash` y la tarea la hizo Claude Code, sin que nada lo dijera.
+ * Seguir en una carpeta casi siempre es seguir con quien la empezo; si se
+ * quiere otro, el selector sigue ahi.
+ *
+ * null si ese proveedor ya no esta en la maquina: entonces se deja el que haya
+ * y el aviso lo dice.
+ */
+export function runnerFromJob(
+  job: Pick<StudioJob, 'provider' | 'model'>,
+  machineProviders: readonly string[],
+): ContinuedRunner | null {
+  if (!machineProviders.includes(job.provider)) return null;
+  return { provider: job.provider, model: filled(job.model) ? job.model.trim() : '' };
+}
+
+/**
+ * el aviso de «Continuar en este worktree», con el proveedor y el modelo con
+ * los que ira DE VERDAD la proxima tarea.
+ *
+ * Se calcula con lo que hay en el formulario en cada momento y no al pulsar: si
+ * despues se cambia el proveedor a mano, el aviso no puede seguir diciendo el
+ * de antes. `missingProvider` es el del trabajo de origen cuando ya no esta en
+ * la maquina.
+ */
+export function continueNotice(
+  branch: string,
+  provider: string,
+  model: string,
+  missingProvider: string | null = null,
+): string {
+  const perdido =
+    missingProvider === null
+      ? ''
+      : ` El trabajo era de ${missingProvider}, que ya no está en esta máquina.`;
+  if (provider.length === 0) {
+    return (
+      `Listo: la próxima tarea seguirá en ${branch}.${perdido} Elige el proveedor, escribe la ` +
+      'tarea y pulsa «Crear y ejecutar».'
+    );
+  }
+  const modelo = model.trim().length === 0 ? ' y su modelo predeterminado' : ` / ${model.trim()}`;
+  return (
+    `Listo: la próxima tarea seguirá en ${branch} con ${provider}${modelo}.${perdido} Escribe ` +
+    'la tarea y pulsa «Crear y ejecutar».'
+  );
 }

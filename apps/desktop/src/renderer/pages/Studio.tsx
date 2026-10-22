@@ -8,7 +8,9 @@ import { callMetricsOf } from '../studio-detail.js';
 import { preferredMachineForProject } from '../project-context.js';
 import { canDecideStudioJob, parseStudioDecision } from '../studio-decision.js';
 import {
+  continueNotice,
   discardedWorktreePaths,
+  runnerFromJob,
   workspaceFromJob,
   type PreparedWorkspace,
 } from '../studio-workspace.js';
@@ -90,7 +92,12 @@ export function StudioPage({
   const [workspace, setWorkspace] = useState<PreparedWorkspace | null>(readStoredWorkspace);
   const [workspaceBusy, setWorkspaceBusy] = useState(false);
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
-  const [workspaceNotice, setWorkspaceNotice] = useState<string | null>(null);
+  // el texto se compone al pintar (`continueNotice`), con el proveedor y el
+  // modelo que haya en ese momento; aqui solo queda si hay que decirlo y el
+  // proveedor del trabajo de origen si ya no estaba en la maquina
+  const [workspaceNotice, setWorkspaceNotice] = useState<{
+    missingProvider: string | null;
+  } | null>(null);
   // va atado al trabajo: al elegir otro en el historial no debe seguir viendose
   const [continueError, setContinueError] = useState<{ jobId: string; message: string } | null>(
     null,
@@ -267,9 +274,15 @@ export function StudioPage({
     setProjectAlias(choice.workspace.projectAlias);
     setWorkspace(choice.workspace);
     setWorkspaceError(null);
-    setWorkspaceNotice(
-      `Listo: la próxima tarea seguirá en ${choice.workspace.branch}. Escribe la tarea y pulsa «Crear y ejecutar».`,
-    );
+    // y con quien la empezo, no con lo que tuviera el formulario: el 22/10 la
+    // tarea siguiente a una de minimax la hizo Claude Code sin que se notara
+    const target = studio.machines.find((item) => item.id === choice.workspace.machineId);
+    const runner = runnerFromJob(job, target?.providers ?? []);
+    if (runner !== null) {
+      setProvider(runner.provider);
+      setModel(runner.model);
+    }
+    setWorkspaceNotice({ missingProvider: runner === null ? job.provider : null });
     // el boton esta al final del detalle y el formulario arriba del todo: sin
     // llevar alli la vista, el clic cambiaba algo que no se veia y parecia roto
     formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -374,7 +387,14 @@ export function StudioPage({
               </Field>
               {workspaceError !== null && <Notice tone="fault">{workspaceError}</Notice>}
               {workspace !== null && workspaceNotice !== null && (
-                <Notice tone="ok">{workspaceNotice}</Notice>
+                <Notice tone={workspaceNotice.missingProvider === null ? 'ok' : 'warn'}>
+                  {continueNotice(
+                    workspace.branch,
+                    provider,
+                    model,
+                    workspaceNotice.missingProvider,
+                  )}
+                </Notice>
               )}
             </div>
             <Field label="Proveedor">

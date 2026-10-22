@@ -1,5 +1,24 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-10-22 — Claude — `F42-HERRAMIENTAS-HTTP-001`: `LA-073` hecha y `B9`, continuar con su proveedor
+
+- `LA-073`, de Daniel: el corte de Studio funcionó (LUX-NARG); con
+  `minimax-m3.1-flash` en nativas, LUX-LFWE completó la tarea con 6 llamadas
+  y 8 herramientas (en `luxy.log`, cinco `finishReason: tool_calls` y un
+  `stop`); «Continuar en este worktree» reutilizó carpeta y rama, pero
+  LUX-SZNU salió con Claude Code porque el formulario no cambió de proveedor.
+- `B9`: `runnerFromJob` y `continueNotice` en
+  `apps/desktop/src/renderer/studio-workspace.ts`; `Studio.tsx` pone el
+  proveedor y el modelo del trabajo de origen, y la línea «Listo» dice con
+  cuáles irá, calculada con lo que haya en el formulario. Cuatro pruebas en
+  `studio-workspace.test.ts`. Con la aprobación de Daniel.
+- Documentos: `LA-073` `done`, `D-113` confirmado manualmente, `F42` `done`
+  con `B8` y `B9`, y las líneas de estado de `MASTER-PLAN.md` y
+  `PROJECT-STATE.md`.
+- Pruebas: en `TEST-RESULTS.md`, con el `typecheck` que falló la primera vez.
+- Siguiente paso exacto: llevar a `main` con el sí de Daniel, reconstruir y
+  que Daniel lo vea en Luxy.
+
 ### 2026-10-22 — Claude — `F42-HERRAMIENTAS-HTTP-001` `B7`: `main` unida en la rama
 
 - `main` traía A (`a6d7a69`, el corte de Studio para una API sin

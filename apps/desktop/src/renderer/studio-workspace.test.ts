@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { StudioJob, StudioMachine } from '@luxy/shared';
+import type { ProviderId, StudioJob, StudioMachine } from '@luxy/shared';
 import {
+  continueNotice,
   discardedWorktreePaths,
+  runnerFromJob,
   workspaceFromJob as elegir,
   worktreeDiscarded,
 } from './studio-workspace.js';
@@ -147,5 +149,42 @@ describe('continuar en el worktree de un trabajo', () => {
         ]),
       ),
     ).toContain('no dejó carpeta');
+  });
+});
+
+// LA-073 (2026-10-22): Daniel continuo LUX-LFWE, de ollama / minimax-m3.1-flash,
+// y la tarea siguiente la hizo Claude Code, que era lo que tenia el formulario
+describe('con quien sigue la tarea al continuar', () => {
+  // una entrada de `providers.http`: su id no es de la lista cerrada
+  const ollama = 'ollama' as ProviderId;
+  const conOllama = ['claude', 'codex', 'ollama'];
+
+  it('sigue con el proveedor y el modelo del trabajo de origen', () => {
+    expect(runnerFromJob({ provider: ollama, model: 'minimax-m3.1-flash' }, conOllama)).toEqual({
+      provider: 'ollama',
+      model: 'minimax-m3.1-flash',
+    });
+    // sin modelo, el predeterminado del proveedor, que en el formulario es vacio
+    expect(runnerFromJob({ provider: ollama, model: null }, conOllama)).toEqual({
+      provider: 'ollama',
+      model: '',
+    });
+  });
+
+  it('si ese proveedor ya no esta en la maquina no elige otro por su cuenta', () => {
+    expect(runnerFromJob({ provider: ollama, model: 'x' }, ['claude', 'codex'])).toBeNull();
+  });
+
+  it('el aviso dice con que proveedor y modelo ira, lo que haya en el formulario', () => {
+    const rama = 'luxy/lfwe-crea-un-archivo-hola-txt-que-dig';
+    expect(continueNotice(rama, 'ollama', 'minimax-m3.1-flash')).toBe(
+      `Listo: la próxima tarea seguirá en ${rama} con ollama / minimax-m3.1-flash. Escribe la ` +
+        'tarea y pulsa «Crear y ejecutar».',
+    );
+    expect(continueNotice(rama, 'claude', '')).toContain('con claude y su modelo predeterminado');
+    expect(continueNotice(rama, 'claude', '', 'ollama')).toContain(
+      'El trabajo era de ollama, que ya no está en esta máquina.',
+    );
+    expect(continueNotice(rama, '', '')).toContain('Elige el proveedor');
   });
 });

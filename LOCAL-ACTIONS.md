@@ -27,8 +27,16 @@
 
 ## LA-073 — darle herramientas a `minimax-m3.1-flash` en Ollama Cloud y probar una tarea pequeña
 
-Estado: **`pending` — 2026-10-21. Es de Daniel.** Decisión: `D-113`.
+Estado: **`done` — 2026-10-22, hecha por Daniel.** Decisión: `D-113`.
 Tarea: `F42-HERRAMIENTAS-HTTP-001`.
+
+Resultado: prueba 1, LUX-NARG falló antes de llamar, con el mensaje que manda
+a «Ajustes por modelo». Prueba 2, con `minimax-m3.1-flash` marcado como
+nativo, LUX-LFWE salió completado con 6 llamadas y 8 herramientas; en
+`luxy.log`, cinco llamadas con `finishReason: tool_calls` y la última `stop`;
+`hola.txt` en el diff. Prueba 3, «Continuar en este worktree» reutilizó
+worktree y rama en LUX-SZNU, pero el formulario se quedó con el proveedor
+`claude` y la hizo Claude Code sin que se notara (arreglado en `B9`).
 
 Motivo: el código está probado con mocks; que el modelo use las herramientas
 de verdad solo lo dice una tarea real.

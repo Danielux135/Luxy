@@ -9,8 +9,8 @@ Electron. La bóveda sigue sin copia.**
 > **Herramientas en un proveedor HTTP, 21/10 (`F42-HERRAMIENTAS-HTTP-001`,
 > `D-113`).** Un modelo de `providers.http` ya puede trabajar en el worktree
 > si se le marca en «Ajustes por modelo»; sin marca, sigue sin herramientas.
-> Construido en su rama con el check en verde, sin unir, sin verse y sin
-> ninguna tarea real (`LA-073`).
+> En `main`; el 22/10 Daniel lo probó con `minimax-m3.1-flash` en Ollama
+> Cloud, con herramientas nativas (`LA-073`).
 
 > **Regla de proveedores, 21/10 (`D-112`, `PROVEEDORES-007`).** La API de
 > Anthropic ya no está prohibida del todo: se permite sólo con los créditos que
