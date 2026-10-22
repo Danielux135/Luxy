@@ -1,5 +1,38 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-10-22 — Claude — `CONV-MEMORIA-001.7`: gateway desplegado (`LA-075`) y Luxy reconstruida
+
+- Estado anterior: rama unida a `main` (`59ed490`); `LA-075` esperaba la
+  autorización de Daniel.
+- Autorización de Daniel (22/10): «Sí, despliega el gateway (LA-075) y
+  reconstruye Luxy para que pueda probarlo».
+- Antes de tocar nada: Luxy abierta (PID 22816, desde las 11:45) con la
+  versión anterior, sin trabajo en curso (último trabajo terminado a las 10:07
+  UTC en `luxy.log`) y con la bóveda cerrada. El Codex que trabajaba era el de
+  `REV-CODEX-001`, en `C:\LuxyRevision`, fuera del repositorio.
+- Hecho: `npm run build` en `main`, terminado sin errores; `studio-chat` está
+  en `apps/desktop/out/agent/host-entry.js` y los dos campos en `dist` del
+  gateway. Después, los pasos de `deploy-gateway.bat` uno a uno, porque el
+  `.bat` espera a que alguien escriba `DESPLEGAR`: `wrangler whoami` con
+  sesión, la prueba sin desplegar y `wrangler deploy --keep-vars` con la
+  plantilla copiada a `.wrangler-manual.toml`, borrada al terminar.
+- Resultado: subida de 609,58 KiB, versión
+  `bc69f4e0-c988-4c3c-a176-38d242729f37`, con el cron `*/1 * * * *`
+  conservado. Ni migraciones ni secretos.
+- Hallazgo: la prueba sin desplegar reescribió el `README.md` de
+  `apps/gateway/.wrangler/manual-dry-run`, pero el `index.js` siguió siendo
+  el del 07/10, sin `conversationRecall` ni `firstOutputMs`. Repetida en una
+  carpeta vacía del scratchpad, el paquete llevaba los dos campos y pesaba
+  609,6 KiB, lo mismo que la subida.
+- Reapertura: Daniel cerró Luxy desde la bandeja y se abrió la nueva con
+  `Win32_Process.Create` (PID 29516, `Create: 0`, ventana «Luxy»). En
+  `studio.log`, `agente listo` con la compilación `203072ed6a3c@2026-10-22T14:02`;
+  en `luxy.log`, `ollama` entre los proveedores y `gateway accesible`. La
+  petición directa a `/health` no se hizo: el permiso de la consola la denegó.
+  Que la tarjeta y la lista se comporten como deben lo dirá `LA-076`.
+- Estado nuevo: `LA-075` `done`; `blocked` por `LA-076`, de Daniel.
+- Siguiente paso exacto: el de `CURRENT-TASK.md`.
+
 ### 2026-10-22 — Claude — `CONV-MEMORIA-001.7`: renumerado, rebasado sobre `2760d3b` y unido a `main`
 
 - Estado anterior: la rama, commiteada y rebasada sobre `fe575c6`, esperaba a

@@ -30,9 +30,9 @@
 Antes `LA-074`: se renumeró al unir la rama a `main`, que ya tenía su propia
 `LA-074` (22/10).
 
-Estado: **`pending` — 2026-10-21. Es de Daniel, y va después de unir la rama
-`luxy/conversaciones-memoria-001` a `main` y reconstruir Luxy.** Tarea:
-`CONV-MEMORIA-001`.
+Estado: **`pending` — 2026-10-21. Es de Daniel. Se puede hacer desde el
+22/10: la rama está en `main`, el gateway desplegado (`LA-075`) y Luxy
+reconstruida.** Tarea: `CONV-MEMORIA-001`.
 
 Motivo: lo corregido sólo se ha visto en pruebas, nunca en Luxy ni con el
 modelo real. MiniMax M3 es gratis en Ollama hasta el 22/10.
@@ -65,10 +65,22 @@ que dice la lista y la memoria que enseña el panel.
 Antes `LA-073`: se renumeró al unir la rama a `main`, que ya tenía su propia
 `LA-073` (22/10).
 
-Estado: **`pending` — 2026-10-21. Necesita la autorización de Daniel para
-este despliegue** (la de `LA-061` era para `SEG-SYNC-001`). Va después de unir
-la rama `luxy/conversaciones-memoria-001` a `main`, y conviene hacerlo antes
-de `LA-076`. Tarea: `CONV-MEMORIA-001`.
+Estado: **`done` — 2026-10-22, desplegado por Claude con la autorización de
+Daniel** («Sí, despliega el gateway (LA-075) y reconstruye Luxy para que pueda
+probarlo»). Tarea: `CONV-MEMORIA-001`.
+
+Resultado: `npm run build` en `main` (`59ed490`) y, en vez del `.bat`, que
+espera a que alguien escriba `DESPLEGAR`, sus mismos pasos uno a uno:
+`wrangler whoami` con sesión, la prueba sin desplegar y
+`wrangler deploy --keep-vars` con la plantilla, que después se borró. Subida
+de 609,58 KiB, versión `bc69f4e0-c988-4c3c-a176-38d242729f37`, con el cron
+`*/1 * * * *` conservado. Ni migraciones ni secretos. Lo que se ve en Luxy (la
+tarjeta y la elección que sobrevive al reinicio) lo comprueba `LA-076`.
+
+En la prueba sin desplegar, Wrangler 4.114 reescribió el `README.md` de
+`apps/gateway/.wrangler/manual-dry-run` y dejó allí el `index.js` del 07/10,
+sin los dos campos. Repetida en una carpeta vacía, el paquete sí los llevaba y
+pesaba lo mismo que la subida: ese `index.js` no es el que se despliega.
 
 Motivo: Studio y el agente ya mandan dos campos que el gateway desplegado no
 conoce y descarta sin error:

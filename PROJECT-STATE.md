@@ -25,8 +25,8 @@ Electron. La bóveda sigue sin copia.**
 > reloj. Y, por decisión de Daniel, la memoria de otras conversaciones ya no
 > entra sola: se elige de una lista, con sugerencias que él acepta o no, y
 > entra dicha como ajena. `D-114`, aprobada por Daniel el 21/10. Unido a
-> `main` el 22/10. Falta desplegar el gateway (`LA-075`) y verlo en Luxy
-> (`LA-076`).
+> `main` el 22/10, con el gateway desplegado ese día (`LA-075`). Falta verlo
+> en Luxy (`LA-076`).
 
 > **Regla de proveedores, 21/10 (`D-112`, `PROVEEDORES-007`).** La API de
 > Anthropic ya no está prohibida del todo: se permite sólo con los créditos que

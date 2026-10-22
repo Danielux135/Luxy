@@ -127,8 +127,9 @@
 >    tarjeta mezclaba dos relojes. Corregido en una rama aparte y unido a
 >    `main` el 22/10, con `npm run check` en verde. La memoria de otras
 >    conversaciones se elige de una lista, con sugerencias que Daniel acepta o
->    no (`D-114`). `blocked`: falta desplegar el gateway (`LA-075`) y verlo en
->    Luxy (`LA-076`).** Bloque el primero, justo debajo de esta cabecera.
+>    no (`D-114`). Gateway desplegado el 22/10 (`LA-075`). `blocked`: falta
+>    verlo en Luxy (`LA-076`).** Bloque el primero, justo debajo de esta
+>    cabecera.
 >
 > `KIMI-K3-EXPERIMENT-001`, al final del archivo, está **abandonado**, no en
 > curso. No lo retomes sin que Daniel lo pida.
@@ -141,8 +142,9 @@ unidos a `main` el 22/10 con `npm run check` en verde (rama
 `%USERPROFILE%\.claude\worktrees\luxy-conversaciones-memoria`). Al unirla se
 renumeraron sus entradas, porque `main` ya usaba esos números para
 `F42-HERRAMIENTAS-HTTP-001`: `D-113` pasó a `D-114`, `LA-073` a `LA-075` y
-`LA-074` a `LA-076`, cada una con su línea «Antes». Falta lo de Daniel:
-desplegar el gateway (`LA-075`) y verlo en Luxy (`LA-076`).** No es un paso
+`LA-074` a `LA-076`, cada una con su línea «Antes». El gateway se desplegó
+el 22/10 con su autorización (`LA-075`) y Luxy se reconstruyó desde `main`.
+Falta lo de Daniel: verlo en Luxy (`LA-076`).** No es un paso
 de `REV-CODEX-001` ni lo interrumpe: se hizo aparte para no escribir a la vez
 en su worktree.
 
@@ -256,10 +258,12 @@ Plan y estado de cada paso:
 7. `CONV-MEMORIA-001.7` — unir a `main`, reconstruir Luxy, desplegar el
    gateway (`LA-075`) y probarlo en pantalla (`LA-076`). **Unido a `main` el
    22/10** (rebase sobre `2760d3b`, renumerado, revisión adversaria de la
-   unión y `npm run check` en verde); **el resto, `pending`: es de Daniel.**
+   unión y `npm run check` en verde). **El 22/10, con la autorización de
+   Daniel: `npm run build` en `main` (`59ed490`) y gateway desplegado
+   (`LA-075`, versión `bc69f4e0`). Falta `LA-076`, que es de Daniel.**
 
-**Siguiente paso exacto:** que Daniel autorice desplegar el gateway
-(`LA-075`), reconstruya Luxy desde `main` y haga `LA-076`.
+**Siguiente paso exacto:** que Daniel haga `LA-076` en la Luxy abierta el
+22/10 con la versión reconstruida (agente listo y gateway accesible).
 
 ## REV-CODEX-001 — Codex revisa todo el código, Claude verifica y Daniel decide (2026-10-20)
 
