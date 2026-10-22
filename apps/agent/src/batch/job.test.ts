@@ -6,7 +6,7 @@
 // china. Con dos giga de datos y comandos escritos desde el movil, esto no es
 // una hipotesis remota.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -23,7 +23,9 @@ let proyecto: string;
 let datos: string;
 
 beforeEach(() => {
-  raiz = mkdtempSync(join(tmpdir(), 'luxy-batchjob-'));
+  // con la forma que da el disco, que es la que devuelve confinePath: con un
+  // TEMP de nombre corto (8.3) la ruta sin resolver no casaria por texto
+  raiz = realpathSync.native(mkdtempSync(join(tmpdir(), 'luxy-batchjob-')));
   proyecto = join(raiz, 'proyecto');
   mkdirSync(join(proyecto, 'datos'), { recursive: true });
   datos = join(proyecto, 'datos', 'productos.csv');
