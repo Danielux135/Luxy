@@ -97,9 +97,9 @@ describe('lectura', () => {
   });
 
   it('search_files no pasa de 200 coincidencias repartidas en varias carpetas', async () => {
-    for (const carpeta of ['s1', 's2', 's3']) {
-      mkdirSync(join(root, carpeta));
-      for (let i = 0; i < 150; i += 1) writeFileSync(join(root, carpeta, `n${i}.md`), '');
+    for (const directory of ['s1', 's2', 's3']) {
+      mkdirSync(join(root, directory));
+      for (let i = 0; i < 150; i += 1) writeFileSync(join(root, directory, `n${i}.md`), '');
     }
     const result = await build().execute('search_files', { pattern: '*.md' });
     expect(result.ok).toBe(true);
@@ -231,23 +231,23 @@ describe('escritura', () => {
   // el escape tipico de expresiones regulares en JS
   it.each(['$&', 'a$$b', "x$'y", 'x$`y', "replace(/[.]/g, '\\$&')"])(
     'apply_patch inserta el reemplazo literal: %s',
-    async (reemplazo) => {
+    async (replacement) => {
       writeFileSync(join(root, 'src', 'dolar.ts'), 'antes OLD despues');
       const result = await build().execute('apply_patch', {
         path: 'src/dolar.ts',
         find: 'OLD',
-        replace: reemplazo,
+        replace: replacement,
       });
       expect(result.ok).toBe(true);
       expect(readFileSync(join(root, 'src', 'dolar.ts'), 'utf8')).toBe(
-        `antes ${reemplazo} despues`,
+        `antes ${replacement} despues`,
       );
     },
   );
 
   it('apply_patch rechaza un archivo mayor que el tope de lectura y no lo toca', async () => {
-    const grande = `${'x'.repeat(600_000)}OLD`;
-    writeFileSync(join(root, 'grande.txt'), grande);
+    const largeContent = `${'x'.repeat(600_000)}OLD`;
+    writeFileSync(join(root, 'grande.txt'), largeContent);
     const result = await build().execute('apply_patch', {
       path: 'grande.txt',
       find: 'OLD',
@@ -255,7 +255,7 @@ describe('escritura', () => {
     });
     expect(result.ok).toBe(false);
     expect(result.content).toContain('mas del maximo');
-    expect(readFileSync(join(root, 'grande.txt'), 'utf8')).toBe(grande);
+    expect(readFileSync(join(root, 'grande.txt'), 'utf8')).toBe(largeContent);
   });
 });
 
@@ -376,6 +376,22 @@ describe('limites', () => {
     expect(readFileSync(join(root, 'src', 'index.ts'), 'utf8')).toContain('"hola"');
   });
 
+  it('apply_patch acumula bytes y respeta su limite', async () => {
+    const original = `${'x'.repeat(597)}OLD`;
+    writeFileSync(join(root, 'bytes.txt'), original);
+    const executor = build({ limits: { maxBytesRead: 1024 } });
+    const first = await executor.execute('apply_patch', {
+      path: 'bytes.txt',
+      find: 'OLD',
+      replace: 'NEW',
+    });
+    expect(first.ok).toBe(true);
+    await expect(
+      executor.execute('apply_patch', { path: 'bytes.txt', find: 'NEW', replace: 'OLD' }),
+    ).rejects.toThrow('limite de bytes leidos');
+    expect(readFileSync(join(root, 'bytes.txt'), 'utf8')).toBe(`${'x'.repeat(597)}NEW`);
+  });
+
   it('el mismo archivo modificado dos veces cuenta una', async () => {
     const executor = build({ limits: { maxFilesChanged: 1 } });
     await executor.execute('write_file', { path: 'a.txt', content: 'x' });
@@ -405,9 +421,9 @@ describe('argumentos que no son JSON valido', () => {
   // el parser no lanza con JSON roto: entrega el texto bajo esta clave. Seis
   // esquemas no tienen campos obligatorios y, al descartar la clave ajena, lo
   // tomarian por {} y harian otra cosa de la pedida dandola por buena.
-  const marcador = { __invalidJson: '{"commandIndex":' };
+  const malformedArguments = { __invalidJson: '{"commandIndex":' };
 
-  function conMarca(): ToolExecutor {
+  function buildWithMarkerFile(): ToolExecutor {
     writeFileSync(
       join(root, 'marca.js'),
       "require('node:fs').writeFileSync('ejecutado.txt', 'si');\n",
@@ -437,7 +453,7 @@ describe('argumentos que no son JSON valido', () => {
     'run_lint',
     'run_build',
   ] as const)('%s lo rechaza diciendo que el JSON no es valido', async (tool) => {
-    const result = await conMarca().execute(tool, marcador);
+    const result = await buildWithMarkerFile().execute(tool, malformedArguments);
     expect(result.ok).toBe(false);
     expect(result.content).toContain('no son JSON valido');
     expect(invocations).toHaveLength(1);
