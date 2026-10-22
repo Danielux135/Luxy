@@ -444,19 +444,31 @@ export interface DiffSummary {
   filesChanged: number;
 }
 
-/**
- * recoge el estado del worktree tras ejecutar el proveedor.
- * el diff completo se recorta: telegram no puede con diffs enormes.
- */
 /** ultimos mensajes de commit de la rama del worktree */
 export async function gitLog(worktreePath: string, count = 5): Promise<string> {
   const result = await git(['log', `-${count}`, '--oneline'], worktreePath);
   return result.stdout;
 }
 
-export async function collectDiff(worktreePath: string, maxDiffBytes = 60_000): Promise<DiffSummary> {
-  // se incluyen los archivos nuevos para que aparezcan en el diff
-  await git(['add', '-A', '--intent-to-add'], worktreePath).catch(() => undefined);
+/**
+ * recoge el estado de una carpeta: al cerrar el trabajo, siempre sobre su
+ * worktree, y desde la herramienta git_diff, cuya raiz es la carpeta del propio
+ * proyecto en un trabajo sin allowEdits. el diff completo se recorta: telegram
+ * no puede con diffs enormes.
+ *
+ * con markNewFiles, que es lo predeterminado, ESCRIBE en el indice: marca los
+ * archivos nuevos con `add --intent-to-add` para que salgan en el diff. Solo
+ * debe pedirse donde el indice es el de un worktree de Luxy; con false, el diff
+ * deja fuera lo que no tiene seguimiento y el indice no se toca.
+ */
+export async function collectDiff(
+  worktreePath: string,
+  maxDiffBytes = 60_000,
+  options: { markNewFiles?: boolean } = {},
+): Promise<DiffSummary> {
+  if (options.markNewFiles !== false) {
+    await git(['add', '-A', '--intent-to-add'], worktreePath).catch(() => undefined);
+  }
 
   const diffBase = (await hasHead(worktreePath)) ? ['HEAD'] : [];
   const [statusResult, statResult, diffResult] = await Promise.all([

@@ -20,6 +20,7 @@ import { AGENT_TOOL_NAMES, modelLimitsSchema, projectConfigSchema } from '@luxy/
 import type { AgentToolName } from '@luxy/shared';
 import { ToolExecutor, ToolLimitError, type ToolInvocation } from './executor.js';
 import { MUTATING_TOOLS, TOOL_SCHEMAS, toolsAsOpenAiSchema } from './definitions.js';
+import { runProcess } from '../process.js';
 
 let base: string;
 let root: string;
@@ -201,6 +202,34 @@ describe('politicas del proyecto', () => {
       }
     }
   });
+
+  // sin allowEdits la raiz es la carpeta del propio proyecto, no un worktree de
+  // Luxy, y marcar ahi los archivos nuevos para el diff escribiria en el indice
+  // del usuario: sus archivos sin seguimiento pasarian a figurar como anadidos
+  const gitEnRaiz = async (args: string[]): Promise<string> => {
+    const result = await runProcess({ executable: 'git', args, cwd: root, timeoutMs: 60_000 });
+    if (result.exitCode !== 0) throw new Error(`git ${args.join(' ')}: ${result.stderr}`);
+    return result.stdout;
+  };
+
+  it('sin allowEdits, git_diff no escribe en el indice del repositorio', async () => {
+    await gitEnRaiz(['init']);
+    const antes = await gitEnRaiz(['status', '--porcelain']);
+    expect(antes).toContain('?? README.md');
+
+    const result = await build({ allowEdits: false }).execute('git_diff', {});
+
+    expect(result.ok).toBe(true);
+    expect(await gitEnRaiz(['status', '--porcelain'])).toBe(antes);
+    expect(await gitEnRaiz(['ls-files'])).toBe('');
+  }, 60_000);
+
+  it('con allowEdits, git_diff sigue ensenando los archivos nuevos', async () => {
+    await gitEnRaiz(['init']);
+    const result = await build().execute('git_diff', {});
+    expect(result.ok).toBe(true);
+    expect(result.content).toContain('README.md');
+  }, 60_000);
 });
 
 describe('escritura', () => {

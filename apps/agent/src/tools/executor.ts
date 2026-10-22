@@ -519,7 +519,13 @@ export class ToolExecutor {
   }
 
   private async gitDiff(): Promise<{ content: string; detail: string }> {
-    const summary = await collectDiff(this.context.root);
+    // marcar los archivos nuevos escribe en el indice, y escribir exige
+    // allowEdits (regla 3). Sin el, la raiz es la carpeta del propio proyecto y
+    // no un worktree de Luxy: el diff deja fuera lo que no tiene seguimiento,
+    // que git_status sigue mostrando
+    const summary = await collectDiff(this.context.root, undefined, {
+      markNewFiles: this.context.project.allowEdits,
+    });
     return {
       content: summary.diff.length === 0 ? '(sin cambios)' : summary.diff,
       detail: 'git diff',
