@@ -464,6 +464,40 @@ describe('el worktree tiene que ser del repositorio del proyecto', () => {
     expect(await git(orphan.path, 'ls-files')).toContain('leeme.txt');
   }, 60_000);
 
+  it('una aprobacion sigue valiendo con acentos en la ruta', async () => {
+    // git no entrecomilla rutas de "worktree list": si alguien cambia la lectura, esto lo vigila
+    const accentedWorktrees = join(base, 'Users', 'José', 'AppData', 'Local', 'Luxy', 'worktrees');
+    const accentedRepository = join(base, 'área', 'proyecto-ñ');
+    await initRepository(accentedRepository);
+    await git(accentedRepository, 'config', 'core.quotePath', 'true');
+    const created = await createWorktree(
+      accentedRepository,
+      'LUX-E6F7',
+      'acentos en la ruta',
+      accentedWorktrees,
+    );
+    writeFileSync(join(created.path, 'c.txt'), 'cambio\n');
+    const withAccents = {
+      ...deps(),
+      worktreesDirectory: accentedWorktrees,
+      config: config({}, { acentos: project({ path: accentedRepository }) }),
+    };
+
+    const outcome = await executeApproval(
+      request({
+        shortId: 'LUX-E6F7',
+        projectAlias: 'acentos',
+        worktreePath: created.path,
+        branch: created.branch,
+      }),
+      withAccents,
+    );
+    expect(outcome).toMatchObject({ ok: true, message: `commit creado en ${created.branch}` });
+    expect(await git(accentedRepository, 'log', '-1', '--format=%B', created.branch)).toContain(
+      'Luxy: LUX-E6F7',
+    );
+  }, 60_000);
+
   it('una subcarpeta del worktree no vale', async () => {
     // la raiz exacta la exige el registro del repositorio: una subcarpeta no
     // figura en el aunque use su mismo .git y su misma rama
