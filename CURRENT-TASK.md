@@ -299,14 +299,18 @@ Pasos:
   formulario. Ahora pone también el proveedor y el modelo del trabajo de
   origen (`runnerFromJob`), y la línea «Listo» dice con cuáles irá, con lo que
   haya en el formulario en cada momento (`continueNotice`).
+- `B10` — **`done`**: la ficha de fábrica solo para la familia de una
+  conexión (el apunte de A).
+- `B11` — **`done`**: Studio deja de repetir la respuesta en la lista de
+  eventos (`visibleStudioEvents`); el comando de registro de Telegram sigue
+  enseñándolos todos.
 
 Criterio de aceptación: un modelo de `providers.http` marcado recibe contexto
 de herramientas y uno sin marcar no (6 pruebas de
 `job-runner-agentic.test.ts` fallaban antes del cambio); el check en verde.
 
-**Siguiente paso exacto:** ninguno en esta tarea. Quedan sueltos: cambiar la
-clave de Ollama, que pasó por el chat, y decidir si la ficha de fábrica deja
-de valer en una entrada de `providers.http` (apunte de la sesión A).
+**Siguiente paso exacto:** ninguno en esta tarea. Queda suelto cambiar la
+clave de Ollama, que pasó por el chat.
 
 ## F36-RAZONAMIENTO-001 — elegir razonamiento y nivel en NanoGPT (2026-10-13)
 

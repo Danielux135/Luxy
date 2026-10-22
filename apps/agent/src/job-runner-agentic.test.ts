@@ -238,17 +238,46 @@ describe('buildAgenticContext con un modelo de providers.http', () => {
     expect(marcado?.useNativeTools).toBe(false);
   });
 
-  it('un proveedor que no marca nada deja la ficha de fabrica como estaba', () => {
-    const sinMarca = buildAgenticContext(
+  it('la familia de una conexion, sin marca, sigue con la ficha de fabrica', () => {
+    const familia = buildAgenticContext(
       job('DeepSeek-V4-Pro'),
       deps(configConConexiones('hcnsec')),
       root,
       project,
       new AbortController().signal,
-      new HttpApiProvider({ ...ollama(), id: 'deepseek' }, 'clave-de-prueba'),
+      new HttpApiProvider({ ...ollama(), id: 'deepseek', catalogTools: true }, 'clave-de-prueba'),
     );
-    expect(sinMarca?.useNativeTools).toBe(true);
-    expect(sinMarca?.allowedTools.length).toBeGreaterThan(0);
+    expect(familia?.useNativeTools).toBe(true);
+    expect(familia?.allowedTools.length).toBeGreaterThan(0);
+  });
+
+  // `D-113`, 22/10: el apunte de la sesion A. Un nombre del catalogo de fabrica
+  // escrito en otra entrada recibia herramientas sin que nadie lo marcara, y
+  // viajaba a un servidor que quiza no lo sirve
+  it('una entrada de providers.http sin marca no hereda la ficha de fabrica', () => {
+    for (const id of ['ollama', 'deepseek']) {
+      const entrada = buildAgenticContext(
+        job('DeepSeek-V4-Pro'),
+        deps(configConConexiones('hcnsec')),
+        root,
+        project,
+        new AbortController().signal,
+        new HttpApiProvider({ ...ollama(), id }, 'clave-de-prueba'),
+      );
+      expect(entrada, id).toBeUndefined();
+    }
+  });
+
+  it('sin transporte que conteste, decide la ficha de fabrica, como antes', () => {
+    const sinTransporte = buildAgenticContext(
+      job('DeepSeek-V4-Pro'),
+      deps(configConConexiones('hcnsec')),
+      root,
+      project,
+      new AbortController().signal,
+      {},
+    );
+    expect(sinTransporte?.useNativeTools).toBe(true);
   });
 });
 

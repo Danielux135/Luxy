@@ -1,5 +1,14 @@
 # Luxy — resultados de comprobación
 
+### 2026-10-22 — F42-HERRAMIENTAS-HTTP-001 B10 y B11 — check completo
+
+- En serie, con salida 0: `npm run lint` (13 s), `npm run typecheck` (34 s),
+  `npm test` (138 s: **248 archivos y 1 omitido, 5654 en verde y 13
+  omitidas, 5667**) y `npm run build` (8 s).
+- Con el `http-provider.ts` anterior, «una entrada de providers.http sin
+  marca no hereda la ficha de fábrica» falla (1 de 30 en los dos archivos
+  del corte); con el nuevo, pasa.
+
 ### 2026-10-22 — F42-HERRAMIENTAS-HTTP-001 B9 — «Continuar en este worktree» con su proveedor
 
 - Primera pasada en serie: `npm run lint` con salida 0; **`npm run

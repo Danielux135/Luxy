@@ -6728,7 +6728,14 @@ tras una sola llamada que solo anunciaba lo que iba a hacer.
    mensaje dice dónde activar «Herramientas» cuando el proveedor es una
    entrada de Conexiones.
 5. **Precedencia.** Lo marcado en la entrada HTTP gana a la ficha de fábrica
-   para ese modelo en esa entrada. Sin marca, todo sigue como antes.
+   para ese modelo en esa entrada. Sin marca, una entrada de `providers.http`
+   no tiene herramientas aunque el nombre esté en el catálogo de fábrica: la
+   ficha solo vale para la familia de una conexión, que es quien sirve esos
+   modelos (`catalogTools`, que solo pone `familyProviderConfig`). Decidido
+   por Daniel el 22/10 a partir de un apunte de la sesión A: antes, un
+   `MiniMax-M3` escrito en Ollama recibía herramientas sin marcarlo y viajaba
+   a un servidor que quizá no lo sirve. En su configuración de ese día
+   ninguna entrada usaba un nombre del catálogo.
 6. **Dos protocolos, y se elige.** `json` es el protocolo de reserva de Luxy:
    las herramientas van descritas en el prompt y el cuerpo no lleva `tools`;
    vale para cualquier modelo que siga instrucciones. `native` manda `tools`

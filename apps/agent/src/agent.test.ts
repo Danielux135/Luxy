@@ -1168,6 +1168,8 @@ describe('familyProviderConfig', () => {
       maxOutputTokens: preferido.maxOutputTokens,
       dailyBudget: preferido.limits.dailyBudget,
       dailyCallLimit: preferido.limits.dailyCalls,
+      // `D-113`: sin marca, sus herramientas las decide el catalogo de fabrica
+      catalogTools: true,
     });
     expect('modelSampling' in config).toBe(false);
     // y sin los cuatro de nivel superior: una familia nunca los tuvo

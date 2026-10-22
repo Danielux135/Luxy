@@ -1531,18 +1531,24 @@ export class HttpApiProvider implements ProviderExecution {
   }
 
   /**
-   * el protocolo de herramientas marcado para el modelo que se va a mandar, o
-   * `undefined`. Elige el modelo igual que `modelFor`: si fueran por caminos
-   * distintos, las herramientas serian de un modelo y la peticion de otro.
+   * el protocolo de herramientas marcado para el modelo que se va a mandar.
+   * Elige el modelo igual que `modelFor`: si fueran por caminos distintos, las
+   * herramientas serian de un modelo y la peticion de otro.
    *
-   * Solo lo marca una entrada de `providers.http`: un proveedor de familia nace
-   * de una conexion (`familyProviderConfig`) y no lleva `modelTools`.
+   * Sin marca, una entrada de `providers.http` contesta `null` —solo tiene lo
+   * que se le marca— y la familia de una conexion `undefined`, para que decida
+   * el catalogo de fabrica (`catalogTools`). Antes del 22/10 una entrada HTTP
+   * tambien heredaba esa ficha: un `MiniMax-M3` escrito en Ollama recibia
+   * herramientas sin que nadie lo marcara, y viajaba a un servidor que quiza
+   * no lo sirve.
    */
-  toolProtocolFor(model: string | undefined): ToolProtocol | undefined {
-    return toolProtocolForModel(
+  toolProtocolFor(model: string | undefined): ToolProtocol | null | undefined {
+    const marcado = toolProtocolForModel(
       model !== undefined && model.length > 0 ? model : this.config.model,
       this.config.modelTools,
     );
+    if (marcado !== undefined) return marcado;
+    return this.config.catalogTools === true ? undefined : null;
   }
 
   /**

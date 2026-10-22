@@ -260,9 +260,14 @@ type ToolContract = Pick<ModelDefinition, 'allowedTools' | 'limits' | 'supportsN
  * `modelTools` de su entrada de `providers.http` recibe las MISMAS herramientas
  * y los MISMOS limites que un agentic de fabrica, que no fija ninguno y se
  * queda con los de `modelLimitsSchema`. Solo cambia el protocolo, que es lo
- * que se marca. Sin marca, la ficha de fabrica, como siempre: antes de esto un
- * modelo de `providers.http` no recibia herramientas por ningun camino
- * (LUX-M9ER, 2026-10-21).
+ * que se marca. Antes de esto un modelo de `providers.http` no recibia
+ * herramientas por ningun camino (LUX-M9ER, 2026-10-21).
+ *
+ * Sin marca, la ficha de fabrica, pero solo si el transporte no dice que no
+ * (`null`): una entrada de `providers.http` solo tiene lo marcado, y la ficha
+ * queda para la familia de una conexion, que es quien sirve esos modelos
+ * (`D-113`, 22/10). Sin transporte —o uno que no contesta— decide la ficha,
+ * como antes.
  *
  * La consultan dos sitios que tienen que dar la MISMA respuesta: el paso 2c de
  * `runJob`, que corta un trabajo de Studio antes de preparar nada, y
@@ -277,6 +282,7 @@ function toolContractFor(
   provider: Pick<ProviderExecution, 'toolProtocolFor'> | undefined,
 ): ToolContract | undefined {
   const protocol = provider?.toolProtocolFor?.(apiModel);
+  if (protocol === null) return undefined;
   if (protocol !== undefined) {
     return {
       allowedTools: [...AGENT_TOOL_NAMES],

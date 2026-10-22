@@ -1,5 +1,26 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-10-22 — Claude — `F42-HERRAMIENTAS-HTTP-001` `B10` y `B11`: la ficha de fábrica y los eventos repetidos
+
+- `B10`, decidido por Daniel sobre el apunte de la sesión A: una entrada de
+  `providers.http` sin marca ya no hereda la ficha de fábrica.
+  `HttpApiProvider.toolProtocolFor` contesta `null` sin marca, salvo con
+  `catalogTools`, que solo pone `familyProviderConfig`; `toolContractFor` no
+  mira la ficha ante un `null`. En su configuración (leída sin claves)
+  ninguna entrada usaba un nombre del catálogo: no le cambia nada hoy.
+- `B11`: en LUX-GKED la respuesta final salía dos veces en Eventos. Causa
+  vista en el código: `readStream` manda avisos acumulados (cada 400 letras
+  nuevas, el texto entero hasta ahí, y al final otra vez entero), y Studio
+  pintaba cada uno en su línea. `visibleStudioEvents` esconde el aviso que es
+  el principio del siguiente; el agente no cambia, porque la vista previa de
+  Conversaciones usa el último aviso tal cual.
+- Pruebas nuevas en `job-runner-agentic.test.ts`,
+  `job-runner-sin-herramientas.test.ts`, `agent.test.ts` y
+  `studio-detail.test.ts`. Con el proveedor anterior, «una entrada de
+  providers.http sin marca no hereda la ficha de fábrica» falla.
+- Check completo en verde; números en `TEST-RESULTS.md`.
+- Siguiente paso exacto: ninguno en esta tarea.
+
 ### 2026-10-22 — Claude — `F42-HERRAMIENTAS-HTTP-001`: `LA-073` hecha y `B9`, continuar con su proveedor
 
 - `LA-073`, de Daniel: el corte de Studio funcionó (LUX-NARG); con

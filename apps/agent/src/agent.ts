@@ -96,6 +96,10 @@ export function familyProviderConfig(
     // no ve una llamada que devuelve 0 tokens
     dailyCallLimit: preferred.limits.dailyCalls,
     ...(connection.modelSampling === undefined ? {} : { modelSampling: connection.modelSampling }),
+    // sus modelos son los del catalogo de fabrica: sin marca, su ficha decide
+    // si tienen herramientas (`D-113`). Una entrada de `providers.http` no
+    // pasa por aqui y solo tiene lo que se le marca
+    catalogTools: true,
   };
 }
 

@@ -265,6 +265,14 @@ export interface HttpProviderConfig {
    * `modelToolsSchema`. Se lee con `toolProtocolForModel`, nunca por indice.
    */
   modelTools?: Readonly<Record<string, ToolProtocol>>;
+  /**
+   * sin marca en `modelTools`, el contrato de herramientas lo da el catalogo
+   * de fabrica. SOLO lo pone `familyProviderConfig`: la familia de una conexion
+   * sirve justo los modelos de ese catalogo. Una entrada de `providers.http`
+   * no lo lleva nunca —el esquema no lo conoce y lo quita—, y alli solo cuenta
+   * lo marcado (`D-113`, 22/10).
+   */
+  catalogTools?: boolean;
 }
 
 /**
@@ -383,7 +391,12 @@ export interface ProviderExecution {
   run(request: ProviderRunRequest): Promise<ProviderRunResult>;
   /**
    * con que protocolo recibe herramientas el modelo que este transporte va a
-   * mandar, si alguien se lo marco; `undefined` si no.
+   * mandar. Tres respuestas:
+   *
+   *  - un protocolo: alguien se lo marco;
+   *  - `null`: este transporte solo da herramientas a lo marcado, y esto no lo
+   *    esta. Es una entrada de `providers.http` (`D-113`, 22/10);
+   *  - `undefined`: no lo decide el transporte, y cuenta la ficha de fabrica.
    *
    * `model` es el que viaja en la peticion, y `undefined` cuando el trabajo no
    * lo fija: entonces manda el suyo, y solo el sabe cual es.
@@ -393,7 +406,7 @@ export interface ProviderExecution {
    * registra, y su trabajo lo ejecuta la conexion. Buscandola por nombre se le
    * darian herramientas a otro proveedor. Solo lo implementa `HttpApiProvider`.
    */
-  toolProtocolFor?(model: string | undefined): ToolProtocol | undefined;
+  toolProtocolFor?(model: string | undefined): ToolProtocol | null | undefined;
 }
 
 /**

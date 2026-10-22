@@ -65,18 +65,24 @@ function proveedor(
     finalText?: string;
     /** lo que el transporte tiene marcado en `modelTools`, por modelo (`D-113`) */
     marcados?: Readonly<Record<string, ToolProtocol>>;
+    /**
+     * una entrada de `providers.http`: lo no marcado contesta `null` y no
+     * hereda la ficha de fabrica. Sin esto, como una familia de una conexion
+     */
+    entradaHttp?: boolean;
   } = {},
 ): ProviderExecution {
   const marcados = opciones.marcados;
+  const sinMarca = opciones.entradaHttp === true ? null : undefined;
   return {
     id: id as ProviderId,
     displayName: `${id} simulado`,
     ...(opciones.toolsFromLuxy === undefined ? {} : { toolsFromLuxy: opciones.toolsFromLuxy }),
-    ...(marcados === undefined
+    ...(marcados === undefined && opciones.entradaHttp !== true
       ? {}
       : {
           toolProtocolFor: (model: string | undefined) =>
-            model === undefined ? undefined : marcados[model],
+            (model === undefined ? undefined : marcados?.[model]) ?? sinMarca,
         }),
     detect: vi.fn(async () => ({ available: true, version: 'test', path: id })),
     run: vi.fn(async (request: ProviderRunRequest) => {
@@ -339,6 +345,25 @@ describe('trabajo con una API sin herramientas', () => {
     if (outcome.kind !== 'failed') return;
     expect(outcome.errorMessage).toContain('modelo-sin-ficha no tiene herramientas en Luxy');
     expect(outcome.errorMessage).not.toContain('Ajustes por modelo');
+  }, 120_000);
+
+  // `D-113`, 22/10: un nombre del catalogo de fabrica escrito en una entrada de
+  // Conexiones ya no hereda la ficha; sin marca, se corta como cualquier otro
+  it('un modelo de fabrica en una entrada de Conexiones sin marca tambien se corta', async () => {
+    const proyecto = join(base, 'sin-git');
+    mkdirSync(proyecto);
+    const vistos: ProviderRunRequest[] = [];
+    const { outcome } = await ejecuta(
+      proyecto,
+      tarea('studio', 'ollama', 'MiniMax-M3'),
+      proveedor('ollama', vistos, { toolsFromLuxy: true, entradaHttp: true }),
+    );
+
+    expect(outcome.kind).toBe('failed');
+    if (outcome.kind !== 'failed') return;
+    expect(outcome.errorMessage).toContain('MiniMax-M3 no tiene herramientas en Luxy');
+    expect(outcome.errorMessage).toContain('«Ajustes por modelo»');
+    expect(vistos).toHaveLength(0);
   }, 120_000);
 
   it('Conversaciones y las evaluaciones de Studio no pasan por el corte', async () => {

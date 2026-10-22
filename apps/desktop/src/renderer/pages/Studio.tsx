@@ -4,7 +4,7 @@ import { TERMINAL_JOB_STATUSES } from '@luxy/shared';
 import type { JobStatus, ProviderId, StudioJob, StudioJobAction } from '@luxy/shared';
 import { Empty, Field, Notice, Panel, Readout, Tag } from '../ui/primitives.js';
 import { FormattedResponse } from '../formatted-response.js';
-import { callMetricsOf } from '../studio-detail.js';
+import { callMetricsOf, visibleStudioEvents } from '../studio-detail.js';
 import { preferredMachineForProject } from '../project-context.js';
 import { canDecideStudioJob, parseStudioDecision } from '../studio-decision.js';
 import {
@@ -641,7 +641,7 @@ export function StudioPage({
                   <p className="list__meta">Sin eventos todavia.</p>
                 ) : (
                   <ul className="stream studio-events">
-                    {studio.detail.events.map((event) => (
+                    {visibleStudioEvents(studio.detail.events).map((event) => (
                       <li key={event.sequence}>
                         <time>{String(event.sequence).padStart(3, '0')}</time>
                         <span>{event.message}</span>
