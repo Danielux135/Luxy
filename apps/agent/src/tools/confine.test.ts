@@ -18,8 +18,8 @@ import { confinePath, isForbiddenName, PathConfinementError } from './confine.js
  * junctions y los archivos de las demas pruebas siguen siendo reales.
  */
 const diskFailures = vi.hoisted(() => ({
-  realpath: [] as Array<{ ruta: string; codigo: string }>,
-  lstat: [] as Array<{ ruta: string; codigo: string }>,
+  realpath: [] as Array<{ path: string; code: string }>,
+  lstat: [] as Array<{ path: string; code: string }>,
 }));
 vi.mock('node:fs', async (importOriginal) => {
   const real = await importOriginal<typeof NodeFs>();
@@ -29,17 +29,17 @@ vi.mock('node:fs', async (importOriginal) => {
     return process.platform === 'win32' ? absoluta.toLowerCase() : absoluta;
   };
   const simula = (
-    lista: ReadonlyArray<{ ruta: string; codigo: string }>,
+    lista: ReadonlyArray<{ path: string; code: string }>,
     ruta: NodeFs.PathLike,
   ): void => {
     const pedida = comparable(ruta);
-    const fallo = lista.find(({ ruta: prefijo }) => {
+    const fallo = lista.find(({ path: prefijo }) => {
       const base = comparable(prefijo);
       return pedida === base || pedida.startsWith(base + sep);
     });
     if (fallo === undefined) return;
-    throw Object.assign(new Error(`${fallo.codigo}: simulado, '${String(ruta)}'`), {
-      code: fallo.codigo,
+    throw Object.assign(new Error(`${fallo.code}: simulado, '${String(ruta)}'`), {
+      code: fallo.code,
     });
   };
   return {
@@ -289,21 +289,21 @@ describe('errores del disco', () => {
 
   it('deniega si realpath y lstat de un archivo fallan con EACCES', () => {
     const filePath = join(root, 'src', 'index.ts');
-    diskFailures.realpath.push({ ruta: filePath, codigo: 'EACCES' });
-    diskFailures.lstat.push({ ruta: filePath, codigo: 'EACCES' });
+    diskFailures.realpath.push({ path: filePath, code: 'EACCES' });
+    diskFailures.lstat.push({ path: filePath, code: 'EACCES' });
     expect(() => confina('src/index.ts')).toThrow(PathConfinementError);
   });
 
   it('deniega si solo realpath falla con EACCES y lstat responde', () => {
     // lstat no ve nada raro; lo que deniega es no haber podido resolver la ruta,
     // porque subir al padre la recompondria por texto
-    diskFailures.realpath.push({ ruta: join(root, 'src', 'index.ts'), codigo: 'EACCES' });
+    diskFailures.realpath.push({ path: join(root, 'src', 'index.ts'), code: 'EACCES' });
     expect(() => confina('src/index.ts')).toThrow(PathConfinementError);
   });
 
   it('deniega si lstat de un componente falla con EPERM aunque realpath responda', () => {
     // sin lstat no se sabe si ese componente es un enlace que sale
-    diskFailures.lstat.push({ ruta: join(root, 'src'), codigo: 'EPERM' });
+    diskFailures.lstat.push({ path: join(root, 'src'), code: 'EPERM' });
     expect(() => confina('src/index.ts')).toThrow(PathConfinementError);
   });
 
@@ -316,16 +316,16 @@ describe('errores del disco', () => {
       ctx.skip();
     }
     // el enlace es real y atravesarlo sigue funcionando; solo falla preguntar por el
-    diskFailures.realpath.push({ ruta: join(root, 'puente'), codigo: 'EPERM' });
-    diskFailures.lstat.push({ ruta: join(root, 'puente'), codigo: 'EPERM' });
+    diskFailures.realpath.push({ path: join(root, 'puente'), code: 'EPERM' });
+    diskFailures.lstat.push({ path: join(root, 'puente'), code: 'EPERM' });
     expect(() => confina('puente/secreto.txt')).toThrow(PathConfinementError);
   });
 
   it('sigue aceptando ENOTDIR como componente que aun no existe', () => {
     // es lo que da POSIX cuando un archivo hace de carpeta; Windows da ENOENT
     const newPath = join(root, 'src', 'nuevo.ts');
-    diskFailures.realpath.push({ ruta: newPath, codigo: 'ENOTDIR' });
-    diskFailures.lstat.push({ ruta: newPath, codigo: 'ENOTDIR' });
+    diskFailures.realpath.push({ path: newPath, code: 'ENOTDIR' });
+    diskFailures.lstat.push({ path: newPath, code: 'ENOTDIR' });
     expect(confina('src/nuevo.ts')).toBe(newPath);
   });
 });
