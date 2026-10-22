@@ -1,5 +1,15 @@
 # Luxy — resultados de comprobación
 
+### 2026-10-22 — CONV-MEMORIA-001 — check sobre la unión con `main` (`2760d3b`)
+
+- Rama `luxy/conversaciones-memoria-001`, un solo commit encima de `2760d3b`
+  (`F42-HERRAMIENTAS-HTTP-001`), tras renumerar `D-114`, `LA-075` y `LA-076`.
+- `npm run check` con salida 0: **250 archivos, 5756 en verde y 13 omitidas
+  (5769)**, 278 s de pruebas. Build del agente, del escritorio y del gateway,
+  sin errores.
+- Después, solo cambian documentos de continuidad: `docs.test.ts` a solas
+  sobre el estado final, **67 de 67 en verde**.
+
 ### 2026-10-22 — F42-HERRAMIENTAS-HTTP-001 B12 a B14 — check completo
 
 - En serie, con salida 0: `npm run lint` (12 s), `npm run typecheck` (22 s),

@@ -15,17 +15,18 @@ Electron. La bóveda sigue sin copia.**
 > tope de herramientas se elige por modelo, con «Sin límite». Falta probarlo
 > (`LA-074`).
 
-> **Conversaciones, 21/10 (`CONV-MEMORIA-001`), en una rama sin unir.** A un
+> **Conversaciones, 21-22/10 (`CONV-MEMORIA-001`, `D-114`), en `main`.** A un
 > «¿Hola?» en una conversación nueva, MiniMax por Ollama contestó «Soy Claude»
 > y saludó a Eira: Conversaciones le mandaba la memoria de otra conversación
 > como canon, con el `system` de Privado y sin decirle qué modelo era. La
 > memoria entre conversaciones la diseñó ChatGPT Work sin decisión ni umbral
-> de relevancia. Corregido en `luxy/conversaciones-memoria-001` con `npm run
-> check` en verde: `system` propio, la memoria de cada turno sólo de su
-> conversación y la tarjeta con un solo reloj. Y, por decisión de Daniel, la
-> memoria de otras conversaciones ya no entra sola: se elige de una lista, con
-> sugerencias que él acepta o no, y entra dicha como ajena. Falta aprobar
-> `D-114`, unir a `main` y desplegar el gateway (`LA-075`). Nada visto en Luxy.
+> de relevancia. Corregido con `npm run check` en verde: `system` propio, la
+> memoria de cada turno sólo de su conversación y la tarjeta con un solo
+> reloj. Y, por decisión de Daniel, la memoria de otras conversaciones ya no
+> entra sola: se elige de una lista, con sugerencias que él acepta o no, y
+> entra dicha como ajena. `D-114`, aprobada por Daniel el 21/10. Unido a
+> `main` el 22/10. Falta desplegar el gateway (`LA-075`) y verlo en Luxy
+> (`LA-076`).
 
 > **Regla de proveedores, 21/10 (`D-112`, `PROVEEDORES-007`).** La API de
 > Anthropic ya no está prohibida del todo: se permite sólo con los créditos que

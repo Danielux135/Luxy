@@ -100,7 +100,6 @@ los mandan y el gateway nuevo no los exige. No hay migración.
 
 Evidencia que devolver: la salida de `deploy-gateway.bat` (sin secretos).
 
-
 ## LA-074 — probar el corte, los límites y «Límite de herramientas por trabajo»
 
 Estado: **`pending` — 2026-10-22. Es de Daniel.** Decisión: `D-113`. Tarea:

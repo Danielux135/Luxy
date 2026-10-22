@@ -122,35 +122,27 @@
 >    un proveedor HTTP (`D-113`). `blocked`: el corte, los límites y el tope
 >    por modelo están en `main`; falta que Daniel lo pruebe (`LA-074`).**
 >    Bloque justo debajo del de `PROVEEDORES-007`.
-> 16. **`CONV-MEMORIA-001` (21/10): Conversaciones mandaba la memoria de otra
->    conversación como canon, sin decir qué modelo respondía, y la tarjeta
->    mezclaba dos relojes. Corregido en la rama
->    `luxy/conversaciones-memoria-001` (worktree aparte, porque
->    `REV-CODEX-001` escribía en `main`), con `npm run check` en verde y SIN
->    unir a `main`, sin desplegar el gateway y sin verse en Luxy. Daniel
->    decidió que la memoria de otras conversaciones se elija de una lista, con
->    sugerencias que él acepta o no: construido. `D-114`, `CLAUDE.md` y
->    `AGENTS.md` escritos con su sí. Commiteado en la rama y rebasado sobre
->    `fe575c6`, con `npm run check` en verde. `blocked`: Daniel autorizó unirlo
->    a `main`, pero otra sesión tiene cambios sin commitear en `main` en
->    `job-runner.ts`, `http-provider.ts` y `types.ts`, los mismos archivos.**
->    Bloque el primero, justo debajo de esta cabecera.
+> 16. **`CONV-MEMORIA-001` (21-22/10): Conversaciones mandaba la memoria de
+>    otra conversación como canon, sin decir qué modelo respondía, y la
+>    tarjeta mezclaba dos relojes. Corregido en una rama aparte y unido a
+>    `main` el 22/10, con `npm run check` en verde. La memoria de otras
+>    conversaciones se elige de una lista, con sugerencias que Daniel acepta o
+>    no (`D-114`). `blocked`: falta desplegar el gateway (`LA-075`) y verlo en
+>    Luxy (`LA-076`).** Bloque el primero, justo debajo de esta cabecera.
 >
 > `KIMI-K3-EXPERIMENT-001`, al final del archivo, está **abandonado**, no en
 > curso. No lo retomes sin que Daniel lo pida.
 
 ## CONV-MEMORIA-001 — la memoria de otra conversación, la identidad del modelo y los tiempos de la tarjeta (2026-10-21)
 
-Estado: **`blocked` — Claude, 2026-10-21. Código corregido y verificado con
-pruebas en la rama `luxy/conversaciones-memoria-001`, sin commitear, en el
-worktree `%USERPROFILE%\.claude\worktrees\luxy-conversaciones-memoria`. La
-lista para elegir qué conversaciones recordar (paso 6), construida y revisada;
-`D-114`, `CLAUDE.md` y `AGENTS.md` (paso 5), escritos con el sí de Daniel.
-Commiteado como `Danielux135` y rebasado sobre `fe575c6`. Daniel autorizó
-unirlo a `main` «cuando la revisión de Codex no tenga un lote a medias»: no
-lo tiene, pero la sesión «MiniMax se queda en el plan y no ejecuta nada»
-escribe en `main` y tiene sin commitear `job-runner.ts`, `http-provider.ts`,
-`types.ts` y `Studio.tsx`.** No es un paso
+Estado: **`blocked` — Claude, 2026-10-22. Todo el código y los documentos,
+unidos a `main` el 22/10 con `npm run check` en verde (rama
+`luxy/conversaciones-memoria-001`, hecha en el worktree
+`%USERPROFILE%\.claude\worktrees\luxy-conversaciones-memoria`). Al unirla se
+renumeraron sus entradas, porque `main` ya usaba esos números para
+`F42-HERRAMIENTAS-HTTP-001`: `D-113` pasó a `D-114`, `LA-073` a `LA-075` y
+`LA-074` a `LA-076`, cada una con su línea «Antes». Falta lo de Daniel:
+desplegar el gateway (`LA-075`) y verlo en Luxy (`LA-076`).** No es un paso
 de `REV-CODEX-001` ni lo interrumpe: se hizo aparte para no escribir a la vez
 en su worktree.
 
@@ -262,14 +254,12 @@ Plan y estado de cada paso:
      elegidas, y la elección se borraba sola), todos corregidos. Cada prueba
      nueva se vio roja con el código anterior o con su mutación.
 7. `CONV-MEMORIA-001.7` — unir a `main`, reconstruir Luxy, desplegar el
-   gateway (`LA-075`) y probarlo en pantalla (`LA-076`). **`pending`.**
+   gateway (`LA-075`) y probarlo en pantalla (`LA-076`). **Unido a `main` el
+   22/10** (rebase sobre `2760d3b`, renumerado, revisión adversaria de la
+   unión y `npm run check` en verde); **el resto, `pending`: es de Daniel.**
 
-**Siguiente paso exacto:** cuando `main` no tenga cambios sin commitear de
-otra sesión, rebasar la rama sobre el `main` de ese momento en el worktree
-(resolviendo `job-runner.ts`, `http-provider.ts` y `types.ts` si esa sesión
-los commiteó; renumerar `LA-075`/`LA-076` y `D-114` si `main` ya los usa),
-pasar `npm run check` y avanzar `main` con `git merge --ff-only`, con las dos
-comprobaciones de autoría. Después, `LA-075` y `LA-076`.
+**Siguiente paso exacto:** que Daniel autorice desplegar el gateway
+(`LA-075`), reconstruya Luxy desde `main` y haga `LA-076`.
 
 ## REV-CODEX-001 — Codex revisa todo el código, Claude verifica y Daniel decide (2026-10-20)
 

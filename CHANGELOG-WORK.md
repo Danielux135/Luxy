@@ -1,5 +1,36 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-10-22 — Claude — `CONV-MEMORIA-001.7`: renumerado, rebasado sobre `2760d3b` y unido a `main`
+
+- Estado anterior: la rama, commiteada y rebasada sobre `fe575c6`, esperaba a
+  que otra sesión dejara `main` limpio. Esa sesión commiteó
+  `F42-HERRAMIENTAS-HTTP-001` (8 commits hasta `2760d3b`), y con él su propia
+  `D-113`, `LA-073` y `LA-074`.
+- Decisión de Daniel (22/10): «Renumera las tuyas (D-114, LA-075, LA-076) con
+  su línea «Antes», rebasa sobre main y únelo». Por la regla de `CLAUDE.md` le
+  correspondía el número a la de la rama (commit de las 16:29 del 21/10 frente
+  a las 17:54 de la de `main`), pero las de `main` ya se citaban en
+  `CLAUDE.md`, en el código y en el trabajo de otra sesión.
+- Hecho: renumeradas en la rama las 31 apariciones (`D-113`→`D-114`,
+  `LA-073`→`LA-075`, `LA-074`→`LA-076`) salvo la cita literal de Daniel, con
+  su línea «Antes» en `D-114`, `LA-075` y `LA-076`; los commits de la rama,
+  juntados en uno; rebase sobre `2760d3b`. Conflictos: la lista de imports de
+  `job-runner.ts` (se conservan los dos lados) y un bloque en cada uno de
+  `CHANGELOG-WORK.md`, `CURRENT-TASK.md`, `DECISIONS.md`, `LOCAL-ACTIONS.md`,
+  `PROJECT-STATE.md` y `TEST-RESULTS.md` (los dos lados enteros; el punto 15 de
+  la cabecera de `CURRENT-TASK.md` es el de `F42` y el 16 el de esta tarea).
+- Revisión adversaria de la unión, tres revisores y un verificador por
+  hallazgo: no se perdió ni cambió nada de `main` (las 152 líneas que quita la
+  rama son las mismas que quitaba sobre `fe575c6`), lo de la rama está entero,
+  y sin choques de comportamiento entre los dos trabajos. Tres hallazgos
+  menores, todos de documentos y corregidos: una línea en blanco de más en
+  `LOCAL-ACTIONS.md`, `CURRENT-TASK.md` y una frase de este registro con el
+  estado o el número de antes, y `PROJECT-STATE.md` diciendo que faltaba
+  aprobar `D-114`.
+- Pruebas: `npm run check` sobre el resultado, en verde (`TEST-RESULTS.md`).
+- Estado nuevo: unido a `main`; `blocked` por `LA-075` y `LA-076`, de Daniel.
+- Siguiente paso exacto: el de `CURRENT-TASK.md`.
+
 ### 2026-10-22 — Claude — `F42-HERRAMIENTAS-HTTP-001` `B12` a `B14`: el corte, los límites y el tope por modelo
 
 - `B12`: en LUX-BA54, `minimax-m3.1-flash` gastó los 8192 tokens razonando,
@@ -158,8 +189,9 @@
   `D-055`), `CURRENT-TASK.md`.
 - Comandos: `docs.test.ts` a solas, 66 de 66; finales de línea CRLF y ningún
   carácter combinante en los tres archivos.
-- Decisiones: `D-114`. `main` no tenía ninguna `D-114` el 21/10 (último
-  commit `fe575c6`).
+- Decisiones: entonces `D-113`, porque `main` no tenía ninguna el 21/10 (último
+  commit `fe575c6`). La tuvo después, y esta pasó a `D-114` al unirla (entrada
+  del 22/10).
 - Estado nuevo: `CONV-MEMORIA-001.5` `done`; el bloque, `blocked` a la espera
   de la autorización para commitear y unir a `main`.
 - Siguiente paso exacto: el de `CURRENT-TASK.md`.
@@ -310,8 +342,8 @@
 - Estado nuevo: `blocked` (pasos 5 y 6 de Daniel); código sin commitear en la
   rama.
 - Siguiente paso exacto: con el sí de Daniel, escribir `D-114`, `CLAUDE.md` y
-  `AGENTS.md`, commitear como `Danielux135`, unir a `main` (renumerando
-  `LA-075`/`LA-076`/`D-114` si choca) y seguir con `LA-075` y `LA-076`.
+  `AGENTS.md`, commitear como `Danielux135`, unir a `main` (renumerando lo
+  que chocara, como pasó el 22/10) y seguir con `LA-075` y `LA-076`.
 
 ### 2026-10-21 — Claude — `PROVEEDORES-007.1`: la API de Anthropic, sólo con los créditos de Max (`D-112`)
 
