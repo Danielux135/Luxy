@@ -279,10 +279,10 @@ export function detectManifestChanges(
 /** mensaje para el modelo y para el usuario cuando hay cambios */
 export function describeManifestChanges(changes: readonly ManifestChange[]): string {
   if (changes.some((change) => change.kind === 'sin revisar')) {
-    const motivos = changes.map((change) => change.file).join(', ');
+    const reasons = changes.map((change) => change.file).join(', ');
     return (
       'no se ejecutan las comprobaciones porque no se ha podido comprobar si cambiaron los ' +
-      `archivos que definen que se ejecuta (${motivos}). ` +
+      `archivos que definen que se ejecuta (${reasons}). ` +
       'Revisa el diff y lanza las pruebas tu mismo si el cambio es correcto.'
     );
   }

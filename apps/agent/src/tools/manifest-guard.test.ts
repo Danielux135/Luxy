@@ -98,17 +98,10 @@ function escribe(relativa: string, contenido: string): void {
   writeFileSync(ruta, contenido);
 }
 
-/**
- * crea una junction. false si el sistema no deja: la prueba no tiene entonces
- * nada que comprobar
- */
+/** un fallo al preparar el enlace debe hacer fallar la prueba */
 function enlazaCarpeta(destino: string, enlace: string): boolean {
-  try {
-    symlinkSync(destino, enlace, 'junction');
-    return true;
-  } catch {
-    return false;
-  }
+  symlinkSync(destino, enlace, 'junction');
+  return true;
 }
 
 /** el orden del recorrido no es parte del contrato */
@@ -236,7 +229,7 @@ describe('manifiestos en subcarpetas', () => {
   it('no sigue un enlace de directorio que sale del worktree: lo anota sin entrar', () => {
     mkdirSync(join(base, 'fuera'));
     writeFileSync(join(base, 'fuera', 'package.json'), '{}');
-    if (!enlazaCarpeta(join(base, 'fuera'), join(root, 'puente'))) return;
+    enlazaCarpeta(join(base, 'fuera'), join(root, 'puente'));
     expect(Object.keys(snapshotManifests(root))).toEqual(['puente']);
   });
 
@@ -247,7 +240,7 @@ describe('manifiestos en subcarpetas', () => {
     writeFileSync(join(base, 'fuera', 'package.json'), '{"scripts":{"build":"node marca.cjs"}}');
     mkdirSync(join(root, 'packages'));
     const antes = snapshotManifests(root);
-    if (!enlazaCarpeta(join(base, 'fuera'), join(root, 'packages', 'puente'))) return;
+    enlazaCarpeta(join(base, 'fuera'), join(root, 'packages', 'puente'));
     expect(detectManifestChanges(root, antes)).toEqual([
       { file: 'packages/puente', kind: 'creado' },
     ]);
@@ -258,7 +251,7 @@ describe('manifiestos en subcarpetas', () => {
     // confundirse con lo que hereda un objeto
     mkdirSync(join(base, 'fuera'));
     const antes = snapshotManifests(root);
-    if (!enlazaCarpeta(join(base, 'fuera'), join(root, 'constructor'))) return;
+    enlazaCarpeta(join(base, 'fuera'), join(root, 'constructor'));
     enlazaCarpeta(join(base, 'fuera'), join(root, '__proto__'));
     expect(ordenados(detectManifestChanges(root, antes))).toEqual([
       { file: '__proto__', kind: 'creado' },
@@ -271,7 +264,7 @@ describe('manifiestos en subcarpetas', () => {
     mkdirSync(join(base, 'dos'));
     mkdirSync(join(root, 'packages'));
     const enlace = join(root, 'packages', 'puente');
-    if (!enlazaCarpeta(join(base, 'uno'), enlace)) return;
+    enlazaCarpeta(join(base, 'uno'), enlace);
     const antes = snapshotManifests(root);
     expect(detectManifestChanges(root, antes)).toEqual([]);
 
@@ -293,11 +286,7 @@ describe('manifiestos en subcarpetas', () => {
     // responder de lo que hay detras
     mkdirSync(join(base, 'fuera'));
     mkdirSync(join(root, 'packages', 'demo'), { recursive: true });
-    try {
-      symlinkSync(join(base, 'fuera'), join(root, 'packages', 'demo', 'package.json'), 'junction');
-    } catch {
-      return;
-    }
+    symlinkSync(join(base, 'fuera'), join(root, 'packages', 'demo', 'package.json'), 'junction');
     const antes = snapshotManifests(root);
     expect(detectManifestChanges(root, antes)).toEqual([
       { file: 'packages/demo/package.json', kind: 'ilegible' },

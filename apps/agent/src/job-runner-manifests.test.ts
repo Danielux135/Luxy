@@ -11,6 +11,7 @@ import { agentConfigSchema } from '@luxy/shared';
 import type { ClaimedJob, ProviderExecution, ProviderRunRequest } from '@luxy/shared';
 import type * as ProcessModule from './process.js';
 import { runJob, type JobOutcome } from './job-runner.js';
+import { AgentLogger } from './logger.js';
 
 /** ejecutables que llegaron a lanzarse, en orden */
 const lanzados = vi.hoisted(() => [] as string[]);
@@ -143,7 +144,7 @@ async function ejecuta(
   const provider = proveedorQueCambiaElWorkspace(vistos);
   const outcome = await runJob(tarea(), new AbortController().signal, {
     config,
-    logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() } as never,
+    logger: new AgentLogger('error', join(base, 'logs'), false),
     getProvider: () => provider,
     emit: (type, message) => {
       if (type === 'warning') avisos.push(message);
