@@ -261,11 +261,10 @@ export async function resumeWorktree(
   }
   // comparar el texto de la ruta deja pasar una junction de la base que lleve a
   // un worktree luxy/ del mismo repositorio fuera de ella, y verifyLuxyWorktree
-  // lo da por bueno. Se confina en el disco y cualquier error deniega. Eso
-  // garantiza que, AL COMPROBARLO, la ruta cae dentro de la base sin cruzar
-  // ningun enlace de dentro de ella; no que siga asi: una carpeta se puede
-  // cambiar por una junction entre la comprobacion y el uso, y el CLI trabaja
-  // despues sobre una ruta, no sobre una carpeta ya abierta.
+  // lo da por bueno. Se confina en el disco y cualquier error deniega. El
+  // destino resuelto queda dentro de la base AL COMPROBARLO; una carpeta o
+  // un enlace puede cambiar entre la comprobacion y el uso, y el CLI trabaja
+  // sobre una ruta, no sobre una carpeta ya abierta.
   let real: string;
   try {
     real = confinePath({ root: baseDirectory, candidate: worktreePath });
@@ -289,8 +288,8 @@ export async function resumeWorktree(
   // se comprueba la ruta real, pero se devuelve la que llego: Studio compara por
   // texto la del trabajo con la del espacio elegido («En uso») y con las
   // descartadas, y con la base detras de una junction la real no casaria con
-  // ninguna. Lo que esa ruta cruza de mas son los enlaces de la base o de
-  // encima de ella, que el confinamiento ya resolvio: dentro no admite ninguno.
+  // ninguna. La ruta recibida puede cruzar enlaces tambien dentro de la base:
+  // se exige que su destino resuelto quede dentro al comprobarlo.
   // Se resuelve contra la base, como la resolvio confinePath: contra la carpeta
   // del proceso, una relativa seria otra carpeta que nadie ha comprobado
   return { ...verified, path: resolve(baseDirectory, worktreePath) };

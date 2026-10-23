@@ -295,8 +295,8 @@ describe('letra a letra, con la forma que da el disco', () => {
   });
 
   it.runIf(esWindows)('acepta la raiz o el candidato escritos con su nombre corto 8.3', (ctx) => {
-    // la sonda lo vio: con la de JS, una base con su nombre corto no casaba con
-    // un candidato escrito con el largo, y se rechazaba lo legitimo
+    // realpathSync de JS conserva el nombre corto; la forma nativa permite
+    // comparar esa ruta con la misma carpeta escrita con su nombre largo.
     const longDir = join(base, 'worktrees-largos');
     const longRoot = join(longDir, 'lux-1');
     mkdirSync(join(longRoot, 'src'), { recursive: true });

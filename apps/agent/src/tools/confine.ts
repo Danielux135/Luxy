@@ -13,16 +13,13 @@
 //      con el resultado textual. Fallaba ABIERTO.
 //   3. solo normalizaba a mayusculas la letra de unidad, asi que dos rutas
 //      equivalentes de Windows podian no coincidir.
-//   4. la primera version de confinePath lo arreglo pasando las dos rutas a
-//      minusculas, y eso abrio otro hueco. toLowerCase convierte el signo
-//      Kelvin (U+212A) en «k», y el de ohmio y el de angstrom en «ω» y «å»,
-//      pero NTFS los trata como letras distintas: «worktrees» escrito con el
-//      Kelvin en lugar de la k es otra carpeta, hermana de la de verdad, y una
-//      escritura alli pasaba como si fuera dentro del worktree. Lo mismo en una
-//      carpeta que distingue mayusculas. Ademas resolvia con realpathSync, la
-//      version de JS, que conserva las mayusculas y los nombres cortos 8.3 de
-//      la entrada: una raiz escrita con su nombre corto no casaba con un
-//      candidato escrito con el largo, y se rechazaba lo legitimo.
+//   4. comparar en minusculas iguala letras que NTFS distingue: el signo
+//      Kelvin (U+212A) con «k», el de ohmio con «ω» y el de angstrom con «å».
+//      Una carpeta hermana puede pasar por la raiz; lo mismo ocurre con
+//      nombres que solo difieren en mayusculas en un directorio sensible a
+//      ellas. realpathSync de JS conserva mayusculas y nombres cortos 8.3
+//      de la entrada, asi que dos rutas equivalentes pueden no casar.
+//      Hace falta la forma canonica del disco.
 //
 // Aqui se resuelve el antepasado EXISTENTE mas cercano con realpathSync.native
 // (GetFinalPathNameByHandle en Windows: las mayusculas reales del disco y los

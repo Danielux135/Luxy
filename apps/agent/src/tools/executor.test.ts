@@ -147,9 +147,8 @@ describe('confinamiento', () => {
   });
 
   it('no escribe en la hermana de worktrees con el signo Kelvin', async (ctx) => {
-    // toLowerCase pasa el signo Kelvin (U+212A) a «k», pero NTFS lo trata como
-    // otra letra: la carpeta escrita con el esta fuera, y la sonda vio a
-    // write_file crearla con ok=true
+    // toLowerCase iguala el signo Kelvin (U+212A) con «k», pero NTFS los
+    // distingue: escribir en esa hermana tiene que rechazarse sin crearla.
     root = join(base, 'worktrees', 'lux-k1-1');
     mkdirSync(root, { recursive: true });
     const sibling = join(base, `wor${String.fromCharCode(0x212a)}trees`);
@@ -594,29 +593,26 @@ describe('sellado del vector npm run', () => {
 });
 
 describe('los recorridos no siguen enlaces', () => {
-  it('no lista ni lee a traves de un enlace de directorio que sale', () => {
+  it('no lista ni lee a traves de un enlace de directorio que sale', async () => {
     // el worktree se crea desde el repo del usuario: puede contener enlaces
-    // que Luxy no ha creado
-    try {
-      symlinkSync(join(base, 'fuera'), join(root, 'puente'), 'junction');
-    } catch {
-      return;
-    }
+    // que Luxy no ha creado. Una junction no pide privilegios: si no se puede
+    // crear, la prueba tiene que fallar, no pasar sin comprobar nada
+    symlinkSync(join(base, 'fuera'), join(root, 'puente'), 'junction');
     const executor = build();
-    return (async () => {
-      const listado = await executor.execute('list_files', { path: '.', recursive: true });
-      expect(listado.content).not.toContain('puente');
+    const listado = await executor.execute('list_files', { path: '.', recursive: true });
+    expect(listado.content).not.toContain('puente');
 
-      const busqueda = await executor.execute('search_text', { query: 'no me leas' });
-      expect(busqueda.content).not.toContain('no me leas');
-    })();
+    const busqueda = await executor.execute('search_text', { query: 'no me leas' });
+    expect(busqueda.content).not.toContain('no me leas');
   });
 
-  it('no lee a traves de un enlace de archivo que apunta fuera', async () => {
+  it('no lee a traves de un enlace de archivo que apunta fuera', async (ctx) => {
     try {
       symlinkSync(join(base, 'fuera', 'secreto.txt'), join(root, 'notas.md'), 'file');
     } catch {
-      return;
+      // en Windows un enlace de archivo pide privilegios: sin ellos la prueba
+      // no aplica, y sale como saltada en vez de en verde
+      ctx.skip();
     }
     const executor = build();
     const busqueda = await executor.execute('search_text', { query: 'no me leas' });
