@@ -13,9 +13,10 @@
 //      onInvocation con la herramienta, si fue bien y la duracion. El detalle,
 //      redactado, resume los argumentos solo cuando sale bien; en un rechazo es
 //      el nombre pedido. Una herramienta que no existe se notifica como
-//      read_file, porque el campo solo admite nombres conocidos. La que choca
-//      con un limite o con la cancelacion lanza ToolLimitError y no pasa por
-//      onInvocation.
+//      read_file, porque el campo solo admite nombres conocidos. Los topes de
+//      pasos, lecturas y cambios, y la cancelacion, lanzan ToolLimitError sin
+//      pasar por onInvocation. El tope por archivo devuelve un rechazo y si
+//      se notifica.
 import {
   readFileSync,
   writeFileSync,
