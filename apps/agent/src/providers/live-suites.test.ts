@@ -104,6 +104,11 @@ describe('las pruebas en vivo se saltan de verdad', () => {
     ['con clave y base, pero sin pedirlas', KEY_AND_BASE],
     ['pedidas sin clave', { ...KEY_AND_BASE, LUXY_LIVE_TESTS: '1', LUXY_API_KEY: undefined }],
     ['pedidas sin base', { ...KEY_AND_BASE, LUXY_LIVE_TESTS: '1', LUXY_BASE_URL: undefined }],
+    // solo '1' las pide, y una clave vacia es no tener clave: una condicion que
+    // mirara si la variable existe, o que no sea undefined, las lanzaria aqui
+    ['con LUXY_LIVE_TESTS a 0', { ...KEY_AND_BASE, LUXY_LIVE_TESTS: '0' }],
+    ['con LUXY_LIVE_TESTS a true', { ...KEY_AND_BASE, LUXY_LIVE_TESTS: 'true' }],
+    ['pedidas con la clave vacia', { ...KEY_AND_BASE, LUXY_LIVE_TESTS: '1', LUXY_API_KEY: '' }],
   ])(
     '%s, todas sus suites quedan saltadas y no llama a nadie',
     async (_label, env) => {
