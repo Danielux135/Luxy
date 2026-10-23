@@ -3,8 +3,8 @@
 // ESTA ES LA BARRERA. Toda operacion de archivo de una herramienta pasa por
 // aqui, y si aqui hay un hueco, el aislamiento del worktree no existe.
 //
-// Lo que hacian la comprobacion anterior a confinePath, ya retirada, y la
-// primera version de confinePath, y por que no bastaba:
+// Lo que hacian la comprobacion anterior a confinePath y la primera version de
+// confinePath, y por que no bastaba:
 //
 //   1. hacia realpath del OBJETIVO. Si el objetivo no existe todavia -que es
 //      justo el caso de crear un archivo- se saltaba realpath entero y solo
