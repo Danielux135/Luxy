@@ -1,5 +1,7 @@
 // la condicion que decide si live.test.ts llama a la API real. Se prueba con
-// entornos escritos a mano, sin cargar live.test.ts ni tocar la red.
+// entornos escritos a mano, sin cargar live.test.ts ni tocar la red. Que
+// live.test.ts la use de verdad para saltar sus suites lo mira
+// live-suites.test.ts.
 import { describe, it, expect } from 'vitest';
 import { liveTestsEnabled } from './live-gate.js';
 
