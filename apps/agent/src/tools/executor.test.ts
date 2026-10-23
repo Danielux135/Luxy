@@ -206,26 +206,46 @@ describe('politicas del proyecto', () => {
   // sin allowEdits la raiz es la carpeta del propio proyecto, no un worktree de
   // Luxy, y marcar ahi los archivos nuevos para el diff escribiria en el indice
   // del usuario: sus archivos sin seguimiento pasarian a figurar como anadidos
-  const gitEnRaiz = async (args: string[]): Promise<string> => {
+  const gitInRoot = async (args: string[]): Promise<string> => {
     const result = await runProcess({ executable: 'git', args, cwd: root, timeoutMs: 60_000 });
     if (result.exitCode !== 0) throw new Error(`git ${args.join(' ')}: ${result.stderr}`);
     return result.stdout;
   };
 
   it('sin allowEdits, git_diff no escribe en el indice del repositorio', async () => {
-    await gitEnRaiz(['init']);
-    const antes = await gitEnRaiz(['status', '--porcelain']);
-    expect(antes).toContain('?? README.md');
+    await gitInRoot(['init']);
+    const statusBefore = await gitInRoot(['status', '--porcelain']);
+    expect(statusBefore).toContain('?? README.md');
 
     const result = await build({ allowEdits: false }).execute('git_diff', {});
 
     expect(result.ok).toBe(true);
-    expect(await gitEnRaiz(['status', '--porcelain'])).toBe(antes);
-    expect(await gitEnRaiz(['ls-files'])).toBe('');
+    expect(await gitInRoot(['status', '--porcelain'])).toBe(statusBefore);
+    expect(await gitInRoot(['ls-files'])).toBe('');
+  }, 60_000);
+
+  it('sin allowEdits, git_diff desde una subcarpeta no escribe en el indice', async () => {
+    // add -A abarca el repositorio entero aunque se lance desde una subcarpeta:
+    // README.md, fuera de la raiz del proyecto, tambien quedaria marcado
+    await gitInRoot(['init']);
+    const repositoryRoot = root;
+    const statusBefore = await gitInRoot(['status', '--porcelain']);
+    expect(statusBefore).toContain('?? README.md');
+    expect(statusBefore).toContain('?? src/');
+
+    // build lee root al construir el ejecutor; se restaura antes de mirar git
+    root = join(repositoryRoot, 'src');
+    const executor = build({ allowEdits: false });
+    root = repositoryRoot;
+    const result = await executor.execute('git_diff', {});
+
+    expect(result.ok).toBe(true);
+    expect(await gitInRoot(['status', '--porcelain'])).toBe(statusBefore);
+    expect(await gitInRoot(['ls-files'])).toBe('');
   }, 60_000);
 
   it('con allowEdits, git_diff sigue ensenando los archivos nuevos', async () => {
-    await gitEnRaiz(['init']);
+    await gitInRoot(['init']);
     const result = await build().execute('git_diff', {});
     expect(result.ok).toBe(true);
     expect(result.content).toContain('README.md');
