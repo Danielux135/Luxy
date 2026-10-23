@@ -554,20 +554,20 @@ describe('worktrees reales', () => {
   }, 120_000);
 
   /** proyecto de un usuario con un commit en main */
-  async function proyectoConCommit(nombre: string): Promise<string> {
-    const proyecto = join(temporal, nombre);
-    mkdirSync(proyecto, { recursive: true });
+  async function projectWithCommit(name: string): Promise<string> {
+    const projectPath = join(temporal, name);
+    mkdirSync(projectPath, { recursive: true });
     const git = async (args: string[]): Promise<void> => {
-      const r = await runProcess({ executable: 'git', args, cwd: proyecto, timeoutMs: 60_000 });
+      const r = await runProcess({ executable: 'git', args, cwd: projectPath, timeoutMs: 60_000 });
       if (r.exitCode !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`);
     };
     await git(['init', '--initial-branch=main']);
     await git(['config', 'user.email', 'test@example.local']);
     await git(['config', 'user.name', 'Test']);
-    writeFileSync(join(proyecto, 'index.html'), '<h1>inicial</h1>\n');
+    writeFileSync(join(projectPath, 'index.html'), '<h1>inicial</h1>\n');
     await git(['add', '-A']);
     await git(['commit', '-m', 'inicial']);
-    return proyecto;
+    return projectPath;
   }
 
   it('reanuda un worktree huerfano que todavia no tiene commits', async () => {
@@ -596,7 +596,7 @@ describe('worktrees reales', () => {
     async () => {
       // git devuelve las mayusculas reales del disco, y la ruta guardada puede
       // estar escrita de otra manera
-      const proyecto = await proyectoConCommit('proyecto-mayusculas');
+      const proyecto = await projectWithCommit('proyecto-mayusculas');
       const worktrees = join(temporal, 'worktrees-mayusculas');
       const original = await createWorktree(proyecto, 'LUX-MAY', 'pagina web', worktrees);
 
@@ -613,16 +613,16 @@ describe('worktrees reales', () => {
   it('devuelve la carpeta que comprobo aunque la ruta llegue relativa a la carpeta segura', async () => {
     // confinePath la resuelve contra la base; devolverla resuelta contra la
     // carpeta del proceso pondria al CLI en otra que nadie ha comprobado
-    const proyecto = await proyectoConCommit('proyecto-relativa');
+    const project = await projectWithCommit('proyecto-relativa');
     const worktrees = join(temporal, 'worktrees-relativa');
-    const original = await createWorktree(proyecto, 'LUX-REL', 'pagina web', worktrees);
+    const original = await createWorktree(project, 'LUX-REL', 'pagina web', worktrees);
 
-    const resumed = await resumeWorktree(proyecto, basename(original.path), worktrees);
+    const resumed = await resumeWorktree(project, basename(original.path), worktrees);
     expect(resumed.path).toBe(original.path);
   }, 120_000);
 
   it('no reanuda una subcarpeta del worktree', async () => {
-    const proyecto = await proyectoConCommit('proyecto-subcarpeta');
+    const proyecto = await projectWithCommit('proyecto-subcarpeta');
     const worktrees = join(temporal, 'worktrees-subcarpeta');
     const original = await createWorktree(proyecto, 'LUX-SUB', 'pagina web', worktrees);
     const sub = join(original.path, 'src');
@@ -649,7 +649,7 @@ describe('worktrees reales', () => {
   it('no reanuda por una junction de la carpeta segura hacia un worktree de Luxy de fuera', async () => {
     // es del mismo repositorio y esta en una rama luxy/: verifyLuxyWorktree lo
     // acepta, y solo la carpeta segura puede pararlo antes de que se edite alli
-    const project = await proyectoConCommit('proyecto-junction-base');
+    const project = await projectWithCommit('proyecto-junction-base');
     const base = join(temporal, 'worktrees-junction-base');
     mkdirSync(base, { recursive: true });
     const outside = await outsideWorktree(project, 'fuera-junction-base');
@@ -666,7 +666,7 @@ describe('worktrees reales', () => {
 
   it('no reanuda por una junction dentro de un worktree legitimo que lleva fuera', async () => {
     // un CLI con escritura en su propio worktree puede dejar ahi el enlace
-    const project = await proyectoConCommit('proyecto-junction-dentro');
+    const project = await projectWithCommit('proyecto-junction-dentro');
     const base = join(temporal, 'worktrees-junction-dentro');
     const outside = await outsideWorktree(project, 'fuera-junction-dentro');
     const legit = await createWorktree(project, 'LUX-IN', 'pagina web', base);
@@ -679,7 +679,7 @@ describe('worktrees reales', () => {
   it('no reanuda por una junction hacia el proyecto cuando es un worktree luxy/ de fuera', async () => {
     // el proyecto configurado figura en su propia lista de worktrees, asi que
     // verifyLuxyWorktree tampoco lo distingue de uno creado por Luxy
-    const mainRepository = await proyectoConCommit('repo-principal-enlazado');
+    const mainRepository = await projectWithCommit('repo-principal-enlazado');
     const project = join(temporal, 'proyecto-enlazado');
     await runGit(mainRepository, ['worktree', 'add', '-b', 'luxy/proyecto', project, 'HEAD']);
     const base = join(temporal, 'worktrees-proyecto-enlazado');
@@ -694,7 +694,7 @@ describe('worktrees reales', () => {
     // tener la carpeta segura enlazada es legitimo: se confina contra su ruta
     // real, y se devuelve la ruta tal como llego, porque Studio la compara por
     // texto con la que guardo al crearla
-    const project = await proyectoConCommit('proyecto-base-enlazada');
+    const project = await projectWithCommit('proyecto-base-enlazada');
     const realBase = join(temporal, 'base-real');
     const linkedBase = join(temporal, 'base-enlace');
     mkdirSync(realBase, { recursive: true });
@@ -715,7 +715,7 @@ describe('worktrees reales', () => {
     // toLowerCase pasa el signo Kelvin (U+212A) a «k», pero NTFS lo trata como
     // otra letra: la hermana esta fuera aunque en minusculas lo parezca, y
     // verifyLuxyWorktree la acepta porque esta registrada con una rama luxy/
-    const project = await proyectoConCommit('proyecto-kelvin');
+    const project = await projectWithCommit('proyecto-kelvin');
     const base = join(temporal, 'worktrees-kelvin');
     mkdirSync(base, { recursive: true });
     const sibling = join(temporal, `wor${String.fromCharCode(0x212a)}trees-kelvin`);

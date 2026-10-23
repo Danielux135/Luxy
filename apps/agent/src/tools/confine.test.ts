@@ -262,32 +262,32 @@ describe('letra a letra, con la forma que da el disco', () => {
   }
 
   it('rechaza la hermana de worktrees con el signo Kelvin, aunque no exista', (ctx) => {
-    const raiz = worktreeRoot();
-    const hermana = join(base, `wor${KELVIN}trees`);
+    const worktree = worktreeRoot();
+    const sibling = join(base, `wor${KELVIN}trees`);
     // un disco que pliega el Kelvin sobre la k (APFS) no tiene este hueco
-    if (existsSync(hermana)) ctx.skip();
+    if (existsSync(sibling)) ctx.skip();
 
-    const candidato = join(hermana, 'lux-k1-1', 'nuevo', 'escape.txt');
-    expect(() => confinePath({ root: raiz, candidate: candidato })).toThrow(PathConfinementError);
-    expect(existsSync(hermana)).toBe(false);
+    const candidate = join(sibling, 'lux-k1-1', 'nuevo', 'escape.txt');
+    expect(() => confinePath({ root: worktree, candidate })).toThrow(PathConfinementError);
+    expect(existsSync(sibling)).toBe(false);
   });
 
   it('rechaza la hermana de worktrees con el signo Kelvin cuando ya existe', (ctx) => {
-    const raiz = worktreeRoot();
-    const hermana = join(base, `wor${KELVIN}trees`, 'lux-k1-1');
-    mkdirSync(hermana, { recursive: true });
+    const worktree = worktreeRoot();
+    const sibling = join(base, `wor${KELVIN}trees`, 'lux-k1-1');
+    mkdirSync(sibling, { recursive: true });
     if (!readdirSync(base).includes(`wor${KELVIN}trees`)) ctx.skip();
 
-    expect(() => confinePath({ root: raiz, candidate: hermana })).toThrow(PathConfinementError);
+    expect(() => confinePath({ root: worktree, candidate: sibling })).toThrow(PathConfinementError);
     expect(() =>
-      confinePath({ root: raiz, candidate: join(hermana, 'nuevo', 'escape.txt') }),
+      confinePath({ root: worktree, candidate: join(sibling, 'nuevo', 'escape.txt') }),
     ).toThrow(PathConfinementError);
   });
 
   it.runIf(esWindows)('acepta la raiz y el candidato escritos con otras mayusculas', () => {
-    const esperado = join(root, 'src', 'index.ts');
-    expect(confinePath({ root: root.toUpperCase(), candidate: 'SRC/Index.ts' })).toBe(esperado);
-    expect(confinePath({ root, candidate: esperado.toUpperCase() })).toBe(esperado);
+    const expected = join(root, 'src', 'index.ts');
+    expect(confinePath({ root: root.toUpperCase(), candidate: 'SRC/Index.ts' })).toBe(expected);
+    expect(confinePath({ root, candidate: expected.toUpperCase() })).toBe(expected);
     // lo que aun no existe conserva lo escrito; lo que existe, lo del disco
     expect(confinePath({ root: root.toUpperCase(), candidate: 'Src/Nuevo.ts' })).toBe(
       join(root, 'src', 'Nuevo.ts'),
@@ -297,25 +297,25 @@ describe('letra a letra, con la forma que da el disco', () => {
   it.runIf(esWindows)('acepta la raiz o el candidato escritos con su nombre corto 8.3', (ctx) => {
     // la sonda lo vio: con la de JS, una base con su nombre corto no casaba con
     // un candidato escrito con el largo, y se rechazaba lo legitimo
-    const largo = join(base, 'worktrees-largos');
-    const raiz = join(largo, 'lux-1');
-    mkdirSync(join(raiz, 'src'), { recursive: true });
-    const corto = join(base, 'WORKTR~1');
+    const longDir = join(base, 'worktrees-largos');
+    const longRoot = join(longDir, 'lux-1');
+    mkdirSync(join(longRoot, 'src'), { recursive: true });
+    const shortDir = join(base, 'WORKTR~1');
     // el disco solo los crea si los tiene activados (fsutil 8dot3name)
     if (
-      !existsSync(corto) ||
-      statSync(corto, { bigint: true }).ino !== statSync(largo, { bigint: true }).ino
+      !existsSync(shortDir) ||
+      statSync(shortDir, { bigint: true }).ino !== statSync(longDir, { bigint: true }).ino
     ) {
       ctx.skip();
     }
 
-    const esperado = join(raiz, 'src', 'nuevo.ts');
-    const raizCorta = join(corto, 'lux-1');
-    expect(confinePath({ root: raizCorta, candidate: 'src/nuevo.ts' })).toBe(esperado);
-    expect(confinePath({ root: raiz, candidate: join(raizCorta, 'src', 'nuevo.ts') })).toBe(
-      esperado,
+    const expected = join(longRoot, 'src', 'nuevo.ts');
+    const shortRoot = join(shortDir, 'lux-1');
+    expect(confinePath({ root: shortRoot, candidate: 'src/nuevo.ts' })).toBe(expected);
+    expect(confinePath({ root: longRoot, candidate: join(shortRoot, 'src', 'nuevo.ts') })).toBe(
+      expected,
     );
-    expect(confinePath({ root: raizCorta, candidate: esperado })).toBe(esperado);
+    expect(confinePath({ root: shortRoot, candidate: expected })).toBe(expected);
   });
 });
 

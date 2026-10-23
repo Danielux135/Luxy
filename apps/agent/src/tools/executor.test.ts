@@ -152,16 +152,16 @@ describe('confinamiento', () => {
     // write_file crearla con ok=true
     root = join(base, 'worktrees', 'lux-k1-1');
     mkdirSync(root, { recursive: true });
-    const hermana = join(base, `wor${String.fromCharCode(0x212a)}trees`);
+    const sibling = join(base, `wor${String.fromCharCode(0x212a)}trees`);
     // un disco que pliega el Kelvin sobre la k (APFS) no tiene este hueco
-    if (existsSync(hermana)) ctx.skip();
+    if (existsSync(sibling)) ctx.skip();
 
     const result = await build().execute('write_file', {
-      path: join(hermana, 'lux-k1-1', 'nuevo', 'escape.txt'),
+      path: join(sibling, 'lux-k1-1', 'nuevo', 'escape.txt'),
       content: 'fuera',
     });
     expect(result.ok).toBe(false);
-    expect(existsSync(hermana)).toBe(false);
+    expect(existsSync(sibling)).toBe(false);
   });
 });
 
@@ -219,16 +219,16 @@ describe('escritura', () => {
     async (ctx) => {
       // confinePath devuelve la forma que da el disco, con el nombre largo:
       // contra la raiz tal cual, el mensaje diria «../../worktrees-largos/...»
-      const largo = join(base, 'worktrees-largos');
-      mkdirSync(join(largo, 'lux-1'), { recursive: true });
-      const corto = join(base, 'WORKTR~1');
+      const longDir = join(base, 'worktrees-largos');
+      mkdirSync(join(longDir, 'lux-1'), { recursive: true });
+      const shortDir = join(base, 'WORKTR~1');
       // el disco solo los crea si los tiene activados (fsutil 8dot3name)
-      if (!existsSync(corto)) ctx.skip();
-      root = join(corto, 'lux-1');
+      if (!existsSync(shortDir)) ctx.skip();
+      root = join(shortDir, 'lux-1');
 
       const result = await build().execute('write_file', { path: 'nuevo/a.txt', content: 'x' });
       expect(result).toMatchObject({ ok: true, content: 'escrito nuevo/a.txt (1 caracteres)' });
-      expect(readFileSync(join(largo, 'lux-1', 'nuevo', 'a.txt'), 'utf8')).toBe('x');
+      expect(readFileSync(join(longDir, 'lux-1', 'nuevo', 'a.txt'), 'utf8')).toBe('x');
     },
   );
 
