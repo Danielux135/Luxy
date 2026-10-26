@@ -5,10 +5,8 @@ import {
   formatLockCountdown,
   imageCostOutcome,
   imageOriginSnapshot,
-  mediaPreviewOf,
   mediaReloadAfterSend,
   pendingImageCard,
-  turnImageHint,
   turnImageToShow,
   windowAfterImageCommit,
   type ImageOrigin,
@@ -501,10 +499,11 @@ describe('la conversacion que queda abierta tras un envio', () => {
   });
 });
 
-// F41 (2026-10-14): «Te ha reenviado una imagen que ya tenía. Está abajo, con el
+// F40 (2026-10-14): «Te ha reenviado una imagen que ya tenía. Está abajo, con el
 // resto de archivos», y Daniel: «ni puedo ver la foto». No sabia cual se habia
-// reenviado ni la veia en el sitio del mensaje
-describe('la imagen del turno se enseña en su sitio', () => {
+// reenviado. Desde el 23/10 la imagen no se enseña en el hilo: el aviso lleva a
+// la lista de archivos y esta funcion dice a cual
+describe('cual es la imagen del turno', () => {
   const MEDIO: PrivateMediaItem = {
     mediaId: 'medio-1',
     mimeType: 'image/webp',
@@ -525,13 +524,13 @@ describe('la imagen del turno se enseña en su sitio', () => {
     attemptId: null,
   };
 
-  it('un reenvio enseña ESA imagen, con su pie de foto', () => {
+  it('un reenvio señala ESA imagen de la lista', () => {
     expect(turnImageToShow(terminado, [MEDIO])).toEqual({ mediaId: 'medio-1', item: MEDIO });
   });
 
   it('una generada tambien, aunque la lista todavia no la tenga', () => {
-    // la lista se recarga DETRAS del resultado del envio: se descifra por
-    // `mediaId`, y el item solo pone el pie de foto
+    // la lista se recarga DETRAS del resultado del envio: sin item todavia no
+    // hay entrada a la que llevar, y el aviso lo dice
     expect(
       turnImageToShow({ ...terminado, costUnit: 'kudos', attemptId: 'intento-1' }, []),
     ).toEqual({ mediaId: 'medio-1', item: null });
@@ -568,57 +567,5 @@ describe('la lista de archivos despues de un envio', () => {
     expect(mediaReloadAfterSend({ openBefore: 'c1', openAfter: 'c1', imageMediaId: null })).toBe(
       false,
     );
-  });
-});
-
-// revision de F41: main lista cada archivo con `previewable: true` fijo, y el que
-// pasa del tope de la vista previa vuelve de `readVaultMedia` con `dataUrl: null`.
-// La imagen del turno leia ese null como un fallo y decia «vuelve a abrir la
-// conversación», que es justo lo que la hace desaparecer: «demasiado grande» no
-// salia nunca
-describe('lo que se enseña de la imagen del turno', () => {
-  it('sin data URL es que no cabe, no que haya fallado', () => {
-    expect(
-      mediaPreviewOf({ ok: true, value: { mimeType: 'video/mp4', dataUrl: null } }),
-    ).toEqual({ kind: 'too-big', mimeType: 'video/mp4' });
-  });
-
-  it('con data URL se enseña, y un error es un fallo', () => {
-    const dataUrl = 'data:image/webp;base64,AAAA';
-    expect(mediaPreviewOf({ ok: true, value: { mimeType: 'image/webp', dataUrl } })).toEqual({
-      kind: 'ready',
-      dataUrl,
-      mimeType: 'image/webp',
-    });
-    expect(mediaPreviewOf({ ok: false, error: 'no existe', hint: null })).toEqual({
-      kind: 'failed',
-    });
-  });
-
-  it('«no cabe» y «no se pudo leer» no dicen lo mismo', () => {
-    expect(turnImageHint({ kind: 'too-big', mimeType: 'image/png' }, null)).toContain(
-      'demasiado grande',
-    );
-    const fallo = turnImageHint({ kind: 'failed' }, 'image/webp') ?? '';
-    expect(fallo).toContain('No se ha podido abrir la imagen');
-    // reabrir la conversacion vacia la imagen del turno: no puede ser el consejo
-    expect(fallo).not.toContain('Vuelve a abrir la conversación');
-    expect(fallo).toContain('«Archivos de esta conversación»');
-    // mientras se lee, o ya pintada, no hay nada que decir
-    expect(turnImageHint(null, 'image/webp')).toBeNull();
-    expect(
-      turnImageHint({ kind: 'ready', dataUrl: 'data:image/png;base64,AA', mimeType: 'image/png' }, null),
-    ).toBeNull();
-  });
-
-  it('un video no se llama imagen, y lo que no se sabe que es tampoco', () => {
-    expect(turnImageHint({ kind: 'too-big', mimeType: 'video/mp4' }, null)).toContain(
-      'El vídeo es demasiado grande para enseñarlo aquí',
-    );
-    expect(turnImageHint({ kind: 'failed' }, 'video/mp4')).toContain(
-      'No se ha podido abrir el vídeo',
-    );
-    // justo despues de generar la lista aun no tiene el item: no se sabe el tipo
-    expect(turnImageHint({ kind: 'failed' }, null)).toContain('No se ha podido abrir el archivo');
   });
 });

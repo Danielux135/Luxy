@@ -69,12 +69,9 @@ import {
   imageCostOutcome,
   imageOriginSnapshot,
   pendingImageCard,
-  turnImageHint,
   turnImageToShow,
   type CompatibilityResult,
   type ImageOrigin,
-  type MediaPreview,
-  type PrivateMediaItem,
   type VaultCharacterView,
   type VaultController,
 } from '../useVault.js';
@@ -317,6 +314,16 @@ function ConversationPanel({
   // quiera. Un modal automático a mitad de conversación es lo que hace que una
   // función así se apague a la semana
   const [reviewingAttempt, setReviewingAttempt] = useState<string | null>(null);
+  /**
+   * la imagen del turno que se ha pedido ver, para que la lista de archivos se
+   * despliegue y la señale. `nonce` cambia en cada pulsacion: pulsar dos veces
+   * el mismo enlace tiene que volver a llevar a ella aunque sea la misma imagen
+   */
+  const [revealedMedia, setRevealedMedia] = useState<{ mediaId: string; nonce: number } | null>(
+    null,
+  );
+  const revealMedia = (mediaId: string): void =>
+    setRevealedMedia((previous) => ({ mediaId, nonce: (previous?.nonce ?? 0) + 1 }));
   /**
    * el cambio de dueño que se esta confirmando: con un personaje es enganchar,
    * con `null` es soltar. `undefined` es que no hay ninguno abierto.
@@ -596,13 +603,15 @@ function ConversationPanel({
         </div>
       )}
 
-      {/* la imagen del turno va JUSTO debajo del hilo y encima de la lista de
-          archivos (F41): el aviso decia «está abajo» y la lista estaba encima */}
+      {/* el aviso de la imagen del turno va JUSTO debajo del hilo y encima de la
+          lista de archivos (F40): decia «está abajo» y la lista estaba encima.
+          La imagen NO se pinta aqui: se ve solo desde la lista, al pulsarla */}
       {vault.lastImage !== null && (
         <ImageOutcome
           vault={vault}
           image={vault.lastImage}
           onReview={setReviewingAttempt}
+          onReveal={revealMedia}
         />
       )}
 
@@ -613,7 +622,12 @@ function ConversationPanel({
           está dentro— y el pendiente quedaba inalcanzable: ni verlo, ni
           generarlo, ni descartarlo */}
       {pendingCard !== null && (
-        <ImageOutcome vault={vault} image={pendingCard} onReview={setReviewingAttempt} />
+        <ImageOutcome
+          vault={vault}
+          image={pendingCard}
+          onReview={setReviewingAttempt}
+          onReveal={revealMedia}
+        />
       )}
 
       {/* y el panel SOLO cuando se ha pedido mirar ese intento en concreto. Se
@@ -641,6 +655,8 @@ function ConversationPanel({
           model={model}
           effort={effort}
           project={project}
+          turnMediaId={turnImageToShow(vault.lastImage, vault.media)?.mediaId ?? null}
+          revealed={revealedMedia}
         />
       )}
 
@@ -1221,11 +1237,14 @@ function ImageOutcome({
   vault,
   image,
   onReview,
+  onReveal,
 }: {
   vault: VaultController;
   image: NonNullable<VaultController['lastImage']>;
   /** abre el panel de revisión de ese intento */
   onReview: (attemptId: string) => void;
+  /** despliega la lista de archivos y señala ese medio, sin descifrarlo */
+  onReveal: (mediaId: string) => void;
 }): JSX.Element {
   if (image.state === 'pending') {
     // el plan del hilo NO se guarda en `lastImage`: se lee de `pendingImagePlan`,
@@ -1292,111 +1311,49 @@ function ImageOutcome({
     costCredits: image.costCredits,
     costUnit: image.costUnit,
   });
-  // F41: el reenvío mandaba a buscarla a la lista de archivos, y Daniel no
-  // sabía cuál era ni la veía en el sitio del mensaje. Ahora la imagen va aquí
-  // debajo, y el aviso dice cómo pedir una nueva si era lo que quería: es la
-  // frase que hace que el turno siguiente genere
-  const notice =
-    cost.kind === 'resent' ? (
-      <Notice tone="ok">
-        Te ha reenviado una que ya tenía, sin generar ninguna nueva. Si querías una
-        nueva, pídesela así: «hazme una nueva».
-      </Notice>
-    ) : cost.unit === 'kudos' ? (
-      // los kudos NO son créditos: no se compran y no se gastan en euros.
-      // Llamarlos igual en una pantalla donde el otro proveedor cobra de verdad
-      // se lee como que la opción gratis está cobrando
-      <Notice tone="ok">
-        Imagen generada y cifrada en esta conversación ·{' '}
-        {cost.amount === null
-          ? 'el servidor no dijo cuántos kudos costó'
-          : `${cost.amount} kudos, que no son dinero: sólo tu puesto en la cola`}
-        .
-      </Notice>
+  // la imagen NO se pinta aquí. Daniel, 23/10: las fotos, siempre ocultas, y
+  // solo se ven desde el historial. F40 la descifraba y la enseñaba debajo de
+  // este aviso porque con el reenvío él no sabía cuál era; ahora el aviso lleva
+  // a la lista de archivos, que la señala como «de este turno» y sigue sin
+  // descifrar nada hasta que se pulsa (`D-069`). Sin conversación abierta
+  // —después del candado— no hay lista a la que llevar. El botón va DENTRO del
+  // aviso: es contenido de frase, y `Notice` es un <p>
+  const isVideo = shown.item?.mimeType.startsWith('video/') ?? false;
+  const where =
+    vault.openConversationId === null ? null : shown.item === null ? (
+      // justo después de generar la lista se recarga detrás: aún no hay a qué llevar
+      ' Aparecerá en «Archivos de esta conversación» en cuanto se recargue la lista.'
     ) : (
-      <Notice tone="ok">
-        Imagen generada y cifrada en esta conversación ·{' '}
-        {cost.amount === null ? 'sin precio declarado' : `${cost.amount} créditos`}.
-      </Notice>
+      <>
+        {' '}
+        <button className="btn btn--quiet" onClick={() => onReveal(shown.mediaId)}>
+          {isVideo ? 'Verlo' : 'Verla'} en «Archivos de esta conversación»
+        </button>
+      </>
     );
-  // DETRÁS del aviso y no dentro: `Notice` es un <p>, y una imagen dentro sería
-  // HTML inválido. Sin conversación abierta —después del candado— no hay de
-  // dónde leerla. La clave es el medio: el mismo dos turnos seguidos no se
-  // vuelve a descifrar
-  return (
-    <>
-      {notice}
-      {vault.openConversationId !== null && (
-        <TurnImage key={shown.mediaId} vault={vault} mediaId={shown.mediaId} item={shown.item} />
-      )}
-    </>
-  );
-}
-
-/**
- * la imagen del último turno, en el sitio del mensaje (F41).
- *
- * Descifra UNA, la de este turno, y solo mientras se ve: la lista de archivos
- * sigue sin descifrar nada hasta que se pulsa (`D-069`). La data URL vive en el
- * estado de este componente, que cuelga del panel de la conversación y se
- * desmonta con el candado, igual que la del visor.
- */
-function TurnImage({
-  vault,
-  mediaId,
-  item,
-}: {
-  vault: VaultController;
-  mediaId: string;
-  /** `null` justo después de generar, mientras la lista se recarga */
-  item: PrivateMediaItem | null;
-}): JSX.Element {
-  // `null` mientras se lee
-  const [read, setRead] = useState<MediaPreview | null>(null);
-  // decirlo antes de leer nada: descifrar entero un archivo que no se va a poder
-  // pintar es gastar memoria para enseñar un hueco. Hoy main manda siempre
-  // `previewable: true`, así que quien lo dice de verdad es la lectura
-  const notPreviewable = item !== null && !item.previewable;
-  // de la funcion y no del objeto `vault`, que es nuevo en cada render: con el
-  // en las dependencias se volveria a descifrar cada 5 s (`D-106`)
-  const { previewMedia } = vault;
-  useEffect(() => {
-    if (notPreviewable) return;
-    let cancelled = false;
-    // `previewMedia` y no `openMedia`: este efecto termina DESPUÉS de que el
-    // envío haya puesto su propio aviso, y un fallo aquí lo pisaba con el error
-    // global. Y separa «no cabe» de «no se pudo leer», que `openMedia` junta
-    void previewMedia(mediaId).then((result) => {
-      if (!cancelled) setRead(result);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [mediaId, previewMedia, notPreviewable]);
-
-  const preview: MediaPreview | null =
-    notPreviewable && item !== null ? { kind: 'too-big', mimeType: item.mimeType } : read;
-  const dataUrl = preview?.kind === 'ready' ? preview.dataUrl : null;
-  const isVideo =
-    preview !== null && preview.kind !== 'failed'
-      ? preview.mimeType.startsWith('video/')
-      : (item?.mimeType.startsWith('video/') ?? false);
-  // dos huecos que no se arreglan igual, y ninguno manda a reabrir la
-  // conversación: eso vacía la imagen del turno y no deja verla en ningún sitio
-  const hint = turnImageHint(preview, item?.mimeType ?? null);
-  const caption = item?.caption ?? '';
-  return (
-    <div className="vault-media__item">
-      {dataUrl !== null && !isVideo && (
-        <img className="vault-media__preview" src={dataUrl} alt={caption} />
-      )}
-      {dataUrl !== null && isVideo && (
-        <video className="vault-media__preview" src={dataUrl} controls />
-      )}
-      {preview === null && <Skeleton rows={3} />}
-      {hint !== null && <p className="field__hint">{hint}</p>}
-      {caption.length > 0 && <p className="vault-media__caption">{caption}</p>}
-    </div>
+  // el reenvío dice cómo pedir una nueva si era lo que quería: es la frase que
+  // hace que el turno siguiente genere
+  return cost.kind === 'resent' ? (
+    <Notice tone="ok">
+      Te ha reenviado una que ya tenía, sin generar ninguna nueva. Si querías una
+      nueva, pídesela así: «hazme una nueva».{where}
+    </Notice>
+  ) : cost.unit === 'kudos' ? (
+    // los kudos NO son créditos: no se compran y no se gastan en euros.
+    // Llamarlos igual en una pantalla donde el otro proveedor cobra de verdad
+    // se lee como que la opción gratis está cobrando
+    <Notice tone="ok">
+      Imagen generada y cifrada en esta conversación ·{' '}
+      {cost.amount === null
+        ? 'el servidor no dijo cuántos kudos costó'
+        : `${cost.amount} kudos, que no son dinero: sólo tu puesto en la cola`}
+      .{where}
+    </Notice>
+  ) : (
+    <Notice tone="ok">
+      Imagen generada y cifrada en esta conversación ·{' '}
+      {cost.amount === null ? 'sin precio declarado' : `${cost.amount} créditos`}.{where}
+    </Notice>
   );
 }
 
@@ -4015,6 +3972,8 @@ function MediaGallery({
   model,
   effort,
   project,
+  turnMediaId,
+  revealed,
 }: {
   vault: VaultController;
   /* el mismo proveedor, modelo y proyecto que ya estan elegidos arriba: pedir
@@ -4024,20 +3983,58 @@ function MediaGallery({
   /** el de la conversacion; describir una foto usa el de vision, que es otro */
   effort: ReasoningEffort | null;
   project: string;
+  /** la imagen del ultimo turno, para señalarla entre las demas */
+  turnMediaId: string | null;
+  /** la ultima vez que el aviso del turno pidio llevar a una; `null` si nunca */
+  revealed: { mediaId: string; nonce: number } | null;
 }): JSX.Element {
   const [openId, setOpenId] = useState<string | null>(null);
   const open = vault.media.find((item) => item.mediaId === openId) ?? null;
+  const [expanded, setExpanded] = useState(false);
+  const listRef = useRef<HTMLDivElement>(null);
+  // lo que ya se atendio. Arranca en lo que hubiera al montar: la lista se
+  // remonta al cambiar de conversacion, y un enlace pulsado en la anterior no
+  // puede desplegar esta
+  const handledNonce = useRef(revealed?.nonce ?? 0);
+
+  // desplegar y llevar a la entrada, sin abrirla: lo que se ve se sigue viendo
+  // solo al pulsarla. Dos efectos porque con el desplegable cerrado la entrada
+  // esta en el DOM pero no se pinta, y desplazarse hasta ella no hace nada: el
+  // `open` llega al DOM en el render que sigue a `setExpanded(true)`.
+  //
+  // Sin `focus()`, a proposito (revision del 26/10): tras pulsar con el raton,
+  // Chromium no pinta el foco puesto por script, y el siguiente Espacio o Intro
+  // activaba la entrada, abria el visor y descifraba sin que nadie la eligiera.
+  // `nearest` y no `center`: cuanto menos se mueve la lista bajo el puntero,
+  // menos puede caer el segundo clic de un doble clic en lo que pasa debajo
+  useEffect(() => {
+    if (revealed === null || revealed.nonce === handledNonce.current) return;
+    setExpanded(true);
+  }, [revealed]);
+  useEffect(() => {
+    if (!expanded || revealed === null || revealed.nonce === handledNonce.current) return;
+    handledNonce.current = revealed.nonce;
+    const entry = listRef.current?.querySelector<HTMLElement>(
+      `[data-media-id="${CSS.escape(revealed.mediaId)}"]`,
+    );
+    entry?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [expanded, revealed]);
 
   const imagenes = vault.media.filter((item) => !item.mimeType.startsWith('video/')).length;
   const videos = vault.media.length - imagenes;
 
   return (
     <>
-      {/* PLEGADA, y sin `open`. El avatar del personaje se copia a cada
-          conversacion suya para que pueda reenviarlo, asi que la galeria nunca
-          esta vacia: su foto de perfil quedaba a la vista en todos los hilos
-          como si fuera contenido de esa conversacion. */}
-      <details className="vault-generate">
+      {/* PLEGADA, y solo la abre quien la pulsa o el aviso de la imagen del
+          turno. El avatar del personaje se copia a cada conversacion suya para
+          que pueda reenviarlo, asi que la galeria nunca esta vacia: su foto de
+          perfil quedaba a la vista en todos los hilos como si fuera contenido
+          de esa conversacion. */}
+      <details
+        className="vault-generate"
+        open={expanded}
+        onToggle={(event) => setExpanded(event.currentTarget.open)}
+      >
         <summary>
           Archivos de esta conversación ·{' '}
           {[
@@ -4048,9 +4045,14 @@ function MediaGallery({
             .join(' · ')}
         </summary>
 
-        <div className="vault-gallery">
+        <div className="vault-gallery" ref={listRef}>
           {vault.media.map((item) => (
-            <GalleryEntry key={item.mediaId} item={item} onOpen={() => setOpenId(item.mediaId)} />
+            <GalleryEntry
+              key={item.mediaId}
+              item={item}
+              fromThisTurn={item.mediaId === turnMediaId}
+              onOpen={() => setOpenId(item.mediaId)}
+            />
           ))}
         </div>
       </details>
@@ -4084,9 +4086,12 @@ function MediaGallery({
  */
 function GalleryEntry({
   item,
+  fromThisTurn,
   onOpen,
 }: {
   item: VaultController['media'][number];
+  /** es la del ultimo turno: el aviso del hilo lleva hasta aqui */
+  fromThisTurn: boolean;
   onOpen: () => void;
 }): JSX.Element {
   const isVideo = item.mimeType.startsWith('video/');
@@ -4094,9 +4099,23 @@ function GalleryEntry({
   const name = item.displayName ?? item.mediaId.slice(0, 8);
 
   return (
-    <button className="vault-gallery__entry" onClick={onOpen}>
+    <button
+      className="vault-gallery__entry"
+      data-media-id={item.mediaId}
+      // el segundo clic de un doble clic no abre nada: el primero pudo
+      // desplegar la lista y desplazarla, y entonces el segundo cae en una
+      // entrada que nadie ha elegido. `detail` cuenta los clics seguidos por
+      // sitio y tiempo, no por elemento, asi que vale 2 aunque caiga en otra
+      onClick={(event) => {
+        if (event.detail > 1) return;
+        onOpen();
+      }}
+    >
       <span className="vault-gallery__entry-head">
         <Tag tone="idle">{isVideo ? 'vídeo' : 'imagen'}</Tag>
+        {/* F40 nacio de no saber cual de la lista era la reenviada: se dice en
+            la propia entrada, que es donde se mira */}
+        {fromThisTurn && <Tag tone="ok">de este turno</Tag>}
         <span className="vault-gallery__entry-name">{name}</span>
         {/* decirlo AQUI y no al abrirla: pulsar para encontrarse un hueco es
             peor que saber antes que ese archivo no se va a poder mirar */}

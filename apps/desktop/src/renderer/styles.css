@@ -1960,13 +1960,6 @@ input[aria-invalid='true'] {
   align-items: flex-start;
 }
 
-.vault-media__preview {
-  max-width: 100%;
-  max-height: 46vh;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-}
-
 /* el pie de foto es lo unico que el modelo sabe del archivo: se lee en el
    cuerpo del texto, no como un metadato de segunda */
 .vault-media__caption {

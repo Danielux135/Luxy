@@ -52,7 +52,6 @@ import type {
   vaultVisionProbeResultSchema,
   vaultMemoryDiagnosticsResultSchema,
   vaultAuxiliaryFailureSchema,
-  IpcResult,
   VaultImageTurnState,
   VaultSyncDiagnosis,
   VaultSyncResult,
@@ -1008,8 +1007,6 @@ export interface VaultController {
   /** el pie de foto es lo unico que el modelo llega a saber del archivo */
   attachMedia: (caption: string) => Promise<void>;
   openMedia: (mediaId: string) => Promise<string | null>;
-  /** la imagen del turno: «no cabe» y «no se pudo leer» por separado, sin tocar el error global */
-  previewMedia: (mediaId: string) => Promise<MediaPreview>;
   generating: boolean;
   /** como va la cola de AI Horde mientras se genera; `null` si no se espera nada */
   hordeProgress: HordeQueueProgress | null;
@@ -2149,9 +2146,10 @@ export function useVault(): VaultController {
       // que los produjo, no a la conversacion: al cambiar de hilo dejan de tener
       // sentido. AQUI, junto al id y antes de esperar a nada: se vaciaban despues
       // de leer la conversacion, y en medio habia un render con el id nuevo y la
-      // imagen del turno viejo. `TurnImage` la descifraba entera —tambien la de
-      // la misma conversacion al reabrirla tras el candado— para tirarla un
-      // instante despues (revision de F41)
+      // imagen del turno viejo. Entonces la imagen del turno se descifraba en el
+      // hilo y aquel render la leia entera para tirarla un instante despues
+      // (revision de F40); hoy ya no se descifra, pero el aviso del turno viejo
+      // seguiria señalando una entrada en la lista de la conversacion nueva
       setLastImage(null);
       setLastMemoryStatus(null);
       // los borradores pertenecen a la conversacion en la que se escribieron.
@@ -2425,27 +2423,6 @@ export function useVault(): VaultController {
         return null;
       }
       return result.value.dataUrl;
-    },
-    [openConversationId],
-  );
-
-  /**
-   * la imagen del turno, leida para enseñarla en el sitio del mensaje (F41).
-   *
-   * Lo mismo que `openMedia` con dos diferencias. Separa «no cabe» de «no se
-   * pudo leer», que alli son el mismo `null` y aqui se dicen distinto: main
-   * lista todo con `previewable: true`, asi que el item no lo sabe nunca. Y no
-   * toca el error global: se lee DESPUES de que el envio haya puesto su aviso
-   * —el del corte por el candado, por ejemplo— y lo pisaba.
-   */
-  const previewMedia = useCallback(
-    async (mediaId: string): Promise<MediaPreview> => {
-      if (openConversationId === null) return { kind: 'failed' };
-      const result = await window.luxy.readVaultMedia({
-        conversationId: openConversationId,
-        mediaId,
-      });
-      return mediaPreviewOf(result);
     },
     [openConversationId],
   );
@@ -3283,7 +3260,6 @@ export function useVault(): VaultController {
     checkCompatibility,
     attachMedia,
     openMedia,
-    previewMedia,
     generating,
     hordeProgress,
     lastCost,
@@ -3399,17 +3375,19 @@ export function imageCostOutcome(input: {
 }
 
 /**
- * la imagen del ultimo turno que se enseña debajo de su aviso, si hay alguna.
+ * la imagen del ultimo turno, si hay alguna: a la que lleva su aviso y la que
+ * la lista de archivos señala como «de este turno».
  *
- * F41 (2026-10-14): el aviso del reenvio decia «Está abajo, con el resto de
- * archivos», y Daniel no sabia cual era ni la veia en el sitio del mensaje.
+ * F40 (2026-10-14): el aviso del reenvio decia «Está abajo, con el resto de
+ * archivos», y Daniel no sabia cual era. Desde el 23/10 la imagen ya no se
+ * enseña en el hilo —se ve solo desde la lista, al pulsarla—, asi que esto ya no
+ * descifra nada: dice cual es.
  *
  * Solo una que ya existe: `done`, sin error y con `mediaId`. `done` sin error y
  * SIN medio no es un reenvio: es el corte del candado a mitad de generar, y por
  * eso devuelve `null` y el aviso lo dice aparte. El `item` puede faltar justo
- * despues de generar —la lista se recarga detras— y no impide enseñarla: se
- * descifra por `mediaId`; el item solo pone el pie de foto. Si cabe o no lo dice
- * la lectura (`mediaPreviewOf`): el `previewable` del item viene siempre a `true`.
+ * despues de generar —la lista se recarga detras—: entonces todavia no hay
+ * entrada a la que llevar.
  */
 export function turnImageToShow(
   image: VaultController['lastImage'],
@@ -3419,57 +3397,6 @@ export function turnImageToShow(
   const mediaId = image.mediaId;
   if (mediaId === null) return null;
   return { mediaId, item: media.find((item) => item.mediaId === mediaId) ?? null };
-}
-
-/** lo que se puede enseñar de un archivo leido para la imagen del turno */
-export type MediaPreview =
-  | { kind: 'ready'; dataUrl: string; mimeType: string }
-  /** pasa del tope de la vista previa: main devuelve el tipo y no los bytes */
-  | { kind: 'too-big'; mimeType: string }
-  | { kind: 'failed' };
-
-/**
- * separa los dos `null` que `openMedia` junta.
- *
- * Revision de F41: un archivo de mas de 20 MB vuelve de `readVaultMedia` bien y
- * con `dataUrl: null`, y la imagen del turno lo pintaba como un fallo —«vuelve a
- * abrir la conversación», que la hace desaparecer—. «Demasiado grande» no salia
- * nunca, porque lo decidia un `previewable` que main manda siempre a `true`.
- */
-export function mediaPreviewOf(
-  result: IpcResult<{ mimeType: string; dataUrl: string | null }>,
-): MediaPreview {
-  if (!result.ok) return { kind: 'failed' };
-  const { mimeType, dataUrl } = result.value;
-  return dataUrl === null ? { kind: 'too-big', mimeType } : { kind: 'ready', dataUrl, mimeType };
-}
-
-/**
- * que decir debajo del aviso cuando la imagen del turno no se puede pintar.
- *
- * `null` mientras se lee y cuando ya esta pintada. Nunca manda a reabrir la
- * conversacion: eso vacia la imagen del turno y no la deja ver en ningun sitio.
- * Lo que si funciona es la lista de archivos, que la sigue teniendo. Y un video
- * no se llama imagen: con un reenvio puede ser cualquiera de la lista.
- */
-export function turnImageHint(
-  preview: MediaPreview | null,
-  /** el tipo que dice la lista; `null` justo despues de generar, sin item todavia */
-  knownMimeType: string | null,
-): string | null {
-  if (preview === null || preview.kind === 'ready') return null;
-  const mimeType = preview.kind === 'too-big' ? preview.mimeType : knownMimeType;
-  const noun = mimeType?.startsWith('video/')
-    ? { name: 'el vídeo', it: 'lo', stored: 'guardado y cifrado' }
-    : mimeType?.startsWith('image/')
-      ? { name: 'la imagen', it: 'la', stored: 'guardada y cifrada' }
-      : { name: 'el archivo', it: 'lo', stored: 'guardado y cifrado' };
-  const where = '«Archivos de esta conversación»';
-  if (preview.kind === 'too-big') {
-    const name = noun.name.charAt(0).toUpperCase() + noun.name.slice(1);
-    return `${name} es demasiado grande para enseñar${noun.it} aquí. Está ${noun.stored} en ${where}.`;
-  }
-  return `No se ha podido abrir ${noun.name} aquí. Prueba a abrir${noun.it} desde ${where}.`;
 }
 
 /**
