@@ -258,16 +258,151 @@ lo pida explícitamente.
 2. Respeta el estilo existente: comentarios en español, en minúscula, explicando
    el porqué; código e identificadores en inglés.
 3. TypeScript estricto. Nada de `any` fuera de los mocks de tests.
-4. Imports relativos con extensión `.js` (obligatorio con `NodeNext`).
+4. Imports relativos con extensión `.js` (obligatorio con `NodeNext`), también
+   en la pantalla y el gateway, que resuelven como `Bundler`: una sola forma en
+   todo Luxy.
 5. `import type` para lo que solo se use como tipo.
 6. Valida **toda** entrada externa con Zod.
 7. No elimines funcionalidad existente al refactorizar.
 8. Prefiere módulos pequeños y claros a archivos grandes y mixtos.
 
+## Reglas generales del código
+
+Valen en todo el repositorio, pruebas incluidas, salvo que la línea diga otra
+cosa. Su texto entero, sus excepciones y su porqué están en
+`docs/REGLAS-CODIGO.md`. Si una línea acaba en «Vigila: …», eso es lo que la
+comprueba; si no, la vigila solo la revisión, que mira además lo que una prueba
+no ve. Lo que hoy incumple una regla se arregla por zonas; si la regla tiene
+comprobación, está apuntado en ella como pendiente: un caso nuevo la pone en
+rojo y uno arreglado pide salir de la lista.
+
+**Orden del código**
+
+- Un archivo solo exporta lo que otro archivo importa; una prueba cuenta como
+  uso solo si el propio archivo también usa el nombre. Luxy Remote y el contrato
+  reservado de la invitación (`recipient.ts`) no son código muerto.
+- Una regla, un texto, una lista o un valor vive en un solo sitio; una copia a
+  propósito lleva su razón y una prueba que pasa las mismas entradas por las
+  dos.
+- Un archivo de código (las pruebas no cuentan) de más de 1.000 líneas de
+  código, sin comentarios ni líneas en blanco, o una función de más de 200, se
+  parte o va a la lista de excepciones con su razón: «una cosa» o «pendiente de
+  partir». Pasar de su techo exige cambiar su fila en el mismo commit.
+- La prueba de `x.ts` va en `x.test.ts`, y la que recorre varias piezas lo dice
+  en su primera línea. Lo que usan varias piezas vive en su propio archivo,
+  nunca en el de una pantalla.
+- Tampoco sobra un método, un campo o una opción pública: tiene quien lo lea
+  fuera de las pruebas, con el mismo criterio que los exports, o dice al lado
+  por qué está.
+- Un tipo con esquema sale de `z.infer` en todo el código, no solo en `shared`,
+  y las listas del dominio se importan de `@luxy/shared`; un `switch` sobre
+  ellas las cubre todas, sin un `default` que se trague casos.
+- Los identificadores van en inglés también en las pruebas, y sin ñ ni tildes;
+  nunca se renombra un campo que se guarda ni una clave del registro.
+
+**Pantalla y textos**
+
+- `responseOutcome` se lee en un solo sitio por capa, y sin él se dice que no se
+  sabe: nada decide por `status` si una respuesta está entera.
+- Lo que Luxy enseña o aconseja funciona tal cual: cada /comando de la ayuda
+  existe, cada orden vale en PowerShell 5.1, y lo que se enseña y lo que se
+  acepta salen de la misma lista.
+- Lo de «declara», con fecha (`D-093`), vale para todo lo que se afirma de otro
+  servicio: fecha y fuente, o «no comprobado». Sin dato se dice que no se sabe,
+  nunca un 0.
+- Cada campo tiene un nombre unido a su rótulo, todo diálogo usa la pieza común
+  (Escape, y el foco entra, se queda y vuelve) y todo texto llega a 4,5 a 1 de
+  contraste.
+- La pantalla no se queda con un estado viejo: lo que rellena sola se rehace al
+  cambiar el contexto, «cargando» no es «vacío», un formulario no pisa lo demás
+  y un botón vuelve a mirar al pulsarse. Cada una de esas decisiones, en una
+  función aparte con su prueba.
+- El corte con `clipAtWord` vale para todo texto que va a una persona, no solo
+  para las memorias; nunca un `slice` a secas.
+- Lo que se calcula para pintar se calcula una vez, y una pieza pesada no se
+  repinta con el mismo texto ni se monta plegada.
+
+**Seguridad y barreras**
+
+- Lo que ya se prohíbe importar o lanzar vale por zona: `shared` sin `node:*` ni
+  `@luxy/vault-crypto`; la pantalla, el preload y `channels.ts`, sin `node:*`;
+  el gateway, sin `node:child_process` ni `node:fs`. Las pruebas de cada zona
+  quedan fuera de su lista.
+- Como aplicar y descartar, todo lo que borra algo que no se recupera pide
+  confirmación dentro de la app, atada a su objetivo y diciendo lo que se pierde
+  (`D-005`, `D-037`); nunca `alert`, `confirm` ni `prompt`.
+- En una migración, cada función tiene quien la llame, la que tiene privilegios
+  quita el permiso por defecto y ningún índice repite otro; las pruebas miran la
+  última definición de cada función.
+- Un archivo de texto del repositorio no lleva caracteres de control salvo el
+  tabulador y los saltos de línea. El NUL se escribe `\u0000` o
+  `String.fromCharCode(0)`: con uno en los primeros 8 KB, git trata el archivo
+  como binario y Edit y Write de Claude Code se niegan a tocarlo. Lo de no
+  versionar secretos ni rutas del equipo de nadie vale también para los
+  nombres, y las pruebas usan nombres genéricos; lo que ya cuentan los
+  documentos de continuidad, que son registro, se queda.
+- La validación con Zod de toda entrada externa es entera: si algo no vale, se
+  rechaza diciendo qué falla, nunca a medias ni con un 500.
+- Cada barrera (topes de lectura, `redact`, la guarda de réplica, el tamaño
+  máximo, la bóveda abierta) vive en un único ayudante, y todos sus caminos
+  pasan por él o dicen al lado por qué no.
+
+**Fallos, datos y esperas**
+
+- Tras una espera, antes de escribir o de seguir gastando, se vuelve a mirar lo
+  que pudo cambiar (la bóveda, un borrado, la selección), o la escritura solo se
+  aplica si nada cambió.
+- Lo que puede fallar devuelve si salió bien, y quien lo llama lo mira. Un fallo
+  se enseña como fallo, con su pista y su causa real, nunca como una lista
+  vacía, y un error recogido no se tira sin apuntarlo.
+- Un tope tiene su prueba en el borde y avisa al cortar (`D-020`); el filtro va
+  antes del límite, y lo que vive en memoria tiene tope.
+- Toda llamada de red tiene plazo y se puede cancelar hasta leer la respuesta
+  entera; la que va sin plazo a propósito lo dice al lado.
+- Dos operaciones que pueden escribir el mismo registro pasan por una misma cola
+  o escriben solo si nadie lo cambió, y una tabla dice qué operación sobre una
+  conversación impide a cuál; `conversation-store.ts` se queda con sus marcas
+  (`D-106`, `D-110`).
+- Nada de `!` sobre lo que devuelve una llamada; sobre una posición de una
+  lista, sí.
+- `replace` y `replaceAll` reciben en una función el texto que sale de una
+  variable, para que su `$` no se interprete.
+- Al recorrer cosas guardadas o ajenas, un elemento dañado se aparta con aviso y
+  los demás siguen, con una prueba con uno roto (`D-088`, `D-089`).
+
+**Pruebas**
+
+- Cada regla prometida tiene una prueba que se pondría en rojo si
+  desapareciera: cada canal de `IPC_INVOKE`, cada función exportada y cada
+  entrada de una lista de seguridad.
+- Una prueba exige lo que dice su título, deja el entorno como estaba
+  (`process.env` solo con `vi.stubEnv`) y fija el reloj si compara con un día o
+  una hora.
+- Lo de «Determinismo» de `packages/shared/CLAUDE.md` vale también hacia
+  abajo: quien recibe la hora o el azar se los pasa a la función que los
+  acepte, y fuera de un valor por defecto `shared` no los lee.
+
+**Comentarios y documentación**
+
+- Un comentario de documentación va pegado a su pieza y se mueve con ella: nunca
+  dos seguidos encima ni uno suelto al final.
+- Lo que se cita existe: cada D y LA, cada paso del plan, cada variable `LUXY_*`
+  y cada migración.
+- Lo que parece un fallo y es a propósito lleva al lado su razón, con una de
+  las marcas que reconoce la revisión (`docs/revision-codex/PROMPT-BASE.md`
+  §5).
+- El porqué de un comentario es el de hoy, en presente y con su D; la historia
+  va a `CHANGELOG-WORK.md`.
+- Un comentario nombra la constante, no copia su cifra, y quien cambia el valor
+  de una constante busca el viejo en todo el repositorio en el mismo commit.
+
 ## Reglas para ejecutar comandos
 
 - **Siempre `spawn` con ejecutable y lista de argumentos separados.**
-- **Nunca `exec`, nunca `shell: true`** con contenido no confiable.
+- **Nunca `exec` ni `execFile`**, tampoco sus versiones `Sync`, y la opción
+  `shell` solo vale `false`, sea cual sea el contenido. La única vía por
+  `cmd.exe` es la de los `.bat` de la lista blanca (`resolve-executable.ts`,
+  con `assertSafeForCmd`).
 - Cada comando lleva directorio de trabajo, timeout y lista de variables permitidas.
 - Los comandos de comprobación salen de `config.json` y además deben estar en
   `ALLOWED_TEST_EXECUTABLES`.
@@ -397,8 +532,10 @@ ejecutaste, dilo. Si una prueba falla, muéstrala.
 
 Actualiza `AGENTS.md` **y** `CLAUDE.md` cuando cambie la arquitectura, los
 comandos principales, la estructura del monorepo, las políticas de seguridad, el
-flujo de despliegue, la configuración de proveedores o el sistema de trabajos y
-permisos. Los dos archivos no deben contradecirse.
+flujo de despliegue, la configuración de proveedores, el sistema de trabajos y
+permisos o las reglas generales del código; estas cambian a la vez en
+`docs/REGLAS-CODIGO.md` y, si la revisión las mira, en
+`docs/revision-codex/PROMPT-BASE.md`. Los dos archivos no deben contradecirse.
 
 Las reglas detalladas de actualización y relevo viven en
 `AI-WORK-PROTOCOL.md`; son obligatorias también cuando el cambio parezca pequeño.
