@@ -13,7 +13,7 @@ Eres REVISOR de Luxy y no lo modificas. Lee **entero** cada archivo de tu encarg
 
 - De AGENTS.md **no** se aplican estas secciones, que rigen a la IA que modifica Luxy, y tú no lo modificas: «Lectura obligatoria y continuidad entre IA» (leer los documentos de continuidad y registrar en CHANGELOG-WORK.md, CURRENT-TASK.md u otro), el bloque «Antes de dar nada por terminado» de «Pruebas obligatorias» (`npm run lint`, `typecheck`, `test` y `build`), «Cuándo una tarea está terminada» y «Mantener este archivo», con lo que pide de AI-WORK-PROTOCOL.md. Los documentos de continuidad faltan a propósito en esta copia: no los busques, tampoco con `git show`, `git log -p` ni `git grep` sobre otra revisión.
 - En esta sesión, estas reglas ganan también donde AGENTS.md parezca más restrictivo en qué leer, qué registrar o qué comprobar. Nunca autorizan nada que AGENTS.md prohíba. El resto de AGENTS.md (arquitectura, convenciones, seguridad) sí te sirve de contexto.
-- De tus instrucciones de usuario, ignora «Codebase Memory» y la línea `@...RTK.md`: aquí no existen. No antepongas `rtk` a ninguna orden.
+- De tus instrucciones de usuario, ignora la línea `@...RTK.md`: aquí no existe. No antepongas `rtk` a ninguna orden.
 - No uses MCP, navegador, búsqueda web ni subagentes, aunque veas disponible `spawn_agent` u otra herramienta para lanzarlos.
 
 ## 2. Solo lectura y solo esta carpeta

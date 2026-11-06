@@ -24,14 +24,7 @@ Antes de proponer cambios:
    relevante de `TEST-RESULTS.md`.
 6. Leer `LOCAL-ACTIONS.md` para no repetir acciones que ya hizo Daniel.
 7. Ejecutar `git status --short --branch` y `git diff --stat`.
-8. Si hay un MCP de memoria/codebase-memory activado para Luxy (herramientas
-   `codebase-memory-mcp` — `list_projects`, `index_status`,
-   `get_architecture`, `search_graph`, `trace_path`…), consultarlo para
-   recuperar contexto estructural del código y relaciones entre módulos antes
-   de explorar a mano. Es una ayuda de navegación, no la fuente de verdad:
-   contrastar siempre lo que devuelva contra el código y `git` reales. Ver la
-   precedencia completa en el punto 12.
-9. Leer los archivos de código implicados antes de editar.
+8. Leer los archivos de código implicados antes de editar.
 
 La primera respuesta de la IA debe indicar:
 
@@ -138,9 +131,7 @@ La IA saliente debe dejar:
 - pruebas pendientes;
 - bloqueo concreto, si existe;
 - siguiente comando o archivo a leer;
-- ninguna promesa ambigua de «seguir luego»;
-- si se cerró un checkpoint importante, la memoria MCP reindexada sobre la
-  línea canónica (ver punto 9) y registrada en `CHANGELOG-WORK.md`.
+- ninguna promesa ambigua de «seguir luego».
 
 La IA entrante:
 
@@ -148,65 +139,26 @@ La IA entrante:
 - no limpia cambios que no reconoce;
 - compara documentación y diff;
 - continúa el ID activo;
-- pregunta sólo si falta una decisión que cambie materialmente la solución;
-- consulta la memoria MCP para orientarse rápido, pero nunca la trata como
-  prueba por sí sola: la contrasta contra el código y `git` reales antes de
-  actuar sobre lo que devuelve.
+- pregunta sólo si falta una decisión que cambie materialmente la solución.
 
-## 9. Memoria MCP / codebase-memory
+## 9. Memoria MCP / codebase-memory (retirado el 2026-11-06)
 
-Luxy puede tener activado un MCP de memoria de código
-(`codebase-memory-mcp`) como ayuda de navegación y memoria técnica
-estructural entre sesiones e IAs. **No sustituye** a la documentación
-canónica ni al changelog: es un índice consultable del código, no una fuente
-de decisiones.
+Luxy tuvo activado un MCP de memoria de código (`codebase-memory-mcp`) como
+ayuda de navegación estructural entre sesiones e IAs. **Se desinstaló del
+equipo el 2026-11-06**: no hay índice que consultar ni que reindexar, y para
+localizar código se usa grep/glob y la lectura directa de los archivos. El
+apartado conserva su número porque entradas antiguas de `CURRENT-TASK.md` y
+`LOCAL-ACTIONS.md` lo citan como §9.
 
-Precedencia obligatoria cuando algo no coincide:
+La precedencia obligatoria cuando algo no coincide sigue siendo:
 
 ```
 código y estado Git real
         ↓
 documentación canónica (este archivo y los listados en el punto 2)
         ↓
-memoria MCP
-        ↓
 conversaciones o handoffs antiguos
 ```
-
-Uso esperado:
-
-- **Al empezar sesión**: consultarla para localizar código, arquitectura y
-  relaciones antes de explorar a mano con grep/glob (punto 2.8).
-- **En checkpoints importantes** (cierre de una fase, consolidación de una
-  línea canónica, relevo entre IAs): reindexar
-  (`index_repository`, normalmente `mode: full`), verificar con
-  `index_status`/`get_architecture`/`search_graph` que corresponde al
-  commit/worktree canónico actual, y registrar en `CHANGELOG-WORK.md` que la
-  memoria MCP se actualizó, con qué commit quedó sincronizada.
-- **No reindexar en cada cambio pequeño**: sólo en checkpoints, para no
-  convertir la indexación en ruido.
-- Si `.codebase-memory/` está versionado en el repositorio, dejar que la
-  herramienta lo genere; **nunca editar a mano `graph.db.zst`** ni el resto
-  de artefactos.
-- Si la memoria MCP contradice el código o la documentación, no se resuelve
-  a favor de la memoria: se registra la discrepancia y se corrige primero la
-  fuente canónica (código o documentación), después se reindexa.
-
-**Problema de diseño abierto, sin resolver (2026-08-21):** con
-`.codebase-memory/` versionado, el watcher en segundo plano de la
-herramienta reescribe `artifact.json` y `graph.db.zst` —incluido el commit
-al que apuntan y los conteos de nodos/aristas— cada vez que detecta un
-cambio, incluida una simple consulta o el propio commit que acaba de
-fijarlos. Eso deja el working tree sucio de forma recurrente sin que nadie
-haya tocado código, y commitear ese cambio dispara otro reindex que vuelve
-a ensuciarlo. Para el checkpoint del 2026-08-21 se restauró
-(`git checkout --`) al contenido del último commit válido sin desversionar
-nada, pero el ciclo puede repetirse. No se ha decidido todavía si la
-solución correcta es dejar de versionar `.codebase-memory/` (cada máquina
-regenera su propio índice local) o aceptar el ruido y sólo consolidarlo en
-checkpoints deliberados, ignorando el diff intermedio hasta entonces. Decidir
-esto es una decisión de arquitectura de Daniel, no algo que una IA deba
-resolver unilateralmente.
 
 ## 10. Operaciones reservadas a Daniel
 

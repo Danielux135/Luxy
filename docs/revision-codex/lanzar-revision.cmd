@@ -96,7 +96,7 @@ if not "%RESTO%"=="" set "TEXTO=%TEXTO% Esta ejecucion es parcial: lee tambien e
 set "OPCESQ="
 if /i "%ESQUEMA%"=="si" set "OPCESQ=--output-schema "%FOTO%\docs\revision-codex\salida.schema.json""
 echo Revisando %RUN% con %MODELO% y esfuerzo %ESF%. Lanzador: cmd con PID %YO%.
-call "%CODEX%" exec --json -s read-only -C "%FOTO%" -m %MODELO% -c model_reasoning_effort=%ESF% -c approval_policy=never -c web_search=disabled -c notify=[] --disable plugins --disable apps --disable hooks --disable multi_agent --disable computer_use --disable browser_use --disable browser_use_external --disable in_app_browser --disable image_generation --disable skill_mcp_dependency_install -c mcp_servers.node_repl.enabled=false -c mcp_servers.codebase-memory-mcp.enabled=false %OPCESQ% -o "%SALIDAS%\%RUN%.json" "%TEXTO%" < NUL > "%SALIDAS%\%RUN%.eventos.jsonl" 2> "%SALIDAS%\%RUN%.stderr.txt"
+call "%CODEX%" exec --json -s read-only -C "%FOTO%" -m %MODELO% -c model_reasoning_effort=%ESF% -c approval_policy=never -c web_search=disabled -c notify=[] --disable plugins --disable apps --disable hooks --disable multi_agent --disable computer_use --disable browser_use --disable browser_use_external --disable in_app_browser --disable image_generation --disable skill_mcp_dependency_install -c mcp_servers.node_repl.enabled=false %OPCESQ% -o "%SALIDAS%\%RUN%.json" "%TEXTO%" < NUL > "%SALIDAS%\%RUN%.eventos.jsonl" 2> "%SALIDAS%\%RUN%.stderr.txt"
 set "CRC=%ERRORLEVEL%"
 >> "%SALIDAS%\%RUN%.meta.txt" echo codex_rc=%CRC%
 if not "%CRC%"=="0" set "RC=9"
