@@ -28,6 +28,11 @@ export const IPC_INVOKE = {
   migrationImport: 'luxy:migration:import',
   migrationDeleteFile: 'luxy:migration:delete-file',
   toolsDetect: 'luxy:tools:detect',
+  /** las cuentas de Claude Code y Codex, y su inicio de sesion (`D-115`) */
+  cliAccountsStatus: 'luxy:cli-accounts:status',
+  cliLoginStart: 'luxy:cli-accounts:login',
+  cliLoginCode: 'luxy:cli-accounts:code',
+  cliLoginCancel: 'luxy:cli-accounts:cancel',
   gatewayCheck: 'luxy:gateway:check',
   machineRegister: 'luxy:machine:register',
   connectionTest: 'luxy:connection:test',
@@ -182,6 +187,11 @@ export const IPC_EVENT = {
    * cada estado. Ni el prompt, ni el personaje, ni la imagen.
    */
   hordeProgress: 'luxy:vault:horde:progress',
+  /**
+   * como va un inicio de sesion de un CLI. Viaja la fase, el enlace de la
+   * pagina oficial y un texto de Luxy; nunca lo que imprimio el CLI
+   */
+  cliLoginUpdate: 'luxy:cli-accounts:login-update',
 } as const;
 
 export type IpcInvokeChannel = (typeof IPC_INVOKE)[keyof typeof IPC_INVOKE];

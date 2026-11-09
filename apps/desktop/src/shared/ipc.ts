@@ -30,6 +30,10 @@ import {
   type agentEventSchema,
   agentHostStatusSchema,
   catalogSnapshotSchema,
+  cliAccountStatusSchema,
+  cliLoginCodeSchema,
+  cliLoginUpdateSchema,
+  cliProviderSchema,
   conversationMemoryStatusSchema,
   hordeRecipeSchema,
   jobStatusSchema,
@@ -546,6 +550,11 @@ export type VaultImageTurnState = (typeof VAULT_IMAGE_TURN_STATES)[number];
 export const vaultConversationSendResultSchema = z.object({
   conversationId: z.string(),
   outcome: z.enum(['completed', 'failed', 'cancelled']),
+  /**
+   * por que fallo el CLI, si lo dijo; null si no fallo o no se sabe. Con
+   * `auth`, la pantalla ofrece iniciar sesion ahi mismo (`D-115`)
+   */
+  failureReason: z.enum(PROVIDER_FAILURE_REASONS).nullable().default(null),
   turns: z.array(vaultConversationTurnSchema),
   instructions: z.string().nullable(),
   characterId: z.string().nullable(),
@@ -2555,6 +2564,32 @@ export const toolsDetectResultSchema = z.object({
   tools: z.record(z.string(), toolPresenceSchema),
 });
 
+// cuentas de los CLI (`D-115`)
+// -----------------------------------------------------------------------------
+
+export const cliAccountsStatusArgsSchema = z.object({
+  /** ademas de mirar, pide al agente que vuelva a detectar los CLI */
+  refresh: z.boolean().default(false),
+});
+
+export const cliAccountsStatusResultSchema = z.object({
+  accounts: z.array(cliAccountStatusSchema).max(LOCAL_CLI_PROVIDERS.length),
+  login: cliLoginUpdateSchema.nullable(),
+  agentRefreshed: z.boolean().nullable(),
+});
+
+export const cliLoginStartArgsSchema = z.object({ provider: cliProviderSchema });
+
+export const cliLoginStartResultSchema = z.object({
+  started: z.boolean(),
+  reason: z.string().nullable(),
+});
+
+export const cliLoginCodeArgsSchema = z.object({
+  provider: cliProviderSchema,
+  code: cliLoginCodeSchema,
+});
+
 export const gatewayCheckArgsSchema = z.object({
   gatewayUrl: z.string().url().max(300),
 });
@@ -2716,6 +2751,21 @@ export interface LuxyBridge {
   ): Promise<IpcResult<z.infer<typeof secretsSummarySchema>>>;
   deleteMigratedFile(file: string): Promise<IpcResult<{ deleted: boolean }>>;
   detectTools(): Promise<IpcResult<z.infer<typeof toolsDetectResultSchema>>>;
+  /** el estado de Claude Code y Codex; con `refresh`, el agente los vuelve a detectar */
+  cliAccounts(refresh: boolean): Promise<IpcResult<z.infer<typeof cliAccountsStatusResultSchema>>>;
+  startCliLogin(
+    provider: z.infer<typeof cliProviderSchema>,
+  ): Promise<IpcResult<z.infer<typeof cliLoginStartResultSchema>>>;
+  /** el codigo de la pagina de Claude; va solo a la entrada del CLI */
+  sendCliLoginCode(
+    provider: z.infer<typeof cliProviderSchema>,
+    code: string,
+  ): Promise<IpcResult<{ accepted: boolean }>>;
+  cancelCliLogin(
+    provider: z.infer<typeof cliProviderSchema>,
+  ): Promise<IpcResult<{ cancelled: boolean }>>;
+  /** como va un inicio de sesion; llega SIN validar, el renderer lo pasa por su esquema */
+  onCliLoginUpdate(listener: (payload: unknown) => void): () => void;
   checkGateway(gatewayUrl: string): Promise<IpcResult<z.infer<typeof gatewayCheckResultSchema>>>;
   registerMachine(
     args: z.infer<typeof machineRegisterArgsSchema>,

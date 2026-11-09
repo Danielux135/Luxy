@@ -50,6 +50,10 @@ import {
   studioJobsListArgsSchema,
   workspaceOpenArgsSchema,
   workspacePrepareArgsSchema,
+  cliAccountsStatusArgsSchema,
+  cliLoginCodeArgsSchema,
+  cliLoginStartArgsSchema,
+  vaultConversationSendResultSchema,
 } from './ipc.js';
 
 describe('canales IPC', () => {
@@ -1350,5 +1354,36 @@ describe('donde se elige un modelo, se elige el esfuerzo', () => {
     const targets = ipc.vaultCompatibilityArgsSchema.shape.targets;
     const candidato = targets.element as z.ZodObject<z.ZodRawShape>;
     expect(Object.keys(candidato.shape)).toContain('effort');
+  });
+});
+
+describe('cuentas de los CLI (D-115)', () => {
+  it('los cinco canales existen y no exponen un verbo abierto', () => {
+    expect(IPC_INVOKE.cliAccountsStatus).toBe('luxy:cli-accounts:status');
+    expect(IPC_INVOKE.cliLoginStart).toBe('luxy:cli-accounts:login');
+    expect(IPC_INVOKE.cliLoginCode).toBe('luxy:cli-accounts:code');
+    expect(IPC_INVOKE.cliLoginCancel).toBe('luxy:cli-accounts:cancel');
+    expect(IPC_EVENT.cliLoginUpdate).toBe('luxy:cli-accounts:login-update');
+  });
+
+  it('mirar no renueva el agente salvo que se pida', () => {
+    expect(cliAccountsStatusArgsSchema.parse({})).toEqual({ refresh: false });
+    expect(cliAccountsStatusArgsSchema.parse({ refresh: true })).toEqual({ refresh: true });
+  });
+
+  it('solo se inicia sesion en Claude Code o en Codex', () => {
+    expect(cliLoginStartArgsSchema.safeParse({ provider: 'claude' }).success).toBe(true);
+    expect(cliLoginStartArgsSchema.safeParse({ provider: 'deepseek' }).success).toBe(false);
+  });
+
+  it('el codigo es una sola palabra: nada que parta la entrada del CLI', () => {
+    expect(cliLoginCodeArgsSchema.safeParse({ provider: 'claude', code: 'abcd#1234' }).success).toBe(true);
+    expect(cliLoginCodeArgsSchema.safeParse({ provider: 'claude', code: 'abcd' + String.fromCharCode(10) + 'x' }).success).toBe(false);
+  });
+
+  it('un resultado de envio sin motivo, de un main viejo, se lee como null', () => {
+    const shape = vaultConversationSendResultSchema.shape.failureReason;
+    expect(shape.parse(undefined)).toBeNull();
+    expect(shape.parse('auth')).toBe('auth');
   });
 });

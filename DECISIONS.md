@@ -6864,3 +6864,32 @@ copió a su memoria hechos de otra conversación.
   y no apunta qué modelo respondió.
 - «Primer texto» y «total» salen del mismo reloj: los dos del agente o, sin el
   primero, los dos del servidor.
+
+## D-115 — Las sesiones de Claude Code y Codex se inician desde Luxy
+
+Fecha: 2026-11-09. Estado: aceptada, implementada y vista en Luxy (`LA-077`).
+
+Texto aprobado por Daniel el 09/11: «Sí, constrúyelo», sobre el texto que se
+le enseñó, y antes: «que se puedan refrescar modelos, razonamiento, etc en caso
+de que las apps se actualicen». Contexto: `CLI-SESION-001`.
+
+Origen: Claude fallaba en Privado con `motivoFallo: auth` porque
+`~/.claude/settings.json` y las variables de usuario llevaban una
+`ANTHROPIC_API_KEY` (el token de la app de escritorio de Claude) que el CLI
+lee aunque Luxy recorte el entorno, y no había sesión de la suscripción.
+Codex fallaba porque `~/.codex/config.toml` pedía un modelo que la cuenta de
+ChatGPT no admite. Arreglarlo exigía pedírselo a un agente.
+
+- Inicio tiene una tarjeta «Cuentas» con el estado de cada CLI: sesión de la
+  suscripción, clave de API, sin sesión o «no se sabe», y «Iniciar sesión».
+- Luxy lanza `claude auth login --claudeai` y `codex login` con `spawn` y el
+  entorno recortado. El navegador lo abre el propio CLI y la contraseña se
+  escribe sólo en la página oficial: Luxy no automatiza ninguna web.
+- Sin consola, Claude da un código que se pega en un campo de Luxy. El código
+  va sólo a la entrada estándar del CLI: ni se guarda ni se registra.
+- Una sesión de Claude Code por clave de API es un fallo de configuración
+  (`D-112`), y Luxy lo dice.
+- «Volver a comprobar» rehace la detección de cada CLI sin reiniciar Luxy:
+  versión, flags, sesión, modelos y razonamiento.
+- Si el modelo por defecto de Codex no vale, Luxy lo dice y se elige otro.
+- Los errores de sesión llevan el botón en lugar de «abre una consola».

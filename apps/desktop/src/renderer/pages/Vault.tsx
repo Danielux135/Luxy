@@ -6,6 +6,8 @@
 // no lo tiene, porque el proceso principal no puede descifrarlo sin la llave.
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { Empty, Explica, Field, Notice, Panel, Readout, Skeleton, Tag } from '../ui/primitives.js';
+import { CliLoginButton } from '../ui/CliAccountsPanel.js';
+import { catalogFor, useCliAccounts } from '../cli-accounts.js';
 import { ModelPicker } from '../ui/ModelPicker.js';
 import { isLongModelList } from '../model-picker.js';
 import {
@@ -79,7 +81,7 @@ import { ImagePlanPanel } from './vault/ImagePlanPanel.js';
 import { imageBlockReason } from '../../shared/vault-image-capability.js';
 import { describeQueue, type HordeQueueProgress } from '../../shared/horde-progress.js';
 import {
-  NATIVE_MODEL_SUGGESTIONS,
+  modelSuggestionsFor,
   effortsFor,
   missingProviderReason,
   modelForProvider,
@@ -195,8 +197,10 @@ function NativeModelField({
   value: string;
   onChange: (model: string) => void;
 }): JSX.Element {
+  // la version instalada de cada CLI manda sobre las listas fijas (`D-115`)
+  const cliAccounts = useCliAccounts().accounts;
   const [escribiendo, setEscribiendo] = useState(false);
-  const sugerencias = NATIVE_MODEL_SUGGESTIONS[provider] ?? [];
+  const sugerencias = modelSuggestionsFor(provider, catalogFor(cliAccounts, provider));
   const opciones =
     value.length > 0 && !sugerencias.includes(value) ? [...sugerencias, value] : sugerencias;
 
@@ -308,6 +312,8 @@ function ConversationPanel({
   providers: string[];
   models: ModelDefinition[];
 }): JSX.Element {
+  // la version instalada de cada CLI manda sobre las listas fijas (`D-115`)
+  const cliAccounts = useCliAccounts().accounts;
   const projects = Object.keys(summary.config?.projects ?? {});
   // qué intento se está revisando; `null` es «ninguno». El panel NO se abre solo
   // encima de una escena en marcha: aparece la tarjeta y se mira cuando se
@@ -409,7 +415,11 @@ function ConversationPanel({
   // que esfuerzos tiene sentido ofrecer AQUI. Vacio = este proveedor no
   // entiende de esfuerzos, y entonces no se pinta nada: un selector que no
   // hace nada es peor que no tenerlo
-  const efforts = effortsFor(provider, model.length === 0 ? null : model);
+  const efforts = effortsFor(
+    provider,
+    model.length === 0 ? null : model,
+    catalogFor(cliAccounts, provider),
+  );
   // y el elegido tiene que seguir estando: cambiar de modelo puede dejar fuera
   // el esfuerzo que habia —`ultra` no existe en `gpt-5.5`— y mandarlo asi
   // haria fallar la llamada, que se paga igual
@@ -710,6 +720,10 @@ function ConversationPanel({
           mismo texto cuatro o cinco veces */}
       {vault.error !== null && vault.errorArea === null && (
         <Notice tone="fault">{vault.error}</Notice>
+      )}
+      {/* un fallo de sesion se arregla aqui mismo, sin ir a Inicio (`D-115`) */}
+      {vault.loginShortcut !== null && vault.errorArea === null && (
+        <CliLoginButton provider={vault.loginShortcut} />
       )}
 
       {providers.length === 0 && (
@@ -3643,6 +3657,8 @@ function VisionBench({
   /** el de la conversación, sólo como punto de partida razonable */
   conversationProvider: string;
 }): JSX.Element {
+  // la version instalada de cada CLI manda sobre las listas fijas (`D-115`)
+  const cliAccounts = useCliAccounts().accounts;
   // vive en el compositor y no aquí: el mismo modelo que se prueba es el que
   // usa después «Describir con IA» sobre los archivos guardados, y una
   // preferencia que se pierde al cambiar de panel no sirve para eso
@@ -3672,7 +3688,11 @@ function VisionBench({
 
   // misma regla que en la conversacion: la lista depende del modelo, y un
   // esfuerzo que deje de estar soportado se suelta en vez de viajar y fallar
-  const efforts = effortsFor(elegido, modelo.length === 0 ? null : modelo);
+  const efforts = effortsFor(
+    elegido,
+    modelo.length === 0 ? null : modelo,
+    catalogFor(cliAccounts, elegido),
+  );
   const elegidoEffort = vault.composer.visionEffort;
   const effort = elegidoEffort !== null && efforts.includes(elegidoEffort) ? elegidoEffort : null;
 
@@ -4242,6 +4262,8 @@ function MediaViewer({
   project: string;
   onClose: () => void;
 }): JSX.Element {
+  // la version instalada de cada CLI manda sobre las listas fijas (`D-115`)
+  const cliAccounts = useCliAccounts().accounts;
   const [dataUrl, setDataUrl] = useState<string | null>(null);
   const [tooBig, setTooBig] = useState(false);
   // borrador del pie de foto. `null` significa «nadie lo esta corrigiendo», y
@@ -4292,7 +4314,11 @@ function MediaViewer({
   const caption = item.caption ?? '';
   const visionProvider = vault.composer.visionProvider ?? provider;
   const visionModel = vault.composer.visionModel ?? (model.length === 0 ? null : model);
-  const visionEfforts = effortsFor(visionProvider, visionModel);
+  const visionEfforts = effortsFor(
+    visionProvider,
+    visionModel,
+    catalogFor(cliAccounts, visionProvider),
+  );
   const visionElegido = vault.composer.visionEffort;
   const visionEffort =
     visionElegido !== null && visionEfforts.includes(visionElegido) ? visionElegido : null;

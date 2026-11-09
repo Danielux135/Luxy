@@ -3,6 +3,7 @@ import { useState, type JSX } from 'react';
 import type { AgentHostStatus } from '@luxy/shared';
 import { Empty, Notice, Panel, Readout, Tag } from '../ui/primitives.js';
 import { RUN_STATE_LABEL } from '../ui/StatusRail.js';
+import { CliAccountsPanel } from '../ui/CliAccountsPanel.js';
 import type { ActivityLine, PendingJob } from '../useAgent.js';
 
 function hora(iso: string): string {
@@ -131,6 +132,8 @@ export function HomePage({
           ]}
         />
       </Panel>
+
+      <CliAccountsPanel />
 
       <PendingApprovals pending={pending} busy={busy} onApprove={onApprove} />
 

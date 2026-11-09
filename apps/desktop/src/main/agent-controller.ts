@@ -24,6 +24,12 @@ const STOPPED_STATUS: AgentHostStatus = { runState: 'stopped', agent: null, last
 const REQUEST_TIMEOUT_MS = 30_000;
 
 /**
+ * cuanto se espera a que el agente vuelva a detectar los CLI: cada uno lee su
+ * version, su ayuda y su sesion, y en frio eso pasa de los 30 s de una orden
+ */
+const REFRESH_CLI_TIMEOUT_MS = 180_000;
+
+/**
  * un turno de conversacion puede tardar minutos: el limite de 30 s de las
  * ordenes normales lo cortaria a media respuesta. El agente ya tiene su propio
  * timeout por trabajo; este solo evita esperar para siempre si el hijo muere
@@ -269,7 +275,7 @@ export class AgentController {
     });
   }
 
-  private request(message: HostRequest): Promise<HostAck> {
+  private request(message: HostRequest, timeoutMs = REQUEST_TIMEOUT_MS): Promise<HostAck> {
     const child = this.child;
     if (child === null) {
       return Promise.reject(new AgentControllerError('el proceso del agente no esta arrancado'));
@@ -279,7 +285,7 @@ export class AgentController {
       const timer = setTimeout(() => {
         this.pending.delete(message.requestId);
         reject(new AgentControllerError('el agente no respondio a tiempo'));
-      }, REQUEST_TIMEOUT_MS);
+      }, timeoutMs);
 
       this.pending.set(message.requestId, { resolve, reject, timer });
       child.postMessage(message);
@@ -318,6 +324,19 @@ export class AgentController {
     if (this.child === null) return this.start();
     await this.request({ type: 'restart', requestId: randomUUID() });
     return this.getStatus();
+  }
+
+  /**
+   * vuelve a detectar Claude Code y Codex en el agente (`D-115`). Sin agente
+   * no hace nada: el proximo arranque ya los detecta con lo instalado
+   */
+  async refreshCli(): Promise<AgentHostStatus> {
+    if (this.child === null) return this.lastStatus;
+    const response = await this.request(
+      { type: 'refresh_cli', requestId: randomUUID() },
+      REFRESH_CLI_TIMEOUT_MS,
+    );
+    return response.status ?? this.lastStatus;
   }
 
   /**

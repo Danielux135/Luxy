@@ -41,6 +41,11 @@ const bridge: LuxyBridge = {
     ipcRenderer.invoke(IPC_INVOKE.migrationDeleteFile, { file }),
 
   detectTools: () => ipcRenderer.invoke(IPC_INVOKE.toolsDetect),
+  cliAccounts: (refresh: boolean) => ipcRenderer.invoke(IPC_INVOKE.cliAccountsStatus, { refresh }),
+  startCliLogin: (provider: string) => ipcRenderer.invoke(IPC_INVOKE.cliLoginStart, { provider }),
+  sendCliLoginCode: (provider: string, code: string) =>
+    ipcRenderer.invoke(IPC_INVOKE.cliLoginCode, { provider, code }),
+  cancelCliLogin: (provider: string) => ipcRenderer.invoke(IPC_INVOKE.cliLoginCancel, { provider }),
   checkGateway: (gatewayUrl: string) => ipcRenderer.invoke(IPC_INVOKE.gatewayCheck, { gatewayUrl }),
   registerMachine: (args: unknown) => ipcRenderer.invoke(IPC_INVOKE.machineRegister, args),
   testConnection: (connectionId: string) =>
@@ -162,6 +167,12 @@ const bridge: LuxyBridge = {
     const handler = (_event: unknown, payload: unknown): void => listener(payload);
     ipcRenderer.on(IPC_EVENT.vaultLocked, handler);
     return () => ipcRenderer.removeListener(IPC_EVENT.vaultLocked, handler);
+  },
+
+  onCliLoginUpdate: (listener: (payload: unknown) => void) => {
+    const handler = (_event: unknown, payload: unknown): void => listener(payload);
+    ipcRenderer.on(IPC_EVENT.cliLoginUpdate, handler);
+    return () => ipcRenderer.removeListener(IPC_EVENT.cliLoginUpdate, handler);
   },
 
   onHordeProgress: (listener) => {

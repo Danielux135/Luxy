@@ -1,5 +1,38 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-09 — CLI-SESION-001 — arreglo de la sesión de Codex y prueba en Luxy
+
+- Tras ver en Luxy «Codex usa una clave de API»: `codexSessionFromStatus`
+  lee las dos salidas y no da clave sin «API key». Prueba nueva en
+  `cli-failure.test.ts` con un Codex falso que escribe por la salida de
+  errores, como el real.
+- `npm run check` con salida 0: **256 archivos, 5857 en verde y 14
+  omitidas (5871)**, y build.
+- Después, solo un comentario en `cli-account.ts`: `tsc -b` y
+  `npm run desktop:build` en verde.
+- En Luxy (`LA-077`): inicio de sesión de Claude con `session:
+  "subscription"`; `claude auth status --json` da `authMethod:
+  "claude.ai"` y `subscriptionType: "max"`; turno de Privado con `opus`
+  `completed`; Daniel: «Todo bien».
+
+### 2026-11-09 — CLI-SESION-001 — check completo
+
+- Sin commitear, sobre `80d450e`.
+- Primer `npm run check`: lint y typecheck en verde; **2 pruebas en rojo**,
+  las dos por el cambio: `providers.test.ts` exigía «claude» en el mensaje
+  de sesión (ahora dice «Inicio > Cuentas») y `renderer-effect-deps.test.ts`
+  rechazó `loginShortcut` calculado en el `return` de `useVault` (pasó a
+  `useMemo`).
+- Segundo `npm run check` con salida 0: **256 archivos, 5855 en verde y 14
+  omitidas (5869)**. Build de los paquetes, el escritorio y el gateway, sin
+  errores.
+- Pruebas nuevas: `shared/cli-account.test.ts` (24), `agent/process.test.ts`
+  (3, con un proceso real que pide un código), `agent/cli-account.test.ts`
+  (5), `desktop/main/cli-accounts.test.ts` (15),
+  `desktop/renderer/cli-accounts.test.ts` (12), y casos añadidos en
+  `model-selection.test.ts` (5) e `ipc.test.ts` (5).
+- No visto en Luxy: `LA-077`.
+
 ### 2026-10-22 — CONV-MEMORIA-001 — check sobre la unión con `main` (`2760d3b`)
 
 - Rama `luxy/conversaciones-memoria-001`, un solo commit encima de `2760d3b`

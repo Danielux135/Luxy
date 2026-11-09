@@ -25,7 +25,9 @@ import type {
 } from '@luxy/shared';
 import type { OwnerChangePreview, OwnerView } from './vault-character-link.js';
 import type { HordeQueueProgress } from '../shared/horde-progress.js';
+import type { LocalCliProvider } from '@luxy/shared';
 import { callBridge } from './bridge-call.js';
+import { loginHintProvider, loginShortcutFor } from './cli-accounts.js';
 import { compatibilityFor, type CompatibilityRun } from './vault-compatibility-reply.js';
 import { discardDecrypted, purgeTicket } from './vault-lock-reset.js';
 import {
@@ -423,6 +425,11 @@ export interface VaultController {
    * la misma vista, y uno de ellos dentro de un panel que no se había tocado.
    */
   errorArea: VaultErrorArea | null;
+  /**
+   * el CLI al que le falta la sesion segun el error que se ve; null si el
+   * error no es de sesion o ya no es ese (`D-115`)
+   */
+  loginShortcut: LocalCliProvider | null;
   hint: string | null;
   /** sólo entre crear la boveda y confirmar que se copio */
   recoveryKey: string | null;
@@ -1089,6 +1096,11 @@ export function useVault(): VaultController {
   const [busy, setBusy] = useState(false);
   const [error, setErrorText] = useState<string | null>(null);
   const [errorArea, setErrorArea] = useState<VaultErrorArea | null>(null);
+  // va aparte del error y se compara con el de ahora (`loginShortcutFor`): asi
+  // no hay que borrarlo en cada uno de los sitios que cambian el error
+  const [loginHint, setLoginHint] = useState<{ provider: LocalCliProvider; error: string } | null>(
+    null,
+  );
   const [hint, setHint] = useState<string | null>(null);
   /**
    * el aviso, y de quién es.
@@ -1112,6 +1124,15 @@ export function useVault(): VaultController {
     },
     [],
   );
+  /** apunta a que CLI le falta la sesion, si el fallo de un envio fue ese */
+  const noteLoginHint = useCallback(
+    (provider: string | null, failureReason: string | null, message: string): void => {
+      const cli = loginHintProvider(provider, failureReason);
+      setLoginHint(cli === null ? null : { provider: cli, error: message });
+    },
+    [],
+  );
+  const loginShortcut = useMemo(() => loginShortcutFor(loginHint, error), [loginHint, error]);
   const [recoveryKey, setRecoveryKey] = useState<string | null>(null);
   const [conversations, setConversations] = useState<PrivateConversation[]>([]);
   const [openConversationId, setOpenConversationId] = useState<string | null>(null);
@@ -2461,7 +2482,10 @@ export function useVault(): VaultController {
           setOpenConversationId(null);
           setTurns([]);
           setComposerState((previous) => ({ ...previous, message: input.message }));
-          if (result.value.error !== null) setError(result.value.error);
+          if (result.value.error !== null) {
+            setError(result.value.error);
+            noteLoginHint(result.value.provider, result.value.failureReason, result.value.error);
+          }
           await reloadConversations();
           return false;
         }
@@ -2536,7 +2560,10 @@ export function useVault(): VaultController {
           const mediaResult = await window.luxy.listVaultMedia(result.value.conversationId);
           if (mounted.current && mediaResult.ok) setMedia(mediaResult.value.media);
         }
-        if (result.value.error !== null) setError(result.value.error);
+        if (result.value.error !== null) {
+          setError(result.value.error);
+          noteLoginHint(result.value.provider, result.value.failureReason, result.value.error);
+        }
         await reloadConversations();
         return result.value.userTurnKept;
       } finally {
@@ -3144,6 +3171,7 @@ export function useVault(): VaultController {
     busy,
     error,
     errorArea,
+    loginShortcut,
     hint,
     recoveryKey,
     registerAccount,

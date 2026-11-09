@@ -23,7 +23,7 @@ import {
   reasoningRequestFields,
   samplingForModel,
 } from '@luxy/shared';
-import type { ModelOrigin, ReasoningMode, StoredAgentConfig } from '@luxy/shared';
+import type { CliCatalog, ModelOrigin, ReasoningMode, StoredAgentConfig } from '@luxy/shared';
 
 /** lo minimo que hace falta de un modelo del catalogo para elegirlo */
 export interface SelectableModel {
@@ -200,14 +200,10 @@ export function modelForProvider(
  */
 export const NATIVE_MODEL_SUGGESTIONS: Readonly<Record<string, readonly string[]>> = {
   claude: ['opus', 'sonnet', 'haiku', 'fable'],
-  // COMPROBADO el 2026-09-10 contra el catalogo vivo de la propia instalacion.
-  //
-  // Y ojo con la fuente, porque hay una trampa: `codex debug models` NO sirve.
-  // Devuelve un catalogo empaquetado dentro del binario que va desfasado —se
-  // dejaba fuera `gpt-6-astra`, que es el modelo nuevo y el que el usuario
-  // tenia puesto— y dos llamadas seguidas daban lo mismo, asi que tampoco es
-  // una cache que se refresque. Si alguien propone «mejor preguntarselo al
-  // CLI», la respuesta es que ya se probo y miente.
+  // la lista de respaldo, comprobada el 2026-09-10. La buena es la que da
+  // `codex debug models` de la version instalada (`modelSuggestionsFor`,
+  // `D-115`): no «miente», lista lo que ESA version sabe usar. Comprobado el
+  // 2026-11-09: `gpt-6-sol` no estaba en ella y el servidor lo rechazo.
   codex: ['gpt-6-astra', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.5'],
 };
 
@@ -261,12 +257,43 @@ const EFFORTS_DESCONOCIDO = HASTA_XHIGH;
  * `effort`. Lo que Privado enseña de un proveedor HTTP —de solo lectura— sale
  * de `effectiveModelSettings`.
  */
-export function effortsFor(provider: string, model: string | null): readonly string[] {
-  // Claude no varia por modelo: el nivel es de la sesion, no del modelo
-  if (provider === 'claude') return HASTA_MAX;
+export function effortsFor(
+  provider: string,
+  model: string | null,
+  catalog: CliCatalog | null = null,
+): readonly string[] {
+  // Claude no varia por modelo: el nivel es de la sesion, no del modelo. Si su
+  // ayuda trae los niveles, mandan esos: una version nueva puede tener otros
+  if (provider === 'claude') {
+    return catalog !== null && catalog.efforts.length > 0 ? catalog.efforts : HASTA_MAX;
+  }
   if (provider !== 'codex') return [];
   if (model === null || model.length === 0) return EFFORTS_DESCONOCIDO;
+  // el catalogo de la version instalada manda sobre la tabla fija; un modelo
+  // que no esta en el se queda con la tabla, y si tampoco, con el techo prudente
+  const fromCatalog = catalog?.models.find((option) => option.id === model);
+  if (fromCatalog !== undefined && fromCatalog.efforts.length > 0) return fromCatalog.efforts;
   return MODEL_EFFORTS[model] ?? EFFORTS_DESCONOCIDO;
+}
+
+/**
+ * los modelos que se sugieren para un CLI, con lo que diga la version
+ * instalada (`D-115`).
+ *
+ * Codex lista sus modelos de verdad, asi que con catalogo se ofrecen esos y no
+ * la lista fija, que se queda vieja en cuanto el CLI se actualiza. Claude solo
+ * nombra unos ejemplos en su ayuda: se suman a los de siempre, sin quitar
+ * ninguno. Sin catalogo, la lista fija de `NATIVE_MODEL_SUGGESTIONS`.
+ */
+export function modelSuggestionsFor(
+  provider: string,
+  catalog: CliCatalog | null,
+): readonly string[] {
+  const fixed = NATIVE_MODEL_SUGGESTIONS[provider] ?? [];
+  if (catalog === null || catalog.models.length === 0) return fixed;
+  const fromCli = catalog.models.map((option) => option.id);
+  if (provider === 'codex') return fromCli;
+  return [...fixed, ...fromCli.filter((id) => !fixed.includes(id))];
 }
 
 // -----------------------------------------------------------------------------

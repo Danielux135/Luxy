@@ -23,7 +23,34 @@
 > `LA-023` no tiene ninguna. Desde ese día, una prueba de
 > `packages/shared/src/docs.test.ts` falla si se repite el número de una
 > cabecera `## LA-NNN` aquí o `## D-NNN` en `DECISIONS.md`. Un número nuevo
-> sigue al último del archivo (hoy, `LA-076`).
+> sigue al último del archivo (hoy, `LA-077`).
+
+## LA-077 — iniciar sesión en Claude Code desde Luxy (`CLI-SESION-001`)
+
+Estado: **`done` — 2026-11-09.** Tarea: `CLI-SESION-001` (`D-115`).
+Daniel inició sesión en Claude desde Cuentas (16:28 hora local, `session:
+"subscription"` en `studio.log`) y, tras reabrir con el arreglo de Codex,
+confirmó: «Todo bien». En la primera pasada salió un aviso falso, «Codex usa
+una clave de API»; está arreglado (bloque de `CLI-SESION-001`).
+
+Motivo: lo construido solo se ha visto en pruebas. Claude Code no tiene
+sesión en este equipo desde que se quitó la `ANTHROPIC_API_KEY` el 09/11.
+
+1. Cierra Luxy con clic derecho en su icono de la bandeja y ábrela otra vez
+   (`start-luxy.bat`, o pídeselo a Claude): la construida ya trae esto.
+2. Inicio > tarjeta «Cuentas»: Claude Code tiene que salir «Sin sesión» y
+   Codex «Sesión iniciada con ChatGPT», con modelo por defecto
+   `gpt-5.6-sol`.
+3. Pulsa «Iniciar sesión en Claude Code». Se abre el navegador: entra con la
+   cuenta de la suscripción Max. Si la página da un código, cópialo, pégalo
+   en «Código de la página» y pulsa «Enviar código».
+4. Tiene que salir «Sesión iniciada en Claude Code», y la fila, «Sesión
+   iniciada con tu suscripción».
+5. En Privado, pide a Claude que describa una foto.
+6. Pulsa «Volver a comprobar»: no debe salir ningún aviso.
+
+Resultado esperado: Claude contesta en Privado sin `motivoFallo: auth` en
+`luxy.log`. Si algo no sale así, apunta en qué paso y qué dice la pantalla.
 
 ## LA-076 — probar Conversaciones con Ollama tras `CONV-MEMORIA-001`
 

@@ -35,6 +35,7 @@ import { ClaudeCodeProvider } from './providers/claude.js';
 import { CodexCliProvider } from './providers/codex.js';
 import { HttpApiProvider, type BudgetStore } from './providers/http-provider.js';
 import { FileBudgetStore } from './budget-store.js';
+import { clearResolutionCache } from './resolve-executable.js';
 import { runLocalTurn, type LocalTurnInput, type LocalTurnResult } from './local-turn.js';
 import { runJob } from './job-runner.js';
 import { worktreesDir, stateDir, logsDir } from './paths.js';
@@ -298,6 +299,68 @@ export class LuxyAgent {
     });
   }
 
+  /** Claude Code y Codex, construidos y detectados con lo que hay instalado hoy */
+  private async buildCliProviders(
+    capabilities: MachineCapabilities,
+  ): Promise<Map<ProviderId, ProviderExecution>> {
+    const built = new Map<ProviderId, ProviderExecution>();
+    // claude y codex usan la sesion local: nunca una api key
+    if (this.config.providers.claude.enabled && capabilities.claude.available) {
+      const claude = new ClaudeCodeProvider(this.config.providers.claude.model);
+      await claude.detect();
+      // solo avisa: un CLI sin sesion sigue registrado. La consulta puede no
+      // existir o equivocarse en otra version, y cada turno que falle por esto
+      // ya lo dice el con `failureReason: 'auth'`
+      if (claude.getAuthenticated() === false) {
+        this.logger.warn('claude: sin sesion iniciada; iniciala en Inicio > Cuentas');
+      }
+      built.set('claude', claude);
+    }
+    if (this.config.providers.codex.enabled && capabilities.codex.available) {
+      const codex = new CodexCliProvider(this.config.providers.codex.model);
+      await codex.detect();
+      built.set('codex', codex);
+    }
+    return built;
+  }
+
+  /**
+   * vuelve a detectar Claude Code y Codex sin reiniciar el agente (`D-115`).
+   *
+   * Sirve tras iniciar sesion o actualizar un CLI: sus flags se leen al
+   * construir el proveedor y la ruta del ejecutable queda guardada. Los nuevos
+   * se construyen ANTES de quitar los viejos, asi que nunca hay un hueco en el
+   * que un turno no encuentre su proveedor; uno que ya este en marcha sigue
+   * con el que tenia.
+   */
+  async refreshCliProviders(): Promise<void> {
+    clearResolutionCache();
+    const detection = await detectEnvironment([]);
+    const fresh = await this.buildCliProviders(detection.capabilities);
+    for (const id of LOCAL_CLI_PROVIDERS) {
+      const provider = fresh.get(id);
+      if (provider) this.providers.set(id, provider);
+      else this.providers.delete(id);
+    }
+
+    const confirmed: ProviderId[] = this.availableProviders.filter(
+      (id) => !LOCAL_CLI_PROVIDERS.includes(id as (typeof LOCAL_CLI_PROVIDERS)[number]),
+    );
+    for (const id of LOCAL_CLI_PROVIDERS) {
+      const provider = fresh.get(id);
+      if (provider && (await provider.detect()).available) confirmed.unshift(id);
+    }
+    this.availableProviders = confirmed;
+    if (this.capabilities !== null) {
+      this.capabilities = {
+        ...this.capabilities,
+        claude: detection.capabilities.claude,
+        codex: detection.capabilities.codex,
+      };
+    }
+    this.logger.info(`CLI vueltos a detectar; disponibles: ${confirmed.join(', ') || 'ninguno'}`);
+  }
+
   private async initializeProviders(): Promise<void> {
     this.logger.info('detectando herramientas locales');
 
@@ -311,22 +374,8 @@ export class LuxyAgent {
       this.logger.info(line);
     }
 
-    // claude y codex usan la sesion local: nunca una api key
-    if (this.config.providers.claude.enabled && detection.capabilities.claude.available) {
-      const claude = new ClaudeCodeProvider(this.config.providers.claude.model);
-      await claude.detect();
-      // solo avisa: un CLI sin sesion sigue registrado. La consulta puede no
-      // existir o equivocarse en otra version, y cada turno que falle por esto
-      // ya lo dice el con `failureReason: 'auth'`
-      if (claude.getAuthenticated() === false) {
-        this.logger.warn('claude: sin sesion iniciada; ejecuta claude auth login');
-      }
-      this.providers.set('claude', claude);
-    }
-    if (this.config.providers.codex.enabled && detection.capabilities.codex.available) {
-      const codex = new CodexCliProvider(this.config.providers.codex.model);
-      await codex.detect();
-      this.providers.set('codex', codex);
+    for (const [id, provider] of await this.buildCliProviders(detection.capabilities)) {
+      this.providers.set(id, provider);
     }
 
     // el presupuesto se persiste: un limite «diario» que se reinicia al cerrar

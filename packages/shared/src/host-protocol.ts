@@ -64,6 +64,11 @@ export const hostRequestSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('stop'), requestId: z.string(), reason: z.string().max(200) }),
   z.object({ type: z.literal('restart'), requestId: z.string() }),
   z.object({ type: z.literal('status'), requestId: z.string() }),
+  /**
+   * vuelve a detectar Claude Code y Codex sin reiniciar (`D-115`): tras
+   * iniciar sesion o actualizar un CLI. Contesta con un 'ack' como 'status'
+   */
+  z.object({ type: z.literal('refresh_cli'), requestId: z.string() }),
   z.object({
     type: z.literal('prepare_worktree'),
     requestId: z.string(),

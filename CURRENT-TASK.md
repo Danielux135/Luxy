@@ -130,9 +130,99 @@
 >    no (`D-114`). Gateway desplegado el 22/10 (`LA-075`). `blocked`: falta
 >    verlo en Luxy (`LA-076`).** Bloque el primero, justo debajo de esta
 >    cabecera.
+> 17. **`CLI-SESION-001` (09/11): iniciar sesión en Claude Code y Codex
+>    desde Luxy, y volver a detectar sus modelos sin reiniciar (`D-115`).
+>    Construido, con `npm run check` en verde, y visto en Luxy por Daniel
+>    (`LA-077` hecha). `done`, pendiente de commit.** Bloque el primero,
+>    justo debajo de esta cabecera.
 >
 > `KIMI-K3-EXPERIMENT-001`, al final del archivo, está **abandonado**, no en
 > curso. No lo retomes sin que Daniel lo pida.
+
+## CLI-SESION-001 — iniciar sesión en los CLI desde Luxy (2026-11-09)
+
+Estado: **`done` — Claude, 2026-11-09, pendiente de commit. Los cuatro
+pasos hechos: `npm run check` en verde y `LA-077` hecha por Daniel en la
+Luxy reconstruida («Todo bien»: Codex con ChatGPT y Claude describiendo la
+foto). En `luxy.log`, 15:34 UTC, un turno de Privado con `opus` terminado
+`completed` y sin `motivoFallo`.**
+
+Origen: Daniel quiso que Claude o Codex describiera una foto desde Luxy.
+Claude dijo que no había sesión y Codex dio un error. «Desde Luxy ha de
+poderse loguear a ambas plataformas, sin tener que pedírtelo a ti».
+
+Diagnóstico (`CLI-SESION-001.0`, **`done`**, con evidencia):
+
+- Claude: `luxy.log` 3597-3598, dos turnos de Privado con `opus` y
+  `motivoFallo: auth`. `~/.claude/settings.json` (`env`) y la variable de
+  usuario llevaban la misma `ANTHROPIC_API_KEY` (comparadas por huella, sin
+  leerlas), que es el token de la app de escritorio de Claude: sólo vale con
+  su `ANTHROPIC_BASE_URL`. Con el entorno recortado de Luxy, `claude auth
+  status --json` daba `authMethod: api_key`, `apiKeySource:
+  ANTHROPIC_API_KEY`; no existía `~/.claude/.credentials.json`. No se pudo
+  comprobar contra la API que la clave se rechace (consulta denegada). Quién
+  la puso ahí, no se sabe.
+- Codex: `luxy.log` 3599, fallo sin modelo. `~/.codex/config.toml` pedía
+  `gpt-6-sol`; `codex exec` real: «The 'gpt-6-sol' model is not supported when
+  using Codex with a ChatGPT account». La sesión estaba bien (`codex login
+  status`: «Logged in using ChatGPT»).
+- Arreglado en el equipo con el sí de Daniel: clave fuera de `settings.json`
+  (copia `settings.json.antes-de-quitar-api-key-2026-11-09`) y de la variable
+  de usuario; modelo `gpt-5.6-sol` (copia
+  `config.toml.antes-de-gpt-5.6-sol-2026-11-09`). Codex contestó «ok». Claude
+  queda en `loggedIn: false` hasta iniciar sesión.
+- `claude auth login --claudeai` lanzado con tuberías, como lo haría Luxy:
+  abre el navegador con `redirect_uri` de `platform.claude.com` y espera
+  «Paste code here if prompted >» por la entrada estándar. Sin consola hay que
+  pegar el código.
+
+Plan:
+
+1. `CLI-SESION-001.1` — agente: estado de sesión con método (suscripción,
+   clave, ninguna) de los dos CLI, inicio de sesión cancelable con la entrada
+   estándar abierta, y detección que se puede rehacer. **`done`.**
+   `packages/shared/src/cli-account.ts` (esquemas y lectores puros),
+   `apps/agent/src/cli-account.ts` (estado, catálogo, inicio de sesión),
+   `onStdinReady` en `runProcess`, `probeClaudeSession` y
+   `probeCodexSession`, `LuxyAgent.refreshCliProviders` y la orden
+   `refresh_cli` del protocolo del host.
+2. `CLI-SESION-001.2` — main y preload: canales de estado, inicio, código y
+   cancelación; rehacer la detección del agente. **`done`.**
+   `apps/desktop/src/main/cli-accounts.ts` (`CliAccountsService`), cuatro
+   canales `luxy:cli-accounts:*` y el aviso `login-update`,
+   `AgentController.refreshCli`.
+3. `CLI-SESION-001.3` — pantalla: tarjeta «Cuentas» en Inicio y botón en los
+   errores de sesión. **`done`.** `renderer/cli-accounts.ts` (estado
+   compartido y decisiones), `ui/CliAccountsPanel.tsx`; Privado recibe
+   `failureReason` en el resultado del envío y ofrece «Iniciar sesión» bajo
+   el error; sus selectores de modelo y esfuerzo leen el catálogo de la
+   versión instalada (`modelSuggestionsFor`, `effortsFor` con catálogo).
+4. `CLI-SESION-001.4` — pruebas, `npm run check`, reconstruir y verlo en
+   Luxy con un inicio de sesión real de Daniel. **`done`**: check en verde
+   (256 archivos, 5857 pruebas, 14 omitidas tras el arreglo de Codex) y
+   `LA-077` hecha.
+
+Visto en Luxy el 09/11 (`LA-077`, pasos 2 a 4):
+
+- Daniel inició sesión en Claude desde Cuentas: `studio.log`, «inicio de
+  sesion de CLI terminado», `exitCode: 0`, `session: "subscription"`, y el
+  agente volvió a detectar los CLI sin reiniciarse («CLI vueltos a
+  detectar»). Después, `claude auth status --json` con el entorno de Luxy:
+  `authMethod: "claude.ai"`, `subscriptionType: "max"`.
+- **Fallo encontrado y arreglado:** la tarjeta decía que Codex «usa una
+  clave de API» con una cuenta de ChatGPT. `codex login status` escribe su
+  mensaje por la salida de ERRORES y Luxy solo leía la normal; además, «con
+  sesión y sin la palabra ChatGPT» se daba por clave. Ahora se leen las dos
+  salidas y un texto no reconocido es «no se sabe». Prueba nueva con un Codex
+  falso que escribe como el real; check completo en verde (5857 pruebas).
+
+Sin verificar, y por qué:
+
+- `codex login` sin consola no se ha lanzado: Codex ya tenía sesión y
+  hacerlo la habría reemplazado.
+- Nada más: Daniel confirmó los pasos 5 y 6 de `LA-077` («Todo bien»).
+
+Siguiente paso exacto: commit, si Daniel lo aprueba.
 
 ## CONV-MEMORIA-001 — la memoria de otra conversación, la identidad del modelo y los tiempos de la tarjeta (2026-10-21)
 

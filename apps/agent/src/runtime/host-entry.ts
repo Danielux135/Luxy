@@ -93,6 +93,10 @@ export function startHostEntry(port: ParentPort): void {
       case 'status':
         ack(request.requestId, true, null);
         break;
+      case 'refresh_cli':
+        await host.refreshCliProviders();
+        ack(request.requestId, true, null);
+        break;
       case 'prepare_worktree': {
         const workspace = await host.prepareWorktree(request.projectAlias, request.label);
         ack(request.requestId, true, null, workspace);

@@ -505,6 +505,15 @@ body {
   align-items: center;
 }
 
+/* piezas una debajo de otra con el mismo hueco que .row: la tarjeta Cuentas
+   (D-115) apila estado, aviso, boton y seguimiento del inicio de sesion */
+.stack {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
 /* fila de etiquetas dentro de una lista: con el hueco normal, las capacidades
    de un modelo ocupaban mas que su propio nombre */
 .row--tight {

@@ -20,6 +20,7 @@ export * from './vault-image-plan-policy.js';
 export * from './vault-describe.js';
 export * from './temporal-reference.js';
 export * from './auxiliary-target.js';
+export * from './cli-account.js';
 export * from './vault-catalog.js';
 export * from './response-outcome.js';
 export * from './provider-call.js';

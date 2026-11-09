@@ -38,6 +38,7 @@ import {
   codexLoginStatusSupported,
   parseCodexStreamLine,
   probeCodexAuth,
+  probeCodexSession,
 } from './codex.js';
 import { clearResolutionCache, setCachedResolution } from '../resolve-executable.js';
 import { runLocalTurn } from '../local-turn.js';
@@ -222,7 +223,7 @@ describe('mensajes de error: dicen que hacer y no copian al CLI', () => {
   });
 
   it('el mensaje de sin sesion dice exactamente que ejecutar', () => {
-    expect(CLAUDE_AUTH_MESSAGE).toContain('claude auth login');
+    expect(CLAUDE_AUTH_MESSAGE).toContain('Inicio > Cuentas');
   });
 });
 
@@ -407,7 +408,10 @@ function guionFalso(comportamiento: ComportamientoFalso): string {
     '    salir(config.authStdout, config.authCode);',
     '  }',
     "} else if (args[0] === 'login' && args[1] === 'status') {",
-    "  salir('', process.env.LUXY_SONDA_FUERA_DE_LISTA !== undefined ? 0 : config.loginCode);",
+    "  const codigoLogin = process.env.LUXY_SONDA_FUERA_DE_LISTA !== undefined ? 0 : config.loginCode;",
+    '  // como codex-cli 0.154.0: el mensaje sale por la salida de ERRORES',
+    "  if (codigoLogin === 0) console.error('Logged in using ChatGPT');",
+    "  salir('', codigoLogin);",
     '} else {',
     '  process.stdin.resume();',
     '  process.stdin.on("data", () => undefined);',
@@ -716,6 +720,19 @@ describe('consulta de sesion de Codex', () => {
       await expect(probeCodexAuth('codex-sonda')).resolves.toBe(false);
       instalar('codex-sonda', { ...ayuda, loginCode: 0 });
       await expect(probeCodexAuth('codex-sonda')).resolves.toBe(true);
+    },
+    PROCESO_LENTO,
+  );
+
+  it(
+    'una cuenta de ChatGPT es la suscripcion aunque lo diga por la salida de errores',
+    async () => {
+      // leyendo solo stdout, Studio dijo «usa una clave de API» (2026-11-09)
+      instalar('codex-sonda', {
+        subHelp: { 'login status': AYUDA_CODEX_LOGIN_STATUS },
+        loginCode: 0,
+      });
+      await expect(probeCodexSession('codex-sonda')).resolves.toBe('subscription');
     },
     PROCESO_LENTO,
   );

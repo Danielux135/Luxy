@@ -27,6 +27,12 @@ export interface SpawnRequest {
   extraEnv?: Record<string, string>;
   /** texto que se escribe en stdin y se cierra */
   stdin?: string;
+  /**
+   * deja stdin ABIERTO y entrega una funcion para escribir mientras el proceso
+   * vive. Solo para un inicio de sesion que pide un codigo (`D-115`); no se
+   * combina con `stdin`. Devuelve false si el proceso ya no lo acepta
+   */
+  onStdinReady?: (write: (text: string) => boolean) => void;
   onStdout?: (chunk: string) => void;
   onStderr?: (chunk: string) => void;
   /** maximo de bytes que se conservan de cada flujo */
@@ -270,6 +276,14 @@ export function runProcess(request: SpawnRequest): Promise<SpawnResult> {
 
     if (typeof request.stdin === 'string') {
       child.stdin?.end(request.stdin);
+    } else if (request.onStdinReady) {
+      const input = child.stdin;
+      // un EPIPE de un proceso que ya cerro su entrada no tumba a quien llama
+      input?.on('error', () => undefined);
+      request.onStdinReady((text) => {
+        if (input === null || input.destroyed || input.writableEnded) return false;
+        return input.write(text);
+      });
     } else {
       // se cierra stdin para que la herramienta no se quede esperando entrada
       child.stdin?.end();

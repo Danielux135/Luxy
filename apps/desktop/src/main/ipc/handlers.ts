@@ -90,6 +90,7 @@ import {
   type RelationNote,
 } from '@luxy/shared';
 import { detectEnvironment } from '@luxy/agent/dist/detect.js';
+import { readCliAccountStatus, startCliLogin } from '@luxy/agent/dist/cli-account.js';
 import { GatewayClient } from '@luxy/agent/dist/gateway-client.js';
 import { buildMachineIdentity } from '@luxy/agent/dist/agent.js';
 import { worktreesDir } from '@luxy/agent/dist/paths.js';
@@ -115,6 +116,9 @@ import {
   studioJobIdArgsSchema,
   studioJobsListArgsSchema,
   gatewayCheckArgsSchema,
+  cliAccountsStatusArgsSchema,
+  cliLoginCodeArgsSchema,
+  cliLoginStartArgsSchema,
   machineRegisterArgsSchema,
   pickFolderArgsSchema,
   secretDeleteArgsSchema,
@@ -242,6 +246,13 @@ import {
   type HordeQueueProgress,
 } from '../../shared/horde-progress.js';
 import { IPC_EVENT } from '../../shared/channels.js';
+import { CliAccountsService } from '../cli-accounts.js';
+
+/**
+ * el inicio de sesion de los CLI en curso, para cortarlo al cerrar Luxy: un
+ * `claude auth login` esperando un codigo no se queda vivo sin ventana
+ */
+let cliAccounts: CliAccountsService | null = null;
 import { mergeLogLines } from '../../shared/log-merge.js';
 import {
   IMAGE_EXTENSIONS,
@@ -851,6 +862,39 @@ export function registerIpcHandlers(context: HandlerContext): void {
     const detection = await detectEnvironment([]);
     return { tools: detection.capabilities as unknown as Record<string, unknown> };
   });
+
+  // cuentas de Claude Code y Codex (`D-115`)
+  cliAccounts?.dispose();
+  const accounts = new CliAccountsService({
+    readStatus: (provider) => readCliAccountStatus(provider),
+    startLogin: (provider, onOutput) => startCliLogin(provider, onOutput),
+    refreshAgent: () => context.controller.refreshCli(),
+    emit: (update) => {
+      const window = context.getMainWindow();
+      if (window !== null && !window.isDestroyed()) {
+        window.webContents.send(IPC_EVENT.cliLoginUpdate, update);
+      }
+    },
+    log: (message, fields) => context.log(message, fields),
+  });
+  cliAccounts = accounts;
+
+  handle(IPC_INVOKE.cliAccountsStatus, cliAccountsStatusArgsSchema, (args) =>
+    accounts.snapshot(args.refresh),
+  );
+
+  handle(IPC_INVOKE.cliLoginStart, cliLoginStartArgsSchema, (args) => {
+    context.log('inicio de sesion de CLI pedido desde la interfaz', { provider: args.provider });
+    return accounts.start(args.provider);
+  });
+
+  handle(IPC_INVOKE.cliLoginCode, cliLoginCodeArgsSchema, (args) => ({
+    accepted: accounts.submitCode(args.provider, args.code),
+  }));
+
+  handle(IPC_INVOKE.cliLoginCancel, cliLoginStartArgsSchema, (args) => ({
+    cancelled: accounts.cancel(args.provider),
+  }));
 
   handle(IPC_INVOKE.gatewayCheck, gatewayCheckArgsSchema, async (args) => {
     try {
@@ -7316,6 +7360,7 @@ export function registerIpcHandlers(context: HandlerContext): void {
     return {
       conversationId,
       outcome: result.outcome,
+      failureReason: result.failureReason ?? null,
       turns: await store.read(context.vault, conversationId),
       instructions: ownerAfter.instructions,
       characterId: ownerAfter.characterId,
@@ -7381,6 +7426,8 @@ export function registerIpcHandlers(context: HandlerContext): void {
     return {
       conversationId,
       outcome: reply.outcome,
+      // cortado por el cierre: el motivo es la boveda, no la sesion de un CLI
+      failureReason: null,
       turns: [],
       instructions: null,
       characterId: null,
@@ -7511,4 +7558,6 @@ export function unregisterIpcHandlers(): void {
   for (const channel of Object.values(IPC_INVOKE)) {
     ipcMain.removeHandler(channel);
   }
+  cliAccounts?.dispose();
+  cliAccounts = null;
 }

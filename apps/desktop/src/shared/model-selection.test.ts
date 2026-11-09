@@ -12,6 +12,7 @@ import {
   executionChoices,
   missingProviderReason,
   modelForProvider,
+  modelSuggestionsFor,
   modelsForProvider,
   providerForModel,
   type SelectableModel,
@@ -284,6 +285,54 @@ describe('el selector solo ofrece modelos con los que se puede hablar', () => {
     // `null` significa «usa el de la conexion», que es mejor que mandar un
     // whisper y pagar el error
     expect(modelForProvider(CATALOGO, 'groq', 'whisper-large-v3')).toBeNull();
+  });
+});
+
+describe('lo que dice la version instalada de cada CLI (D-115)', () => {
+  const codexCatalog = {
+    models: [
+      { id: 'gpt-6-astra', label: 'GPT-6-Astra', efforts: ['low' as const, 'ultra' as const], defaultEffort: null },
+      { id: 'gpt-9-nuevo', label: 'GPT-9', efforts: ['low' as const, 'max' as const], defaultEffort: null },
+    ],
+    efforts: [],
+  };
+
+  it('Codex con catalogo ofrece los suyos, no la lista fija', () => {
+    expect(modelSuggestionsFor('codex', codexCatalog)).toEqual(['gpt-6-astra', 'gpt-9-nuevo']);
+  });
+
+  it('sin catalogo, o con uno vacio, se queda la lista fija', () => {
+    expect(modelSuggestionsFor('codex', null)).toEqual(NATIVE_MODEL_SUGGESTIONS['codex']);
+    expect(modelSuggestionsFor('codex', { models: [], efforts: [] })).toEqual(
+      NATIVE_MODEL_SUGGESTIONS['codex'],
+    );
+  });
+
+  it('Claude suma los alias de su ayuda sin quitar ninguno de los de siempre', () => {
+    const claudeCatalog = {
+      models: [{ id: 'opus', label: 'opus', efforts: [], defaultEffort: null }, { id: 'nuevo', label: 'nuevo', efforts: [], defaultEffort: null }],
+      efforts: [],
+    };
+    const sugerencias = modelSuggestionsFor('claude', claudeCatalog);
+    for (const fijo of NATIVE_MODEL_SUGGESTIONS['claude'] ?? []) expect(sugerencias).toContain(fijo);
+    expect(sugerencias).toContain('nuevo');
+    expect(sugerencias.filter((id) => id === 'opus')).toHaveLength(1);
+  });
+
+  it('los esfuerzos de un modelo de Codex salen de su catalogo', () => {
+    expect(effortsFor('codex', 'gpt-9-nuevo', codexCatalog)).toEqual(['low', 'max']);
+    // un modelo que el catalogo no trae se queda con la tabla fija
+    expect(effortsFor('codex', 'gpt-5.6-luna', codexCatalog)).toEqual(effortsFor('codex', 'gpt-5.6-luna'));
+  });
+
+  it('los de Claude salen de su ayuda si los trae', () => {
+    expect(effortsFor('claude', 'opus', { models: [], efforts: ['low', 'high'] })).toEqual([
+      'low',
+      'high',
+    ]);
+    expect(effortsFor('claude', 'opus', { models: [], efforts: [] })).toEqual(
+      effortsFor('claude', 'opus'),
+    );
   });
 });
 

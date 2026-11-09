@@ -207,6 +207,24 @@ export class AgentHost {
   }
 
   /**
+   * vuelve a detectar Claude Code y Codex sin reiniciar (`D-115`).
+   *
+   * Va en la misma cola que arrancar y parar, para no solaparse con ellas. Sin
+   * agente en marcha no hay nada que renovar: el proximo arranque ya detecta.
+   */
+  async refreshCliProviders(): Promise<void> {
+    return this.enqueue(async () => {
+      if (this.agent === null || this.runState !== 'running') return;
+      await this.agent.refreshCliProviders();
+      this.publish({
+        type: 'status.updated',
+        at: new Date().toISOString(),
+        status: this.getStatus(),
+      });
+    });
+  }
+
+  /**
    * ejecuta una aprobacion pedida desde la interfaz de escritorio.
    *
    * mismo camino que las que llegan de Telegram: las mismas puertas, el mismo

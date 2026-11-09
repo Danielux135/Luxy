@@ -11,7 +11,8 @@ import type {
   ProviderRunResult,
   ToolPresence,
 } from '@luxy/shared';
-import { effortIgnoredWarning } from '@luxy/shared';
+import { effortIgnoredWarning, parseClaudeAuthSession } from '@luxy/shared';
+import type { CliSessionKind } from '@luxy/shared';
 import { runProcess, BASE_ENV_ALLOWLIST } from '../process.js';
 import { detectTool, readHelp, helpHasFlag } from '../detect.js';
 
@@ -23,7 +24,7 @@ import { detectTool, readHelp, helpHasFlag } from '../detect.js';
  * un CLI no lo controla Luxy.
  */
 export const CLAUDE_AUTH_MESSAGE =
-  'Claude Code no tiene la sesion iniciada en este equipo. Abre una consola y ejecuta: claude auth login. Despues vuelve a intentarlo.';
+  'Claude Code no tiene la sesion iniciada en este equipo. Iniciala desde Luxy, en Inicio > Cuentas, y vuelve a intentarlo.';
 
 const CLAUDE_RATE_LIMIT_MESSAGE =
   'Claude Code ha llegado a su limite de uso. Espera a que se renueve, o elige otro proveedor para este turno, y vuelve a intentarlo.';
@@ -468,31 +469,25 @@ export function claudeAuthStatusSupported(help: string | null): boolean {
  * —correo, organizacion— no lo necesita Luxy y no sale de esta funcion.
  */
 export function parseClaudeAuthStatus(stdout: string): boolean | null {
-  const start = stdout.indexOf('{');
-  const end = stdout.lastIndexOf('}');
-  if (start < 0 || end <= start) return null;
-  try {
-    const payload = JSON.parse(stdout.slice(start, end + 1)) as unknown;
-    if (typeof payload !== 'object' || payload === null) return null;
-    const loggedIn = (payload as { loggedIn?: unknown }).loggedIn;
-    return typeof loggedIn === 'boolean' ? loggedIn : null;
-  } catch {
-    return null;
-  }
+  const session = parseClaudeAuthSession(stdout);
+  return session === null ? null : session !== 'none';
 }
 
 /**
- * pregunta al CLI si tiene sesion: true, false o null (no se sabe).
+ * pregunta al CLI que sesion tiene; null si no se sabe.
  *
  * Con el MISMO entorno restringido que las ejecuciones: lo que importa es si
  * la sesion que vera un turno de Luxy existe, no la que veria una consola con
- * todas las variables del usuario. Cualquier fallo, tiempo agotado o version
- * sin el subcomando es null, y null no bloquea nada.
+ * todas las variables del usuario. Ojo: ese entorno recortado NO quita una
+ * clave puesta en el `env` de `~/.claude/settings.json`, que el CLI lee por su
+ * cuenta; por eso se distingue la clave de la suscripcion (`D-115`). Cualquier
+ * fallo, tiempo agotado o version sin el subcomando es null, y null no
+ * bloquea nada.
  */
-export async function probeClaudeAuth(
+export async function probeClaudeSession(
   executable = 'claude',
   timeoutMs = CLAUDE_AUTH_PROBE_TIMEOUT_MS,
-): Promise<boolean | null> {
+): Promise<CliSessionKind | null> {
   const help = await readHelp(executable, ['auth', 'status', '--help'], timeoutMs);
   if (!claudeAuthStatusSupported(help)) return null;
   try {
@@ -504,10 +499,19 @@ export async function probeClaudeAuth(
       envAllowList: BASE_ENV_ALLOWLIST,
     });
     if (result.timedOut || result.cancelled) return null;
-    return parseClaudeAuthStatus(result.stdout);
+    return parseClaudeAuthSession(result.stdout);
   } catch {
     return null;
   }
+}
+
+/** si el CLI tiene sesion: true, false o null (no se sabe). Ver `probeClaudeSession` */
+export async function probeClaudeAuth(
+  executable = 'claude',
+  timeoutMs = CLAUDE_AUTH_PROBE_TIMEOUT_MS,
+): Promise<boolean | null> {
+  const session = await probeClaudeSession(executable, timeoutMs);
+  return session === null ? null : session !== 'none';
 }
 
 export class ClaudeCodeProvider implements ProviderExecution {

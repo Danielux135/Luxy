@@ -360,7 +360,8 @@ describe('buildClaudeError', () => {
   it('explica el fallo de sesion en lenguaje claro', () => {
     const mensaje = buildClaudeError(1, 'Error: not logged in');
     expect(mensaje).toContain('sesion iniciada');
-    expect(mensaje).toContain('claude');
+    // dice donde se arregla: desde Luxy, sin abrir una consola (D-115)
+    expect(mensaje).toContain('Inicio > Cuentas');
   });
 
   it('explica el limite de uso', () => {

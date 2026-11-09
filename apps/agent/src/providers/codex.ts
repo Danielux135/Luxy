@@ -13,7 +13,8 @@ import type {
   ProviderRunResult,
   ToolPresence,
 } from '@luxy/shared';
-import { effortIgnoredWarning } from '@luxy/shared';
+import { effortIgnoredWarning, codexSessionFromStatus } from '@luxy/shared';
+import type { CliSessionKind } from '@luxy/shared';
 import { runCodexAppServerTurn } from './codex-app-server.js';
 import { runProcess, BASE_ENV_ALLOWLIST } from '../process.js';
 import { detectTool, readHelp, helpHasFlag } from '../detect.js';
@@ -194,7 +195,7 @@ const CODEX_API_ERROR_MESSAGE =
  * dice QUE HACER, y lo que imprime el CLI no se copia nunca
  */
 export const CODEX_AUTH_MESSAGE =
-  'Codex no tiene la sesion iniciada en este equipo. Abre una consola y ejecuta: codex login. Despues vuelve a intentarlo.';
+  'Codex no tiene la sesion iniciada en este equipo. Iniciala desde Luxy, en Inicio > Cuentas, y vuelve a intentarlo.';
 
 /**
  * tope de la consulta de sesion tras un fallo. Lee la sesion guardada en este
@@ -234,8 +235,21 @@ export async function probeCodexAuth(
   executable = 'codex',
   timeoutMs = CODEX_AUTH_PROBE_TIMEOUT_MS,
 ): Promise<boolean | null> {
+  const session = await probeCodexSession(executable, timeoutMs);
+  return session === 'unknown' ? null : session !== 'none';
+}
+
+/**
+ * que sesion tiene Codex, con las mismas reglas que `probeCodexAuth`. Del
+ * texto solo se saca si es de ChatGPT o no (`codexSessionFromStatus`); el
+ * texto en si no sale de aqui
+ */
+export async function probeCodexSession(
+  executable = 'codex',
+  timeoutMs = CODEX_AUTH_PROBE_TIMEOUT_MS,
+): Promise<CliSessionKind> {
   const help = await readHelp(executable, ['login', 'status', '--help'], timeoutMs);
-  if (!codexLoginStatusSupported(help)) return null;
+  if (!codexLoginStatusSupported(help)) return 'unknown';
   try {
     const result = await runProcess({
       executable,
@@ -244,10 +258,11 @@ export async function probeCodexAuth(
       timeoutMs,
       envAllowList: BASE_ENV_ALLOWLIST,
     });
-    if (result.timedOut || result.cancelled || result.exitCode === null) return null;
-    return result.exitCode === 0;
+    if (result.timedOut || result.cancelled) return 'unknown';
+    // el mensaje sale por la salida de errores: hay que mirar las dos
+    return codexSessionFromStatus(result.exitCode, `${result.stdout}\n${result.stderr}`);
   } catch {
-    return null;
+    return 'unknown';
   }
 }
 

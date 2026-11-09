@@ -1,5 +1,42 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-09 — Claude — `CLI-SESION-001`: iniciar sesión en Claude Code y Codex desde Luxy (`D-115`)
+
+- Estado anterior: Claude fallaba en Privado con `motivoFallo: auth` y Codex
+  con un error; arreglarlo exigía pedírselo a un agente.
+- Objetivo: «desde Luxy ha de poderse loguear a ambas plataformas», y releer
+  modelos y razonamiento cuando los CLI se actualicen.
+- Causa demostrada: Claude, una `ANTHROPIC_API_KEY` (token de la app de
+  escritorio) en el `env` de `~/.claude/settings.json` y en las variables
+  de usuario, que el CLI lee aunque Luxy recorte el entorno, y ninguna sesión
+  de la suscripción. Codex, un modelo en `config.toml` que el servidor
+  rechaza para cuentas de ChatGPT. Detalle en el bloque de
+  `CURRENT-TASK.md`.
+- Archivos leídos: `process.ts`, `detect.ts`, `agent.ts`,
+  `runtime/host.ts`, `runtime/host-entry.ts`, `providers/claude.ts`,
+  `providers/codex.ts`, `host-protocol.ts`, `agent-controller.ts`,
+  `ipc/handlers.ts`, `channels.ts`, `ipc.ts`, `preload/index.ts`,
+  `Overview.tsx`, `Vault.tsx`, `useVault.ts`, `model-selection.ts`.
+- Archivos modificados: los de los pasos 1 a 3 del bloque, más `styles.css`
+  (`.stack`), `Overview.tsx`, los mensajes de sesión de `claude.ts`,
+  `codex.ts` y `agent.ts`, y `DECISIONS.md` (`D-115`).
+- Comandos: `claude auth status --json` con el entorno de Luxy (antes y
+  después), `codex exec` real en solo lectura (antes: rechazo del modelo;
+  después: «ok»), `claude auth login --claudeai` con tuberías (pide pegar un
+  código; parado antes de pegar), `codex debug models`, `tsc -b`,
+  `vitest` por archivo y dos `npm run check`.
+- Resultado real: en el equipo, clave quitada (con copia) y modelo de Codex
+  cambiado, con el sí de Daniel. En el código, todo lo de `D-115`.
+- Pruebas: ver `TEST-RESULTS.md`, 2026-11-09.
+- Decisiones: `D-115`. El comentario de `model-selection.ts` que decía que
+  `codex debug models` «miente» se corrige: lista lo que la versión instalada
+  sabe usar.
+- Riesgos o límites: el `authMethod` de la suscripción no se ha visto; el
+  inicio de sesión de Codex sin consola no se ha lanzado; Studio y Telegram no
+  llevan `failureReason` y solo cambian el texto.
+- Estado nuevo: `blocked`, a la espera de `LA-077`.
+- Siguiente paso exacto: `LA-077`.
+
 ### 2026-10-22 — Claude — `CONV-MEMORIA-001.7`: gateway desplegado (`LA-075`) y Luxy reconstruida
 
 - Estado anterior: rama unida a `main` (`59ed490`); `LA-075` esperaba la
