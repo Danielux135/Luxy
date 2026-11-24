@@ -386,10 +386,7 @@ No otorga permisos ni cambia sesiones. LA-085 comprueba el factor de Daniel.
 
 Para administrar otra sesión en Luxy queda este recorrido:
 
-1. Daniel habilita expresamente el rol de administrador en el host para un
-   par ya confirmado. El alta debe vincular la clave de identidad del par con
-   la credencial pública del autenticador que se verificó en esa ceremonia.
-   El resultado de LA-085 pertenece al diagnóstico y no se importa como alta.
+1. La bandeja del host ya emite un reto firmado para un par confirmado y el visor requiere una credencial de WebAuthn y una firma de su propia identidad. Daniel confirma de nuevo en la bandeja para guardar la credencial pública cifrada. Puede consultarla y retirarla allí. La ceremonia caduca a los dos minutos y sólo admite un canje. Las claves de LA-085 son del diagnóstico. LA-086 comprueba el recorrido real de alta y retirada.
 2. El host emite un reto temporal de un solo uso ligado al PC, al administrador,
    al aparato afectado, a la operación y, para un corte, a la sesión concreta.
    Exige tanto la firma del par como el factor con verificación del usuario.
@@ -410,7 +407,7 @@ Para administrar otra sesión en Luxy queda este recorrido:
 
 ## 6. Acciones de Daniel
 
-Consultar LA-078 a LA-085 en LOCAL-ACTIONS.md antes de probar con infraestructura
+Consultar LA-078 a LA-086 en LOCAL-ACTIONS.md antes de probar con infraestructura
 o equipos reales. No aplicar SQL basándose en este documento.
 
 ## 7. Comandos del proyecto

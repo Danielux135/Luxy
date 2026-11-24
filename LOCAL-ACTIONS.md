@@ -25,6 +25,15 @@
 > cabecera `## LA-NNN` aquí o `## D-NNN` en `DECISIONS.md`. Un número nuevo
 > sigue al mayor número ya asignado.
 
+## LA-086 — confirmar y retirar una credencial de corte en los equipos de Daniel
+
+Estado: pendiente. Tarea `F8-REMOTE-001.6.2`. Responsable: Daniel. Usar el controlador emparejado desde `http://localhost:47831` y el host abierto. Requiere el emparejamiento con los equipos de LA-081 y haber observado el comportamiento del autenticador en LA-085. El PIN o la biometría sólo se introducen en el autenticador.
+
+1. En el PC de casa, bandeja de Luxy → «Acreditación para cortes y revocaciones» → «Iniciar alta para». Elegir el portátil emparejado y «Copiar reto».
+2. En el visor del portátil abrir «Preparar acreditación para cortes y revocaciones». Llevar allí el reto por un medio propio. Pulsar «Crear credencial», después «Verificar y firmar». Llevar la respuesta al portapapeles del host antes de dos minutos. En la bandeja elegir «Importar respuesta del portapapeles…».
+3. Cancelar la confirmación en el host y comprobar en «Consultar o retirar credencial» que no hay alta. Repetir desde un reto nuevo, esta vez con «Guardar credencial». Comprobar que el host la muestra tras reiniciar **la aplicación**, que el visor sigue requiriendo aceptación local para una sesión y que «Retirar credencial local» la elimina. Un factor de prueba puede dejar una credencial en el gestor del autenticador.
+4. Devolver navegador y versión, si solicitó un gesto en cada operación, y el resultado de cancelar, guardar, consultar y retirar. Conservar los retos, códigos y respuestas dentro de tus equipos. El corte de un tercero y las pruebas en la consola bloqueada corresponden a LA-083.
+
 ## LA-085 — comprobar el autenticador real en el portátil controlador
 
 Estado: pendiente. Responsable: Daniel. Tarea: `F8-REMOTE-001.6`. Independiente de LA-080 y LA-084.
@@ -47,7 +56,7 @@ autenticador pidió presencia y PIN o biometría en cada intento. No enviar clav
 PIN, respuestas WebAuthn ni capturas de inicio de sesión. Se prueba una credencial
 efímera del diagnóstico. El ensayo automático de .6.2.1 ya comprobó las firmas
 con claves de prueba. Aquí hace falta observar si tu autenticador exige el PIN o
-la biometría de nuevo. El alta de un administrador y el servicio del host siguen pendientes.
+la biometría de nuevo. El alta del aparato se comprueba por separado en LA-086.
 
 ## LA-084 — comprobar la edición y los estados del PC de casa
 

@@ -15,7 +15,7 @@ const clientSchema = z.object({
   crossOrigin: z.boolean().optional(),
   topOrigin: z.string().optional(),
 });
-const assertionSchema = z
+export const localFactorAssertionSchema = z
   .object({
     credentialId: encoded(1364),
     authenticatorData: encoded(64),
@@ -105,7 +105,7 @@ export class WebAuthnDiagnostic {
       bound.data.action !== attempt.scope.action
     )
       return false;
-    const verified = await verifyDiagnosticFactor(
+    const verified = await verifyLocalFactorAssertion(
       this.origin,
       attempt.challenge,
       attempt.pin,
@@ -115,15 +115,15 @@ export class WebAuthnDiagnostic {
   }
 }
 
-/** Verifica una aserción de diagnóstico usando la credencial pública fijada antes del intento. */
-export async function verifyDiagnosticFactor(
+/** Aserción básica ES256 del visor local, con RP localhost y coincidencia exacta del origen. */
+export async function verifyLocalFactorAssertion(
   origin: string,
   challenge: string,
   pin: DiagnosticFactorPin,
   input: unknown,
   distinctFrom?: string,
 ): Promise<boolean> {
-  const parsed = assertionSchema.safeParse(input);
+  const parsed = localFactorAssertionSchema.safeParse(input);
   if (!parsed.success || parsed.data.credentialId !== pin.credentialId) return false;
   try {
     requireLocalDiagnosticOrigin(origin);
@@ -178,3 +178,5 @@ export async function verifyDiagnosticFactor(
     return false;
   }
 }
+
+export const verifyDiagnosticFactor = verifyLocalFactorAssertion;

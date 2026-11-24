@@ -1,6 +1,6 @@
 import { dialog, Menu, clipboard, safeStorage } from 'electron';
 import { setTimeout as delay } from 'node:timers/promises';
-import { fromBase64Url } from '@luxy/remote-crypto';
+import { ADMIN_ENROLLMENT_ORIGIN, fromBase64Url } from '@luxy/remote-crypto';
 import {
   GatewaySignalingTransport,
   type Capability,
@@ -16,6 +16,8 @@ import {
   localDeviceLabels,
 } from '../remote-pairing.js';
 import { InputDispatcher } from './input-dispatcher.js';
+import { AdminCutMenu } from './admin-cut-menu.js';
+import { AdminCutStore } from './admin-cut-store.js';
 import { createKoffiInputBackend } from './input-backend-koffi.js';
 import { SessionHost, type SessionHostSlot, type CaptureHostPort } from './session-host.js';
 import { SessionIndicator } from './session-indicator.js';
@@ -47,6 +49,7 @@ export class AttendedReceiver {
   private readonly denied = new Set<string>();
   private auditProblem = false;
   private dispatcher: InputDispatcher | null = null;
+  private readonly cutCredentials: AdminCutMenu;
 
   constructor(
     private readonly dataDir: string,
@@ -57,6 +60,7 @@ export class AttendedReceiver {
     private readonly audit = new SessionAudit(dataDir),
   ) {
     this.identity = new RemoteIdentityStore(remoteIdentityPath(dataDir), safeStorage);
+    this.cutCredentials = new AdminCutMenu(new AdminCutStore(dataDir, safeStorage), report);
   }
 
   showMenu(): void {
@@ -69,6 +73,9 @@ export class AttendedReceiver {
       const peers = this.identity.activeDevices().filter((peer) => !this.denied.has(this.denyKey(peer.id)));
       const known = this.identity.listDevices();
       const labels = localDeviceLabels(known);
+      const self = client.currentHostDeviceId();
+      const hostKey = this.identity.publicKeyBase64();
+      const generation = this.generation;
       Menu.buildFromTemplate([
         {
           label: 'Emparejar un aparato…',
@@ -99,6 +106,15 @@ export class AttendedReceiver {
           label: 'Comprobar aparatos con el gateway…',
           click: () => this.run(() => this.checkDirectory(client)),
         },
+        this.cutCredentials.item(known.map(peer => ({
+          id: peer.id, label: labels.get(peer.id) ?? peer.name, active: peers.some(p => p.id === peer.id),
+          pins: activeOnly => {
+            const origin = this.context?.origin;
+            if (generation !== this.generation || !origin || !self || !this.currentPeer(client, self, peer) || this.identity.publicKeyBase64() !== hostKey) return null;
+            if (activeOnly && (this.denied.has(this.denyKey(peer.id)) || this.identity.findDevice(peer.id)?.revokedAt !== null)) return null;
+            return { hostId: self, peerId: peer.id, hostKey, peerKey: peer.publicKey, gatewayOrigin: origin, controllerOrigin: ADMIN_ENROLLMENT_ORIGIN };
+          },
+        })), () => this.identity.privateKey(), action => this.run(action)),
       ]).popup();
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Remote no disponible';
@@ -265,6 +281,7 @@ export class AttendedReceiver {
       throw new Error('Remote requiere el origen HTTPS del gateway configurado.');
     }
     if (this.context?.origin !== url.origin) {
+      this.cutCredentials.ceremony.cancel();
       const identity = new RemoteIdentityStore(remoteIdentityPath(this.dataDir, url.origin), safeStorage);
       identity.load();
       const client = new RemoteClient({
@@ -281,6 +298,7 @@ export class AttendedReceiver {
 
   async changedConfig(): Promise<void> {
     if (this.context && this.config()?.gatewayUrl.replace(/\/$/, '') !== this.context.origin) {
+      this.cutCredentials.ceremony.cancel();
       this.context = null;
       await this.stop('config_changed');
     }
@@ -495,6 +513,8 @@ export class AttendedReceiver {
     if (answer.response !== 1 || generation !== this.generation || !this.currentPeer(client, self, peer)) return;
     const affectedSession = this.slot.activeIdFor(peer.id);
     this.denied.add(this.denyKey(peer.id));
+    const enrollment = this.cutCredentials.ceremony.current();
+    if (enrollment?.peerId === peer.id) this.cutCredentials.ceremony.cancel(enrollment.token);
     const stopping =
       this.listeningDeviceId !== null && this.listeningDeviceId !== peer.id
         ? Promise.resolve()
@@ -555,6 +575,7 @@ export class AttendedReceiver {
 
   lock(cause: 'system_lock' | 'system_suspend' = 'system_lock'): void {
     this.locked = true;
+    this.cutCredentials.ceremony.cancel();
     this.run(() => this.stop(cause));
   }
   unlock(): void {

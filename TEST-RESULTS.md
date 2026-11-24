@@ -1,5 +1,9 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-24 — F8-REMOTE-001.6.2.3 — alta manual de credenciales de corte
+
+`npm run check` en la copia del índice del alta manual. Vitest aprobó 282 archivos y 6.234 pruebas, con un archivo y 14 pruebas omitidos. En las pruebas enfocadas pasaron 38 casos de la ceremonia criptográfica, 20 de alta en el host, 25 de su bandeja y 13 del visor. El host validó la respuesta emitida por el visor con dos claves de prueba independientes y rechazó el segundo canje. Se probaron cancelación, caducidad con reloj monótono, revalidación después del diálogo y retirada de la credencial. Las pruebas detectaron las 42 mutaciones (16 en la biblioteca, 12 en el host y 14 en el visor). LA-085 sigue siendo necesaria para observar si el autenticador pide PIN o biometría en cada intento. LA-086 comprueba el alta y la retirada en los equipos reales.
+
 ### 2026-11-24 — F8-REMOTE-001.6.2.2 — comprobante de corte firmado
 
 `npm run check` en la copia exacta del código de este subpaso. Vitest aprobó 279 archivos y 6.163 pruebas, con un archivo y 14 pruebas omitidos. En cinco suites del host pasaron 146 pruebas. El proceso firmó el resultado de la limpieza aun cuando seguía pendiente el envío de `session.end`. Se comprobaron los estados parciales de entrada y captura, el límite de pares y el ámbito del perfil al cambiar el gateway. Se retiraron 15 protecciones del host y las suites detectaron las 15.

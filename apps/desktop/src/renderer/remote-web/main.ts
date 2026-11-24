@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { bindAdminEnrollment } from './admin-enrollment.js';
 import { api, claimInvitation, finishPairing, type Pending } from './gateway.js';
 import { bindInput } from './input.js';
 import { bindReceiptCheck } from './receipt.js';
@@ -46,6 +47,8 @@ async function run() {
     text => session?.send({ type: 'key.text', text }) ?? false,
     message => { status.textContent = message; },
   );
+
+  bindAdminEnrollment(element, gateway, identity, () => pair);
 
   function render(target: Pairing | null) {
     element('enroll').hidden = !!target;

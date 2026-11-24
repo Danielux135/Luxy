@@ -19,9 +19,7 @@ sintética y su conexión WebRTC se cerraron a los 45,028 s. En
 LA-085 se comprueba físicamente el factor del controlador. El historial ya
 distingue veto, captura, liberaciones pendientes y confirmación del gateway.
 El botón «Cortar» actúa sobre la sesión que lo mostró. El host firma el resultado observado y el visor puede comprobarlo sin consultar el gateway. El perfil de identidad del host queda ligado a su origen. Un perfil histórico sin origen requiere volver a emparejar. El diagnóstico local
-de corte y revocación comprueba dos firmas con claves de prueba. Falta
-integrar el alta y las órdenes del administrador en el host y validar el
-servicio de arranque.
+de corte y revocación comprueba dos firmas con claves de prueba. La bandeja y el visor ya tramitan el alta manual de una credencial para corte y revocación, con confirmación y retirada en el host. Quedan por verificar el factor de Daniel (LA-085), el alta real (LA-086), las órdenes de un tercer aparato y el servicio de arranque.
 
 Última actualización: **2026-10-06 — el trabajo de fondo de la bóveda estaba
 parado desde el 28/09: el `claude` de la consola perdió la sesión y Luxy

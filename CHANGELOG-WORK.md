@@ -1,5 +1,10 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-24 — Codex — F8-REMOTE-001.6.2.3 — done
+
+- Alta manual de una credencial de corte mediante el visor emparejado y confirmación en la bandeja. Dos firmas, reto de un uso, máximo de dos minutos y comprobación del par al guardar. El host cifra el registro local y permite retirarlo. El alta conserva los permisos de acceso del par.
+- Se ejercitaron la biblioteca, el recorrido del visor y el almacenamiento del host. Las pruebas detectaron 42 mutaciones. La interacción con el factor elegido por Daniel queda en LA-085 y el recorrido en los dos equipos en LA-086.
+
 ### 2026-11-24 — Codex — F8-REMOTE-001.6.2.4 — in_progress
 
 - Integrar la entrega del reto de alta y la recogida de la respuesta en el host y en el visor. El gateway propio conservará temporalmente una oferta pública y una respuesta cifrada por par. Se comprobarán caducidad, cancelación, aislamiento y reintentos con el runtime local. La autorización seguirá necesitando la aceptación local de Daniel.

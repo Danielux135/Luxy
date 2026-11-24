@@ -19,10 +19,10 @@ Remote sobre el relevo anterior. Único escritor en main.
 | F8-REMOTE-001.6 | blocked | D-118 aprobada. Barreras del modo usuario entregadas. La aceptación del factor físico queda en LA-085, la del host en LA-083 y LA-084. |
 | F8-REMOTE-001.6.1 | done | Barreras del host atendido, historial local, control de revocaciones, aviso de pausa y diagnóstico local del autenticador. |
 | F8-REMOTE-001.6.1.1 | done | Permiso de 45 s. Probados el borde de vencimiento, una renovación sin respuesta, la liberación de entrada y el cierre independiente de la pista en Electron antes de 60 s. |
-| F8-REMOTE-001.6.2 | blocked | Validar el factor fresco (LA-085). Quedan el alta explícita del administrador en el host, el buzón de órdenes y el corte o revocación de otro aparato con acuse del host. |
+| F8-REMOTE-001.6.2 | blocked | Validar el factor fresco (LA-085). Alta manual implementada. Quedan el alta del aparato real, la entrega de órdenes administrativas y su resultado firmado tras aplicar el corte o la revocación. |
 | F8-REMOTE-001.6.2.1 | done | Botón ligado a su sesión, historial del veto y de las liberaciones, y diagnóstico local de corte y revocación con dos firmas independientes. |
 | F8-REMOTE-001.6.2.2 | done | La bandeja conserva el comprobante firmado del corte desde el indicador. El visor lo coteja con el host, el par y su última sesión. |
-| F8-REMOTE-001.6.2.3 | in_progress | Alta local de un segundo factor por par para cortar o revocar, con confirmación del host y sin conceder acceso remoto. |
+| F8-REMOTE-001.6.2.3 | done | El host y el visor emparejados tramitan y confirman un alta manual para corte y revocación. El host puede retirar esa credencial. Validación personal en LA-085 y LA-086. |
 | F8-REMOTE-001.6.2.4 | in_progress | Entregar por el gateway un reto de alta y su respuesta cifrada entre dos aparatos ya emparejados, con confirmación final en el host. |
 | F8-REMOTE-001.6.3 | blocked | Servicio propio para la consola bloqueada o recién arrancada. Requiere la autoridad de .6.2, autorización de instalación y aceptación en LA-083 y LA-084. |
 | F8-REMOTE-001.7 | planned | Internet y acceso sin aceptación en la misma sesión, por aparato y estado de Windows. |
@@ -30,7 +30,7 @@ Remote sobre el relevo anterior. Único escritor en main.
 Siguiente paso exacto: Daniel puede probar su autenticador en el portátil (LA-085).
 Desde casa devuelve edición y red en LA-084 y LA-080. Sólo entonces se retoma
 D-119. Completadas LA-078 y LA-079, la prueba de ambos Windows está en LA-081.
-La orden desde un tercer aparato requiere el alta de su credencial en el host y la entrega del resultado al administrador. El ensayo de .6.2.1 permite reproducir ahora la verificación de las dos firmas. El inicio de Windows sigue pendiente.
+En LA-086 Daniel puede registrar y retirar la credencial de su controlador una vez emparejado. La orden desde un tercer aparato requiere el alta real de su credencial y la entrega del resultado al administrador. El ensayo de .6.2.1 permite reproducir ahora la verificación de las dos firmas. El inicio de Windows sigue pendiente.
 
 > **Por dónde entrar (2026-09-23).** Este archivo va de más nuevo a más viejo y
 > tiene varios «siguiente paso exacto» abiertos a la vez, con dueños distintos.

@@ -88,6 +88,8 @@ vuelto a mostrar el PIN o la biometría en esa ocasión. LA-085 registra la
 interacción real. Hasta verificar esa propiedad, el diagnóstico no habilita
 el acceso desatendido ni la administración de otros aparatos.
 
+La ceremonia de alta para cortes requiere las claves emparejadas del host y del par y una clave distinta para el factor. El host comprueba la aserción para el RP `localhost`, el origen exacto `http://localhost:47831`, el reto de un uso, la firma y los bits de presencia y verificación. No se exige atestación del fabricante. La aceptación local posterior guarda el registro con la protección del sistema y revalida la identidad. Un cambio de clave o de origen obliga a revisar el alta. El registro sólo identifica un factor para corte y revocación.
+
 ### 4. Teléfono perdido
 
 El móvil perdido puede conservar sus claves y una sesión ya abierta. El host
