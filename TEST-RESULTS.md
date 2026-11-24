@@ -1,5 +1,9 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-24 — F8-REMOTE-001.1
+
+npm run check completo, salida 0. 256 archivos pasaron y uno se omitió, 5857 pruebas en verde y 14 omitidas. Lint, tipos y build correctos. Comparados los párrafos de worktrees y sus CRLF. No se probó acceso remoto.
+
 ### 2026-11-09 — CLI-SESION-001 — arreglo de la sesión de Codex y prueba en Luxy
 
 - Tras ver en Luxy «Codex usa una clave de API»: `codexSessionFromStatus`

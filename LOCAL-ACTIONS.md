@@ -23,7 +23,71 @@
 > `LA-023` no tiene ninguna. Desde ese día, una prueba de
 > `packages/shared/src/docs.test.ts` falla si se repite el número de una
 > cabecera `## LA-NNN` aquí o `## D-NNN` en `DECISIONS.md`. Un número nuevo
-> sigue al último del archivo (hoy, `LA-077`).
+> sigue al mayor número ya asignado.
+
+## LA-084 — comprobar la edición y los estados del PC de casa
+
+Estado: pendiente. Responsable: Daniel. Tarea: `F8-REMOTE-001`.
+
+Ahora, en PowerShell 5.1 del PC de casa:
+`Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,BuildNumber`.
+Devolver sólo esas tres columnas. Para suspensión ejecutar `powercfg /a` e
+indicar los estados disponibles. No enviar números de serie ni claves BitLocker.
+Sólo con el diseño aprobado y permiso para instalar: probar bloqueo y reinicio
+antes de iniciar sesión, UAC, suspensión y BitLocker.
+
+## LA-083 — validar acceso desatendido y revocación
+
+Estado: pendiente. Responsable: Daniel. Tarea: `F8-REMOTE-001`.
+
+Sólo tras aprobar el diseño. Comprobar factor fresco, corte local y desde otro aparato, y revocación de móvil perdido durante una sesión.
+
+## LA-082 — probar Android y Safari
+
+Estado: pendiente. Responsable: Daniel. Tarea: `F8-REMOTE-001`.
+
+Comprobar los aparatos disponibles, identificar navegador y red, y registrar WebRTC y controles. El relay forzado requiere decisión sobre el repetidor.
+
+## LA-081 — probar dos Windows y dos monitores
+
+Estado: pendiente. Responsable: Daniel. Tarea: `F8-REMOTE-001`.
+
+Abrir la versión de prueba en los dos Windows autorizados y comprobar vídeo, entrada, aviso, corte, instalador y segundo monitor con escala distinta.
+
+## LA-080 — comprobar si el PC de casa puede alojar el repetidor
+
+Estado: pendiente. Responsable: Daniel. Hacerlo en el PC de casa, conectado
+al router habitual y sin VPN. No abrir puertos ni tocar el firewall.
+
+1. En Windows PowerShell 5.1, mostrar la puerta de enlace con
+   `Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway } | Select-Object InterfaceAlias,IPv4DefaultGateway`.
+2. Abrir el panel local de ese router y consultar **Internet/WAN IPv4**.
+   Anotar sólo si pertenece a 100.64.0.0–100.127.255.255, 10.x,
+   172.16.x–172.31.x, 192.168.x, otra dirección o si el panel no lo muestra.
+3. Para comparar, usar el origen HTTPS del gateway de Luxy en PowerShell:
+   `$g = (Read-Host 'Origen HTTPS del gateway Luxy').TrimEnd('/')` y
+   `(Invoke-RestMethod -Uri ($g + '/cdn-cgi/trace') -TimeoutSec 15) -split "\n" | Where-Object { $_ -match '^ip=' }`.
+   Si no hay línea ip o da IPv6, indicar «sin comparación IPv4». Si da IPv4,
+   comparar localmente con la WAN. Una WAN privada o compartida apunta a NAT
+   aguas arriba; un segundo router doméstico también puede explicarlo.
+4. Para IPv6 usar
+   `Get-NetIPAddress -AddressFamily IPv6 | Where-Object { $_.AddressState -eq 'Preferred' -and $_.IPAddress -match '^[23]' } | Measure-Object | Select-Object Count`.
+
+Devolver sólo categoría WAN, si las IPv4 coinciden y si hay IPv6 global.
+Nunca enviar IP completa, configuración del router ni credenciales. Una IPv4
+pública aparente aún requiere una prueba desde fuera para acreditar el puerto.
+
+## LA-079 — desplegar y comprobar la señalización
+
+Estado: pendiente. Responsable: Daniel. Tarea: `F8-REMOTE-001`.
+
+Tras la revisión, desplegar el gateway y comprobar salud, denegación de peticiones ajenas y señalización entre los dos aparatos.
+
+## LA-078 — comprobar y aplicar el esquema Remote
+
+Estado: pendiente. Responsable: Daniel. Tarea: `F8-REMOTE-001`.
+
+Comprobar primero qué migraciones existen en el proyecto. Aplicar sólo el SQL revisado, tras prueba en entorno de prueba, y comprobar permisos de tablas y canales.
 
 ## LA-077 — iniciar sesión en Claude Code desde Luxy (`CLI-SESION-001`)
 

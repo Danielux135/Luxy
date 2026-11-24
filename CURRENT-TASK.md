@@ -1,5 +1,23 @@
 # Luxy — tarea activa
 
+## F8-REMOTE-001 — Luxy Remote en Windows (24/11/2026)
+
+Encargo directo de Daniel, D-116 y D-117. Este bloque tiene prioridad para
+Remote sobre el relevo anterior. Único escritor en main.
+
+| ID | Estado | Entrega comprobable |
+| --- | --- | --- |
+| F8-REMOTE-001.1 | done | Continuidad, CRLF y decisiones aprobadas. |
+| F8-REMOTE-001.2 | planned | Identidades entre plataformas y anclaje en ambos órdenes. |
+| F8-REMOTE-001.3 | planned | Señalización privada, autorización de pares, conexión y cierre del host. |
+| F8-REMOTE-001.4 | planned | Dos Windows, vídeo, control atendido, monitores y corte local. |
+| F8-REMOTE-001.5 | blocked | Relay propio por Internet; requiere elegir gateway WebSocket o PC de casa. |
+| F8-REMOTE-001.6 | blocked | Acceso desatendido en el PC de casa; falta el sí de Daniel. |
+| F8-REMOTE-001.7 | planned | Internet y acceso sin aceptación en la misma sesión, por aparato y estado de Windows. |
+
+Siguiente paso exacto: abrir el subpaso .2 de identidad y emparejamiento. Las LA-078 a LA-084
+distinguen las comprobaciones de Daniel de las pruebas locales.
+
 > **Por dónde entrar (2026-09-23).** Este archivo va de más nuevo a más viejo y
 > tiene varios «siguiente paso exacto» abiertos a la vez, con dueños distintos.
 > El orden que manda es éste:

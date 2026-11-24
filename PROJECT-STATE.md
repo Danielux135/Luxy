@@ -1,5 +1,10 @@
 # Luxy — estado canónico del proyecto
 
+**24/11/2026 — Luxy Remote.** D-116 reanuda la fase 8 y D-117 amplía los
+controladores. El host de El portátil controlador usa Windows 11 Home. La edición del PC de casa está por comprobar (LA-084). Tramo común autorizado
+en F8-REMOTE-001 de CURRENT-TASK.md. El acceso por Internet y tras bloqueo o
+reinicio son objetivos de aceptación. Falta aprobar sus mecanismos.
+
 Última actualización: **2026-10-06 — el trabajo de fondo de la bóveda estaba
 parado desde el 28/09: el `claude` de la consola perdió la sesión y Luxy
 disfrazaba el error de respuesta y de negativa. Arreglado (`D-109`) con
@@ -1136,7 +1141,7 @@ Monorepo:
 | `apps/agent`          | proveedores, procesos, worktrees, checks y resultados |
 | `apps/desktop`        | Electron/React, IPC, Studio y secretos cifrados       |
 | `supabase/migrations` | SQL acumulativo                                       |
-| `packages/remote-*`   | Luxy Remote conservado y pausado                      |
+| `packages/remote-*`   | Luxy Remote reanudado (D-116)                      |
 
 ## 4. Checkpoint operativo conocido
 
@@ -1199,7 +1204,7 @@ necesario.
 | Errores de proveedor   | Implementado y verificado | límite de plan y 429 explicados; se obedece `Retry-After`; intentos reales                        |
 | Telegram               | Conservado                | canal secundario                                                                                  |
 | Mobile Android         | No iniciado               | prioridad posterior a estabilizar Desktop                                                         |
-| Remote                 | Pausado                   | conservar código, ADR, threat model y pruebas                                                     |
+| Remote                 | in_progress               | F8-REMOTE-001, tramo común .1 a .4                                                     |
 
 ## 6. Flujo de Conversaciones que ya funciona
 

@@ -6893,3 +6893,40 @@ ChatGPT no admite. Arreglarlo exigía pedírselo a un agente.
   versión, flags, sesión, modelos y razonamiento.
 - Si el modelo por defecto de Codex no vale, Luxy lo dice y se elige otro.
 - Los errores de sesión llevan el botón en lugar de «abre una consola».
+
+## D-116 — Reanudar Luxy Remote
+
+Fecha: 2026-11-24. Estado: aceptada por Daniel.
+
+Daniel: «Me gustaría que se encargase de la parte de Luxy que empezamos para
+tener un escritorio remoto». Sustituye la pausa de Remote de D-002. Studio
+sigue siendo la interfaz principal. La Fase 8 pasa a `in_progress` en
+`F8-REMOTE-001`, a partir del código integrado en main.
+
+## D-117 — Cualquier aparato de Daniel controla su PC Windows
+
+Fecha: 2026-11-24. Estado: aceptada por Daniel.
+
+«Quiero poder controlar un PC desde otro PC, un teléfono, tableta, lo que sea,
+no solo de teléfono a PC». «Quiero que se pueda entrar en remoto sin que haya
+nadie al otro lado para aceptar. Quiero que se pueda conectar un PC a través de
+Internet, no solo a través de la red local».
+
+El host emparejado Windows debe permitir ver pantalla, cambiar de monitor,
+usar el ratón y el teclado y manejar Luxy. Los controladores serán Windows,
+Android y navegador, incluidos iPhone/iPad si se comprueba coste cero. Se
+reabre y sustituye, sólo para controladores, la exclusión de iOS de D-001
+reiterada en D-045. El acceso desatendido debe cubrir el PC Windows de casa
+bloqueado o recién reiniciado, independientemente de su edición. Internet incluye una ruta
+de retransmisión comprobada. Daniel aprueba el tramo común atendido .1 a .4.
+El mecanismo desatendido y el repetidor requieren aprobación separada. Se
+mantiene el uso personal sin tarjeta, VPS, tiendas de pago ni cargos. Controlar
+un Android es secundario.
+
+Aclaración de Daniel del 24/11: el portátil controlador tiene Windows 11
+Home. La edición del PC controlado de casa está por comprobar. Los productos
+remotos ajenos son referencias. Luxy implementará su propia señalización sobre
+WebSocket en su gateway y usará WebRTC entre extremos. Esto sustituye la
+elección de Supabase Realtime de ADR 0003 para señalización. La base de datos
+del gateway conserva el registro existente de pares. El repetidor de vídeo y
+el servicio de Windows siguen pendientes de decisiones específicas.

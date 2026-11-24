@@ -1,68 +1,30 @@
 # Continuar Luxy Remote — estado y siguientes pasos
 
-> **Documento histórico.** Desde el traspaso canónico del 1 de agosto de 2026,
-> Luxy Remote está pausado y se conserva como módulo experimental. La prioridad
-> activa es Luxy Studio para Windows y, después, Luxy Mobile para Android. No
-> continúes las fases Remote ni apliques `0004_luxy_remote.sql` por este documento.
+Remote está en desarrollo desde el 24/11/2026 (D-116 y D-117).
+El bloque de trabajo es `F8-REMOTE-001` en CURRENT-TASK.md.
 
-Documento de traspaso. Si estás retomando esto en una conversación nueva —da
-igual con qué asistente— aquí está todo lo necesario para seguir **sin volver a
-investigar nada y sin empezar de cero**.
+## 0. Objetivo y alcance
 
-Léelo entero antes de tocar código. Está ordenado para eso: qué es (0), dónde
-está el repositorio (1), qué se decidió y por qué (2), qué existe ya (3), qué se
-rompió una vez y no puede volver a romperse (4), qué falta (5), qué necesita
-permiso de Daniel (6), cómo se ejecuta y se verifica (7) y con qué prompt
-arrancar (8).
+Controlar un PC Windows emparejado desde otro PC, teléfono o tableta.
+El primer controlador será web en Windows. Android y Safari en iPhone/iPad
+compartirán el cliente donde las pruebas lo permitan. El portátil controlador usa Windows 11 Home. La edición del PC de casa está por comprobar (LA-084).
+Ver la pantalla, cambiar de monitor y manejar teclado, ratón y Luxy debe funcionar
+también por Internet y sin nadie delante, incluso tras bloqueo o reinicio.
+La implementación autorizada ahora sólo cubre el tramo común atendido (.1–.4).
+El diseño privilegiado y el repetidor necesitan decisiones separadas de Daniel.
+Controlar un Android queda para después.
 
----
+Coste cero, sin tarjeta, VPS ni tiendas de pago. Migraciones, instalaciones,
+pruebas en equipos de Daniel y despliegues constan en LOCAL-ACTIONS.md.
+Las pruebas automáticas usan dobles. Una protección se comprueba retirándola,
+observando al menos una prueba fallida, restaurándola y repitiendo la prueba.
 
-## 0. Qué es esto
+## 1. Base y evidencia
 
-Luxy Remote convierte Luxy en una plataforma de control remoto personal.
-
-**Objetivo principal:** desde un Android, conectarse a un PC Windows emparejado
-—aunque esté fuera de casa— para ver la pantalla, controlar ratón y teclado,
-cambiar de monitor, y administrar Luxy (lanzar tareas de IA, aprobar commits).
-
-**Objetivo secundario, después:** Windows → Android (ver y controlar el móvil).
-
-### Restricciones que no se negocian
-
-- **iOS está FUERA DEL ALCANCE.** No implementar nada. `DEVICE_KINDS` es
-  `['desktop','android']`. Está decidido y documentado.
-- **Coste obligatorio 0 €.** Nada de servicios de pago, tarjetas, VPS,
-  certificados, Play Store ni App Store. Si un plan gratuito puede empezar a
-  cobrar, debe haber un límite duro antes.
-- **Uso exclusivamente personal.** No hay multiusuario, ni cuentas públicas, ni
-  facturación, ni requisitos comerciales.
-- **No hacer push. No desplegar. No ejecutar migraciones.** Sin autorización
-  explícita del usuario, cada vez.
-- **No declarar terminada una función sin haberla probado.**
-
-### Cómo trabaja el usuario
-
-Daniel es hispanohablante, en Windows 11. Espera:
-
-- Actualizaciones **breves** al terminar cada fase: qué funciona, qué no,
-  archivos, pruebas, commit, siguiente paso, qué necesita de él. Los detalles
-  técnicos largos van a `docs/`, no al chat.
-- **Verificación real.** La costumbre establecida en este proyecto es: tras
-  implementar una protección, **revertirla y comprobar cuántas pruebas fallan**.
-  Si no falla ninguna, la prueba no vale. Esto se ha hecho en cada fase y hay que
-  seguir haciéndolo.
-- Que se distinga siempre **lo probado** de **lo sólo escrito**.
-- Comentarios en el código que expliquen **por qué**, no qué. En español, sin
-  tildes en el código (por consistencia con el resto del repo).
-
----
-
-## 1. Estado exacto del repositorio
-
-- Rama base `feat/luxy-desktop`; Fase 4d en el worktree aislado
-  `luxy/phase-4d-session-host`, **todo en local, sin push**.
-- Último commit: `3ec8dea` (+ Fases 4c y 4d sin commitear todavía)
-- **1262 tests en verde** (9 omitidos), lint, typecheck y build limpios.
+Base de la reanudación: `main` en `6e1426b`. La fase 4c está en `2d1bd4d`;
+4d en `e27aa05`, integrada en `cbac4f2`. En ese merge constan 1.622 pruebas
+en verde y nueve omitidas. El check registrado el 09/11/2026 dio 5.857 verdes
+y 14 omitidas. Los recuentos de cada nuevo subpaso van en TEST-RESULTS.md.
 
 ### Commits de Luxy Remote, en orden
 
@@ -82,7 +44,7 @@ b49e486  anclaje local de las claves de los pares
 
 ---
 
-## 2. Decisiones ya tomadas (NO reabrir sin motivo nuevo)
+## 2. Arquitectura y decisiones que condicionan el tramo
 
 Las cinco están documentadas en `docs/adr/`. Resumen de por qué, para no tener
 que releerlas:
@@ -90,13 +52,13 @@ que releerlas:
 | Decisión                                                    | Motivo en una línea                                                                                                                                                                                    |
 | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **P-256**, no Ed25519                                       | Única curva con respaldo hardware en Android StrongBox. Ed25519 dejaría la clave en software.                                                                                                          |
-| **Supabase Realtime** para señalización, no Durable Objects | La señalización son ~40 mensajes. DO ya es gratis (desde abr-2025) pero es sobreingeniería.                                                                                                            |
-| **Cloudflare TURN**                                         | 0,05 $/GB con **1.000 GB gratis** ≈ 660 h/mes. Twilio cuesta 8× y sin free tier.                                                                                                                       |
+| **Gateway de Luxy** para señalización propia por WebSocket | Se harán salas de señalización por pareja y sesión en el Worker existente. El vídeo no circula por estas salas.                                                                                                            |
+| **Repetidor de Internet** | En estudio. La elección histórica de Cloudflare TURN de ADR 0003 requiere revalidar el coste. Daniel evaluará un repetidor propio en el gateway WebSocket o en su PC de casa. |
 | **React Native + Expo**, no Flutter                         | Permite compartir `packages/remote-protocol` (Zod) literalmente. Flutter obligaría a duplicar el protocolo en Dart, y ahí es donde se desincroniza en silencio. Y EAS Build compila iOS desde Windows. |
 | **Renderer oculto** de Electron para captura/WebRTC         | `utilityProcess` no tiene pila de medios. La captura y el encoder van en el proceso GPU, no bloquean.                                                                                                  |
 | **Proceso auxiliar** para la entrada, no addon              | El DPI awareness **no se puede cambiar** una vez creadas las ventanas. Un addon hereda el de Electron y no puede corregirlo.                                                                           |
 
-### Datos técnicos verificados que ahorran investigación
+### Datos técnicos de la implementación original (julio de 2026)
 
 - **Electron 43 = Chromium 150 + Node 24.17**, ABI de módulo nativo **148**.
 - Chromium ya elige WGC (Win11 24H2+) o DXGI, ya suprime el borde amarillo y ya
@@ -114,8 +76,7 @@ que releerlas:
 - **`SendInput` falla EN SILENCIO contra apps elevadas.** Ni el retorno ni
   `GetLastError` lo indican. Ya está el mensaje al usuario en
   `describeElevatedBlock`.
-- Escritorio seguro, UAC y pantalla de bloqueo: **imposibles** sin
-  `LOCAL_SYSTEM`. No intentar sortearlo.
+- **Bloqueo y reinicio del PC de casa:** objetivo pendiente de decisión de seguridad. El host atendido de usuario se limita al escritorio ordinario.
 - **TURN será la ruta habitual (30-50%)**, no la excepción: móvil en CGNAT hacia
   PC doméstico. Habilitar IPv6 es la mitigación de mayor retorno.
 - Librerías: `react-native-webrtc` oficial está anclado a libwebrtc M124
@@ -208,7 +169,7 @@ escrito no valen lo mismo.
 
 ### `supabase/migrations/0004_luxy_remote.sql`
 
-**PREPARADA, NO EJECUTADA.** Tablas: `remote_devices`, `remote_pairing_codes`,
+**Preparada. Estado en el proyecto remoto sin comprobar (LA-078).** Tablas: `remote_devices`, `remote_pairing_codes`,
 `remote_sessions`, `remote_auth_nonces` (PK compuesta `(device_id, nonce)`),
 `remote_audit`. RLS habilitada en las cinco, sin políticas: sólo el service role.
 
@@ -308,7 +269,7 @@ seguridad. Son las trampas reales de este dominio.
 
 - [x] **Orquestador implementado y probado sin Electron.** Ver el estado de la
       Fase 4d más abajo.
-- [ ] **PENDIENTE: transporte/listener real de Supabase Realtime.** El contrato
+- [ ] **PENDIENTE: transporte y escucha privados del gateway de Luxy.** El contrato
       `SignalingTransport` y `InMemorySignaling` existen, pero Desktop todavía
       no tiene un adaptador de producción que reciba `session.request` y adopte
       el `SessionHost` en la ranura conectada en `main/index.ts`.
@@ -333,7 +294,7 @@ Sonda ejecutada dentro de Electron, no deducido:
 - Que koffi sobreviva al empaquetado (`asarUnpack` está puesto, no comprobado).
 - El enganche de ciclo de vida de `main/index.ts` compila y su ranura tiene
   prueba sin Electron, pero no se ha ejecutado una sesión real porque falta el
-  adaptador/listener de Supabase Realtime y todavía no existe el cliente móvil.
+  adaptador de señalización del gateway y todavía no existe el cliente móvil.
 
 ---
 
@@ -350,190 +311,28 @@ provocaron 1 fallo, compartir una lista distinta de monitores provocó 2 y dispo
 captura antes de liberar entrada provocó 14. El script temporal se borró después.
 
 **Límite que no debe ocultarse:** `SignalingTransport` tiene interfaz y transporte
-en memoria, no adaptador Supabase Realtime de producción. Por eso el orquestador
+en memoria, sin adaptador de producción en la base de partida. Por eso el orquestador
 está probado de extremo a extremo en memoria, pero un móvil real aún no puede
 originar `session.request` en Desktop.
 
-Los componentes existen y están probados, pero **nadie los une**: hoy no hay
-ningún camino que vaya de un mensaje del móvil a un clic. Falta un archivo,
-`apps/desktop/src/main/remote-host/session-host.ts`, y engancharlo en
-`main/index.ts`.
+### Tramo de reanudación
 
-**No hay que diseñar nada nuevo.** Todas las piezas existen y sus firmas son
-éstas (comprobadas, no de memoria):
+| Subpaso | Qué comprobar |
+| --- | --- |
+| .1 Continuidad | Decisiones aprobadas, registros y reglas de worktrees coherentes. |
+| .2 Emparejamiento e identidad | Ambos órdenes de confirmación, claves ancladas, compatibilidad de firmas y tipos de controlador. |
+| .3 Señalización privada | Solicitud real, oferta, respuesta e ICE entre pares autorizados, aislamiento de terceros y cierre al revocar. |
+| .4 Control atendido | Cliente web en otro Windows, aviso local, vídeo, ratón, teclado, cambio de monitor y corte; sólo vista rechaza entrada. |
 
-```ts
-// packages/remote-protocol/src/session-state.ts
-class RemoteSession {
-  constructor(sessionId: string, deviceId: string, policy: SessionPolicy)
-  request(requested: readonly Capability[], now: number): RequestOutcome
-  userDecision(accepted: boolean, granted: readonly Capability[], now: number): boolean
-  beginNegotiation(fingerprints: readonly string[], now: number): boolean
-  activate(now: number): boolean
-  touch(now: number): boolean
-  checkExpiry(now: number, deviceStillActive: boolean): SessionEndCause | null
-  end(cause: SessionEndCause, now: number): void
-  activeCapabilities(): readonly Capability[]
-  snapshot(): SessionSnapshot
-}
+Los dos canales de datos los crea el host. El controlador los recibe y usa
+secuencias independientes. Una sesión de prueba atendida no cierra el objetivo
+de acceso desatendido. Tras .4 quedan las decisiones sobre repetidor y acceso
+desatendido, pruebas entre redes y prueba conjunta en los dispositivos reales.
 
-// packages/remote-protocol/src/guard.ts
-guardControlMessage(raw: string, context: GuardContext): GuardResult
-// GuardContext = { sessionId, granted, window: ReplayWindow, active, now?, maxBytes? }
+## 6. Acciones de Daniel
 
-// packages/remote-protocol/src/envelope.ts
-newReplayWindow(): ReplayWindow
-
-// packages/remote-crypto/src/sdp-auth.ts
-signSdp(...)                 // firma la oferta ANTES de mandarla
-verifySdp(mensaje, options)  // verifica la respuesta ANTES de mirar su contenido
-extractFingerprints(sdp: string): string[]
-fingerprintsUnchanged(antes, ahora): boolean
-
-// packages/remote-protocol/src/signaling.ts
-interface SignalingTransport   // interfaz + InMemory; falta adaptador de producción
-acceptSignaling(...): SignalingVerdict
-```
-
-**Lo que tiene que hacer `SessionHost`, en orden:**
-
-1. Al llegar `session.request`: crear `RemoteSession`, llamar a `request()`,
-   preguntar al usuario, `userDecision()`.
-2. **Dos `ReplayWindow`, una por canal.** `newReplayWindow()` dos veces, guardadas
-   en un `Record<DataChannelKind, ReplayWindow>`. Ésta es la razón de ser del
-   fallo 11: si se comparte una sola, el canal no ordenado envenena la secuencia
-   del fiable y se caen las teclas.
-3. `CaptureHost.refreshDisplays()` → `InputDispatcher.updateDisplays()` con esos
-   mismos `DisplayInfo`. **La misma lista para los dos**, o el ratón y el vídeo
-   apuntarán a monitores distintos.
-4. `CaptureHost.installDisplayMediaHandler(() => dispatcher.currentMonitorId())`.
-   Así el monitor que se captura y el monitor sobre el que cae el cursor salen
-   del mismo sitio por construcción.
-5. `send({type:'start', ...})` con la fuente resuelta por `resolveSource()`.
-6. Al recibir `{type:'offer'}` del renderer: `signSdp` y mandarlo por la
-   señalización. Al recibir la respuesta: `verifySdp` **antes** de mirarla, y
-   `beginNegotiation(extractFingerprints(sdp))`.
-7. Al recibir `{type:'control', channel, raw}`:
-   - `channelMatches(tipo, channel)` — rechazar si no cuadra;
-   - `guardControlMessage(raw, { ..., window: ventanas[channel] })`;
-   - si pasa: `dispatcher.dispatch(message)` y `session.touch(now)`.
-   - **Nunca al revés.** El guard es la puerta única.
-8. Indicador: `show()` al activar, `update()` cada minuto, `hide()` al terminar.
-   `controlling` = si `activeCapabilities()` incluye `control`.
-9. Al terminar por cualquier vía (usuario, timeout, revocación, fallo de
-   transporte, cierre de Luxy): **`dispatcher.releaseAll()` SIEMPRE**, y después
-   `captureHost.dispose()`. Si no, quedan teclas hundidas en el ordenador.
-10. `checkExpiry()` en un temporizador; también hay que reaccionar a
-    `screen.on('display-added'/'display-removed'/'display-metrics-changed')`
-    llamando a `refreshDisplays()` + `updateDisplays()`.
-
-**Se puede probar entero sin Electron** si `CaptureHost`, `InputBackend` y
-`SessionIndicator` se inyectan como interfaces: es exactamente lo que ya hace
-`negotiation.test.ts` con la pila de señalización. Pruebas que deben existir:
-una sesión de sólo visualización que no mueve el ratón; un mensaje por el canal
-equivocado; una revocación en caliente a mitad de sesión; y que al cortar por
-cada una de las causas se llama a `releaseAll`.
-
-### FASE 5 — Luxy Mobile Android mínimo
-
-- [ ] Proyecto React Native + Expo con **development build** (Expo Go no sirve).
-- [ ] `@config-plugins/react-native-webrtc` + `@stream-io/react-native-webrtc`.
-- [ ] Importar `@luxy/remote-protocol` y `@luxy/remote-crypto` tal cual.
-- [ ] **Abrir los DOS DataChannels** (`luxy-input` y `luxy-control`) con su
-      numeración de secuencia independiente. Ver el fallo 11.
-- [ ] Clave P-256 en **Android Keystore** (StrongBox si hay). Requiere módulo
-      nativo propio con Expo Modules API.
-- [ ] Escaneo QR (`expo-camera`), almacén seguro (`expo-secure-store`, **no**
-      `react-native-keychain`).
-- [ ] Lista de dispositivos, estado, conectar, vídeo, desconectar.
-- [ ] **APK firmado por sideload.** Nada de Play Store.
-
-### FASE 6 — Control desde el móvil
-
-- [ ] Modo trackpad y modo táctil directo.
-- [ ] Gestos: toque=clic, doble=doble, largo=derecho, dos dedos=scroll, arrastre.
-- [ ] Barra de teclado con Ctrl/Alt/Shift/Tab/Esc/Win.
-- [ ] Cambio de monitor, `release_all` al perder el foco.
-
-### FASE 7 — Fuera de la LAN
-
-- [ ] Credenciales TURN efímeras generadas por el Worker
-      (`POST /v1/turn/keys/$ID/credentials/generate-ice-servers`).
-- [ ] **Límite duro de consumo antes de la cuota facturable.** Requisito del
-      usuario: cero posibilidad de cargo.
-- [ ] Estadísticas: RTT, pérdida, bitrate, códec, y **si va directa o por relay**.
-- [ ] Reconexión, cambio Wi-Fi↔datos.
-
-### FASE 8 — Integración con Luxy en el móvil
-
-Reutilizar los contratos existentes. **No duplicar el sistema de trabajos.**
-
-- [ ] Máquinas, proyectos, modelos, formulario de tarea.
-- [ ] Progreso, logs, diff, pruebas, cancelar.
-- [ ] Aprobar commit, **doble confirmación de push**.
-
-### FASE 9 — Complementarias
-
-Portapapeles, archivos, audio, perfiles de calidad, historial, Wake-on-LAN.
-
-### FASE 10 — Windows controla Android
-
-Sólo después de lo anterior. MediaProjection + Shizuku/ADB. **No publicable en
-Play**, y Android 17 revoca AccessibilityService en Modo de Protección Avanzada.
-
-### Interfaz (`/frontend-design`, tres pasadas separadas)
-
-Sólo cuando el recorrido técnico correspondiente funcione:
-
-1. Emparejamiento y dispositivos en Desktop.
-2. Luxy Mobile.
-3. Pantalla de control remoto.
-
----
-
-## 6. Registro histórico de autorizaciones — no ejecutar mientras Remote siga pausado
-
-Pendientes, con lo que hay que decirle:
-
-**A. Ejecutar la migración `0004_luxy_remote.sql` en su Supabase — PAUSADA**
-
-- Motivo: sin las tablas, nada del emparejamiento funciona contra el servidor real.
-- Comando: pegar el SQL en el editor de Supabase, o `supabase db push`.
-- Coste: 0 €.
-- Riesgo: bajo, sólo crea tablas nuevas; no toca las existentes.
-- Verificar: `select count(*) from public.remote_devices;` debe devolver 0.
-
-**B. Desplegar el Worker**
-
-- Motivo: los endpoints de control remoto sólo viven en el código local.
-- Comando: `cd apps/gateway && npx.cmd wrangler deploy`
-- Coste: 0 €, dentro del plan gratuito.
-- Verificar: `GET /health` responde, y `POST /api/remote/pair/start` sin firma
-  devuelve 401.
-
-**C. Activar TURN de Cloudflare** — cuando llegue la Fase 7. Free tier 1.000 GB.
-Comprobar antes que no exige activar facturación.
-
-**D. Probar con dispositivos reales.** A partir de la Fase 4 hay cosas que sólo
-Daniel puede verificar: que el cursor caiga donde debe, que el vídeo llegue, que
-funcione desde 4G.
-
-**E. Conectar un segundo monitor** cuando se quiera cerrar la Fase 4.
-- Motivo: el equipo de desarrollo tiene **una sola pantalla**. La correlación con
-  varios monitores y toda la geometría con escalas mixtas —que es donde está el
-  fallo 7, el más caro de la lista— están escritas y probadas con datos
-  sintéticos, pero **nunca ejercitadas contra Windows de verdad**.
-- Lo que hay que mirar: que el cursor caiga donde debe en el monitor secundario,
-  y que `monitorWarnings()` avise si las escalas no coinciden.
-
-**F. Empaquetar y probar el instalador** (`cd apps/desktop && npm run package`).
-- Motivo: `asarUnpack` de koffi está configurado pero **no comprobado**. Si está
-  mal, el control de ratón y teclado falla sólo en la versión instalada, no en
-  desarrollo, que es la peor forma posible de descubrirlo.
-- Verificar: que existe `resources/app.asar.unpacked/node_modules/koffi` y que el
-  ratón se mueve desde la aplicación instalada.
-
----
+Consultar LA-078 a LA-084 en LOCAL-ACTIONS.md antes de probar con infraestructura
+o equipos reales. No aplicar SQL basándose en este documento.
 
 ## 7. Comandos del proyecto
 
@@ -590,47 +389,9 @@ pruebas y tener pruebas que sirven.
 
 ---
 
-## 8. Cómo empezar la conversación nueva
+## 8. Relevo
 
-Este documento está escrito para que quien lo lea **no empiece de cero**. Vale
-igual para Claude Code, para ChatGPT/Codex o para cualquier otro: todo lo que
-hace falta está aquí, y lo que ya se decidió o se comprobó **no se vuelve a
-investigar**.
-
-### Prompt para pegar
-
-> Lee `docs/CONTINUAR-LUXY-REMOTE.md` **entero** antes de tocar nada: es un
-> documento de traspaso y contiene el estado exacto, las decisiones ya tomadas y
-> los fallos ya corregidos.
->
-> Reglas, de la sección 0 del documento: iOS está fuera del alcance; coste
-> obligatorio 0 €; uso personal; **no hagas push, no despliegues y no ejecutes
-> migraciones** sin pedírmelo cada vez; y no des por terminada ninguna función
-> que no hayas probado.
->
-> No repitas la investigación ni reabras las decisiones de las secciones 2 y 3.
-> No reintroduzcas ninguno de los 13 fallos de la sección 4.
->
-> Continúa por **el transporte/listener real de Supabase Realtime** pendiente tras
-> la Fase 4d, sin reabrir la decisión de transporte. Antes de escribir código,
-> dime en 10 líneas qué vas a tocar y qué no vas a poder probar automáticamente.
->
-> Al terminar: ejecuta `npm run check`, haz el ritual de revertir protecciones de
-> la sección 7, y dame un resumen breve separando **lo probado** de **lo sólo
-> escrito**.
-
-### Si la fase que toca ya no es la 4d
-
-Cambiar sólo la línea de "Continúa por…" por la fase correspondiente de la
-sección 5. El resto del prompt vale igual.
-
-### Qué NO hay que volver a preguntar ni investigar
-
-- Por qué P-256 y no Ed25519, por qué Supabase Realtime, por qué Cloudflare
-  TURN, por qué React Native, por qué renderer oculto, por qué proceso auxiliar
-  para la entrada → **sección 2**.
-- Si koffi funciona en Electron 43, si hay que recompilar para el ABI 148, si
-  `display_id` correlaciona con `getAllDisplays`, cuánto mide `INPUT` →
-  **sección 5, "Verificado empíricamente"**. Están medidos, no supuestos.
-- Cómo se llama cada cosa que ya existe → **sección 3**.
-- Qué se rompió una vez y no puede volver a romperse → **sección 4**.
+Leer el bloque F8-REMOTE-001 de CURRENT-TASK.md, el último resultado real de
+TEST-RESULTS.md y la entrada del subpaso en CHANGELOG-WORK.md. Contrastar con
+la rama activa. Las decisiones de acceso desatendido y repetidor siguen
+pendientes del sí específico de Daniel.

@@ -1,5 +1,22 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-24 — Codex — F8-REMOTE-001.1 — done
+
+- Resultado y pruebas: npm run check completo, salida 0. 256 archivos pasaron y uno se omitió, 5857 pruebas en verde y 14 omitidas. Lint, tipos y build correctos. Comparados los párrafos de worktrees y sus CRLF. No se probó acceso remoto.
+- Siguiente paso exacto: abrir el subpaso .2 de identidad y emparejamiento.
+
+### 2026-11-24 — Codex — F8-REMOTE-001.1 — Continuidad de Remote
+
+- Estado anterior y objetivo: Fase 8 pausada, reanudada por Daniel en main.
+- Archivos leídos: encargo, reglas, continuidad, ADR, modelo de amenazas y fuentes Remote.
+- Archivos modificados: guía Remote, plan, decisiones, estado, tarea, acciones locales, registros y las dos guías del repositorio.
+- Comandos y resultado real: git log, git status, git ls-files --eol y comprobación de ambos encabezados. Base 6e1426b, últimas D-115 y LA-077.
+- Cambio: párrafo aprobado por Daniel copiado bajo los dos encabezados, idéntico en ambos, sin duplicados y con CRLF.
+- Decisiones: D-116 y D-117 aceptadas. Repetidor y mecanismo desatendido en estudio.
+- Aclaración de Daniel: el portátil es Home; comprobar el host de casa en LA-084. Señalización propia del gateway. LA-080 comprueba la red doméstica.
+- Pruebas y estado nuevo: documentación actualizada, pendiente del check completo.
+- Siguiente paso exacto: validar y abrir .2.
+
 ### 2026-11-09 — Claude — `CLI-SESION-001`: iniciar sesión en Claude Code y Codex desde Luxy (`D-115`)
 
 - Estado anterior: Claude fallaba en Privado con `motivoFallo: auth` y Codex

@@ -347,12 +347,12 @@ Mobile reutiliza gateway y cola, no duplica la lógica del agente.
 
 ## Fase 8 — Luxy Remote
 
-Prioridad: **sin fecha**  
-Estado global: `paused`
+Estado global: `in_progress` (D-116 y D-117, 24/11/2026).
 
-Se conservan `packages/remote-protocol`, `packages/remote-crypto`, ADR, threat
-model, pruebas y código de host. No continuar WebRTC, TURN, captura, input o
-servicio Windows salvo mantenimiento imprescindible del build.
+`F8-REMOTE-001` retoma el host Windows para controladores Windows, Android y
+navegadores, incluido iOS/iPadOS si funciona a coste cero. Los objetivos de
+Internet y acceso tras bloqueo o reinicio se comprobarán en equipos reales.
+El primer tramo autorizado es el atendido (.1 a .4).
 
 ## Fase 9 — Espacio privado cifrado y sincronizado
 

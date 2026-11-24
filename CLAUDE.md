@@ -456,6 +456,12 @@ no la rompas.
 
 ## Git worktrees
 
+> Esta política es la de los **trabajos que ejecuta el agente de Luxy** (los
+> que se crean desde Studio o Telegram). No vale para la IA que desarrolla
+> Luxy: Claude o Codex trabajan en la carpeta del repositorio que Daniel les
+> abre, en la rama que esté activa, y no crean worktrees bajo
+> `%LOCALAPPDATA%\Luxy\worktrees` ni ramas `luxy/`.
+
 Toda tarea que pueda modificar archivos corre en
 `%LOCALAPPDATA%\Luxy\worktrees\<id>-<timestamp>`, rama `luxy/<id>-<slug>`.
 **La carpeta de trabajo del usuario nunca se toca.** Los worktrees con cambios
