@@ -39,27 +39,14 @@ Si se usa el gateway de LA-079, en el host elegir «Iniciar alta por gateway par
 
 ## LA-085 — comprobar el autenticador real en el portátil controlador
 
-Estado: pendiente. Responsable: Daniel. Tarea: `F8-REMOTE-001.6`. Independiente de LA-080 y LA-084.
+Estado: pendiente de prueba personal. Responsable: Daniel. Tarea: `F8-REMOTE-001.6.2`. Se puede probar en el portátil sin el PC de casa, con el PIN, la huella o la cara que Daniel use en Windows Hello. Windows comunicó que hay un autenticador integrado disponible (`S_OK`, `TRUE`). Falta observar qué pide Windows en cada intento.
 
-1. En el portátil, desde Windows PowerShell 5.1 en la carpeta del repositorio,
-   ejecutar `npm.cmd run diagnose:factor --workspace @luxy/remote-crypto`.
-   Basta con las dependencias del proyecto ya disponibles y una consola de usuario.
-2. Abrir en Edge o Chrome la dirección `http://localhost:...` que imprime esa
-   consola, incluido el puerto. Pulsar «Crear credencial de prueba» y usar el
-   autenticador elegido. Puede conservar una credencial llamada «Prueba local de Luxy».
-3. Pulsar «Verificar un intento» y cancelar en el autenticador. Repetir y
-   completar. Hacer un tercer intento y observar si vuelve a pedir PIN o
-   biometría. Cada reto es nuevo. Registrar por separado si Windows mostró una
-   interacción nueva y si el diagnóstico confirmó la firma.
-4. Pulsar «Borrar prueba local» y cerrar el comando con Ctrl+C. Si el
-   autenticador guardó la credencial de prueba, se puede retirar desde su gestor.
+1. Si el diagnóstico ya está abierto, cancelar cualquier cuadro de la prueba anterior y recargar su página en Edge o Chrome. Para iniciarlo desde cero, abrir Windows PowerShell 5.1 en la carpeta del proyecto, ejecutar `npm.cmd run diagnose:factor --workspace @luxy/remote-crypto` y abrir la dirección completa `http://localhost:…` que imprime la consola.
+2. Pulsar **«Usar Windows Hello en este equipo»**. Completar el cuadro de Windows en el portátil. Avanzar cuando la página confirme que la credencial de prueba está preparada. Si el navegador indica que el autenticador integrado no está disponible, anotar ese resultado y revisar **Configuración → Cuentas → Opciones de inicio de sesión**. Si aparece una petición de llave USB, cancelarla e indicar en qué paso apareció. Un intento de creación fallido puede dejar seleccionada una credencial anterior. El autenticador puede conservar la credencial «Prueba local de Luxy».
+3. Pulsar **«Verificar un intento»** y cancelar el cuadro de Windows. Pulsar de nuevo y completar el intento. Repetir inmediatamente una tercera vez. Para cada intento anotar por separado qué solicitó Windows (PIN, huella, cara o ningún gesto nuevo) y qué resultado mostró el diagnóstico. Cada intento usa un reto nuevo. Una firma válida con presencia y verificación de usuario permite comprobar lo que certificó el autenticador. Daniel debe observar si en ese intento tuvo que volver a identificarse.
+4. Pulsar **«Borrar prueba local»** y cerrar el comando con Ctrl+C. Si Windows guardó la credencial de prueba, se puede retirar desde su gestor.
 
-Devolver sólo navegador y versión, resultado de cancelar/completar, y si el
-autenticador pidió presencia y PIN o biometría en cada intento. No enviar claves,
-PIN, respuestas WebAuthn ni capturas de inicio de sesión. Se prueba una credencial
-efímera del diagnóstico. El ensayo automático de .6.2.1 ya comprobó las firmas
-con claves de prueba. Aquí hace falta observar si tu autenticador exige el PIN o
-la biometría de nuevo. El alta del aparato se comprueba por separado en LA-086.
+Devolver únicamente navegador y versión, resultado al crear la credencial y, para los tres intentos, el gesto observado y el resultado mostrado. El PIN, las claves, las respuestas WebAuthn y las capturas de Windows se quedan en el portátil. El alta del aparato emparejado se comprueba después en LA-086.
 
 ## LA-084 — comprobar la edición y los estados del PC de casa
 

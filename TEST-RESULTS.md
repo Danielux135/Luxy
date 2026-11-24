@@ -1,5 +1,15 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-24 — F8-REMOTE-001.6.2.7 — selección del autenticador integrado
+
+La repetición de `npm.cmd run check` terminó con código 0. Pasaron lint, tipos y compilación. Vitest aprobó 291 archivos y 6.384 pruebas, con un archivo y 14 pruebas omitidos.
+
+La consulta de disponibilidad de Windows devolvió `S_OK` y `TRUE` en el portátil controlador. La página local sirvió el botón «Usar Windows Hello en este equipo». Para verificar LA-085 falta que Daniel cree la credencial con ese botón y observe si el portátil solicita un gesto en cada intento.
+
+Las 13 pruebas del diagnóstico pasaron (10 de la página y 3 del servidor). En la página se comprobaron la selección del autenticador integrado, el uso de la credencial del alta por transporte interno y el rechazo de respuestas de otro autenticador. Quitar cada una de diez comprobaciones en copias en memoria hizo fallar al menos una prueba. Se comprobó la cancelación y que se conserva la credencial anterior si el navegador indica que el método integrado no está disponible.
+
+La primera ejecución de `npm.cmd run check` terminó con `Error: Worker exited unexpectedly`. Una invocación accidental de pnpm movió ocho dependencias a `node_modules/.ignored` y descargó siete elementos en la caché de usuario. Se restituyeron las ocho carpetas originales. Sus versiones coincidieron con `package-lock.json` y `npm.cmd ls --depth=0 --offline` pasó.
+
 ### 2026-11-24 — F8-REMOTE-001.6.2.6 — petición de reto y acuse de lectura
 
 `npm run check` en el repositorio terminó con código 0. Pasaron lint, tipos y compilación. Vitest aprobó 290 archivos y 6.374 pruebas, con un archivo y 14 pruebas omitidos. El visor verificó la recuperación de su referencia al recargar la pestaña, reenvío idéntico y cancelación. En Chromium 150 con claves de prueba se observaron cinco POST firmados y cero llamadas al autenticador para la solicitud previa. Ni el envío ni el acuse alteraron una sesión. En el host pasaron 17 pruebas del menú. Se reforzó la comprobación del cambio de credencial mientras se preparaba la petición HTTP y la retirada de esa protección hizo fallar la prueba. Las suites detectaron 13 mutaciones del visor, 13 del host y 17 de la biblioteca, el Worker y el almacenamiento.

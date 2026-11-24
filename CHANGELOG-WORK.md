@@ -1,5 +1,15 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-24 — Codex — F8-REMOTE-001.6.2.7 — done
+
+- El diagnóstico permite elegir «Usar Windows Hello en este equipo». La verificación posterior pide la credencial integrada elegida. Si Windows Hello no está disponible o se cancela el cuadro, muestra el resultado y permite reintentar.
+- Pasaron las 10 pruebas de interfaz y las 3 del servidor. Las pruebas detectaron los 10 cambios defectuosos introducidos sobre copias en memoria. También pasaron las comprobaciones de formato, ESLint y TypeScript estricto.
+- Siguiente paso en LA-085. Daniel cancela un intento, completa el siguiente y repite inmediatamente. Anota qué solicitó Windows y qué verificó el diagnóstico en cada ocasión.
+
+### 2026-11-24 — Codex — F8-REMOTE-001.6.2.7 — in_progress
+
+- Daniel quiere probar el autenticador integrado de Windows sin llave USB. La consulta de Windows devolvió `S_OK` y `TRUE` para la disponibilidad del autenticador de plataforma con verificación de usuario. Se ajusta el diagnóstico de LA-085 para que Daniel pueda cancelar un intento, completar otro y observar si Windows vuelve a pedir su PIN o biometría.
+
 ### 2026-11-24 — Codex — F8-REMOTE-001.6.2.6 — done
 
 - Protocolo firmado de petición de reto, bandeja de revisión para administradores acreditados, seguimiento en el visor y un buzón por par y finalidad en el gateway existente. Se retrasa la publicación en pruebas para comprobar que cancelar un aviso evita que reaparezca y conserva las solicitudes ajenas. El acuse de lectura está ligado al documento firmado.

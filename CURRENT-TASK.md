@@ -26,6 +26,7 @@ Remote sobre el relevo anterior. Único escritor en main.
 | F8-REMOTE-001.6.2.4 | done | El buzón entrega el reto público de alta y la respuesta cifrada, con recogida y confirmación en el host. Verificado en workerd local. |
 | F8-REMOTE-001.6.2.5 | done | Ensayo reproducible de orden firmada, corte de sesión y revocación. Usa host atendido y pares de prueba en proceso. Repetir con `npm.cmd run test:remote-admin`. |
 | F8-REMOTE-001.6.2.6 | done | Petición previa de reto, cancelación y acuse de lectura firmado por el host. La ruta pública sólo admite avisos. |
+| F8-REMOTE-001.6.2.7 | done | El diagnóstico de LA-085 ofrece Windows Hello integrado y vuelve a usar la credencial elegida en cada intento. Falta la observación física de Daniel. |
 | F8-REMOTE-001.6.3 | blocked | Servicio propio para la consola bloqueada o recién arrancada. Requiere la autoridad de .6.2, autorización de instalación y aceptación en LA-083 y LA-084. |
 | F8-REMOTE-001.7 | planned | Internet y acceso sin aceptación en la misma sesión, por aparato y estado de Windows. |
 
