@@ -1,5 +1,11 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-24 — F8-REMOTE-001.3.1 — preparación de la base Remote y del gateway
+
+`npm run check` terminó con código 0 en la copia del índice del cambio SQL. Vitest aprobó 275 archivos y omitió uno, con 6.114 pruebas aprobadas y 14 omitidas. Se retiraron por separado nueve permisos o restricciones de 0010 en copias locales. Los nueve provocaron un fallo de aserción y las 49 pruebas estructurales de migraciones pasaron otra vez al restaurarlos.
+
+Desde Windows PowerShell 5.1, la comprobación de LA-079 leyó la salud y envió una petición sin firma al Worker real en workerd local: salud 200, configurado, ticket 400 con `malformed`. Rechazó un 404, una redirección, una salud sin configurar y un cuerpo con otro código. También detectó una configuración incompleta de prueba que devolvía 500 aun con salud 200. Los scripts SQL quedan para el proyecto de pruebas de Daniel en LA-078. No se ejecutó SQL en ninguna base.
+
 ### 2026-11-24 — F8-REMOTE-001.6.2.1 — destinatario del corte e historial del host
 
 En el repositorio principal, `npm run check` aprobó lint, tipos, pruebas y compilación. Vitest aprobó 275 archivos y omitió uno, con 6.112 pruebas aprobadas y 14 omitidas. Se empaquetó desde esa compilación en Windows x64 con Electron local mediante `electron-builder --win --x64 --dir --publish never`. La sonda cargó el protocolo del propio `app.asar`, leyó `REALTIME_TICKET_TTL_MS === 45000`, resolvió las importaciones del proceso principal y cargó Koffi x64. El paquete se verificó en el portátil sin instalarlo.

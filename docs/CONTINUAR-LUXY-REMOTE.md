@@ -175,7 +175,7 @@ escrito no valen lo mismo.
 
 **Preparada. Estado en el proyecto remoto sin comprobar (LA-078).** Tablas: `remote_devices`, `remote_pairing_codes`,
 `remote_sessions`, `remote_auth_nonces` (PK compuesta `(device_id, nonce)`),
-`remote_audit`. RLS habilitada en las cinco, sin políticas: sólo el service role.
+`remote_audit`. RLS habilitada en las cinco. La comprobación de permisos incluye tablas, secuencia y funciones. PostgreSQL concede EXECUTE a PUBLIC por defecto al crear funciones. 0010 lo retira en las dos funciones de mantenimiento y explicita los permisos del gateway. [Privilegios de PostgreSQL](https://www.postgresql.org/docs/current/ddl-priv.html) · [Permisos de la API de Supabase](https://supabase.com/docs/guides/api/securing-your-api)
 
 ---
 
@@ -183,7 +183,7 @@ Desde F8-REMOTE-001.2, `web` identifica al controlador de navegador y se
 conservan los pares `desktop` y `android`. El host ancla la clave cotejada
 en ambos órdenes de confirmación. El adaptador WebCrypto firma sin extraer la
 clave. La migración aditiva 0009 serializa las dos confirmaciones en la base
-de datos. Su ejecución real está en LA-078.
+de datos. La 0010 declara los permisos de los objetos Remote y la comprobación de LA-078 verifica la configuración efectiva del proyecto de pruebas.
 
 ## 4. Fallos ya encontrados y corregidos — NO reintroducir
 
@@ -264,7 +264,7 @@ El adaptador de señalización privada de Luxy vive en `gateway-signaling.ts`.
 El host abre el buzón desde «Luxy Remote» en la bandeja. Elige un par, su
 permiso máximo y, por separado, aprueba o rechaza cada sesión entrante.
 El SDP sigue firmado contra la clave anclada del otro equipo. La migración
-0009 y el despliegue de la sala real pertenecen a LA-078 y LA-079. El detalle
+0009, los permisos de 0010 y el despliegue de la sala real pertenecen a LA-078 y LA-079. El detalle
 de 4c/4d que sigue describe la base anterior al tramo común.
 
 ### Fase 4 — Base del host de Windows en el momento de la integración de 4d

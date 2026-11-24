@@ -4,7 +4,7 @@
 controladores. El portátil controlador usa Windows 11 Home. Falta comprobar la edición del PC de casa (LA-084).
 La señalización propia y el visor atendido funcionan en el ensayo local con
 workerd, dos contextos Chromium, vídeo sintético, selección de monitor y entrada
-de prueba. La prueba física y la infraestructura real requieren LA-078, LA-079
+de prueba. Los scripts de LA-078 comprueban los permisos y ambos órdenes de emparejamiento. El de LA-079 comprueba la respuesta exacta del gateway. La prueba física y la infraestructura real requieren LA-078, LA-079
 y LA-081. Véase F8-REMOTE-001 en CURRENT-TASK.md. El acceso por Internet y tras bloqueo o
 reinicio son objetivos de aceptación. Daniel aprobó D-118 para el acceso desatendido. D-119 queda en espera de LA-080 y LA-084.
 El host atendido registra el ciclo de sesión y la revocación en el PC. La

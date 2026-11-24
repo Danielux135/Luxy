@@ -1,5 +1,16 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-24 — Codex — F8-REMOTE-001.3.1 — done
+
+- Archivos: migración 0010, comprobaciones de catálogos y órdenes de confirmación en `supabase/checks`, prueba estructural de permisos, comprobación del gateway para PowerShell, guía y acciones LA-078/079/081.
+- Comandos: `npm run check`, pruebas de migraciones con nueve mutaciones y ejecución local de la comprobación de LA-079 contra workerd. Resultado: 6.114 pruebas pasaron y 14 quedaron omitidas, más cuatro respuestas incorrectas rechazadas por el comprobador y la configuración incompleta detectada. Detalle en TEST-RESULTS.md.
+- Siguiente paso: Daniel valida el SQL en el proyecto de pruebas con LA-078. Tras verificar el destino, puede desplegar y comprobar la ruta en LA-079. D-119 y el factor físico mantienen sus dependencias.
+
+### 2026-11-24 — Codex — F8-REMOTE-001.3.1, .4.1.1 y .6.2.2 — in_progress
+
+- Base local `1c1d5d4`, última decisión D-118 y última acción LA-085. Daniel autoriza completar las partes independientes de los equipos físicos, del factor y de la elección de repetidor.
+- Revisar permisos efectivos de los objetos Remote, resolver la entrada de texto compuesto en el visor y verificar el origen del resultado de un corte. Probar cada entrega con su consumidor y retirar las protecciones en copias de prueba. Aplicar las migraciones y desplegar corresponde a Daniel.
+
 ### 2026-11-24 — Codex — F8-REMOTE-001.6.2.1 — done
 
 - Archivos: receptor atendido, despachador de entrada, host e historial local con sus pruebas. En remote-crypto se incorporó el diagnóstico ejecutable de órdenes administrativas y se reutilizó la verificación de WebAuthn. Se actualizaron los documentos de continuidad y el modelo de amenazas.

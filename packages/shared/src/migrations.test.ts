@@ -342,6 +342,38 @@ describe('migracion 0005 - trabajos de Studio', () => {
   });
 });
 
+describe('permisos de Remote para la comprobación LA-078', () => {
+  const statements = migrations.find((m) => m.name === '0010_luxy_remote_grants.sql')!.sql
+    .replace(/--[^\n]*/g, '').toLowerCase().split(';').map(s => s.trim().replace(/\s+/g, ' '));
+  const tables = ['remote_devices', 'remote_pairing_codes', 'remote_auth_nonces', 'remote_sessions', 'remote_audit'];
+  const functions = ['luxy_expire_pairing_codes()', 'luxy_purge_auth_nonces()'];
+
+  function covered(prefix: string, suffix: string): string[] {
+    return statements.filter(s => s.startsWith(prefix) && s.endsWith(suffix))
+      .flatMap(s => s.slice(prefix.length, -suffix.length).split(',').map(name => name.trim())).sort();
+  }
+
+  it('retira a PUBLIC y a ambos roles de cliente los permisos sobre tablas, secuencia y mantenimiento', () => {
+    const roles = ' from public, anon, authenticated';
+    expect(covered('revoke all on table ', roles)).toEqual(tables.map(t => 'public.' + t).sort());
+    expect(covered('revoke all on sequence ', roles)).toEqual(['public.remote_audit_id_seq']);
+    expect(covered('revoke all on function ', roles)).toEqual(functions.map(f => 'public.' + f).sort());
+    expect(statements[0]).toBe('begin');
+    expect(statements.filter(Boolean).at(-1)).toBe('commit');
+  });
+
+  it('concede expresamente las operaciones del gateway, incluida la lectura del nonce insertado', () => {
+    const service = ' to service_role';
+    expect(covered('grant usage on schema ', service)).toEqual(['public']);
+    expect(covered('grant select, insert, update on table ', service)).toEqual(['public.remote_devices', 'public.remote_pairing_codes']);
+    expect(covered('grant select, insert on table ', service)).toEqual(['public.remote_auth_nonces']);
+    expect(covered('grant insert on table ', service)).toEqual(['public.remote_audit']);
+    expect(covered('grant usage on sequence ', service)).toEqual(['public.remote_audit_id_seq']);
+    expect(covered('grant execute on function ', service)).toEqual(functions.map(f => 'public.' + f).sort());
+    expect(statements.filter(s => s.startsWith('grant ')).every(s => s.endsWith(service))).toBe(true);
+  });
+});
+
 describe('migraciones - confirmación remota', () => {
   const sql = allSql.replace(/--[^\n]*/g, '').replace(/\s+/g, ' ').toLowerCase();
   const functions = [...sql.matchAll(/create (?:or replace )?function (?:public\.)?luxy_confirm_remote_pair\b.*?\$\$;/g)];

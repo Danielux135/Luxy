@@ -96,11 +96,11 @@ Comparar las palabras en los dos equipos. No enviar invitaciones ni tickets
 en el acta. En la bandeja del host elegir «Recibir solicitudes de» y el par.
 Desde el visor pedir sólo vista y comprobar que no mueve el cursor; repetir
 con control, aceptar en el host, teclear en un documento de prueba, cambiar
-monitor y cortar desde el botón local mientras hay una tecla pulsada.
+monitor y cortar desde el botón local mientras hay el botón primario del ratón remoto mantenido.
 
 Devolver para cada caso: versión instalada, si hubo aceptación, primer
 fotograma visible, control concedido o denegado, monitores/escalas, corte
-local y si la tecla quedó suelta. Probar primero en una misma red con
+local y si el botón quedó suelto. Las teclas del visor se envían como pulsaciones completas. Probar primero en una misma red con
 ambos equipos; el tramo común sólo incluye conexión directa. Si se usa
 asistencia externa para preparar los equipos, cerrarla antes de medir Luxy.
 
@@ -138,26 +138,47 @@ la carpeta `apps\gateway` del repositorio. Comparar `wrangler.toml` local con
 la sección `REMOTE_SIGNAL_ROOMS` y la migración SQLite de
 `wrangler.toml.example`. Conservar los bindings y migraciones previos del
 proyecto. Confirmar en la cuenta que Workers sigue en Free. Sólo Daniel
-ejecuta `npx.cmd --no-install wrangler deploy`. Comprobar en PowerShell:
-`$g = (Read-Host 'Origen HTTPS de tu gateway Luxy').TrimEnd('/')` y
-`(Invoke-WebRequest -UseBasicParsing -Uri ($g + '/health') -TimeoutSec 15).StatusCode`.
-Comprobar el rechazo del POST sin firma desde la misma consola:
-`try { (Invoke-WebRequest -UseBasicParsing -Method Post -ContentType 'application/json' -Body '{}' -Uri ($g + '/api/remote/signaling/ticket')).StatusCode } catch { if ($_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { throw } }`.
-Confirmar un 4xx y continuar con LA-081. Devolver versión desplegada, código de salud y código
-del rechazo, sin claves, tokens ni configuración privada.
+ejecuta `npx.cmd --no-install wrangler deploy`. Anotar la versión que muestra.
+Desde la misma carpeta y PowerShell 5.1, ejecutar:
+
+```powershell
+$gatewayLuxy = (Read-Host 'Origen HTTPS de tu gateway Luxy').TrimEnd('/')
+node.exe ..\..\scripts\check-remote-gateway.mjs $gatewayLuxy
+```
+
+Devolver la versión desplegada y la línea de resultado con salud 200, configurado
+sí y ticket sin firma 400 (`malformed`). La prueba distingue una ruta ausente
+y una configuración incompleta. La autorización positiva se comprueba en LA-081.
+Si falla, devolver el paso y el mensaje sin incluir la configuración privada.
 
 ## LA-078 — comprobar y aplicar el esquema Remote
 
 Estado: pendiente. Responsable: Daniel. Tarea: `F8-REMOTE-001`.
 
-En el editor SQL del proyecto de prueba, consultar primero
-`select to_regclass('public.remote_devices'), to_regprocedure('public.luxy_confirm_remote_pair(text,uuid,text,text,boolean,text)');`.
-Si falta el esquema, aplicar allí 0004 y después 0009. Si ya existe 0004, revisar
-su estructura y aplicar sólo 0009 cuando falte. Verificar las cinco tablas con
-RLS y que la función de confirmación admite service_role y deniega anon y
-authenticated. Probar ambos órdenes de confirmación sobre dos identidades
-de prueba. Devolver únicamente el resultado por rol y prueba. Antes de pasar
-a producción, comprobar el estado del proyecto destino; sin datos ni claves.
+En el editor SQL del **proyecto de pruebas**, empezar por esta consulta:
+
+```sql
+select to_regclass('public.remote_devices') as dispositivos,
+       to_regprocedure('public.luxy_confirm_remote_pair(text,uuid,text,text,boolean,text)') as confirmacion;
+```
+
+1. Contrastar el resultado con las migraciones ya aplicadas. En una instalación
+   de Luxy que aún no tenga Remote, aplicar en orden `0004_luxy_remote.sql`,
+   `0009_luxy_remote_pairing.sql` y `0010_luxy_remote_grants.sql`. Si 0004 o
+   0009 ya están aplicadas completas, continuar por la pendiente. En un esquema
+   parcial, detenerse y devolver qué objeto falta. La 0010 se puede repetir.
+2. Ejecutar entero `supabase/checks/remote_permissions.sql`. Sólo lee los
+   catálogos. Devolver «todos true» o el nombre de las comprobaciones falsas.
+   Comprueba las cinco tablas con RLS, los permisos efectivos de los roles del
+   cliente, los del gateway, su secuencia y las tres funciones.
+3. **Sólo en pruebas**, ejecutar entero `supabase/checks/remote_pairing_orders.sql`
+   como administrador del proyecto. Dentro usa `service_role`, dos pares ficticios
+   y una transacción que termina en `rollback`. Devolver «ambos órdenes correctos»
+   si todo el bloque termina sin error, o el primer error (sin datos de acceso).
+   Si el editor deja una transacción abortada, ejecutar `rollback;` antes de continuar.
+4. Si el gateway de LA-079 usa otra base, comprobar primero qué tiene ese destino,
+   aplicar allí las migraciones Remote pendientes y repetir sólo la consulta de
+   permisos de lectura del paso 2. Las migraciones y el despliegue los ejecuta Daniel.
 
 ## LA-077 — iniciar sesión en Claude Code desde Luxy (`CLI-SESION-001`)
 
