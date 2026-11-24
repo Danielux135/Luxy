@@ -10,7 +10,7 @@
 // gateway y NUNCA se escribe en un log. Es la unica cosa que demuestra que este
 // ordenador es este ordenador.
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import {
@@ -56,13 +56,14 @@ export const pairedDeviceSchema = z.object({
 
 export type PairedDevice = z.infer<typeof pairedDeviceSchema>;
 
+const MAX_PAIRED_DEVICES = 64;
 const storeSchema = z.object({
   version: z.literal(1),
   registration: z.object({ origin: z.string().url(), hostId: z.string().uuid() }).optional(),
   /** clave privada cifrada, en base64. Solo la puede abrir este usuario de Windows */
   encryptedPrivateKey: z.string().min(1),
   publicKey: z.string().min(80).max(100),
-  devices: z.array(pairedDeviceSchema).max(64).default([]),
+  devices: z.array(pairedDeviceSchema).max(MAX_PAIRED_DEVICES).default([]),
 });
 
 export class RemoteIdentityStore {
@@ -127,7 +128,7 @@ export class RemoteIdentityStore {
     this.persist();
   }
 
-  private persist(devices = this.devices): void {
+  private persist(devices = this.devices, registration = this.registration): void {
     if (this.identity === null) throw new Error('no hay identidad que guardar');
 
     mkdirSync(dirname(this.filePath), { recursive: true });
@@ -138,7 +139,7 @@ export class RemoteIdentityStore {
     const temporary = this.filePath + '.' + randomUUID() + '.tmp';
     const contents = JSON.stringify({
       version: 1,
-      registration: this.registration,
+      registration,
       encryptedPrivateKey: cifrada,
       publicKey: this.publicKeyB64,
       devices,
@@ -156,8 +157,12 @@ export class RemoteIdentityStore {
   }
 
   rememberHost(origin: string, hostId: string): void {
-    this.registration = { origin, hostId: z.string().uuid().parse(hostId) };
-    this.persist();
+    const registration = { origin, hostId: z.string().uuid().parse(hostId) };
+    if (this.registration && (this.registration.origin !== origin || this.registration.hostId !== hostId)) {
+      throw new Error('El registro del anfitrión no coincide con su identidad local.');
+    }
+    this.persist(this.devices, registration);
+    this.registration = registration;
   }
 
   /** clave privada, solo para firmar. No se expone fuera del proceso principal */
@@ -192,6 +197,12 @@ export class RemoteIdentityStore {
     return this.devices.find((device) => device.id === id) ?? null;
   }
 
+  ensurePairingCapacity(): void {
+    if (this.devices.length >= MAX_PAIRED_DEVICES) {
+      throw new Error('Se ha alcanzado el límite de 64 aparatos de este anfitrión.');
+    }
+  }
+
   /**
    * guarda un dispositivo emparejado.
    *
@@ -200,6 +211,7 @@ export class RemoteIdentityStore {
    * nunca podria verificar una firma, y el fallo aparaceria mucho despues.
    */
   addDevice(device: PairedDevice): void {
+    this.ensurePairingCapacity();
     if (!isValidPublicKey(fromBase64Url(device.publicKey))) {
       throw new Error('la clave publica del dispositivo no es valida');
     }
@@ -274,6 +286,15 @@ export class RemoteIdentityStore {
 }
 
 /** ruta del almacen dentro de los datos de usuario de Luxy */
-export function remoteIdentityPath(userDataPath: string): string {
-  return join(userDataPath, 'remote-identity.json');
+export function remoteIdentityPath(userDataPath: string, origin?: string): string {
+  const legacy = join(userDataPath, 'remote-identity.json');
+  if (origin === undefined) return legacy;
+  const url = new URL(origin);
+  if (url.protocol !== 'https:' || url.origin !== origin) throw new Error('Origen del gateway no válido.');
+  const profile = join(userDataPath, 'remote-identity-' + createHash('sha256').update(origin).digest('hex') + '.json');
+  if (!existsSync(profile) && existsSync(legacy)) {
+    const previous = storeSchema.parse(JSON.parse(readFileSync(legacy, 'utf8')));
+    if (previous.registration?.origin === origin) return legacy;
+  }
+  return profile;
 }

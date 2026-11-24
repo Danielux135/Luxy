@@ -1,5 +1,11 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-24 — F8-REMOTE-001.6.2.2 — comprobante de corte firmado
+
+`npm run check` en la copia exacta del código de este subpaso. Vitest aprobó 279 archivos y 6.163 pruebas, con un archivo y 14 pruebas omitidos. En cinco suites del host pasaron 146 pruebas. El proceso firmó el resultado de la limpieza aun cuando seguía pendiente el envío de `session.end`. Se comprobaron los estados parciales de entrada y captura, el límite de pares y el ámbito del perfil al cambiar el gateway. Se retiraron 15 protecciones del host y las suites detectaron las 15.
+
+Pasaron 30 pruebas nuevas de firma y del visor, además de siete de sesión. El ensayo de la interfaz utilizó el HTML y `main.ts` con DOM y transporte de prueba. Al modificar cada una de 17 protecciones falló la prueba correspondiente. El comprobante se verifica con la clave previamente emparejada. El estado que devuelve Windows se confirma con los dos equipos en LA-081.
+
 ### 2026-11-24 — F8-REMOTE-001.4.1.1 — entrada de texto del visor
 
 `npm run check` en la copia del índice del visor terminó con código 0. Pasaron 276 archivos y 6.117 pruebas, con un archivo y 14 pruebas omitidos. Se probaron por separado 12 mutaciones de entrada, cada una provocó un fallo y las 16 pruebas correspondientes pasaron tras restaurar el código. En Chromium 150 de Electron 43.2.0, el HTML y el código de producción mantuvieron el campo oculto en sólo vista, enviaron una sola composición y un solo AltGr, respetaron el foco local y borraron el borrador en pausa y cierre. El transporte de la prueba y los eventos de teclado eran sintéticos. La validación física sigue en LA-081 y LA-082.

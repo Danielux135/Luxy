@@ -47,10 +47,12 @@ export class PairingCoordinator {
   constructor(
     private readonly client: RemoteClient,
     private readonly identity: RemoteIdentityStore,
+    private readonly contextCurrent: () => boolean = () => true,
   ) {}
 
   async invite(): Promise<PairingInvitationView> {
     this.cancel();
+    this.identity.ensurePairingCapacity();
     const generation = this.generation;
     const { code, qrPayload, expiresAt } = await this.client.startPairing();
     if (this.generation !== generation) throw new PairingError('la invitación ha cambiado', 'no_pairing');
@@ -150,7 +152,7 @@ export class PairingCoordinator {
   }
 
   private requireActive(active: ActivePairing): void {
-    if (this.active !== active) throw new PairingError('la invitación ha cambiado', 'no_pairing');
+    if (!this.contextCurrent() || this.active !== active) throw new PairingError('la invitación ha cambiado', 'no_pairing');
     if (!active.device && Date.now() >= active.expiresAt) {
       this.cancel();
       throw new PairingError('el código ha caducado', 'expired');

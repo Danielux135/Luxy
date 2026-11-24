@@ -62,6 +62,51 @@ function dispositivo(overrides: Partial<PairedDevice> = {}): PairedDevice {
   };
 }
 
+describe('identidad del host y pares por origen', () => {
+  const a = 'https://a.invalid', b = 'https://b.invalid';
+  const reopen = (origin?: string) => {
+    const store = new RemoteIdentityStore(remoteIdentityPath(raiz, origin), backendFalso());
+    store.load();
+    return store;
+  };
+  it('conserva los pares anteriores sólo en el origen registrado, incluidas sus revocaciones', () => {
+    const old = reopen(), host = randomUUID(), device = dispositivo();
+    old.rememberHost(a, host);
+    old.addDevice(device);
+    old.revokeDevice(device.id);
+    const first = reopen(a), second = reopen(b);
+    expect(first.publicKeyBase64()).toBe(old.publicKeyBase64());
+    expect(first.registeredHost(a)).toBe(host);
+    expect(first.findDevice(device.id)?.revokedAt).toBeTruthy();
+    expect(second.publicKeyBase64()).not.toBe(first.publicKeyBase64());
+    expect(second.listDevices()).toEqual([]);
+    second.rememberHost(b, randomUUID());
+    second.addDevice(dispositivo({ id: device.id }));
+    expect(reopen(b).findDevice(device.id)?.revokedAt).toBe(null);
+    expect(reopen(a).findDevice(device.id)?.revokedAt).toBeTruthy();
+    expect(() => first.rememberHost(a, randomUUID())).toThrow();
+    expect(reopen(a).registeredHost(a)).toBe(host);
+  });
+  it('deja intacto el archivo antiguo si sus pares carecen de un origen registrado', () => {
+    const old = reopen(), device = dispositivo();
+    old.addDevice(device);
+    expect(reopen(a).listDevices()).toEqual([]);
+    expect(reopen(b).publicKeyBase64()).not.toBe(old.publicKeyBase64());
+    expect(reopen().findDevice(device.id)?.publicKey).toBe(device.publicKey);
+  });
+  it('rechaza el par 65 sin escribir un archivo que impida reiniciar ni eliminar vetos previos', () => {
+    const store = reopen(), first = dispositivo();
+    store.addDevice(first);
+    store.revokeDevice(first.id);
+    for (let i = 1; i < 64; i++) store.addDevice(dispositivo());
+    const saved = readFileSync(ruta, 'utf8');
+    expect(() => store.addDevice(dispositivo())).toThrow(/64/);
+    expect(readFileSync(ruta, 'utf8')).toBe(saved);
+    expect(reopen().listDevices()).toHaveLength(64);
+    expect(reopen().findDevice(first.id)?.revokedAt).toBeTruthy();
+  });
+});
+
 describe('creacion', () => {
   it('crea una identidad la primera vez', () => {
     const store = new RemoteIdentityStore(ruta, backendFalso());

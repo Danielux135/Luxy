@@ -103,6 +103,8 @@ de órdenes verifica la vinculación al host, al administrador, al objetivo y a
 la sesión del corte con dos claves independientes. La prueba real de pérdida
 y corte consta en LA-083.
 
+El host firma el cierre observado al pulsar el indicador. El comprobante incluye el host, el aparato, la sesión y los estados de la captura y de la entrada. Una copia sólo acredita lo que el host firmó en ese momento. El visor comprueba la clave emparejada y coteja la sesión cuando esa pestaña conserva su identificador. El historial local puede perderse o borrarse. El host separa las identidades según el origen del gateway y vuelve a comprobar el perfil y las claves después de cada confirmación diferida.
+
 ### 5. Sesión WebRTC interceptada
 
 **No puede** leerla: DTLS-SRTP es extremo a extremo, incluso pasando por TURN —

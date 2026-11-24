@@ -21,8 +21,9 @@ Remote sobre el relevo anterior. Único escritor en main.
 | F8-REMOTE-001.6.1.1 | done | Permiso de 45 s. Probados el borde de vencimiento, una renovación sin respuesta, la liberación de entrada y el cierre independiente de la pista en Electron antes de 60 s. |
 | F8-REMOTE-001.6.2 | blocked | Validar el factor fresco (LA-085). Quedan el alta explícita del administrador en el host, el buzón de órdenes y el corte o revocación de otro aparato con acuse del host. |
 | F8-REMOTE-001.6.2.1 | done | Botón ligado a su sesión, historial del veto y de las liberaciones, y diagnóstico local de corte y revocación con dos firmas independientes. |
-| F8-REMOTE-001.6.2.2 | in_progress | Acreditar el resultado del corte con la identidad del host y comprobarlo con la clave emparejada. |
+| F8-REMOTE-001.6.2.2 | done | La bandeja conserva el comprobante firmado del corte desde el indicador. El visor lo coteja con el host, el par y su última sesión. |
 | F8-REMOTE-001.6.2.3 | in_progress | Alta local de un segundo factor por par para cortar o revocar, con confirmación del host y sin conceder acceso remoto. |
+| F8-REMOTE-001.6.2.4 | in_progress | Entregar por el gateway un reto de alta y su respuesta cifrada entre dos aparatos ya emparejados, con confirmación final en el host. |
 | F8-REMOTE-001.6.3 | blocked | Servicio propio para la consola bloqueada o recién arrancada. Requiere la autoridad de .6.2, autorización de instalación y aceptación en LA-083 y LA-084. |
 | F8-REMOTE-001.7 | planned | Internet y acceso sin aceptación en la misma sesión, por aparato y estado de Windows. |
 

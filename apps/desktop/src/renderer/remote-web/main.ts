@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { api, claimInvitation, finishPairing, type Pending } from './gateway.js';
 import { bindInput } from './input.js';
+import { bindReceiptCheck } from './receipt.js';
 import { bindTextComposer } from './text-composer.js';
 import { ViewerSession, type Monitors } from './session.js';
 import { forgetPairing, loadPairing, savePairing, viewerIdentity, type Pairing } from './store.js';
@@ -26,6 +27,12 @@ async function run() {
   const { gateway } = z.object({ gateway: z.string().url() }).parse(await api('/config.json'));
   const identity = await viewerIdentity(gateway);
   let pair = await loadPairing(gateway);
+  const expectReceiptFor = bindReceiptCheck(
+    element<HTMLTextAreaElement>('cut-receipt'),
+    element<HTMLButtonElement>('check-cut-receipt'),
+    element('receipt-result'),
+    () => pair,
+  );
   let pending: Pending | null = null;
   let session: ViewerSession | null = null;
   let activeMonitor = '';
@@ -162,6 +169,7 @@ async function run() {
       },
     });
     session = current;
+    expectReceiptFor(current.sid);
     controls(true);
     status.textContent = 'Esperando que el host acepte la solicitud…';
     void current.start().catch(() => current.close('No se pudo solicitar la sesión al host.'));

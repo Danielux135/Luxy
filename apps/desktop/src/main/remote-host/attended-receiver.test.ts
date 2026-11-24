@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type * as RemoteProtocol from '@luxy/remote-protocol';
 import type * as PairingModule from '../remote-pairing.js';
-import { generateIdentity, toBase64Url } from '@luxy/remote-crypto';
+import { generateIdentity, toBase64Url, signLocalCutReceipt, verifyLocalCutReceipt } from '@luxy/remote-crypto';
 import { InputDispatcher } from './input-dispatcher.js';
 import { SessionAudit } from './session-audit.js';
 import { SessionHostSlot, type CaptureHostPort } from './session-host.js';
@@ -9,6 +9,7 @@ import { SessionHostSlot, type CaptureHostPort } from './session-host.js';
 const mock = vi.hoisted(() => ({
   menu: vi.fn(),
   indicator: vi.fn<(cut: () => void) => void>(),
+  hostId: '11111111-1111-4111-8111-111111111111',
   listGateway: vi.fn(),
   ask: vi.fn(),
   access: vi.fn(),
@@ -22,7 +23,8 @@ const mock = vi.hoisted(() => ({
   open: vi.fn(),
   backend: vi.fn(),
 }));
-const hostKey = toBase64Url(generateIdentity().publicKey);
+const hostIdentity = generateIdentity();
+const hostKey = toBase64Url(hostIdentity.publicKey);
 const peers = ['primero', 'segundo'].map((name, n) => ({
   id: '00000000-0000-4000-8000-00000000000' + (n + 1),
   name,
@@ -39,7 +41,7 @@ vi.mock('../remote-client.js', () => ({
   RemoteClient: class {
     adoptHostDeviceId() {}
     currentHostDeviceId() {
-      return '11111111-1111-4111-8111-111111111111';
+      return mock.hostId;
     }
     listDevices = mock.listGateway;
     setAccess = mock.access;
@@ -51,7 +53,7 @@ vi.mock('../remote-identity.js', () => ({
   RemoteIdentityStore: class {
     load() {}
     registeredHost() {
-      return 'host';
+      return '11111111-1111-4111-8111-111111111111';
     }
     activeDevices() {
       return peers;
@@ -64,7 +66,7 @@ vi.mock('../remote-identity.js', () => ({
       return hostKey;
     }
     privateKey() {
-      return new Uint8Array(32);
+      return hostIdentity.privateKey;
     }
     findDevice(id: string) {
       return peers.find((p) => p.id === id) ?? null;
@@ -102,6 +104,7 @@ function setup(
   end: () => Promise<void>,
   configured = true,
   getOrigin: () => string = () => 'https://test.invalid',
+  capture = {} as CaptureHostPort,
 ) {
   vi.clearAllMocks();
   mock.menu.mockReturnValue({ popup: vi.fn() });
@@ -115,7 +118,7 @@ function setup(
     '.',
     () => (configured ? { gatewayUrl: getOrigin(), machineName: 'test' } : null),
     slot,
-    {} as CaptureHostPort,
+    capture,
     report,
     audit,
   );
@@ -200,6 +203,35 @@ describe('cortes y consentimiento del receptor atendido', () => {
       resets.mockRestore();
     }
   });
+  it('el botón del receptor firma el resultado con la identidad emparejada aunque la red no confirme el fin', async () => {
+    const display = { id: '1', label: '', sourceId: 'test', primary: true, rotation: 0,
+      scaleFactor: 1, bounds: { x: 0, y: 0, width: 10, height: 10 }, physical: { x: 0, y: 0, width: 10, height: 10 } };
+    const capture = { refreshDisplays: async () => [display], resolveSource: () => display,
+      installDisplayMediaHandler: vi.fn(), ensureWindow: async () => {}, send: vi.fn(), dispose: async () => {} };
+    const { menu, audit } = setup(async () => {}, true, undefined, capture);
+    const sessionId = crypto.randomUUID(), peerId = peers[0]!.id;
+    let resume!: () => void;
+    mock.open.mockResolvedValue({ closed: false, authorizationRemainingMs: () => 45_000,
+      subscribe: () => () => {}, close: async () => {},
+      send: (message: { kind: string }) => message.kind === 'session.end' ? new Promise<void>(resolve => { resume = resolve; }) : Promise.resolve(),
+    });
+    mock.backend.mockResolvedValue({ ok: true, backend: {} });
+    mock.ask.mockResolvedValue({ response: 1 });
+    mock.listen.mockResolvedValue({ close: vi.fn() });
+    menu[1].submenu[0].click();
+    await vi.waitFor(() => expect(mock.listen).toHaveBeenCalledOnce());
+    mock.listen.mock.calls[0]![0]({ kind: 'session.request', from: peerId, ts: Date.now(), sessionId,
+      payload: { type: 'session.request', deviceId: peerId, requested: ['view'], mode: 'attended' } });
+    await vi.waitFor(() => expect(capture.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'start' })));
+    mock.indicator.mock.lastCall![0]();
+    try {
+      await vi.waitFor(() => expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ kind: 'cleanup', receipt: expect.any(Object) })));
+      const event = vi.mocked(audit.record).mock.calls.map(call => call[0]).find(e => e.kind === 'cleanup');
+      expect(event?.kind === 'cleanup' && verifyLocalCutReceipt(event.receipt, {
+        hostKey: hostIdentity.publicKey, hostId: mock.hostId, peerId, sessionId,
+      })).toMatchObject({ capture: 'closed', input: 'no_control' });
+    } finally { resume?.(); }
+  });
   it('un corte atrasado del indicador de A conserva B y el botón de B puede cortarla', async () => {
     const { menu, audit, slot } = setup(async () => {});
     vi.mocked(slot.end).mockRestore();
@@ -237,6 +269,63 @@ describe('cortes y consentimiento del receptor atendido', () => {
     } finally {
       finishOpen();
     }
+  });
+  it.each(['origen', 'host', 'clave'] as const)('una revocación confirmada con otro %s conserva el par y la sesión', async change => {
+    let origin = 'https://a.invalid';
+    const { menu, audit, slot } = setup(async () => {}, true, () => origin);
+    let answer!: (result: { response: number }) => void;
+    mock.ask.mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }));
+    menu[3].submenu[0].click();
+    const previous = peers[0]!;
+    const initialHost = mock.hostId;
+    try {
+      if (change === 'origen') origin = 'https://b.invalid';
+      if (change === 'host') mock.hostId = crypto.randomUUID();
+      if (change === 'clave') peers[0] = { ...previous, publicKey: peers[1]!.publicKey };
+      answer({ response: 1 });
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(mock.revokeLocal).not.toHaveBeenCalled();
+      expect(mock.revokeGateway).not.toHaveBeenCalled();
+      expect(slot.end).not.toHaveBeenCalled();
+      expect(audit.record).not.toHaveBeenCalled();
+    } finally {
+      mock.hostId = initialHost;
+      peers[0] = previous;
+    }
+  });
+  it('descarta un permiso concedido después de cambiar de origen, incluso antes de refrescar el menú', async () => {
+    let origin = 'https://a.invalid';
+    const { menu } = setup(async () => {}, true, () => origin);
+    let answer!: (result: { response: number }) => void;
+    mock.ask.mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }));
+    menu[1].submenu[0].click();
+    await vi.waitFor(() => expect(mock.ask).toHaveBeenCalled());
+    origin = 'https://b.invalid';
+    answer({ response: 2 });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(mock.access).not.toHaveBeenCalled();
+    expect(mock.listen).not.toHaveBeenCalled();
+  });
+  it('el historial copia sólo el recibo elegido sin red y no produce uno para eventos históricos', async () => {
+    const { menu, audit } = setup(async () => {}, false);
+    const receipts = [1, 2].map(at => signLocalCutReceipt({
+      hostId: mock.hostId, peerId: peers[0]!.id, sessionId: crypto.randomUUID(), at, input: 'pending', capture: 'unknown',
+    }, hostIdentity.privateKey));
+    vi.mocked(audit.read).mockReturnValueOnce([
+      { at: 0, event: { kind: 'cleanup', input: 'clear', capture: 'closed', deviceId: peers[0]!.id, sessionId: crypto.randomUUID() } },
+      ...receipts.map(receipt => ({ at: receipt.at, event: {
+        kind: 'cleanup' as const, input: receipt.input, capture: receipt.capture, deviceId: receipt.peerId, sessionId: receipt.sessionId, receipt,
+      } })),
+    ]);
+    mock.ask.mockResolvedValue({ response: 1 });
+    menu.find((item: { label: string }) => item.label.startsWith('Historial')).click();
+    await vi.waitFor(() => expect(mock.menu).toHaveBeenCalledTimes(2));
+    const choices = mock.menu.mock.lastCall![0];
+    expect(choices).toHaveLength(2);
+    expect(mock.clipboard).not.toHaveBeenCalled();
+    choices[1].click();
+    expect(mock.clipboard.mock.calls).toEqual([[JSON.stringify(receipts[0])]]);
+    expect(mock.listen).not.toHaveBeenCalled();
   });
   it('el historial funciona sin cliente ni conexión', async () => {
     const { menu, audit } = setup(async () => {}, false);

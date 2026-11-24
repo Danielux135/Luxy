@@ -9,3 +9,4 @@ export * from './request-auth.js';
 export * from './sdp-auth.js';
 export * from './pairing-flow.js';
 export * from './web-signature.js';
+export * from './local-cut-receipt.js';

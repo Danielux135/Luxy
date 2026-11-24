@@ -48,6 +48,15 @@
           <button id="connect">Solicitar sesión atendida</button>
           <button id="disconnect" class="secondary" hidden>Desconectar</button>
           <button id="forget" class="link">Olvidar este host en el visor</button>
+          <details>
+            <summary>Verificar un corte local</summary>
+            <label for="cut-receipt">Pega el comprobante copiado del historial del host.</label>
+            <textarea id="cut-receipt" rows="3" spellcheck="false" autocomplete="off"></textarea>
+            <button id="check-cut-receipt" type="button" class="secondary">
+              Verificar en este visor
+            </button>
+            <p id="receipt-result" role="status"></p>
+          </details>
         </section>
         <section id="monitor-tools" hidden>
           <label for="monitor">Pantalla del host</label>

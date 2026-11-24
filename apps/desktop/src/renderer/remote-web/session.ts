@@ -100,7 +100,7 @@ interface ViewerHooks {
 }
 
 export class ViewerSession {
-  private readonly sid = crypto.randomUUID();
+  readonly sid = crypto.randomUUID();
   private readonly credentials: GatewaySignalingTransport;
   private signal: SignalingChannel | null = null;
   private peer: RTCPeerConnection | null = null;

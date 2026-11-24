@@ -34,7 +34,7 @@ interface Config {
 
 /** El host sólo escucha al par elegido desde la bandeja de la sesión local. */
 export class AttendedReceiver {
-  private readonly identity: RemoteIdentityStore;
+  private identity: RemoteIdentityStore;
   private context: { origin: string; client: RemoteClient } | null = null;
   private inbox: SignalingChannel | null = null;
   private generation = 0;
@@ -49,7 +49,7 @@ export class AttendedReceiver {
   private dispatcher: InputDispatcher | null = null;
 
   constructor(
-    dataDir: string,
+    private readonly dataDir: string,
     private readonly config: () => Config | null,
     private readonly slot: SessionHostSlot,
     private readonly capture: CaptureHostPort,
@@ -66,7 +66,7 @@ export class AttendedReceiver {
     };
     try {
       const client = this.client();
-      const peers = this.identity.activeDevices().filter((peer) => !this.denied.has(peer.id));
+      const peers = this.identity.activeDevices().filter((peer) => !this.denied.has(this.denyKey(peer.id)));
       const known = this.identity.listDevices();
       const labels = localDeviceLabels(known);
       Menu.buildFromTemplate([
@@ -90,7 +90,7 @@ export class AttendedReceiver {
           submenu: known.map((peer) => ({
             label:
               (labels.get(peer.id) ?? peer.name) +
-              (peer.revokedAt !== null || this.denied.has(peer.id) ? ' (reintentar)' : ''),
+              (peer.revokedAt !== null || this.denied.has(this.denyKey(peer.id)) ? ' (reintentar)' : ''),
             click: () => this.run(() => this.revoke(client, peer)),
           })),
         },
@@ -197,12 +197,14 @@ export class AttendedReceiver {
       this.report('No se pudo leer el historial local de Remote.');
       return;
     }
-    // Los nombres se consultan en el almacén del usuario sólo para mostrarlos. El historial conserva el UUID.
-    const names = new Map(this.identity.listDevices().map((device) => [device.id, device.name]));
+    // El historial cubre todos los gateways. Un UUID por sí solo no identifica un nombre entre perfiles.
     const pageSize = 8;
     let offset = 0;
     for (;;) {
+      const page = entries.slice(offset, offset + pageSize);
+      const receipts = page.flatMap(({ event }) => event.kind === 'cleanup' && event.receipt ? [event.receipt] : []);
       const buttons = ['Cerrar'];
+      if (receipts.length) buttons.push('Copiar un recibo…');
       if (offset + pageSize < entries.length) buttons.push('Anteriores');
       if (offset > 0) buttons.push('Más recientes');
       const { response } = await dialog.showMessageBox({
@@ -210,20 +212,18 @@ export class AttendedReceiver {
         message: entries.length
           ? 'Actividad de Luxy Remote en este PC'
           : 'Todavía no hay actividad registrada.',
-        detail: entries
-          .slice(offset, offset + pageSize)
-          .map((entry) => {
-            const name = names
-              .get(entry.event.deviceId)
-              ?.replace(/[\p{Cc}\p{Cf}]/gu, ' ')
-              .trim();
-            return describeAuditEntry(entry) + (name ? ' (' + name + ')' : '');
-          })
-          .join('\n'),
+        detail: page.map(describeAuditEntry).join('\n'),
         buttons,
         defaultId: 0,
         cancelId: 0,
       });
+      if (buttons[response] === 'Copiar un recibo…') {
+        Menu.buildFromTemplate(receipts.map((receipt) => ({
+          label: new Date(receipt.at).toLocaleString('es-ES') + ' · aparato ' + receipt.peerId + ' · sesión ' + receipt.sessionId,
+          click: () => clipboard.writeText(JSON.stringify(receipt)),
+        }))).popup();
+        return;
+      }
       if (buttons[response] === 'Anteriores') offset += pageSize;
       else if (buttons[response] === 'Más recientes') offset -= pageSize;
       else return;
@@ -234,6 +234,22 @@ export class AttendedReceiver {
     void action().catch((error: unknown) =>
       this.report(error instanceof Error ? error.message : 'Error de Remote'),
     );
+  }
+
+  private denyKey(deviceId: string): string {
+    return this.context?.origin + '/' + deviceId;
+  }
+
+  private currentClient(client: RemoteClient): boolean {
+    return !this.locked && this.context?.client === client &&
+      this.context.origin === this.config()?.gatewayUrl.replace(/\/$/, '');
+  }
+
+  private currentPeer(client: RemoteClient, hostId: string | null, peer: PairedDevice): boolean {
+    const origin = this.context?.origin;
+    return !!origin && !!hostId && this.currentClient(client) &&
+      client.currentHostDeviceId() === hostId && this.identity.registeredHost(origin) === hostId &&
+      this.identity.findDevice(peer.id)?.publicKey === peer.publicKey;
   }
 
   private client(): RemoteClient {
@@ -249,13 +265,15 @@ export class AttendedReceiver {
       throw new Error('Remote requiere el origen HTTPS del gateway configurado.');
     }
     if (this.context?.origin !== url.origin) {
-      this.identity.load();
+      const identity = new RemoteIdentityStore(remoteIdentityPath(this.dataDir, url.origin), safeStorage);
+      identity.load();
       const client = new RemoteClient({
-        identity: this.identity,
+        identity,
         gatewayUrl: url.origin,
         machineName: config.machineName,
       });
-      client.adoptHostDeviceId(this.identity.registeredHost(url.origin));
+      client.adoptHostDeviceId(identity.registeredHost(url.origin));
+      this.identity = identity;
       this.context = { origin: url.origin, client };
     }
     return this.context.client;
@@ -263,22 +281,27 @@ export class AttendedReceiver {
 
   async changedConfig(): Promise<void> {
     if (this.context && this.config()?.gatewayUrl.replace(/\/$/, '') !== this.context.origin) {
-      await this.stop('config_changed');
       this.context = null;
+      await this.stop('config_changed');
     }
   }
 
   private async pair(client: RemoteClient): Promise<void> {
-    if (this.pairing || this.locked) return;
+    if (this.pairing || !this.currentClient(client)) return;
     const generation = this.generation;
-    const pairing = new PairingCoordinator(client, this.identity);
+    let registered: string | null = null;
+    const current = () => this.generation === generation && this.currentClient(client) &&
+      (registered === null || (client.currentHostDeviceId() === registered &&
+        this.identity.registeredHost(this.context!.origin) === registered));
+    const pairing = new PairingCoordinator(client, this.identity, current);
     this.pairing = pairing;
     try {
       const invite = await pairing.invite();
       const context = this.context;
       const id = client.currentHostDeviceId();
-      if (generation !== this.generation || context?.client !== client || !id) return;
+      if (generation !== this.generation || !context || !this.currentClient(client) || !id) return;
       this.identity.rememberHost(context.origin, id);
+      registered = id;
       const ask = await dialog.showMessageBox({
         title: 'Emparejar con Luxy',
         message: 'Lleva la invitación al otro aparato.',
@@ -288,12 +311,12 @@ export class AttendedReceiver {
         defaultId: 0,
         cancelId: 0,
       });
-      if (ask.response !== 1 || generation !== this.generation) return;
+      if (ask.response !== 1 || !current()) return;
       clipboard.writeText(invite.qrPayload);
       let confirmedLocally = false;
-      while (Date.now() < invite.expiresAt && this.generation === generation) {
+      while (Date.now() < invite.expiresAt && current()) {
         const progress = await pairing.poll();
-        if (this.generation !== generation) return;
+        if (!current()) return;
         if (progress.device) {
           this.report('Aparato emparejado. Elige «Recibir solicitudes de» en Luxy Remote.');
           return;
@@ -308,7 +331,7 @@ export class AttendedReceiver {
             defaultId: 0,
             cancelId: 0,
           });
-          if (this.generation !== generation) return;
+          if (!current()) return;
           const result = await pairing.confirm(answer.response === 1);
           if (answer.response !== 1) return;
           if (result.paired) {
@@ -330,17 +353,15 @@ export class AttendedReceiver {
   }
 
   private async listen(client: RemoteClient, peer: PairedDevice): Promise<void> {
+    const self = client.currentHostDeviceId();
+    if (!this.currentPeer(client, self, peer)) return;
     const stopping = this.stop();
     const generation = this.generation;
     await stopping;
     if (generation !== this.generation) return;
-    const self = client.currentHostDeviceId();
     if (
-      !self ||
-      this.locked ||
-      this.denied.has(peer.id) ||
-      this.identity.findDevice(peer.id)?.revokedAt !== null ||
-      this.context?.client !== client
+      !self || !this.currentPeer(client, self, peer) ||
+      this.denied.has(this.denyKey(peer.id)) || this.identity.findDevice(peer.id)?.revokedAt !== null
     ) {
       throw new Error('Elige un par válido desde la sesión abierta de Windows.');
     }
@@ -355,10 +376,11 @@ export class AttendedReceiver {
       cancelId: 0,
     });
     const ceiling = choices[cap.response]?.granted ?? [];
-    if (!ceiling.length || generation !== this.generation) return;
+    const eligible = () => generation === this.generation && this.currentPeer(client, self, peer) &&
+      !this.denied.has(this.denyKey(peer.id)) && this.identity.findDevice(peer.id)?.revokedAt === null;
+    if (!ceiling.length || !eligible()) return;
     await client.setAccess(peer.id, { permissions: ceiling });
-    if (generation !== this.generation || this.identity.findDevice(peer.id)?.revokedAt !== null)
-      return;
+    if (!eligible()) return;
     this.identity.setPermissions(peer.id, ceiling);
     const gatewayUrl = this.context?.origin;
     if (!gatewayUrl || this.context?.client !== client) return;
@@ -376,9 +398,9 @@ export class AttendedReceiver {
       },
     });
     const inbox = await transport.listenRequests((message) => {
-      this.run(() => this.request(message, peer, self, transport, generation, ceiling));
+      this.run(() => this.request(message, peer, self, client, transport, generation, ceiling));
     });
-    if (generation !== this.generation) {
+    if (!eligible()) {
       await inbox.close();
       return;
     }
@@ -390,6 +412,7 @@ export class AttendedReceiver {
     message: SignalingMessage,
     peer: PairedDevice,
     self: string,
+    client: RemoteClient,
     signaling: GatewaySignalingTransport,
     generation: number,
     ceiling: Capability[],
@@ -398,9 +421,9 @@ export class AttendedReceiver {
     const active = () => {
       const pinned = this.identity.findDevice(peer.id);
       return (
-        this.generation === generation &&
-        !this.locked &&
-        !this.denied.has(peer.id) &&
+        this.generation === generation && !this.locked &&
+        this.context?.client === client && client.currentHostDeviceId() === self &&
+        !this.denied.has(this.denyKey(peer.id)) &&
         pinned?.revokedAt === null &&
         pinned.publicKey === peer.publicKey
       );
@@ -424,7 +447,7 @@ export class AttendedReceiver {
         signaling,
         captureHost: this.capture,
         dispatcher,
-        indicator: new SessionIndicator(() => this.run(() => host.end('user_ended_local'))),
+        indicator: new SessionIndicator(() => this.run(() => host.cutFromIndicator())),
         isDeviceActive: active,
         onAudit: (deviceId, sessionId, event) => this.record({ deviceId, sessionId, ...event }),
         askUser: async (_, available) => {
@@ -443,7 +466,7 @@ export class AttendedReceiver {
             defaultId: 0,
             cancelId: 0,
           });
-          const granted = active() ? (choices[pick.response]?.granted ?? []) : [];
+          const granted = active() && this.currentPeer(client, self, peer) ? (choices[pick.response]?.granted ?? []) : [];
           return { accepted: granted.length > 0, granted };
         },
       });
@@ -458,6 +481,9 @@ export class AttendedReceiver {
   }
 
   private async revoke(client: RemoteClient, peer: PairedDevice): Promise<void> {
+    const self = client.currentHostDeviceId();
+    const generation = this.generation;
+    if (!this.currentPeer(client, self, peer)) return;
     const answer = await dialog.showMessageBox({
       title: 'Revocar aparato',
       message: '¿Revocar ' + peer.name + '?',
@@ -466,9 +492,9 @@ export class AttendedReceiver {
       defaultId: 0,
       cancelId: 0,
     });
-    if (answer.response !== 1) return;
+    if (answer.response !== 1 || generation !== this.generation || !this.currentPeer(client, self, peer)) return;
     const affectedSession = this.slot.activeIdFor(peer.id);
-    this.denied.add(peer.id);
+    this.denied.add(this.denyKey(peer.id));
     const stopping =
       this.listeningDeviceId !== null && this.listeningDeviceId !== peer.id
         ? Promise.resolve()

@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { generateIdentity, signLocalCutReceipt } from '@luxy/remote-crypto';
 import { SessionAudit, describeAuditEntry, type AuditEvent } from './session-audit.js';
 
 const deviceId = '11111111-1111-4111-8111-111111111111';
@@ -48,6 +49,19 @@ describe('historial local de sesiones', () => {
     ).toThrow();
     expect(readFileSync(file, 'utf8')).not.toContain('marcador-privado');
     expect(store.read()).toHaveLength(1);
+  });
+  it('puede reabrir el máximo de 128 resultados firmados sin cambiar sus firmas', () => {
+    const receipt = signLocalCutReceipt({ hostId: crypto.randomUUID(), peerId: deviceId, sessionId, at: 1, input: 'pending', capture: 'unknown' }, generateIdentity().privateKey);
+    const cleanup = { ...event, kind: 'cleanup', input: receipt.input, capture: receipt.capture, receipt } as const;
+    writeFileSync(file, JSON.stringify(Array.from({ length: 128 }, (_, i) => ({ at: i, event: cleanup }))));
+    store.record(cleanup, 128);
+    const events = new SessionAudit(directory).read();
+    expect(events).toHaveLength(128);
+    expect(events[0]?.at).toBe(1);
+    expect(events.at(-1)?.event).toEqual(cleanup);
+    for (const changes of [{ deviceId: crypto.randomUUID() }, { sessionId: crypto.randomUUID() }, { input: 'clear' as const }, { capture: 'closed' as const }]) {
+      expect(() => store.record({ ...cleanup, ...changes })).toThrow();
+    }
   });
   it('rechaza causas libres, identificadores y fechas inválidas', () => {
     expect(() => store.record({ ...event, deviceId: 'nombre privado' }, 1)).toThrow();

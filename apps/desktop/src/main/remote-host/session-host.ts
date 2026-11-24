@@ -25,6 +25,8 @@ import {
 import {
   fingerprintsUnchanged,
   signSdp,
+  signLocalCutReceipt,
+  type LocalCutReceipt,
   verifySdp,
   type PrivateKey,
   type PublicKey,
@@ -361,10 +363,18 @@ export class SessionHost {
     this.expiryTimer.unref?.();
   }
 
-  async end(cause: SessionEndCause, auditCause: AuditEndCause = cause): Promise<void> {
+  end(cause: SessionEndCause, auditCause: AuditEndCause = cause): Promise<void> {
+    return this.finish(cause, auditCause, false);
+  }
+
+  cutFromIndicator(): Promise<void> {
+    return this.finish('user_ended_local', 'user_ended_local', true);
+  }
+
+  private async finish(cause: SessionEndCause, auditCause: AuditEndCause, fromIndicator: boolean): Promise<void> {
     if (this.ending !== null) return this.ending;
     this.session?.end(cause, this.now());
-    this.ending = this.cleanup(cause).finally(() => { this.released = true; });
+    this.ending = this.cleanup(cause, fromIndicator).finally(() => { this.released = true; });
     this.audit({ kind: 'ended', cause: auditCause, ...(this.acceptedPermission ? { cleanup: 'pending' as const } : {}) });
     return this.ending;
   }
@@ -611,7 +621,7 @@ export class SessionHost {
     await this.end('transport_failed');
   }
 
-  private async cleanup(cause: SessionEndCause): Promise<void> {
+  private async cleanup(cause: SessionEndCause, fromIndicator: boolean): Promise<void> {
     clearTimeout(this.expiryTimer);
     if (this.ticker !== null) {
       this.scheduler.clearInterval(this.ticker);
@@ -648,7 +658,22 @@ export class SessionHost {
           else if (releaseReturned && pending === 0) input = 'clear';
         } catch { /* Fallar al consultar el estado no interrumpe el cierre. */ }
       }
-      this.audit({ kind: 'cleanup', input, capture });
+      let receipt: LocalCutReceipt | undefined;
+      if (fromIndicator) {
+        try {
+          receipt = signLocalCutReceipt({
+            hostId: this.options.hostDeviceId,
+            peerId: this.session.deviceId,
+            sessionId: this.session.sessionId,
+            at: this.now(),
+            input,
+            capture,
+          }, this.options.privateKey);
+        } catch {
+          this.log('no se pudo firmar el recibo local del corte');
+        }
+      }
+      this.audit({ kind: 'cleanup', input, capture, ...(receipt ? { receipt } : {}) });
       if (input === 'pending') {
         const { deviceId, sessionId } = this.session;
         const record = this.options.onAudit;

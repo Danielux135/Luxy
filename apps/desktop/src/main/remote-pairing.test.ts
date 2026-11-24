@@ -79,6 +79,25 @@ function clienteFalso(overrides: Partial<Record<string, unknown>> = {}) {
 }
 
 describe('coordinador', () => {
+  it('si cambia el anfitrión mientras vuelve la confirmación no guarda el par', async () => {
+    let current = true;
+    let reply!: (value: { paired: boolean; deviceId: string }) => void;
+    const client = clienteFalso({ confirmPairing: () => new Promise(resolve => { reply = resolve; }) });
+    const coordinator = new PairingCoordinator(client, store, () => current);
+    await coordinator.invite();
+    await coordinator.poll();
+    const confirmed = coordinator.confirm(true);
+    current = false;
+    reply({ paired: true, deviceId: DEVICE_ID });
+    await expect(confirmed).rejects.toThrow(/cambiado/);
+    expect(store.listDevices()).toEqual([]);
+  });
+  it('comprueba la capacidad local antes de crear una invitación en el gateway', async () => {
+    const client = clienteFalso();
+    vi.spyOn(store, 'ensurePairingCapacity').mockImplementation(() => { throw Error('64 aparatos'); });
+    await expect(new PairingCoordinator(client, store).invite()).rejects.toThrow(/64/);
+    expect(client.startPairing).not.toHaveBeenCalled();
+  });
   it('ANCLA la clave del movil en disco al confirmar', async () => {
     // sin esto, la unica fuente sobre "con quien estoy emparejado" era el
     // gateway, al que el diseno declara no confiable

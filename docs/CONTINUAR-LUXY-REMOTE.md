@@ -375,6 +375,8 @@ de la captura, las liberaciones y la confirmación del gateway quedan por separa
 Si Windows rechaza una liberación de A y B entra con permiso de vista, la
 confirmación del reintento posterior sigue atribuida a A.
 
+Al cortar desde el indicador, el host firma el resultado observado antes de esperar al gateway. En «Historial local de Remote…» se puede seleccionar y copiar ese comprobante. El visor emparejado lo comprueba en «Verificar un corte local». En la misma pestaña coteja además la última sesión solicitada. Una pestaña recién abierta sólo puede acreditar el registro histórico. La ausencia de confirmación de captura o entrada se muestra explícitamente. Los perfiles de host se aíslan por origen del gateway. Para un perfil anterior que no registraba ese origen es necesario volver a emparejar.
+
 Para reproducir la comprobación de órdenes administrativas, ejecutar
 `npm.cmd run diagnose:admin-intent --workspace @luxy/remote-crypto`. El ensayo
 usa dos claves de prueba distintas para la identidad y el factor y conserva

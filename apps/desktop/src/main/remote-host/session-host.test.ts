@@ -9,7 +9,7 @@ import {
   type SessionEndCause,
   type SignalingChannel,
 } from '@luxy/remote-protocol';
-import { generateIdentity, signSdp, verifySdp } from '@luxy/remote-crypto';
+import { generateIdentity, signSdp, verifySdp, verifyLocalCutReceipt } from '@luxy/remote-crypto';
 import type { ToCapture } from '../../shared/capture-ipc.js';
 import type { CapturableDisplay } from './display-sources.js';
 import { InputDispatcher } from './input-dispatcher.js';
@@ -241,6 +241,37 @@ async function settle(): Promise<void> {
 }
 
 describe('historial del host atendido', () => {
+  it('el indicador firma una sola vez lo observado, incluso si la captura y la liberación fallan', async () => {
+    const onAudit = vi.fn();
+    const h = await harness(['view', 'control'], { onAudit });
+    await activate(h);
+    vi.spyOn(h.dispatcher, 'pressedCount').mockReturnValue(1);
+    vi.spyOn(h.capture, 'dispose').mockRejectedValue(Error('dispositivo ocupado'));
+    const closing = h.host.cutFromIndicator();
+    await h.host.cutFromIndicator();
+    await closing;
+    const cleanups = onAudit.mock.calls.map(call => call[2]).filter(event => event.kind === 'cleanup');
+    expect(cleanups).toHaveLength(1);
+    const receipt = cleanups[0].receipt;
+    expect(verifyLocalCutReceipt(receipt, {
+      hostId: HOST_ID, peerId: MOBILE_ID, sessionId: SESSION_ID, hostKey: h.hostIdentity.publicKey,
+    })).toEqual(expect.objectContaining({ input: 'pending', capture: 'unknown', at: h.now.value }));
+    expect(await h.host.cutFromIndicator()).toBeUndefined();
+    expect(onAudit.mock.calls.map(call => call[2]).filter(event => event.receipt)).toHaveLength(1);
+  });
+  it.each(['user_ended_local', 'user_ended_remote', 'device_revoked'] as const)(
+    'el cierre genérico %s no se atribuye al indicador aunque llegue después su callback', async cause => {
+      const onAudit = vi.fn();
+      const h = await harness(['view'], { onAudit });
+      await start(h, ['view']);
+      await h.host.end(cause);
+      await h.host.cutFromIndicator();
+      expect(onAudit.mock.calls.map(call => call[2]).filter(event => event.kind === 'cleanup')).toEqual([
+        { kind: 'cleanup', input: 'no_control', capture: 'closed' },
+      ]);
+    },
+  );
+
   async function lease(h: Harness, remaining: () => number, stalledClose = false) {
     const open = h.transport.open.bind(h.transport);
     vi.spyOn(h.transport, 'open').mockImplementation(async (sid, self) => {

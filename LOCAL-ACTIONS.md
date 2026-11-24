@@ -104,7 +104,7 @@ monitor y cortar desde el botón local mientras hay el botón primario del rató
 
 Devolver para cada caso: versión instalada, si hubo aceptación, primer
 fotograma visible, control concedido o denegado, monitores/escalas, corte
-local y si el botón quedó suelto. Las teclas del visor se envían como pulsaciones completas. Probar primero en una misma red con
+local y si el botón quedó suelto. En «Historial local de Remote…», elegir «Copiar un recibo…» y seleccionar el de la sesión. En la misma pestaña del visor abrir «Verificar un corte local» y comprobar aparato, sesión, captura y liberación. Si se abre otra pestaña, aparece como histórico. Devolver sólo el resultado que muestra, sin mandar el comprobante. Las teclas del visor se envían como pulsaciones completas. Probar primero en una misma red con
 ambos equipos; el tramo común sólo incluye conexión directa. Si se usa
 asistencia externa para preparar los equipos, cerrarla antes de medir Luxy.
 

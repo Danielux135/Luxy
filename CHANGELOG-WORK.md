@@ -1,5 +1,14 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-24 — Codex — F8-REMOTE-001.6.2.4 — in_progress
+
+- Integrar la entrega del reto de alta y la recogida de la respuesta en el host y en el visor. El gateway propio conservará temporalmente una oferta pública y una respuesta cifrada por par. Se comprobarán caducidad, cancelación, aislamiento y reintentos con el runtime local. La autorización seguirá necesitando la aceptación local de Daniel.
+
+### 2026-11-24 — Codex — F8-REMOTE-001.6.2.2 — done
+
+- El host firma al cortar desde el indicador. El historial permite copiar el comprobante aunque el gateway esté desconectado. El visor comprueba la identidad y muestra por separado captura y liberación de entrada. Se aíslan los perfiles del host por origen y se rechaza el aparato número 65 antes de iniciar la invitación.
+- Comprobaciones de Electron, visor y firma, incluidas 32 mutaciones detectadas. La recepción de una orden administrativa desde otro aparato sigue pendiente. LA-081 recoge el resultado físico del corte. Detalles en TEST-RESULTS.md.
+
 ### 2026-11-24 — Codex — F8-REMOTE-001.6.2.3 — in_progress
 
 - El diagnóstico de LA-085 mide la interacción del autenticador. Se puede integrar por separado el alta de un factor para corte o revocación. Se usarán la bandeja del host, el visor emparejado y la biblioteca de verificación compartida. Confirmación explícita en el host, caducidad y retirada del rol. La prueba con el aparato de Daniel sigue pendiente.

@@ -11,6 +11,7 @@ import {
 import { join } from 'node:path';
 import { SESSION_END_CAUSES } from '@luxy/remote-protocol';
 import { z } from 'zod';
+import { localCutReceiptSchema } from '@luxy/remote-crypto';
 
 const causes = [...SESSION_END_CAUSES, 'system_lock', 'system_suspend', 'config_changed'] as const;
 export type AuditEndCause = (typeof causes)[number];
@@ -35,6 +36,7 @@ const eventSchema = z.discriminatedUnion('kind', [
       kind: z.literal('cleanup'),
       input: z.enum(['no_control', 'clear', 'pending', 'unknown']),
       capture: z.enum(['closed', 'unknown']),
+      receipt: localCutReceiptSchema.optional(),
     })
     .strict(),
   z.object({ ...ids, kind: z.literal('input_released') }).strict(),
@@ -54,7 +56,11 @@ const eventSchema = z.discriminatedUnion('kind', [
       gateway: z.boolean(),
     })
     .strict(),
-]);
+]).refine((event) => {
+  if (event.kind !== 'cleanup' || !event.receipt) return true;
+  return event.receipt.peerId === event.deviceId && event.receipt.sessionId === event.sessionId &&
+    event.receipt.input === event.input && event.receipt.capture === event.capture;
+}, 'El recibo no corresponde a este resultado local.');
 export type AuditEvent = z.infer<typeof eventSchema>;
 type SessionEvent = Exclude<AuditEvent, { kind: 'revocation' | 'revocation_veto' }>;
 type WithoutIds<T> = T extends unknown ? Omit<T, 'deviceId' | 'sessionId'> : never;
@@ -151,7 +157,7 @@ export class SessionAudit {
 
   read(): AuditEntry[] {
     if (!existsSync(this.file)) return [];
-    if (statSync(this.file).size > 64 * 1024) throw new Error('Historial de Remote ilegible.');
+    if (statSync(this.file).size > 128 * 1024) throw new Error('Historial de Remote ilegible.');
     return entriesSchema.parse(JSON.parse(readFileSync(this.file, 'utf8')));
   }
 
