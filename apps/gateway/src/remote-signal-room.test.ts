@@ -2,7 +2,7 @@ import type { SQLInputValue } from 'node:sqlite';
 import type * as SQLite from 'node:sqlite';
 import { createRequire } from 'node:module';
 import { describe, expect, it, vi } from 'vitest';
-import { type RemoteEndpoint, signalingMessage } from '@luxy/remote-protocol';
+import { REALTIME_TICKET_TTL_MS, type RemoteEndpoint, signalingMessage } from '@luxy/remote-protocol';
 import { RemoteSignalRoom } from './remote-signal-room.js';
 
 // Vitest 2 no reconoce el módulo incorporado node:sqlite al transformar imports de ESM.
@@ -20,9 +20,11 @@ function fixture(sessionId: string | null = crypto.randomUUID()) {
     role: 'controller',
   };
   function socket(endpoint: RemoteEndpoint) {
+    const authorizedAt = Date.now() - 5_000;
     let attachment: unknown = {
       ...endpoint,
-      expiresAt: Date.now() + 100_000,
+      authorizedAt,
+      expiresAt: authorizedAt + REALTIME_TICKET_TTL_MS,
       interval: Date.now(),
       count: 0,
       lastRef: 0,
@@ -149,7 +151,7 @@ describe('sala privada de dos dispositivos', () => {
     const { room, local, host, db } = fixture();
     try {
       const issue = await room.fetch(
-        new Request('https://room.invalid/issue', { method: 'POST', body: JSON.stringify(host) }),
+        new Request('https://room.invalid/issue', { method: 'POST', body: JSON.stringify({ ...host, authorizedAt: Date.now() }) }),
       );
       const { token } = await issue.json<{ token: string }>();
       const row = db.prepare('SELECT * FROM tickets').get();
@@ -169,7 +171,7 @@ describe('sala privada de dos dispositivos', () => {
     const { room, host, local, db } = fixture();
     try {
       const issued = await room.fetch(new Request('https://room.invalid/issue', {
-        method: 'POST', body: JSON.stringify(host),
+        method: 'POST', body: JSON.stringify({ ...host, authorizedAt: Date.now() }),
       }));
       const { token, expiresAt } = await issued.json<{ token: string; expiresAt: number }>();
       const redeem = (value: string) => room.fetch(new Request('https://room.invalid/redeem', {
@@ -182,7 +184,7 @@ describe('sala privada de dos dispositivos', () => {
       const results = await Promise.all([redeem(token), redeem(token)]);
       expect(results.map(res => res.status).sort()).toEqual([200, 403]);
       const { lease, proof } = await results.find(res => res.ok)!.json<{ lease: unknown; proof: string }>();
-      expect(lease).toEqual({ ...host, expiresAt });
+      expect(lease).toEqual({ ...host, authorizedAt: expiresAt - REALTIME_TICKET_TTL_MS, expiresAt });
       expect(proof).not.toBe(token);
       const row = db.prepare('SELECT hash,expires FROM tickets').get();
       expect(row?.expires).toBe(expiresAt);
@@ -202,9 +204,11 @@ describe('sala privada de dos dispositivos', () => {
   it('corta el permiso caducado sin dar tiempo adicional al emisor ni al receptor', async () => {
     const { room, local, remote, host, peer, db } = fixture();
     try {
+      const expiresAt = Date.now() - 1;
       remote.serializeAttachment({
         ...peer,
-        expiresAt: Date.now() - 1,
+        authorizedAt: expiresAt - REALTIME_TICKET_TTL_MS,
+        expiresAt,
         interval: 0,
         count: 0,
         lastRef: 0,
@@ -224,12 +228,67 @@ describe('sala privada de dos dispositivos', () => {
       db.close();
     }
   });
+  it('corta en el borde aunque se demoren la emisión y la alarma', async () => {
+    const start = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(start + 12_000);
+    const { room, host, local, remote, db } = fixture();
+    try {
+      const issue = () => room.fetch(new Request('https://room.invalid/issue', {
+        method: 'POST', body: JSON.stringify({ ...host, authorizedAt: start }),
+      }));
+      expect(await (await issue()).json()).toHaveProperty('expiresAt', start + 45_000);
+      const original = { ...host, authorizedAt: start, expiresAt: start + 45_000, interval: start, count: 0, lastRef: 0 };
+      local.serializeAttachment(original);
+      clock.mockReturnValue(start + 44_999);
+      const signal = signalingMessage('session.accept', host.sessionId!, host.self, { granted: ['view'] });
+      const frame = (ref: number) => JSON.stringify({ op: 'signal', ref, message: signal });
+      await room.webSocketMessage(asWebSocket(local), frame(1));
+      expect(remote.send).toHaveBeenCalledTimes(1);
+      for (const elapsed of [45_000, 59_999, 60_000]) {
+        clock.mockReturnValue(start + elapsed);
+        await room.webSocketMessage(asWebSocket(local), frame(2));
+        expect(local.close).toHaveBeenCalledWith(1008, expect.any(String));
+        expect(remote.send).toHaveBeenCalledTimes(1);
+        expect((await issue()).status).toBe(403);
+      }
+      local.close.mockClear();
+      await room.alarm();
+      expect(local.close).toHaveBeenCalledWith(1008, 'permiso caducado');
+    } finally {
+      clock.mockRestore();
+      db.close();
+    }
+  });
+  it('rechaza permisos persistidos de la versión anterior y renovaciones fuera de orden', async () => {
+    const { room, host, local, db } = fixture();
+    try {
+      const issue = (authorizedAt: number) => room.fetch(new Request('https://room.invalid/issue', {
+        method: 'POST', body: JSON.stringify({ ...host, authorizedAt }),
+      }));
+      const { token } = await (await issue(Date.now() - 10_000)).json<{ token: string }>();
+      await room.webSocketMessage(asWebSocket(local), JSON.stringify({ op: 'refresh', token }));
+      expect(local.send).not.toHaveBeenCalled();
+      expect(local.close).toHaveBeenCalledOnce();
+      const old = { ...host, expiresAt: Date.now() + 120_000 };
+      const second = await (await issue(Date.now())).json<{ token: string }>();
+      db.prepare('UPDATE tickets SET lease=?').run(JSON.stringify(old));
+      const response = await room.fetch(new Request('https://room.invalid/redeem', {
+        method: 'POST', headers: { 'X-Luxy-Room-Ticket': second.token },
+      }));
+      expect(response.status).toBe(403);
+      local.serializeAttachment({ ...old, lastRef: 0, interval: Date.now(), count: 0 });
+      await room.alarm();
+      expect(local.close).toHaveBeenCalledWith(1008, 'permiso caducado');
+    } finally {
+      db.close();
+    }
+  });
   it('rehúsa un ticket de otro extremo, otro identificador o permiso caducado', async () => {
     const { room, local, peer, host, db } = fixture();
     try {
       const renew = async (who: RemoteEndpoint, expired = false) => {
         const issue = await room.fetch(
-          new Request('https://room.invalid/issue', { method: 'POST', body: JSON.stringify(who) }),
+          new Request('https://room.invalid/issue', { method: 'POST', body: JSON.stringify({ ...who, authorizedAt: Date.now() }) }),
         );
         const { token } = await issue.json<{ token: string }>();
         if (expired) db.prepare('UPDATE tickets SET expires=?').run(Date.now() - 1);
@@ -252,9 +311,11 @@ describe('sala privada de dos dispositivos', () => {
       const msg = signalingMessage('session.accept', host.sessionId!, host.self, {
         granted: ['view'],
       });
+      const authorizedAt = Date.now();
       local.serializeAttachment({
         ...host,
-        expiresAt: Date.now() + 50_000,
+        authorizedAt,
+        expiresAt: authorizedAt + REALTIME_TICKET_TTL_MS,
         count: 64,
         interval: Date.now(),
         lastRef: 0,

@@ -1,5 +1,24 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-24 — F8-REMOTE-001.6.1.1 — caducidad de la autorización de D-118
+
+En una copia limpia de los archivos del índice, `npm run check` terminó con código 0 (lint, tipos, pruebas y compilación). Vitest aprobó 275 archivos y omitió uno, con 6.077 pruebas aprobadas y 19 omitidas. Cinco de las 19 dependen del bundle, que se genera al final del comando. Después de compilar, `vitest run apps/desktop/src/main/packaging.test.ts` aprobó 7/7 en esa misma copia, incluidas las cinco. Quedaron las 14 omisiones habituales.
+
+Antes del cambio, una repetición con el código de `2cfcc48` seguía activa a los 61,015 s y soltó la entrada a los 77,929 s. El ensayo anterior había medido 77,765 s. En el portátil, con la corrección, workerd ejecutó el Worker y la sala reales por loopback con base, diálogo, captura y botón de prueba. Los tiempos se cuentan desde la inyección del fallo o la petición de baja del aparato A.
+
+| Caso | Botón liberado | Captura cerrada |
+| --- | ---: | ---: |
+| Revocación sólo en el gateway | 28,636 s | 28,636 s |
+| Se retiene la respuesta HTTP de renovación | 44,067 s | 44,068 s |
+| Se pierde el acuse WebSocket | 43,887 s | 43,887 s |
+| Se pierden el acuse y el aviso de desconexión al host | 44,131 s | 44,131 s |
+
+Desde la última concesión recibida por el host, el mayor de los cuatro tiempos hasta disponer la captura fue de 44,401 s. En el último caso se comprobó a los 60,001 s que la sesión seguía cerrada. B conservó sus mensajes propios (7, 7, 7 y 8), recibió cero de A y pudo iniciar sesión en cada ensayo.
+
+Electron 43.2.0, Chromium 150, pista de lienzo animado y dos conexiones WebRTC reales en loopback. La última orden llegó a los 159 ms. El proceso de captura detuvo la pista y cerró su conexión a los 45,028 s por su propio temporizador. Entre los segundos 46 y 61 el receptor se mantuvo en 520 fotogramas y 109.563 bytes RTP, mientras el lienzo siguió dibujando. La prueba física de los dos Windows y la liberación ante UAC real siguen en las LA existentes.
+
+Las pruebas de regresión congelan el reloj justo antes de 45.000 ms, al vencer y en el entorno de los 60.000 ms. Se probaron relojes civil y monotónico por separado, una renovación tardía y la ausencia de alarma o de acuse. Se retiraron y restauraron 36 protecciones en copias de prueba (15 de protocolo, 15 del host y captura y 6 del gateway). Cada mutación produjo como mínimo un fallo de aserción. La prueba compara el límite con tiempos literales independientes de la configuración.
+
 ### 2026-11-24 — F8-REMOTE-001.6.1 — D-118
 
 `npm run check` terminó con código 0. Lint, tipos y compilación correctos. Vitest: 274 archivos aprobados y uno omitido, 6.050 pruebas aprobadas y 14 omitidas.

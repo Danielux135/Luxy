@@ -119,27 +119,33 @@ describe('LO QUE NO PUEDE QUEDAR PULSADO', () => {
     expect(dispatcher.pressedCount()).toBe(0);
   });
 
-  it('si el backend FALLA al soltar, se sigue con lo demas', () => {
-    // si lanzara y se cortara, la primera tecla que fallara dejaria las demas
-    // pulsadas para siempre
-    const roto = backendFalso();
-    let intentos = 0;
-    roto.mouseButton = () => {
-      intentos += 1;
-      throw new Error('SendInput fallo');
-    };
-    const d = new InputDispatcher(roto, [display()]);
-
-    d.dispatch(mensaje({ type: 'mouse.button', button: 'left', action: 'down', x: 0.5, y: 0.5 }));
-    d.dispatch(mensaje({ type: 'mouse.button', button: 'right', action: 'down', x: 0.5, y: 0.5 }));
-
-    expect(() => d.releaseAll()).not.toThrow();
-    expect(d.pressedCount()).toBe(0);
-    // se intento soltar los dos, no solo el primero
-    expect(intentos).toBeGreaterThanOrEqual(4);
+  it('un error nativo aislado conserva sólo la liberación pendiente y veta nuevas órdenes hasta confirmarla', () => {
+    vi.useFakeTimers();
+    try {
+      const mouseButton = backend.mouseButton;
+      let reject = true;
+      backend.mouseButton = (button, action, point) => {
+        if (button === 'left' && action === 'up' && reject) throw new Error('SendInput parcial');
+        mouseButton(button, action, point);
+      };
+      for (const button of ['left', 'right'] as const)
+        dispatcher.dispatch({ type: 'mouse.button', button, action: 'down', x: 0, y: 0 });
+      dispatcher.releaseAll();
+      expect(dispatcher.pressedCount()).toBe(1);
+      const blocked = dispatcher.dispatch({ type: 'key.text', text: 'antiguo' });
+      expect(blocked.ok).toBe(false);
+      expect(blocked.protectedInput).toBeUndefined();
+      expect(backend.llamadas).toEqual(['left down', 'right down', 'right up']);
+      reject = false;
+      vi.advanceTimersByTime(1000);
+      expect(dispatcher.pressedCount()).toBe(0);
+      expect(dispatcher.dispatch({ type: 'key.text', text: 'nuevo' }).ok).toBe(true);
+      expect(backend.llamadas).toEqual(['left down', 'right down', 'right up', 'left up', 'text nuevo']);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
   });
 
-  it('el estado se registra ANTES de llamar al backend', () => {
+  it('ante un fallo parcial conserva la pulsación para poder liberarla', () => {
     // si la llamada nativa falla, el boton tiene que quedar registrado para que
     // releaseAll lo suelte. Al reves se quedaria pulsado sin que nadie lo supiera.
     const roto = backendFalso();
@@ -154,6 +160,8 @@ describe('LO QUE NO PUEDE QUEDAR PULSADO', () => {
 
     expect(resultado.ok).toBe(false);
     expect(d.pressedCount()).toBe(1);
+    roto.mouseButton = () => {};
+    d.releaseAll();
   });
 
   it('un fallo de la capa nativa NO tumba la sesion: se informa', () => {
@@ -172,6 +180,17 @@ describe('LO QUE NO PUEDE QUEDAR PULSADO', () => {
 });
 
 describe('interrupción de Windows entre eventos', () => {
+  it('un error ordinario al soltar una tecla no permite nuevas pulsaciones ni olvida la tecla', () => {
+    const up = backend.keyUp;
+    backend.keyUp = () => { throw new Error('cero eventos aceptados'); };
+    expect(dispatcher.dispatch({ type: 'key.press', key: 'f4', modifiers: [] }).ok).toBe(false);
+    dispatcher.releaseAll();
+    expect(dispatcher.pressedCount()).toBe(1);
+    expect(dispatcher.dispatch({ type: 'key.text', text: 'antiguo' }).ok).toBe(false);
+    backend.keyUp = up;
+    expect(dispatcher.dispatch({ type: 'key.text', text: 'nuevo' }).ok).toBe(true);
+    expect(backend.llamadas).toEqual(['down f4', 'up f4', 'text nuevo']);
+  });
   it('un botón que Windows impidió pulsar no se suelta a posteriori', () => {
     backend.mouseButton = () => { throw new WindowsInputPaused(); };
     expect(dispatcher.dispatch({ type: 'mouse.button', button: 'left', action: 'down', x: 0, y: 0 })).toMatchObject({ protectedInput: true });

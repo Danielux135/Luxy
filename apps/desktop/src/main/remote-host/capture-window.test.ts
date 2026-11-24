@@ -26,20 +26,31 @@ vi.mock('electron', () => ({
 import { CaptureHost } from './capture-window.js';
 
 const sources = [1,2].map(id => ({ id: 'screen:'+id+':0', name: 'Monitor '+id, display_id: String(id) }));
-async function setup() {
+async function setup(authorized = () => true) {
   vi.clearAllMocks();
   api.sources.mockResolvedValue(sources);
   const host = new CaptureHost({ onLog: vi.fn(), onMessage: vi.fn(), rendererUrl: 'http://localhost' });
   await host.refreshDisplays();
   await host.ensureWindow();
   let selected = '1';
-  host.installDisplayMediaHandler(() => selected);
+  host.installDisplayMediaHandler(() => selected, authorized);
   host.send({type:'start'} as ToCapture);
   const handle = api.displayMedia.mock.lastCall![0];
   return { host, select: (id: string) => { selected = id; }, handle };
 }
 
 describe('permiso de la ventana de captura', () => {
+  it('deniega la fuente cuando caduca la autorización durante la consulta a Windows', async () => {
+    let valid = true;
+    const { handle } = await setup(() => valid);
+    let complete!: (value: typeof sources) => void;
+    api.sources.mockImplementationOnce(() => new Promise(resolve => { complete = resolve; }));
+    const reply = vi.fn();
+    handle({ frame: api.contents.mainFrame }, reply);
+    valid = false;
+    complete(sources);
+    await vi.waitFor(() => expect(reply).toHaveBeenCalledWith({}));
+  });
   it.each(['parar', 'cambiar monitor'] as const)('vuelve a validar la fuente tras %s durante la enumeración', async action => {
     const { host, select, handle } = await setup();
     let release!: (value: typeof sources) => void;

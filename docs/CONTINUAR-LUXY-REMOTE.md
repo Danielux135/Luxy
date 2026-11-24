@@ -362,7 +362,14 @@ entre redes y la comprobación en los dispositivos reales.
 En el host abierto la bandeja ya corta sesiones y revoca pares. «Comprobar
 aparatos con el gateway…» contrasta la respuesta a una consulta firmada con
 los anclajes locales y permite detectar una revocación pendiente en un lado.
-El visor puede terminar su propia sesión. Para administrar otra sesión queda este recorrido:
+El visor puede terminar su propia sesión. En el host atendido el presupuesto es
+de 45 s desde la última comprobación autorizada. Un permiso sin acuse no lo
+amplía. El host, el proceso de captura y la sala verifican el plazo localmente.
+El máximo aprobado por Daniel en D-118 es de 60 s. Si Windows impide soltar
+una tecla o botón, el host veta nuevas órdenes y reintenta sólo la liberación.
+La confirmación física requiere que Windows acepte ese envío.
+
+Para administrar otra sesión queda este recorrido:
 
 1. Daniel habilita expresamente el rol de administrador en el host para un
    par ya confirmado. El alta debe vincular la clave de identidad del par con

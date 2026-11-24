@@ -5,6 +5,7 @@
 // las transiciones (un solo uso del codigo). Sin eso, las pruebas pasarian y la
 // realidad fallaria.
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { REALTIME_TICKET_TTL_MS } from '@luxy/remote-protocol';
 import { randomUUID } from 'node:crypto';
 import {
   generateIdentity,
@@ -493,7 +494,10 @@ describe('revocacion', () => {
 describe('permisos de senalizacion', () => {
   const path = '/api/remote/signaling/ticket';
   function rooms() {
-    const issue = vi.fn(async () => Response.json({ token: 'A'.repeat(43), expiresAt: Date.now() + 120_000 }));
+    const issue = vi.fn(async (_url: string, init: RequestInit) => {
+      const { authorizedAt } = JSON.parse(String(init.body)) as { authorizedAt: number };
+      return Response.json({ token: 'A'.repeat(43), expiresAt: authorizedAt + REALTIME_TICKET_TTL_MS });
+    });
     const scope = vi.fn(() => ({ toString: () => '1'.repeat(64) }));
     const binding = { idFromName: scope, get: () => ({ fetch: issue }) } as unknown as DurableObjectNamespace;
     return { issue, scope, binding };
@@ -517,6 +521,27 @@ describe('permisos de senalizacion', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ peerDeviceId: deviceId });
     expect(scope.mock.calls[2]).toEqual(scope.mock.calls[0]);
+  });
+  it.each([12_000, 45_000])('incluye %i ms de lectura de los pares en la vigencia original', async delay => {
+    const { deviceId, hostId } = await emparejar();
+    const { binding } = rooms();
+    const request = await firmada('POST', path, pc, hostId, { peerDeviceId: deviceId, sessionId: null });
+    const start = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
+    try {
+      vi.spyOn(memoria, 'getDeviceById').mockImplementation(async id => {
+        clock.mockReturnValue(start + delay);
+        return memoria.devices.get(id) ?? null;
+      });
+      const response = await handleSignalingTicket(request, { ...deps, signalRooms: binding });
+      if (delay === 45_000) expect(response.status).toBe(503);
+      else {
+        expect(response.status).toBe(200);
+        expect(await response.json()).toHaveProperty('expiresAt', start + 45_000);
+      }
+    } finally {
+      clock.mockRestore();
+    }
   });
   it('rechaza pares ajenos o revocados, suplantación, repetición y cuerpos grandes antes de emitir', async () => {
     const { hostId, deviceId } = await emparejar();
@@ -582,7 +607,8 @@ describe('permisos de senalizacion', () => {
     const { hostId, deviceId } = await emparejar();
     const room = '1'.repeat(64);
     const token = 'a'.repeat(43), proof = 'b'.repeat(43);
-    const lease = { self: deviceId, peerDeviceId: hostId, role: 'controller', sessionId: randomUUID(), expiresAt: Date.now() + 60000 };
+    const authorizedAt = Date.now();
+    const lease = { self: deviceId, peerDeviceId: hostId, role: 'controller', sessionId: randomUUID(), authorizedAt, expiresAt: authorizedAt + REALTIME_TICKET_TTL_MS };
     const fetchRoom = vi.fn(async (url: string, options: RequestInit) => {
       const headers = new Headers(options.headers);
       if (new URL(url).pathname === '/redeem') {
@@ -627,6 +653,7 @@ describe('permisos de senalizacion', () => {
     expect((await upgrade()).status).toBe(403);
     viewer.peer_device_id = hostId;
     lease.expiresAt = Date.now();
+    lease.authorizedAt = lease.expiresAt - REALTIME_TICKET_TTL_MS;
     expect((await upgrade()).status).toBe(403);
     expect(fetchRoom.mock.calls.every(([url]) => new URL(url).pathname === '/redeem')).toBe(true);
   });

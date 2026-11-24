@@ -91,10 +91,18 @@ export const inputProtectionSchema = z.object({
   paused: z.boolean(),
 }).strict();
 
+const captureDeadlineSchema = z.object({
+  wall: z.number().int().positive(),
+  monotonic: z.number().int().positive(),
+}).strict();
+export type CaptureDeadline = z.infer<typeof captureDeadlineSchema>;
+
 export const toCaptureSchema = z.discriminatedUnion('type', [
   inputProtectionSchema,
+  z.object({ type: z.literal('authorization'), sessionId: z.string().min(1).max(128), deadline: captureDeadlineSchema }).strict(),
   z.object({
     type: z.literal('start'),
+    deadline: captureDeadlineSchema,
     monitors: monitorListSchema.optional(),
     sessionId: z.string().min(1).max(128),
     /** id de desktopCapturer; lo resuelve el main, NUNCA lo elige el renderer */

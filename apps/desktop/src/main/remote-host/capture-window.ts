@@ -49,6 +49,7 @@ export interface CaptureHostOptions {
  * ver ni cortar por separado.
  */
 export class CaptureHost {
+  private captureAuthorized: () => boolean = () => false;
   private window: BrowserWindow | null = null;
   private displays: CapturableDisplay[] = [];
   /** true entre 'start' y 'stop': evita mandar ordenes a una ventana muerta */
@@ -161,7 +162,7 @@ export class CaptureHost {
    */
   private configurarSesion(particion: Electron.Session): void {
     particion.setPermissionRequestHandler((contents, permiso, callback) => {
-      callback(this.activa && this.window?.webContents === contents && permiso === 'display-capture');
+      callback(this.activa && this.window?.webContents === contents && permiso === 'display-capture' && this.captureAuthorized());
     });
     // setPermissionCheckHandler recibe una lista de permisos MAS CORTA que la
     // del manejador de peticiones: 'display-capture' no esta en ella porque la
@@ -181,14 +182,15 @@ export class CaptureHost {
    * getSelectedMonitorId lo aporta el llamante para que la eleccion siga
    * viviendo en el estado de la sesion y no aqui.
    */
-  installDisplayMediaHandler(getSelectedMonitorId: () => string | null): void {
+  installDisplayMediaHandler(getSelectedMonitorId: () => string | null, authorized: () => boolean): void {
+    this.captureAuthorized = authorized;
     const particion = session.fromPartition('luxy-capture');
 
     particion.setDisplayMediaRequestHandler(
       (request, callback) => {
         const owner = this.window;
         const allowed = () => this.activa && owner !== null && this.window === owner &&
-          !owner.isDestroyed() && request.frame === owner.webContents.mainFrame;
+          !owner.isDestroyed() && request.frame === owner.webContents.mainFrame && authorized();
         if (!allowed()) {
           // callback sin argumentos = denegado. Es la unica forma de rechazar.
           callback({});

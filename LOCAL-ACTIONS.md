@@ -68,7 +68,7 @@ Diseño aprobado en D-118. Cuando el componente correspondiente esté disponible
 
 1. En el PC de casa, emparejar el controlador y mantener sin habilitar su acceso desatendido. Comprobar que se rechaza el intento. Autorizarlo expresamente en el host. No desactivar UAC.
 2. En cada nuevo intento, probar cancelación y después un PIN o biometría del autenticador. Comprobar que una verificación previa no sirve para una segunda sesión. Tras reinicio debe seguir apareciendo la autenticación de Windows.
-3. Probar por separado el corte desde la consola bloqueada y desde otro aparato administrador con factor fresco. Revocar el móvil de prueba con una sesión abierta. Verificar corte, liberación de la entrada y rechazo al reconectar.
+3. Probar por separado el corte desde la consola bloqueada y desde otro aparato administrador con factor fresco. Revocar el móvil de prueba con una sesión abierta. Cronometrar desde la revocación hasta el último vídeo nuevo y la liberación de la entrada. Ambos deben ocurrir antes de 60 s. Repetir interrumpiendo sólo la señalización y comprobar que el aparato revocado no puede reconectar.
 4. Devolver sólo si hubo aviso, qué operaciones se aceptaron o rechazaron y si constan inicio, permisos y causa de cierre en el registro del PC. Omitir PIN, identificadores, contraseñas e imágenes.
 
 ## LA-082 — probar Android y Safari

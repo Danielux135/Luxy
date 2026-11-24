@@ -93,7 +93,10 @@ el acceso desatendido ni la administración de otros aparatos.
 El móvil perdido puede conservar sus claves y una sesión ya abierta. El host
 atendido pide confirmación local. D-118 exige un factor verificado de nuevo
 para el desatendido. Revocar el aparato debe cortar cualquier sesión abierta,
-liberar la entrada e impedir la siguiente conexión. El administrador podrá
+liberar la entrada e impedir la siguiente conexión. D-118 exige cortar antes de
+60 s desde la última autorización si el gateway no confirma otra. En el host
+atendido, el permiso de 45 s cubre también la captura y cada envío de entrada.
+El administrador podrá
 hacerlo localmente o desde otro aparato administrador con verificación nueva.
 La prueba real de pérdida y corte consta en LA-083.
 

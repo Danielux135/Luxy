@@ -239,6 +239,70 @@ async function settle(): Promise<void> {
 }
 
 describe('historial del host atendido', () => {
+  async function lease(h: Harness, remaining: () => number, stalledClose = false) {
+    const open = h.transport.open.bind(h.transport);
+    vi.spyOn(h.transport, 'open').mockImplementation(async (sid, self) => {
+      const channel = await open(sid, self);
+      vi.spyOn(channel, 'authorizationRemainingMs').mockImplementation(remaining);
+      if (stalledClose) vi.spyOn(channel, 'close').mockImplementation(() => new Promise<void>(() => {}));
+      return channel;
+    });
+  }
+
+  it('rechaza la primera entrada al reanudar en el límite, sin esperar al temporizador ni a la red', async () => {
+    const h = await harness();
+    const expires = h.now.value + 45000;
+    await lease(h, () => Math.max(0, expires - h.now.value), true);
+    await activate(h);
+    h.now.value = expires;
+    await h.host.handleCaptureMessage({ type: 'control', channel: 'control',
+      raw: controlRaw({ type: 'key.text', text: 'fixture' }, { seq: 0 }, h.now.value) });
+    await h.host.checkNow();
+    expect(h.dispatcher.dispatched).toEqual([]);
+    expect(h.host.snapshot()?.endCause).toBe('permission_expired');
+    expect(h.order).toEqual(['release', 'dispose']);
+    expect(h.host.isReleased()).toBe(true);
+  });
+
+  it('el watchdog corta una captura aunque no entren mensajes ni vuelva a responder el canal', async () => {
+    vi.useFakeTimers();
+    try {
+      const h = await harness();
+      const until = Date.now() + 235;
+      await lease(h, () => Math.max(0, until - Date.now()), true);
+      await activate(h);
+      await vi.advanceTimersByTimeAsync(235);
+      expect(h.host.snapshot()?.endCause).toBe('permission_expired');
+      expect(h.order).toEqual(['release', 'dispose']);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('sólo una autorización más larga actualiza el plazo absoluto del renderer', async () => {
+    const h = await harness();
+    let remaining = 12000;
+    await lease(h, () => remaining);
+    await activate(h);
+    const first = h.capture.sent.find((m) => m.type === 'start');
+    expect(first?.type === 'start' && first.deadline.wall).toBe(h.now.value + 12000);
+    remaining = 9000;
+    await h.host.checkNow();
+    expect(h.capture.sent.filter(m => m.type === 'authorization')).toEqual([]);
+    remaining = 40000;
+    await h.host.checkNow();
+    expect(h.capture.sent.at(-1)).toMatchObject({ type: 'authorization', sessionId: SESSION_ID, deadline: { wall: h.now.value + 40000 } });
+    await h.host.end('user_ended_local');
+  });
+
+  it('una ventana de captura que termina de prepararse después de caducar nunca recibe start', async () => {
+    const h = await harness();
+    let remaining = 3000;
+    await lease(h, () => remaining);
+    vi.spyOn(h.capture, 'ensureWindow').mockImplementation(async () => { remaining = 0; });
+    const result = await h.host.start({ sessionId: SESSION_ID, deviceId: MOBILE_ID, requested: ['view'] });
+    expect(result.ok).toBe(false);
+    expect(h.capture.sent).toEqual([]);
+    expect(h.host.snapshot()?.endCause).toBe('permission_expired');
+  });
   it('atribuye una respuesta local caducada al rechazo aunque el reloj del host no haya disparado el intervalo', async () => {
     let time = 1_000;
     const onAudit = vi.fn();

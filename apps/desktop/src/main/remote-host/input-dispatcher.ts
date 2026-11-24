@@ -24,19 +24,20 @@ import {
 } from './monitors.js';
 
 /** lo minimo que tiene que saber hacer la capa nativa */
+export class InputAuthorizationExpired extends Error {}
 export interface InputBackend {
-  moveTo(point: AbsolutePoint): void;
+  moveTo(point: AbsolutePoint, authorized?: () => boolean): void;
   /**
    * point es NULL cuando se suelta a ciegas (releaseAll): ahi no se sabe donde
    * esta el cursor, y el backend NO debe moverlo. Si en ese caso se pasara un
    * punto cualquiera, cortar la sesion con un boton pulsado teletransportaria el
    * cursor del usuario a la esquina de la pantalla.
    */
-  mouseButton(button: MouseButton, action: 'down' | 'up', point: AbsolutePoint | null): void;
-  scroll(point: AbsolutePoint, dx: number, dy: number): void;
-  keyDown(key: SpecialKey | Modifier): void;
-  keyUp(key: SpecialKey | Modifier): void;
-  typeText(text: string): void;
+  mouseButton(button: MouseButton, action: 'down' | 'up', point: AbsolutePoint | null, authorized?: () => boolean): void;
+  scroll(point: AbsolutePoint, dx: number, dy: number, authorized?: () => boolean): void;
+  keyDown(key: SpecialKey | Modifier, authorized?: () => boolean): void;
+  keyUp(key: SpecialKey | Modifier, authorized?: () => boolean): void;
+  typeText(text: string, authorized?: () => boolean): void;
 }
 
 export interface DispatchResult {
@@ -92,16 +93,18 @@ export class InputDispatcher {
    * excepcion: si se propagara, un solo clic fallido podria tumbar el manejador
    * de la sesion entera y cortar la conexion por nada.
    */
-  dispatch(message: ControlMessage): DispatchResult {
+  dispatch(message: ControlMessage, authorized?: () => boolean): DispatchResult {
     try {
       if (this.releaseBeforeInput && (message.type.startsWith('mouse.') || message.type.startsWith('key.'))) {
-        this.releaseAll();
-        if (this.pressedCount() > 0) throw new WindowsInputPaused();
+        const release = this.releasePending();
+        if (!release.ok) return release;
         this.releaseBeforeInput = false;
       }
-      return this.ejecutar(message);
+      if (authorized && !authorized()) throw new InputAuthorizationExpired();
+      return this.ejecutar(message, authorized);
     } catch (error) {
-      if (error instanceof WindowsInputPaused) this.releaseBeforeInput = true;
+      if (error instanceof WindowsInputPaused || this.pressedCount() > 0) this.releaseBeforeInput = true;
+      this.scheduleRelease();
       return {
         ok: false,
         ...(error instanceof WindowsInputPaused ? { protectedInput: true } : {}),
@@ -110,7 +113,7 @@ export class InputDispatcher {
     }
   }
 
-  private ejecutar(message: ControlMessage): DispatchResult {
+  private ejecutar(message: ControlMessage, authorized?: () => boolean): DispatchResult {
     const monitor = resolveMonitor(this.displays, this.monitorActual);
     if (monitor === null) {
       return { ok: false, reason: 'no hay ningun monitor disponible' };
@@ -118,37 +121,34 @@ export class InputDispatcher {
 
     switch (message.type) {
       case 'mouse.move':
-        this.backend.moveTo(this.punto(message.x, message.y, monitor));
+        this.backend.moveTo(this.punto(message.x, message.y, monitor), authorized);
         return { ok: true };
 
       case 'mouse.button': {
         const punto = this.punto(message.x, message.y, monitor);
-        // el estado se actualiza ANTES de llamar: si la llamada nativa lanza, el
-        // boton queda registrado como pulsado y releaseAll lo soltara. Al reves
-        // se quedaria pulsado sin que nadie lo supiera.
+        // press conserva las pulsaciones aceptadas y los fallos nativos parciales.
         if (message.action === 'down') {
-          this.press(this.botonesPulsados, message.button, () => this.backend.mouseButton(message.button, 'down', punto));
+          this.press(this.botonesPulsados, message.button, () => this.backend.mouseButton(message.button, 'down', punto, authorized));
         } else {
-          this.backend.mouseButton(message.button, 'up', punto);
+          this.backend.mouseButton(message.button, 'up', punto, authorized);
           this.botonesPulsados.delete(message.button);
         }
         return { ok: true };
       }
 
       case 'mouse.scroll':
-        this.backend.scroll(this.punto(message.x, message.y, monitor), message.dx, message.dy);
+        this.backend.scroll(this.punto(message.x, message.y, monitor), message.dx, message.dy, authorized);
         return { ok: true };
 
       case 'key.press':
-        return this.pulsarCombinacion(message.key, message.modifiers);
+        return this.pulsarCombinacion(message.key, message.modifiers, authorized);
 
       case 'key.text':
-        this.backend.typeText(message.text);
+        this.backend.typeText(message.text, authorized);
         return { ok: true };
 
       case 'input.release_all':
-        this.releaseAll();
-        return { ok: true };
+        return this.releasePending();
 
       case 'monitor.select': {
         const existe = this.displays.some((d) => d.id === message.monitorId);
@@ -170,17 +170,17 @@ export class InputDispatcher {
    * real: Ctrl+Shift+T suelta T, luego Shift, luego Ctrl. Soltarlos en el mismo
    * orden deja combinaciones intermedias que algunas aplicaciones interpretan.
    */
-  private pulsarCombinacion(key: SpecialKey, modifiers: readonly Modifier[]): DispatchResult {
+  private pulsarCombinacion(key: SpecialKey, modifiers: readonly Modifier[], authorized?: () => boolean): DispatchResult {
     for (const modificador of modifiers) {
-      this.press(this.teclasPulsadas, modificador, () => this.backend.keyDown(modificador));
+      this.press(this.teclasPulsadas, modificador, () => this.backend.keyDown(modificador, authorized));
     }
 
-    this.press(this.teclasPulsadas, key, () => this.backend.keyDown(key));
-    this.backend.keyUp(key);
+    this.press(this.teclasPulsadas, key, () => this.backend.keyDown(key, authorized));
+    this.backend.keyUp(key, authorized);
     this.teclasPulsadas.delete(key);
 
     for (const modificador of [...modifiers].reverse()) {
-      this.backend.keyUp(modificador);
+      this.backend.keyUp(modificador, authorized);
       this.teclasPulsadas.delete(modificador);
     }
 
@@ -188,13 +188,12 @@ export class InputDispatcher {
   }
 
   private press<T>(pressed: Set<T>, key: T, send: () => void): void {
-    const alreadyDown = pressed.has(key);
-    pressed.add(key);
     try {
       send();
+      pressed.add(key);
     } catch (error) {
-      // Esta negativa ocurre antes de SendInput. Otros fallos pueden ser parciales.
-      if (!alreadyDown && error instanceof WindowsInputPaused) pressed.delete(key);
+      // Las dos negativas explícitas son anteriores a SendInput. Un fallo nativo podría ser parcial.
+      if (!(error instanceof WindowsInputPaused || error instanceof InputAuthorizationExpired)) pressed.add(key);
       throw error;
     }
   }
@@ -210,12 +209,18 @@ export class InputDispatcher {
    * seguir intentandolo con las demas.
    */
   releaseAll(): void {
+    this.releasePending();
+  }
+
+  private releasePending(): DispatchResult {
+    let protectedInput = false;
     for (const boton of this.botonesPulsados) {
       try {
         // null, no {dx:0,dy:0}: soltar a ciegas no debe mover el cursor
         this.backend.mouseButton(boton, 'up', null);
       } catch (error) {
-        if (error instanceof WindowsInputPaused) { this.releaseBeforeInput = true; continue; }
+        protectedInput ||= error instanceof WindowsInputPaused;
+        continue;
       }
       this.botonesPulsados.delete(boton);
     }
@@ -224,12 +229,20 @@ export class InputDispatcher {
       try {
         this.backend.keyUp(tecla);
       } catch (error) {
-        if (error instanceof WindowsInputPaused) { this.releaseBeforeInput = true; continue; }
+        protectedInput ||= error instanceof WindowsInputPaused;
+        continue;
       }
       this.teclasPulsadas.delete(tecla);
     }
-    // La sesión puede haberse cerrado durante UAC. Sólo se reintentan las
-    // liberaciones que Windows impidió, nunca pulsaciones, texto o movimientos.
+    this.scheduleRelease();
+    if (this.pressedCount() === 0) return { ok: true };
+    this.releaseBeforeInput = true;
+    return { ok: false, reason: 'Windows no confirmó la liberación de toda la entrada.',
+      ...(protectedInput ? { protectedInput: true } : {}) };
+  }
+
+  // Seguir intentando sólo las liberaciones sin confirmar, también tras cerrar la sesión.
+  private scheduleRelease(): void {
     if (this.pressedCount() && this.releaseRetry === null) {
       this.releaseRetry = setTimeout(() => {
         this.releaseRetry = null;

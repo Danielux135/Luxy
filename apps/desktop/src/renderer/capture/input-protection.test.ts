@@ -36,6 +36,7 @@ it('el renderer envía la pausa pendiente y la reanudación por el canal fiable,
   await import('./main.js');
   const start = toCaptureSchema.parse({
     type: 'start', sessionId: 'fixture', sourceId: 'fixture', monitorId: '1',
+    deadline: { wall: Date.now() + 45000, monotonic: Math.floor(performance.timeOrigin + performance.now() + 45000) },
     sourceHeight: 1080, quality: { preset: 'balanced' },
   });
   command(start);

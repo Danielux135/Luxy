@@ -8,17 +8,26 @@ import {
   remoteTokenSchema,
   REALTIME_TICKET_TTL_MS,
   REMOTE_SOCKET_PROTOCOL,
-  type RemoteEndpoint,
 } from '@luxy/remote-protocol';
 
-const leaseSchema = remoteEndpointSchema.extend({ expiresAt: z.number().int().positive() });
+const authorizationSchema = remoteEndpointSchema.extend({ authorizedAt: z.number().int().positive().safe() });
+const leaseFields = authorizationSchema.extend({ expiresAt: z.number().int().positive().safe() });
+function validDuration(lease: z.infer<typeof leaseFields>): boolean {
+  return lease.authorizedAt <= Date.now() && lease.expiresAt === lease.authorizedAt + REALTIME_TICKET_TTL_MS;
+}
+const leaseSchema = leaseFields.refine(validDuration);
 export const socketRedemptionSchema = z.object({ lease: leaseSchema, proof: remoteTokenSchema }).strict();
-const attachmentSchema = leaseSchema.extend({
+const attachmentSchema = leaseFields.extend({
   lastRef: z.number().int(),
   interval: z.number(),
   count: z.number().int(),
-});
+}).refine(validDuration);
 type Lease = z.infer<typeof leaseSchema>;
+function storedLease(row?: { lease: string }): Lease | null {
+  if (!row) return null;
+  const result = leaseSchema.safeParse(JSON.parse(row.lease));
+  return result.success && result.data.expiresAt > Date.now() ? result.data : null;
+}
 function closed(): Response {
   return new Response(null, { status: 403 });
 }
@@ -42,7 +51,7 @@ export class RemoteSignalRoom {
   async fetch(request: Request): Promise<Response> {
     const path = new URL(request.url).pathname;
     if (path === '/issue' && request.method === 'POST') {
-      const endpoint = remoteEndpointSchema.safeParse(await request.json());
+      const endpoint = authorizationSchema.safeParse(await request.json());
       return endpoint.success ? this.issue(endpoint.data) : closed();
     }
     if (path === '/redeem' && request.method === 'POST') {
@@ -55,9 +64,9 @@ export class RemoteSignalRoom {
     )
       return closed();
     const lease = await this.consume(request.headers.get('X-Luxy-Socket-Proof'), 'upgrade:');
-    if (!lease) return closed();
-    const sockets = new WebSocketPair();
     const now = Date.now();
+    if (!lease || lease.expiresAt <= now) return closed();
+    const sockets = new WebSocketPair();
     // Una identidad tiene una única conexión a este buzón/sesión, incluso tras reconectar.
     for (const previous of this.ctx.getWebSockets(lease.role)) previous.close(1000, 'reemplazada');
     this.ctx.acceptWebSocket(sockets[1], [lease.role]);
@@ -69,11 +78,12 @@ export class RemoteSignalRoom {
     });
   }
 
-  private async issue(endpoint: RemoteEndpoint): Promise<Response> {
+  private async issue(endpoint: z.infer<typeof authorizationSchema>): Promise<Response> {
     const token = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
     const hash = await digest(token);
-    const expiresAt = Date.now() + REALTIME_TICKET_TTL_MS;
+    const expiresAt = endpoint.authorizedAt + REALTIME_TICKET_TTL_MS;
     const lease = { ...endpoint, expiresAt };
+    if (!validDuration(lease) || expiresAt <= Date.now()) return closed();
     this.sql.exec(
       'INSERT OR REPLACE INTO tickets (role,hash,lease,expires) VALUES (?,?,?,?)',
       endpoint.role,
@@ -82,6 +92,7 @@ export class RemoteSignalRoom {
       expiresAt,
     );
     await this.planExpiry(expiresAt);
+    if (expiresAt <= Date.now()) return closed();
     return Response.json({ token, expiresAt }, { headers: { 'Cache-Control': 'no-store' } });
   }
 
@@ -96,8 +107,9 @@ export class RemoteSignalRoom {
       'UPDATE tickets SET hash=? WHERE hash=? AND expires>? RETURNING lease',
       'upgrade:' + replacement, original, Date.now(),
     ).toArray();
-    if (!rows[0]) return closed();
-    return Response.json({ lease: leaseSchema.parse(JSON.parse(rows[0].lease)), proof }, {
+    const lease = storedLease(rows[0]);
+    if (!lease) return closed();
+    return Response.json({ lease, proof }, {
       headers: { 'Cache-Control': 'no-store' },
     });
   }
@@ -113,7 +125,7 @@ export class RemoteSignalRoom {
         Date.now(),
       )
       .toArray();
-    return rows[0] ? leaseSchema.parse(JSON.parse(rows[0].lease)) : null;
+    return storedLease(rows[0]);
   }
 
   private async planExpiry(at: number): Promise<void> {
@@ -157,12 +169,13 @@ export class RemoteSignalRoom {
         fresh.peerDeviceId !== sender.peerDeviceId ||
         fresh.role !== sender.role ||
         fresh.sessionId !== sender.sessionId ||
+        fresh.authorizedAt <= current.data.authorizedAt ||
         current.data.expiresAt <= Date.now()
       ) {
         socket.close(1008, 'permiso invalido');
         return;
       }
-      socket.serializeAttachment({ ...current.data, expiresAt: fresh.expiresAt });
+      socket.serializeAttachment({ ...current.data, authorizedAt: fresh.authorizedAt, expiresAt: fresh.expiresAt });
       socket.send(JSON.stringify({ op: 'refreshed', expiresAt: fresh.expiresAt }));
       return;
     }

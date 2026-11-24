@@ -1,5 +1,20 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-24 — Codex — F8-REMOTE-001.6.1.1 — done
+
+- Archivos: D-118 y documentos de continuidad, modelo de amenazas, transporte de señalización, Worker y sala, host atendido, capturador de Electron y backend de entrada de Windows con sus pruebas.
+- Comandos: `npm run check` sobre la copia del índice, prueba de empaquetado tras compilar y ensayos locales de revocación con workerd y vídeo WebRTC en Electron. El check terminó con código 0. Cinco comprobaciones del bundle que faltaba al inicio pasaron después de generarlo. Cifras completas en TEST-RESULTS.md.
+- Resultado: el permiso dura 45 s desde el comienzo de la comprobación. El host revocado cortó en 28,636 s y el proceso de captura paró por sí mismo en 45,028 s. Las pruebas detectaron 36 mutaciones. La confirmación física de una liberación requiere que Windows acepte el envío.
+- Siguiente paso: completar la comprobación local de órdenes y el historial en .6.2.1. D-119 espera LA-080/084. La prueba de dos Windows y la del factor personal siguen pendientes.
+
+### 2026-11-24 — Codex — F8-REMOTE-001.6.2.1 — in_progress
+
+- Comprobar que el botón de una sesión anterior no corta la nueva. Ejercitar órdenes para un único host, administrador, aparato y operación con claves de prueba. La interacción con el autenticador de Daniel queda en LA-085.
+
+### 2026-11-24 — Codex — F8-REMOTE-001.6.1.1 — in_progress
+
+- Corregir el corte observado a los 77,765 s. Daniel exige menos de 60 s desde la última autorización y una prueba en el borde. Comprobar también la pérdida de respuesta durante la renovación.
+
 ### 2026-11-24 — Codex — F8-REMOTE-001.6.1 — done
 
 - Archivos modificados: registros de continuidad, D-118, ADR 0005, modelo de amenazas, guías Remote y Cloudflare, protocolo de sesión, verificador WebAuthn y su diagnóstico, bandeja, historial, entrada de Windows, señalización del gateway, visor y pruebas.

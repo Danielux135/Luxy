@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { clipAtWord } from '@luxy/shared';
 import {
   RemoteSession,
+  REALTIME_TICKET_TTL_MS,
   acceptSignaling,
   capabilitySchema,
   guardControlMessage,
@@ -34,6 +35,7 @@ import {
   channelMatches,
   withinControlLimit,
   type DataChannelKind,
+  type CaptureDeadline,
   type FromCapture,
   type ToCapture,
 } from '../../shared/capture-ipc.js';
@@ -76,7 +78,7 @@ export interface SessionDecision {
 export interface CaptureHostPort {
   refreshDisplays(): Promise<CapturableDisplay[]>;
   resolveSource(monitorId: string | null): CapturableDisplay | null;
-  installDisplayMediaHandler(getSelectedMonitorId: () => string | null): void;
+  installDisplayMediaHandler(getSelectedMonitorId: () => string | null, authorized: () => boolean): void;
   ensureWindow(): Promise<unknown>;
   send(message: ToCapture): void;
   dispose(reason: string): Promise<void>;
@@ -85,7 +87,7 @@ export interface CaptureHostPort {
 export interface InputDispatcherPort {
   updateDisplays(displays: readonly CapturableDisplay[]): void;
   currentMonitorId(): string | null;
-  dispatch(message: ControlMessage): DispatchResult;
+  dispatch(message: ControlMessage, authorized: () => boolean): DispatchResult;
   releaseAll(): void;
 }
 
@@ -138,6 +140,7 @@ export class SessionHost {
   private channel: SignalingChannel | null = null;
   private unsubscribe: (() => void) | null = null;
   private ticker: unknown = null;
+  private expiryTimer: ReturnType<typeof setTimeout> | undefined;
   private ending: Promise<void> | null = null;
   private released = false;
 
@@ -146,6 +149,7 @@ export class SessionHost {
   private inputPaused = false;
   private displays: readonly CapturableDisplay[] = [];
   private nextIndicatorUpdate = 0;
+  private captureDeadline: CaptureDeadline | null = null;
   private signalingQueue: Promise<void> = Promise.resolve();
   private readonly windows: Record<DataChannelKind, ReplayWindow> = {
     // Compartir una ventana hace que un movimiento adelantado invalide una tecla
@@ -185,6 +189,8 @@ export class SessionHost {
       await this.end('device_revoked');
       return { ok: false, reason: 'la solicitud ha terminado' };
     }
+    if (!this.authorized()) return { ok: false, reason: 'El permiso de la conexión ha caducado.' };
+    this.armExpiry();
     this.unsubscribe = this.channel.subscribe((message) => {
       // La cola conserva el orden incluso si el transporte entrega callbacks sin
       // esperar a que termine la verificacion criptografica anterior.
@@ -209,8 +215,7 @@ export class SessionHost {
       await this.end('protocol_error');
       return { ok: false, reason: 'no se pudo pedir la decision local' };
     }
-    if (!this.options.isDeviceActive()) {
-      await this.end('device_revoked');
+    if (!this.authorized()) {
       return { ok: false, reason: 'el dispositivo dejó de estar autorizado' };
     }
     if (!this.session.userDecision(decision.accepted, decision.granted, this.now())) {
@@ -248,7 +253,7 @@ export class SessionHost {
   async handleCaptureMessage(message: FromCapture): Promise<void> {
     const session = this.session;
     if (session === null || session.snapshot().state === 'ended') return;
-    if (!this.options.isDeviceActive()) { await this.end('device_revoked'); return; }
+    if (!this.authorized()) return;
 
     switch (message.type) {
       case 'offer': {
@@ -293,7 +298,7 @@ export class SessionHost {
   async displaysChanged(): Promise<void> {
     if (this.session === null || this.session.snapshot().state === 'ended') return;
     const displays = await this.options.captureHost.refreshDisplays();
-    if (this.ending || !this.options.isDeviceActive()) return;
+    if (!this.authorized()) return;
     // La MISMA instancia de lista alimenta captura y entrada: dos lecturas
     // separadas pueden observar disposiciones distintas durante un hot-plug.
     this.displays = displays;
@@ -309,10 +314,42 @@ export class SessionHost {
   }
 
   async checkNow(): Promise<void> {
-    const session = this.session;
-    if (session === null) return;
-    const cause = session.checkExpiry(this.now(), this.options.isDeviceActive());
-    if (cause !== null) await this.end(cause);
+    if (!this.authorized()) { await this.ending; return; }
+    if (this.captureStarted && this.session) {
+      const deadline = this.deadline();
+      if (deadline && this.captureDeadline && deadline.monotonic > this.captureDeadline.monotonic + 100) {
+        this.captureDeadline = deadline;
+        this.options.captureHost.send({ type: 'authorization', sessionId: this.session.sessionId, deadline });
+      }
+    }
+  }
+
+  private authorized(): boolean {
+    if (this.ending || !this.session || this.session.snapshot().state === 'ended') return false;
+    const cause = !this.options.isDeviceActive() ? 'device_revoked'
+      : !this.channel || this.channel.closed ? 'transport_failed'
+      : !(this.channel.authorizationRemainingMs() > 0) ? 'permission_expired'
+      : this.session.checkExpiry(this.now(), true);
+    if (!cause) return true;
+    void this.end(cause);
+    return false;
+  }
+
+  private deadline(): CaptureDeadline | null {
+    const wall = this.now();
+    const monotonic = performance.timeOrigin + performance.now();
+    const remaining = Math.min(this.channel?.authorizationRemainingMs() ?? 0, REALTIME_TICKET_TTL_MS);
+    return remaining > 0 ? { wall: Math.floor(wall + remaining), monotonic: Math.floor(monotonic + remaining) } : null;
+  }
+
+  private armExpiry(): void {
+    const remaining = this.channel?.authorizationRemainingMs() ?? 0;
+    if (!(remaining > 0)) { this.authorized(); return; }
+    if (!Number.isFinite(remaining)) return;
+    this.expiryTimer = setTimeout(() => {
+      if (this.authorized()) this.armExpiry();
+    }, Math.ceil(remaining));
+    this.expiryTimer.unref?.();
   }
 
   async end(cause: SessionEndCause, auditCause: AuditEndCause = cause): Promise<void> {
@@ -329,12 +366,10 @@ export class SessionHost {
 
   private async prepareCapture(sessionId: string): Promise<void> {
     const displays = await this.options.captureHost.refreshDisplays();
-    if (this.ending || !this.options.isDeviceActive()) throw new Error('la solicitud ha terminado');
+    if (!this.authorized()) throw new Error('la solicitud ha terminado');
     this.displays = displays;
     this.options.dispatcher.updateDisplays(displays);
-    this.options.captureHost.installDisplayMediaHandler(() =>
-      this.options.dispatcher.currentMonitorId(),
-    );
+    this.options.captureHost.installDisplayMediaHandler(() => this.options.dispatcher.currentMonitorId(), () => this.authorized());
 
     const source = this.options.captureHost.resolveSource(this.options.dispatcher.currentMonitorId());
     if (source === null || source.sourceId === null) {
@@ -342,9 +377,13 @@ export class SessionHost {
     }
 
     await this.options.captureHost.ensureWindow();
-    if (this.ending || !this.options.isDeviceActive()) throw new Error('la solicitud ha terminado');
+    if (!this.authorized()) throw new Error('la solicitud ha terminado');
+    const deadline = this.deadline();
+    if (!deadline) { void this.end('permission_expired'); throw new Error('El permiso de captura ha caducado.'); }
+    this.captureDeadline = deadline;
     this.options.captureHost.send({
       type: 'start',
+      deadline,
       monitors: this.monitorList(source),
       sessionId,
       sourceId: source.sourceId,
@@ -360,7 +399,7 @@ export class SessionHost {
   private async handleSignaling(raw: unknown): Promise<void> {
     const session = this.session;
     if (session === null || this.ending || session.snapshot().state === 'ended') return;
-    if (!this.options.isDeviceActive()) { await this.end('device_revoked'); return; }
+    if (!this.authorized()) return;
     const verdict = acceptSignaling(raw, session.sessionId, this.options.hostDeviceId);
     if (!verdict.ok) {
       this.log('mensaje de senalizacion rechazado', { code: verdict.code });
@@ -398,7 +437,7 @@ export class SessionHost {
           await this.end('protocol_error');
           return;
         }
-        this.options.captureHost.send({ type: 'answer', sdp: verified.sdp });
+        if (this.authorized()) this.options.captureHost.send({ type: 'answer', sdp: verified.sdp });
         return;
       }
       case 'ice.candidate': {
@@ -453,7 +492,9 @@ export class SessionHost {
       if (source === null || source.sourceId === null) return;
     }
 
-    const dispatched = this.options.dispatcher.dispatch(guarded.message);
+    if (!this.authorized()) return;
+    const dispatched = this.options.dispatcher.dispatch(guarded.message, () => this.authorized() && session.snapshot().state === 'active');
+    if (!this.authorized()) return;
     const { type } = guarded.message;
     if ((type.startsWith('mouse.') || type.startsWith('key.')) &&
         (dispatched.ok || dispatched.protectedInput === true)) {
@@ -562,6 +603,7 @@ export class SessionHost {
   }
 
   private async cleanup(cause: SessionEndCause): Promise<void> {
+    clearTimeout(this.expiryTimer);
     if (this.ticker !== null) {
       this.scheduler.clearInterval(this.ticker);
       this.ticker = null;
@@ -593,6 +635,7 @@ export class SessionHost {
       channel !== null &&
       !channel.closed &&
       cause !== 'user_ended_remote' &&
+      cause !== 'permission_expired' &&
       cause !== 'transport_failed'
     ) {
       try {
@@ -607,7 +650,12 @@ export class SessionHost {
     }
     if (channel !== null && !channel.closed) {
       try {
-        await channel.close();
+        const closing = channel.close();
+        if (cause === 'permission_expired' || cause === 'transport_failed') {
+          void closing.catch(() => this.log('no se pudo cerrar el transporte remoto'));
+        } else {
+          await closing;
+        }
       } catch (error) {
         this.log('no se pudo cerrar el transporte remoto', { error: String(error) });
       }

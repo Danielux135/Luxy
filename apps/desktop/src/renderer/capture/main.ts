@@ -22,6 +22,7 @@ import {
 import {
   DATA_CHANNEL_LABEL,
   type DataChannelKind,
+  type CaptureDeadline,
   type FromCapture,
   type ToCapture,
 } from '../../shared/capture-ipc.js';
@@ -42,6 +43,10 @@ let alturaFuente = 1080;
 let controlChannel: RTCDataChannel | null = null;
 let monitorState: string | null = null;
 let inputProtection: string | null = null;
+type CapturePermit = { sessionId: string; deadline: CaptureDeadline };
+let permit: CapturePermit | null = null;
+let expiryTimer: ReturnType<typeof setTimeout> | undefined;
+const ownedTracks = new Set<MediaStreamTrack>();
 const earlyIce: RTCIceCandidateInit[] = [];
 
 function announceMonitors(order: Extract<ToCapture, { type: 'start' | 'switch-monitor' }>): void {
@@ -52,6 +57,29 @@ let calidad: Parameters<typeof encodingFor>[0] = { preset: 'balanced' };
 
 function enviar(message: FromCapture): void {
   puente?.send(message);
+}
+
+function remaining(deadline: CaptureDeadline): number {
+  return Math.min(deadline.wall - Date.now(), deadline.monotonic - (performance.timeOrigin + performance.now()));
+}
+
+function current(owner: CapturePermit | null): owner is CapturePermit {
+  if (!owner || permit !== owner) return false;
+  if (remaining(owner.deadline) > 0) return true;
+  parar();
+  enviar({ type: 'state', state: 'closed', detail: 'El permiso de captura ha caducado.' });
+  return false;
+}
+
+function arm(owner: CapturePermit): void {
+  if (permit !== owner) return;
+  clearTimeout(expiryTimer);
+  if (current(owner)) expiryTimer = setTimeout(() => arm(owner), Math.ceil(remaining(owner.deadline)));
+}
+
+function stopTrack(track: MediaStreamTrack): void {
+  ownedTracks.delete(track);
+  track.stop();
 }
 
 function fallo(code: string, detail: unknown): void {
@@ -73,7 +101,7 @@ function fallo(code: string, detail: unknown): void {
  * en Windows. En cualquier otro sistema la peticion fallaria entera y se
  * quedaria sin video tambien, por eso se pide aparte y se degrada.
  */
-async function capturar(audio: boolean): Promise<MediaStream> {
+async function capturar(audio: boolean, owner: CapturePermit): Promise<MediaStream | null> {
   const restricciones: MediaStreamConstraints = {
     video: {
       // sin tope de fotogramas aqui: el limite real lo pone el encoder con
@@ -84,16 +112,19 @@ async function capturar(audio: boolean): Promise<MediaStream> {
     ...(audio ? { audio: { mandatory: { chromeMediaSource: 'desktop' } } as never } : {}),
   };
 
+  let media: MediaStream;
   try {
-    return await navigator.mediaDevices.getDisplayMedia(restricciones);
+    media = await navigator.mediaDevices.getDisplayMedia(restricciones);
   } catch (error) {
-    if (audio) {
+    if (audio && current(owner)) {
       // el audio de sistema es un extra; sin el la sesion sigue siendo util
       enviar({ type: 'error', code: 'audio_no_disponible', detail: String(error).slice(0, 300) });
-      return navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 60 } } });
-    }
-    throw error;
+      media = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 60 } } });
+    } else throw error;
   }
+  if (!current(owner)) { media.getTracks().forEach(stopTrack); return null; }
+  media.getTracks().forEach((track) => ownedTracks.add(track));
+  return media;
 }
 
 // -----------------------------------------------------------------------------
@@ -121,7 +152,7 @@ function abrirCanal(conexion: RTCPeerConnection, kind: DataChannelKind): RTCData
     // SIN INTERPRETAR. Solo se comprueba que sea texto: un ArrayBuffer aqui
     // significaria que el otro extremo esta mandando algo que el protocolo no
     // define, y reenviarlo obligaria al main a manejar binario sin necesidad.
-    if (typeof evento.data !== 'string') return;
+    if (typeof evento.data !== 'string' || pc !== conexion || !current(permit)) return;
     enviar({ type: 'control', channel: kind, raw: evento.data });
   };
 
@@ -129,12 +160,20 @@ function abrirCanal(conexion: RTCPeerConnection, kind: DataChannelKind): RTCData
 }
 
 async function iniciar(orden: Extract<ToCapture, { type: 'start' }>): Promise<void> {
+  if (permit) return;
+  const owner = { sessionId: orden.sessionId, deadline: orden.deadline };
+  permit = owner;
+  arm(owner);
+  if (!current(owner)) return;
   enviar({ type: 'state', state: 'starting', detail: '' });
 
   alturaFuente = orden.sourceHeight;
   calidad = orden.quality;
 
-  stream = await capturar(orden.audio);
+  const media = await capturar(orden.audio, owner);
+  if (!media) return;
+  if (!current(owner)) { media.getTracks().forEach(stopTrack); return; }
+  stream = media;
 
   const conexion = new RTCPeerConnection({
     iceServers: orden.iceServers as RTCIceServer[],
@@ -154,6 +193,7 @@ async function iniciar(orden: Extract<ToCapture, { type: 'start' }>): Promise<vo
   // si el usuario detiene la captura desde el aviso de Windows, hay que
   // enterarse: sin esto la sesion seguiria viva mandando negro
   pista.onended = () => {
+    if (!current(owner)) return;
     enviar({ type: 'state', state: 'closed', detail: 'la captura se detuvo desde el sistema' });
   };
 
@@ -167,18 +207,19 @@ async function iniciar(orden: Extract<ToCapture, { type: 'start' }>): Promise<vo
 
   aplicarCodecs(transceptor);
   await aplicarCalidad();
+  if (!current(owner)) return;
 
   abrirCanal(conexion, 'input');
   controlChannel = abrirCanal(conexion, 'control');
   announceMonitors(orden);
   controlChannel.onopen = () => {
-    if (controlChannel?.readyState !== 'open') return;
+    if (!current(owner) || controlChannel?.readyState !== 'open') return;
     if (monitorState !== null) controlChannel.send(monitorState);
     if (inputProtection !== null) controlChannel.send(inputProtection);
   };
 
   conexion.onicecandidate = (evento) => {
-    if (evento.candidate === null) return;
+    if (!current(owner) || evento.candidate === null) return;
     enviar({
       type: 'ice',
       candidate: evento.candidate.candidate,
@@ -188,6 +229,7 @@ async function iniciar(orden: Extract<ToCapture, { type: 'start' }>): Promise<vo
   };
 
   conexion.onconnectionstatechange = () => {
+    if (!current(owner)) return;
     const estado = conexion.connectionState;
     if (estado === 'connected') {
       enviar({ type: 'state', state: 'connected', detail: '' });
@@ -200,7 +242,9 @@ async function iniciar(orden: Extract<ToCapture, { type: 'start' }>): Promise<vo
   };
 
   const oferta = await conexion.createOffer();
+  if (!current(owner)) return;
   await conexion.setLocalDescription(oferta);
+  if (!current(owner)) return;
 
   // se manda la descripcion LOCAL y no la oferta: setLocalDescription puede
   // reescribirla, y el main la va a firmar. Firmar un SDP distinto del que se
@@ -268,22 +312,28 @@ async function aplicarCalidad(): Promise<void> {
  * monitor pasaria de instantaneo a tardar segundos.
  */
 async function cambiarMonitor(orden: Extract<ToCapture, { type: 'switch-monitor' }>): Promise<void> {
-  if (pc === null || sender === null) return;
+  const owner = permit;
+  const target = sender;
+  if (pc === null || !target || !current(owner)) return;
 
   alturaFuente = orden.sourceHeight;
-  const nuevo = await capturar(false);
+  const nuevo = await capturar(false, owner);
+  if (!nuevo) return;
+  if (!current(owner)) { nuevo.getTracks().forEach(stopTrack); return; }
   const pista = nuevo.getVideoTracks()[0];
   if (pista === undefined) {
-    nuevo.getTracks().forEach((t) => t.stop());
+    nuevo.getTracks().forEach(stopTrack);
     throw new Error('el monitor nuevo no devolvio ninguna pista');
   }
 
   pista.contentHint = CONTENT_HINT;
-  await sender.replaceTrack(pista);
+  try { await target.replaceTrack(pista); }
+  catch (error) { nuevo.getTracks().forEach(stopTrack); throw error; }
+  if (!current(owner)) return;
 
   // las pistas viejas se paran DESPUES de sustituir: pararlas antes deja un
   // hueco de negro visible, y en Windows suelta la captura y vuelve a pedirla
-  stream?.getVideoTracks().forEach((t) => t.stop());
+  stream?.getVideoTracks().forEach(stopTrack);
   stream = nuevo;
 
   // la altura cambio, asi que el divisor de resolucion tambien
@@ -387,6 +437,9 @@ function arrancarEstadisticas(): void {
  * creeria que le siguen viendo la pantalla.
  */
 function parar(): void {
+  permit = null;
+  clearTimeout(expiryTimer);
+  expiryTimer = undefined;
   controlChannel = null;
   monitorState = null;
   inputProtection = null;
@@ -397,7 +450,7 @@ function parar(): void {
   }
 
   try {
-    stream?.getTracks().forEach((t) => t.stop());
+    ownedTracks.forEach(stopTrack);
   } finally {
     stream = null;
     sender = null;
@@ -410,16 +463,28 @@ function parar(): void {
 }
 
 async function manejar(orden: ToCapture): Promise<void> {
+  const owner = permit;
+  if (orden.type !== 'start' && orden.type !== 'stop' && !current(owner)) return;
   switch (orden.type) {
     case 'start':
       await iniciar(orden);
+      return;
+    case 'authorization':
+      if (owner && orden.sessionId === owner.sessionId && orden.deadline.monotonic > owner.deadline.monotonic) {
+        owner.deadline = orden.deadline;
+        arm(owner);
+      }
       return;
 
     case 'answer': {
       if (pc === null) return;
       const connection = pc;
       await connection.setRemoteDescription({ type: 'answer', sdp: orden.sdp });
-      for (const candidate of earlyIce.splice(0)) await connection.addIceCandidate(candidate);
+      if (!current(owner)) return;
+      for (const candidate of earlyIce.splice(0)) {
+        if (!current(owner)) return;
+        await connection.addIceCandidate(candidate);
+      }
       return;
     }
 
@@ -433,7 +498,7 @@ async function manejar(orden: ToCapture): Promise<void> {
 
     case 'switch-monitor':
       await cambiarMonitor(orden);
-      announceMonitors(orden);
+      if (current(owner)) announceMonitors(orden);
       return;
 
     case 'quality':
@@ -456,7 +521,10 @@ async function manejar(orden: ToCapture): Promise<void> {
 puente?.onCommand((mensaje) => {
   // el main ya valido lo que manda; aqui se envuelve en un catch porque una
   // promesa rechazada sin manejar en un renderer oculto no se ve en ningun sitio
-  void manejar(mensaje as ToCapture).catch((error: unknown) => {
+  const work = manejar(mensaje as ToCapture);
+  const owner = permit;
+  void work.catch((error: unknown) => {
+    if (!current(owner)) return;
     fallo('orden_fallida', error);
     enviar({ type: 'state', state: 'failed', detail: String(error).slice(0, 300) });
   });

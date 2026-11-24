@@ -52,6 +52,8 @@ export type SignalingListener = (message: SignalingMessage) => void;
  * forma de que un mensaje tardio de una sesion muerta llegue a otra.
  */
 export interface SignalingChannel {
+  /** Plazo autorizado ahora, incluso si aún no se ejecutó el temporizador de cierre. */
+  authorizationRemainingMs(): number;
   send(message: SignalingMessage): Promise<void>;
   subscribe(listener: SignalingListener): () => void;
   close(): Promise<void>;
@@ -133,6 +135,10 @@ class InMemoryChannel implements SignalingChannel {
 
   get closed(): boolean {
     return this.cerrado;
+  }
+
+  authorizationRemainingMs(): number {
+    return this.cerrado ? 0 : Infinity;
   }
 
   async send(message: SignalingMessage): Promise<void> {

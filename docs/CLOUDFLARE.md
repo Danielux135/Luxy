@@ -11,9 +11,17 @@ El gateway verifica la pareja y su estado en la base existente. El ticket
 caduca, tiene un solo uso y viaja en el subprotocolo de WebSocket sobre TLS.
 Al canjearlo para abrir el socket, el Worker vuelve a leer las dos identidades
 en una sola consulta. Sólo si el par y su rol siguen vigentes entrega a la sala
-una prueba interna de un uso. Una baja en la base impide aperturas nuevas;
-una sesión ya conectada pierde acceso al renovar o al vencer su permiso. El
-corte en el host libera la entrada y la captura sin esperar la renovación.
+una prueba interna de un uso. Una baja en la base impide aperturas nuevas.
+Cada permiso de una sesión abierta dura como máximo 45 s desde el inicio de
+la comprobación de los dos aparatos. La lectura de la base, el canje y la
+entrega del acuse consumen parte de ese tiempo. El transporte intenta renovar
+al 65 % del tiempo disponible. Sólo el acuse del permiso nuevo permite
+continuar. Con 45 s disponibles, el primer intento llega a los 29,25 s. Eso
+supone aproximadamente 123 solicitudes HTTP de renovación por hora y socket
+continuamente abierto, más las aperturas y los buzones que permanezcan en uso.
+El host corta localmente al vencer el permiso aunque se pierda el
+contacto con el gateway. Al actualizar, los permisos del formato anterior
+caducan y los aparatos deben obtener un ticket nuevo.
 Una apertura válida añade una consulta de cuatro campos de las dos filas y
 una llamada interna a la sala. El control no es una transacción entre la base
 y el WebSocket. Una baja concurrente después de la lectura puede coincidir con

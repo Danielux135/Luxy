@@ -131,6 +131,7 @@ describe('cortes y consentimiento del receptor atendido', () => {
     mock.backend.mockResolvedValue({ ok: true, backend: {} });
     mock.open.mockImplementation(async () => ({
       closed: false,
+      authorizationRemainingMs: () => Infinity,
       subscribe: () => () => {},
       send: async () => {},
       close: async () => {},

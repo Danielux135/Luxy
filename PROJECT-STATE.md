@@ -10,8 +10,11 @@ reinicio son objetivos de aceptación. Daniel aprobó D-118 para el acceso desat
 El host atendido registra el ciclo de sesión y la revocación en el PC. La
 entrada se pausa ante un escritorio protegido o una consulta incierta. En el
 ensayo de workerd, los tickets de un par revocado devolvieron 403 al abrir el
-socket y el otro par siguió operativo. Una sesión ya abierta con una baja sólo
-en el gateway se cortó unos 78 segundos después, en la renovación. En
+socket y el otro par siguió operativo. El límite aprobado sin renovación es de 60 s. La medición inicial de casi
+78 s incumplía D-118. La corrección usa permisos de 45 s y exige un acuse
+para ampliarlos. Con workerd local la revocación cortó a los 28,636 s y el
+peor corte por pérdida de renovación tardó 44,131 s. En Electron la pista
+sintética y su conexión WebRTC se cerraron a los 45,028 s. En
 LA-085 se comprueba físicamente el factor del controlador. Falta integrar el
 alta y las órdenes del administrador en el host y validar el servicio de arranque.
 

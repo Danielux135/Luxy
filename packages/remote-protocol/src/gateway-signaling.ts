@@ -30,6 +30,16 @@ const incoming = z.discriminatedUnion('op', [
 ]);
 const WAIT_MS = 10_000;
 type Timer = ReturnType<typeof setTimeout>;
+interface LocalTicket extends RealtimeTicket {
+  wallDeadline: number;
+  monotonicDeadline: number;
+}
+
+function remainingMs(ticket: LocalTicket): number {
+  return Math.max(0, Math.floor(Math.min(
+    ticket.wallDeadline - Date.now(), ticket.monotonicDeadline - performance.now(),
+  )));
+}
 
 export class GatewaySignalingTransport implements SignalingTransport {
   private readonly socketOrigin: string;
@@ -71,8 +81,18 @@ export class GatewaySignalingTransport implements SignalingTransport {
     role?: RealtimeTicket['role'],
     listener?: SignalingListener,
   ) {
-    const issue = async (): Promise<RealtimeTicket> => {
-      const t = realtimeTicketSchema.parse(await this.options.issueTicket(sessionId));
+    const issue = async (): Promise<LocalTicket> => {
+      const wallStart = Date.now(), monotonicStart = performance.now();
+      let timer: Timer | undefined;
+      let t: RealtimeTicket;
+      try {
+        const timeout = new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('el permiso no llegó a tiempo')), REALTIME_TICKET_TTL_MS);
+        });
+        t = realtimeTicketSchema.parse(await Promise.race([this.options.issueTicket(sessionId), timeout]));
+      } finally {
+        clearTimeout(timer);
+      }
       const remaining = t.expiresAt - Date.now();
       if (
         new URL(t.url).origin !== this.socketOrigin ||
@@ -86,7 +106,13 @@ export class GatewaySignalingTransport implements SignalingTransport {
       ) {
         throw new Error('permiso de canal incorrecto o caducado');
       }
-      return t;
+      // La red y los cambios del reloj civil nunca vuelven a iniciar el plazo.
+      const ticket = {
+        ...t, wallDeadline: Math.min(t.expiresAt, wallStart + REALTIME_TICKET_TTL_MS),
+        monotonicDeadline: Math.min(performance.now() + remaining, monotonicStart + REALTIME_TICKET_TTL_MS),
+      };
+      if (!remainingMs(ticket)) throw new Error('permiso de canal caducado');
+      return ticket;
     };
     const ticket = await issue();
     const create = this.options.openSocket ?? ((url, protocols) => new WebSocket(url, protocols));
@@ -106,12 +132,12 @@ class GatewayChannel implements SignalingChannel {
   closed = false;
   private refreshTimer?: Timer;
   private expiryTimer?: Timer;
-  private proposedExpiry: number | null = null;
+  private proposed: LocalTicket | null = null;
 
   constructor(
     private readonly socket: WebSocket,
-    private ticket: RealtimeTicket,
-    private readonly issue: () => Promise<RealtimeTicket>,
+    private ticket: LocalTicket,
+    private readonly issue: () => Promise<LocalTicket>,
     private readonly disconnected?: (sid: string | null) => void,
   ) {}
 
@@ -120,7 +146,7 @@ class GatewayChannel implements SignalingChannel {
       const timer = setTimeout(() => {
         this.finish();
         reject(new Error('el canal no responde'));
-      }, WAIT_MS);
+      }, Math.min(WAIT_MS, remainingMs(this.ticket)));
       const failed = () => {
         clearTimeout(timer);
         this.finish();
@@ -134,12 +160,12 @@ class GatewayChannel implements SignalingChannel {
         () => {
           if (this.closed) return;
           clearTimeout(timer);
-          if (this.socket.protocol !== REMOTE_SOCKET_PROTOCOL) {
+          if (this.socket.protocol !== REMOTE_SOCKET_PROTOCOL || !remainingMs(this.ticket)) {
             failed();
             return;
           }
           this.active = true;
-          this.schedule(this.ticket.expiresAt);
+          this.schedule();
           resolve();
         },
         { once: true },
@@ -147,11 +173,18 @@ class GatewayChannel implements SignalingChannel {
     });
   }
 
-  private schedule(expiresAt: number): void {
+  authorizationRemainingMs(): number {
+    if (this.closed || !this.active) return 0;
+    const remaining = remainingMs(this.ticket);
+    if (!remaining) this.finish();
+    return remaining;
+  }
+
+  private schedule(): void {
     clearTimeout(this.expiryTimer);
     clearTimeout(this.refreshTimer);
-    const remaining = expiresAt - Date.now();
-    this.expiryTimer = setTimeout(() => this.finish(), Math.max(0, remaining));
+    const remaining = remainingMs(this.ticket);
+    this.expiryTimer = setTimeout(() => this.finish(), remaining);
     this.refreshTimer = setTimeout(
       () => {
         void this.renew();
@@ -162,17 +195,19 @@ class GatewayChannel implements SignalingChannel {
 
   private async renew(): Promise<void> {
     try {
+      if (!this.authorizationRemainingMs()) return;
       const fresh = await this.issue();
-      if (this.closed) return;
+      if (!this.authorizationRemainingMs()) return;
       if (
         fresh.role !== this.ticket.role ||
         fresh.url !== this.ticket.url ||
+        fresh.token === this.ticket.token ||
         fresh.expiresAt <= this.ticket.expiresAt
       ) {
         this.finish();
         return;
       }
-      this.proposedExpiry = fresh.expiresAt;
+      this.proposed = fresh;
       this.socket.send(JSON.stringify({ op: 'refresh', token: fresh.token }));
     } catch {
       this.finish();
@@ -180,7 +215,7 @@ class GatewayChannel implements SignalingChannel {
   }
 
   private receive(raw: unknown): void {
-    if (this.closed) return;
+    if (!this.authorizationRemainingMs()) return;
     const parsed = incoming.safeParse(parseRemoteFrame(raw));
     if (!parsed.success) {
       this.finish();
@@ -190,13 +225,13 @@ class GatewayChannel implements SignalingChannel {
     if (frame.op === 'ack') {
       this.pending.get(frame.ref)?.finish(frame.ok);
     } else if (frame.op === 'refreshed') {
-      if (frame.expiresAt !== this.proposedExpiry) {
+      if (!this.proposed || frame.expiresAt !== this.proposed.expiresAt || !remainingMs(this.proposed)) {
         this.finish();
         return;
       }
-      this.proposedExpiry = null;
-      this.ticket = { ...this.ticket, expiresAt: frame.expiresAt };
-      this.schedule(frame.expiresAt);
+      this.ticket = this.proposed;
+      this.proposed = null;
+      this.schedule();
     } else {
       const sender = {
         self: this.ticket.peerDeviceId,
@@ -205,7 +240,7 @@ class GatewayChannel implements SignalingChannel {
         sessionId: this.ticket.sessionId,
       };
       const signal = allowedSignal(frame.message, sender);
-      if (!signal || Date.now() >= this.ticket.expiresAt) {
+      if (!signal) {
         this.finish();
         return;
       }
@@ -223,10 +258,8 @@ class GatewayChannel implements SignalingChannel {
 
   async send(message: SignalingMessage): Promise<void> {
     if (
-      this.closed ||
-      !this.active ||
+      !this.authorizationRemainingMs() ||
       this.pending.size >= 64 ||
-      Date.now() >= this.ticket.expiresAt ||
       !allowedSignal(message, this.ticket)
     )
       throw new Error('envio de senal no permitido');
@@ -252,6 +285,7 @@ class GatewayChannel implements SignalingChannel {
   private finish(notify = true): void {
     if (this.closed) return;
     this.closed = true;
+    this.proposed = null;
     clearTimeout(this.refreshTimer);
     clearTimeout(this.expiryTimer);
     this.listeners.clear();

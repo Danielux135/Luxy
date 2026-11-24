@@ -146,6 +146,13 @@ describe('los dos canales de datos', () => {
 });
 
 describe('ordenes del main al renderer', () => {
+  const deadline = { wall: 1000, monotonic: 1000 };
+  it('sólo el main puede comunicar ambos plazos absolutos a la captura', () => {
+    const message = { type: 'authorization', sessionId: 's', deadline };
+    expect(toCaptureSchema.safeParse(message).success).toBe(true);
+    expect(parseFromCapture(message).ok).toBe(false);
+    expect(toCaptureSchema.safeParse({ ...message, deadline: { wall: 1000 } }).success).toBe(false);
+  });
   it('sólo el main anuncia la protección, con un booleano y sin detalles adicionales', () => {
     for (const paused of [true, false]) {
       const notice = { type: 'input.protection', paused };
@@ -160,6 +167,7 @@ describe('ordenes del main al renderer', () => {
     const orden = toCaptureSchema.parse({
       type: 'start',
       sessionId: 'sesion-1',
+      deadline,
       sourceId: 'screen:0:0',
       monitorId: '116357464',
       sourceHeight: 1080,
@@ -176,6 +184,7 @@ describe('ordenes del main al renderer', () => {
     const orden = toCaptureSchema.parse({
       type: 'start',
       sessionId: 's',
+      deadline,
       sourceId: 'screen:0:0',
       monitorId: '1',
       sourceHeight: 1080,
@@ -189,6 +198,7 @@ describe('ordenes del main al renderer', () => {
     const orden = toCaptureSchema.parse({
       type: 'start',
       sessionId: 's',
+      deadline,
       sourceId: 'screen:0:0',
       monitorId: '1',
       sourceHeight: 1080,

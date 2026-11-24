@@ -5,7 +5,8 @@ import { MAX_SIGNALING_BYTES, signalingMessageSchema } from './signaling.js';
 
 const uuid = z.string().uuid();
 export const REMOTE_SOCKET_PROTOCOL = 'luxy-remote-v1';
-export const REALTIME_TICKET_TTL_MS = 120_000;
+export const REALTIME_TICKET_TTL_MS = 45_000;
+const SIGNAL_MAX_AGE_MS = 120_000;
 export const remoteTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 export const realtimeTicketRequestSchema = z
   .object({ peerDeviceId: uuid, sessionId: uuid.nullable() })
@@ -76,7 +77,7 @@ export function allowedSignal(raw: unknown, sender: RemoteEndpoint) {
   const parsed = signalingMessageSchema.strict().safeParse(raw);
   if (!parsed.success) return null;
   const msg = parsed.data;
-  if (msg.from !== sender.self || Math.abs(Date.now() - msg.ts) > REALTIME_TICKET_TTL_MS)
+  if (msg.from !== sender.self || Math.abs(Date.now() - msg.ts) > SIGNAL_MAX_AGE_MS)
     return null;
   if (sender.sessionId === null) {
     if (sender.role !== 'controller' || msg.kind !== 'session.request') return null;

@@ -16,7 +16,9 @@ Remote sobre el relevo anterior. Único escritor en main.
 | F8-REMOTE-001.5 | blocked | D-119 en espera de LA-080 y LA-084, según Daniel. |
 | F8-REMOTE-001.6 | blocked | D-118 aprobada. Barreras del modo usuario entregadas. La aceptación del factor físico queda en LA-085, la del host en LA-083 y LA-084. |
 | F8-REMOTE-001.6.1 | done | Barreras del host atendido, historial local, control de revocaciones, aviso de pausa y diagnóstico local del autenticador. |
+| F8-REMOTE-001.6.1.1 | done | Permiso de 45 s. Probados el borde de vencimiento, una renovación sin respuesta, la liberación de entrada y el cierre independiente de la pista en Electron antes de 60 s. |
 | F8-REMOTE-001.6.2 | blocked | Validar el factor fresco (LA-085). Quedan el alta explícita del administrador en el host, el buzón de órdenes y el corte o revocación de otro aparato con acuse del host. |
+| F8-REMOTE-001.6.2.1 | in_progress | Vincular un corte a su sesión y comprobar órdenes de corte y revocación con las dos firmas en un diagnóstico local sin efectos. |
 | F8-REMOTE-001.6.3 | blocked | Servicio propio para la consola bloqueada o recién arrancada. Requiere la autoridad de .6.2, autorización de instalación y aceptación en LA-083 y LA-084. |
 | F8-REMOTE-001.7 | planned | Internet y acceso sin aceptación en la misma sesión, por aparato y estado de Windows. |
 

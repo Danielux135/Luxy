@@ -1,4 +1,5 @@
 import {
+  REALTIME_TICKET_TTL_MS,
   realtimeTicketRequestSchema,
   realtimeTicketSchema,
   realtimeTopic,
@@ -38,6 +39,8 @@ function socketDenied() {
 }
 
 export async function handleSignalingTicket(request: Request, deps: RoomDeps): Promise<Response> {
+  // Incluye en la vigencia el tiempo empleado en comprobar ambos aparatos.
+  const authorizedAt = Date.now();
   return withDeviceAuth(async (_request, _deps, device) => {
     let raw: unknown;
     try {
@@ -63,12 +66,14 @@ export async function handleSignalingTicket(request: Request, deps: RoomDeps): P
       // /issue solo existe en el binding; ninguna ruta de red reenvía a ese método.
       const issued = await deps.signalRooms.get(id).fetch('https://room.internal/issue', {
         method: 'POST',
-        body: JSON.stringify(endpoint),
+        body: JSON.stringify({ ...endpoint, authorizedAt }),
       });
       if (!issued.ok) return unavailable();
       const data = await issued.json<{ token: string; expiresAt: number }>();
       const ticket = realtimeTicketSchema.safeParse({ ...endpoint, ...data, url: url.href });
-      return ticket.success ? reply(ticket.data, 200) : unavailable();
+      if (!ticket.success || ticket.data.expiresAt !== authorizedAt + REALTIME_TICKET_TTL_MS ||
+          ticket.data.expiresAt <= Date.now()) return unavailable();
+      return reply(ticket.data, 200);
     } catch {
       return unavailable();
     }

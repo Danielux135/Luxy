@@ -3,7 +3,7 @@
 // El host de usuario comprueba el escritorio activo y la elevación antes de cada
 // lote. Windows conserva las barreras de escritorio y de integridad al entregarlo.
 import type { Modifier, MouseButton, SpecialKey } from '@luxy/remote-protocol';
-import type { InputBackend } from './input-dispatcher.js';
+import { InputAuthorizationExpired, type InputBackend } from './input-dispatcher.js';
 import { canSendWindowsInput, WindowsInputPaused, type InputDesktopApi } from './windows-input-guard.js';
 import type { AbsolutePoint } from './monitors.js';
 import {
@@ -162,11 +162,12 @@ class KoffiInputBackend implements InputBackend {
     private readonly inputSize: number,
   ) {}
 
-  private enviar(plan: InputPlan[]): void {
+  private enviar(plan: InputPlan[], authorized?: () => boolean): void {
     if (plan.length === 0) return;
 
     if (!this.inputAvailable()) throw new WindowsInputPaused();
     const estructuras = plan.map(aEstructura);
+    if (authorized && !authorized()) throw new InputAuthorizationExpired();
     const aceptados = this.user32.SendInput(estructuras.length, estructuras, this.inputSize);
 
     // UIPI continúa aplicándose si el foco cambia después de la comprobación.
@@ -178,30 +179,30 @@ class KoffiInputBackend implements InputBackend {
     }
   }
 
-  moveTo(point: AbsolutePoint): void {
-    this.enviar(planMove(point));
+  moveTo(point: AbsolutePoint, authorized?: () => boolean): void {
+    this.enviar(planMove(point), authorized);
   }
 
-  mouseButton(button: MouseButton, action: 'down' | 'up', point: AbsolutePoint | null): void {
-    this.enviar(planButton(button, action, point));
+  mouseButton(button: MouseButton, action: 'down' | 'up', point: AbsolutePoint | null, authorized?: () => boolean): void {
+    this.enviar(planButton(button, action, point), authorized);
   }
 
-  scroll(point: AbsolutePoint, dx: number, dy: number): void {
-    this.enviar(planScroll(point, dx, dy));
+  scroll(point: AbsolutePoint, dx: number, dy: number, authorized?: () => boolean): void {
+    this.enviar(planScroll(point, dx, dy), authorized);
   }
 
-  keyDown(key: SpecialKey | Modifier): void {
-    this.enviar(planKey(key, 'down'));
+  keyDown(key: SpecialKey | Modifier, authorized?: () => boolean): void {
+    this.enviar(planKey(key, 'down'), authorized);
   }
 
-  keyUp(key: SpecialKey | Modifier): void {
-    this.enviar(planKey(key, 'up'));
+  keyUp(key: SpecialKey | Modifier, authorized?: () => boolean): void {
+    this.enviar(planKey(key, 'up'), authorized);
   }
 
-  typeText(text: string): void {
+  typeText(text: string, authorized?: () => boolean): void {
     // por lotes: SendInput es atomica y un texto largo en una sola llamada
     // bloquea la cola de entrada del sistema mientras dura
-    for (const lote of planText(text)) this.enviar(lote);
+    for (const lote of planText(text)) this.enviar(lote, authorized);
   }
 
   inputAvailable(): boolean {
