@@ -15,7 +15,7 @@ import { socketRedemptionSchema } from '../remote-signal-room.js';
 type RoomDeps = RemoteDeps & { signalRooms?: DurableObjectNamespace };
 type SignalingPeer = Pick<RemoteDeviceRow, 'id' | 'kind' | 'peer_device_id' | 'revoked_at'>;
 
-function activeRole(self?: SignalingPeer | null, peer?: SignalingPeer | null) {
+export function activeRole(self?: SignalingPeer | null, peer?: SignalingPeer | null) {
   if (!self || !peer || self.revoked_at !== null || peer.revoked_at !== null || self.id === peer.id) return null;
   if (self.kind === 'desktop' && self.peer_device_id === null && peer.peer_device_id === self.id) return 'host';
   if (peer.kind === 'desktop' && peer.peer_device_id === null && self.peer_device_id === peer.id) return 'controller';

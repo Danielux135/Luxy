@@ -35,6 +35,7 @@ export async function signedPost(
   deviceId: string,
   path: string,
   body: unknown,
+  beforeSend?: () => void,
 ): Promise<unknown> {
   const timestamp = Date.now();
   const nonce = crypto.randomUUID();
@@ -46,6 +47,7 @@ export async function signedPost(
   const signature = toBase64Url(
     await signWebCrypto(identity.privateKey, 'luxy.auth.challenge.v1', parts),
   );
+  beforeSend?.();
   return api(path, body, {
     'x-luxy-device': deviceId,
     'x-luxy-timestamp': String(timestamp),

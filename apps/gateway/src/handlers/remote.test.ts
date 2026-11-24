@@ -30,6 +30,8 @@ import {
 } from './remote.js';
 import { MemoriaRemota } from './remote-memoria.js';
 import { handleSignalingTicket, handleSignalingSocket } from './remote-signaling.js';
+import { handleEnrollmentMailbox } from './remote-enrollment.js';
+import { AdminEnrollment, createAdminEnrollmentOffer } from '@luxy/remote-crypto';
 
 
 let memoria: MemoriaRemota;
@@ -488,6 +490,127 @@ describe('revocacion', () => {
 
     expect(respuesta.status).toBe(403);
     expect(memoria.devices.get(deviceId)?.revoked_at).toBeNull();
+  });
+});
+
+describe('buzón de alta de un factor', () => {
+  const path = '/api/remote/enrollment/mailbox';
+  it('autentica, asigna los roles desde la relación vigente y aísla los dos pares', async () => {
+    const { hostId, deviceId } = await emparejar();
+    const issue = vi.fn(async () => Response.json({ ok: true }));
+    const scope = vi.fn((name: string) => name);
+    const boxes = {
+      idFromName: scope,
+      get: () => ({ fetch: issue }),
+    } as unknown as DurableObjectNamespace;
+    const handle = (r: Request) =>
+      handleEnrollmentMailbox(r, { ...deps, enrollmentMailboxes: boxes });
+    const read = { op: 'read', peerDeviceId: hostId };
+    const signed = await firmada('POST', path, movil, deviceId, read);
+    expect((await handle(signed.clone())).status).toBe(200);
+    expect((await handle(signed)).status).toBe(401);
+    const otherSide = await firmada('POST', path, pc, hostId, {
+      op: 'read',
+      peerDeviceId: deviceId,
+    });
+    expect((await handle(otherSide)).status).toBe(200);
+    expect(scope.mock.calls).toEqual([
+      [expect.stringContaining(hostId + ':' + deviceId)],
+      [expect.stringContaining(hostId + ':' + deviceId)],
+    ]);
+    const clear = { ...read, op: 'clear', id: crypto.randomUUID() };
+    expect((await handle(await firmada('POST', path, movil, deviceId, clear))).status).toBe(403);
+    expect(
+      (
+        await handle(
+          await firmada('POST', path, movil, deviceId, {
+            ...read,
+            peerDeviceId: crypto.randomUUID(),
+          }),
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (await handle(await firmada('POST', path, movil, deviceId, { ...read, role: 'host' })))
+        .status,
+    ).toBe(400);
+    const row = memoria.devices.get(hostId)!;
+    memoria.devices.set(hostId, { ...row, revoked_at: new Date().toISOString() });
+    expect((await handle(await firmada('POST', path, movil, deviceId, read))).status).toBe(403);
+    expect(issue).toHaveBeenCalledTimes(2);
+  });
+  it('acepta sólo el reto del host de este par y origen; el host no puede enviar la respuesta como controlador', async () => {
+    const { hostId, deviceId } = await emparejar();
+    const pins = {
+      hostId,
+      peerId: deviceId,
+      hostKey: toBase64Url(pc.publicKey),
+      peerKey: toBase64Url(movil.publicKey),
+      gatewayOrigin: BASE,
+      controllerOrigin: 'http://localhost:47831',
+    };
+    const challenge = new AdminEnrollment().issue(pins, pc.privateKey);
+    const { offer } = await createAdminEnrollmentOffer(challenge, pc.privateKey);
+    const box = {
+      idFromName: vi.fn(),
+      get: () => ({ fetch: vi.fn(async () => Response.json({ ok: true })) }),
+    } as unknown as DurableObjectNamespace;
+    const postHost = async (raw: object) =>
+      handleEnrollmentMailbox(
+        await firmada('POST', path, pc, hostId, { peerDeviceId: deviceId, ...raw }),
+        { ...deps, enrollmentMailboxes: box },
+      );
+    const { id, expiresAt } = challenge;
+    const publish = { op: 'publish', id, expiresAt, challenge: offer };
+    expect((await postHost(publish)).status).toBe(200);
+    for (const changes of [
+      { peerId: crypto.randomUUID() },
+      { hostId: crypto.randomUUID() },
+      { hostKey: toBase64Url(generateIdentity().publicKey) },
+      { gatewayOrigin: 'https://other.test' },
+    ]) {
+      expect(
+        (
+          await postHost({
+            ...publish,
+            challenge: { ...offer, challenge: { ...challenge, ...changes } },
+          })
+        ).status,
+      ).toBe(400);
+    }
+    expect((await postHost({ ...publish, expiresAt: expiresAt + 1 })).status).toBe(400);
+    const reply = {
+      version: 1,
+      id,
+      peerEphemeralKey: offer.hostEphemeralKey,
+      iv: toBase64Url(new Uint8Array(12)),
+      ciphertext: toBase64Url(new Uint8Array(20)),
+    };
+    expect((await postHost({ op: 'reply', id, reply })).status).toBe(403);
+    expect(
+      (
+        await handleEnrollmentMailbox(
+          await firmada('POST', path, movil, deviceId, {
+            peerDeviceId: hostId,
+            op: 'reply',
+            id,
+            reply: { ...reply, id: crypto.randomUUID() },
+          }),
+          { ...deps, enrollmentMailboxes: box },
+        )
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await handleEnrollmentMailbox(
+          await firmada('POST', path, pc, hostId, {
+            peerDeviceId: deviceId,
+            ...publish,
+          }),
+          deps,
+        )
+      ).status,
+    ).toBe(503);
   });
 });
 

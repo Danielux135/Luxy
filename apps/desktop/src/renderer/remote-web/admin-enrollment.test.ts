@@ -1,141 +1,6 @@
-import { readFileSync } from 'node:fs';
-import { p256 } from '@noble/curves/nist.js';
-import {
-  ADMIN_ENROLLMENT_ORIGIN,
-  AdminEnrollment,
-  generateIdentity,
-  toBase64Url,
-} from '@luxy/remote-crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { bindAdminEnrollment } from './admin-enrollment.js';
-
-type Click = () => Promise<void> | void;
-function node() {
-  return {
-    value: '',
-    textContent: '',
-    hidden: true,
-    disabled: false,
-    maxLength: 0,
-    addEventListener: () => {},
-    querySelector: () => ({ disabled: false }),
-    onclick: (() => {}) as Click,
-    oninput: () => {},
-    oncopy: (_event: { preventDefault: () => void }) => {},
-  };
-}
-
-async function fixture(bind = true) {
-  const host = generateIdentity();
-  const keys = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, [
-    'sign',
-    'verify',
-  ]);
-  const identity = {
-    privateKey: keys.privateKey,
-    publicKey: toBase64Url(new Uint8Array(await crypto.subtle.exportKey('raw', keys.publicKey))),
-  };
-  const pair = {
-    hostId: crypto.randomUUID(),
-    deviceId: crypto.randomUUID(),
-    name: 'Casa',
-    hostKey: toBase64Url(host.publicKey),
-  };
-  let paired = true;
-  const pins = {
-    hostId: pair.hostId,
-    peerId: pair.deviceId,
-    hostKey: pair.hostKey,
-    peerKey: identity.publicKey,
-    controllerOrigin: ADMIN_ENROLLMENT_ORIGIN,
-    gatewayOrigin: 'https://gateway.test',
-  };
-  const issuer = new AdminEnrollment();
-  const challenge = issuer.issue(pins, host.privateKey);
-  const factor = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, [
-    'sign',
-    'verify',
-  ]);
-  const spki = await crypto.subtle.exportKey('spki', factor.publicKey);
-  const rawId = crypto.getRandomValues(new Uint8Array(24)).buffer;
-  const registration = {
-    type: 'public-key',
-    rawId,
-    response: {
-      getPublicKey: () => spki,
-      getPublicKeyAlgorithm: () => -7,
-    },
-  };
-  const create = vi.fn(async (_opts: CredentialCreationOptions) => registration);
-  const get = vi.fn(async (options: CredentialRequestOptions) => {
-    const request = options.publicKey!;
-    const clientDataJSON = new TextEncoder().encode(
-      JSON.stringify({
-        type: 'webauthn.get',
-        challenge: toBase64Url(new Uint8Array(request.challenge as ArrayBuffer)),
-        origin: ADMIN_ENROLLMENT_ORIGIN,
-        crossOrigin: false,
-      }),
-    );
-    const authenticatorData = new Uint8Array(37);
-    authenticatorData.set(
-      new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(request.rpId))),
-    );
-    authenticatorData[32] = 5;
-    const data = new Uint8Array(69);
-    data.set(authenticatorData);
-    data.set(new Uint8Array(await crypto.subtle.digest('SHA-256', clientDataJSON)), 37);
-    const sig = await crypto.subtle.sign(
-      { name: 'ECDSA', hash: 'SHA-256' },
-      factor.privateKey,
-      data,
-    );
-    const signature = p256.Signature.fromBytes(new Uint8Array(sig), 'compact').toBytes('der');
-    return {
-      type: 'public-key',
-      rawId,
-      response: { clientDataJSON, authenticatorData, signature },
-    };
-  });
-  const nodes = new Map<string, ReturnType<typeof node>>();
-  function element(id: string) {
-    if (!nodes.has(id)) nodes.set(id, node());
-    return nodes.get(id)!;
-  }
-  vi.stubGlobal('navigator', { credentials: { create, get } });
-  vi.stubGlobal('window', { isSecureContext: true, addEventListener: vi.fn() });
-  vi.stubGlobal('location', new URL(ADMIN_ENROLLMENT_ORIGIN));
-  const fetch = vi.fn();
-  vi.stubGlobal('fetch', fetch);
-  if (bind)
-    bindAdminEnrollment(
-      <T extends HTMLElement>(id: string) => element(id) as unknown as T,
-      pins.gatewayOrigin,
-      identity,
-      () => (paired ? pair : null),
-    );
-  element('admin-challenge').value = JSON.stringify(challenge);
-  return {
-    get,
-    create,
-    element,
-    challenge,
-    host,
-    issuer,
-    pins,
-    pair,
-    rawId,
-    fetch,
-    registration,
-    identity,
-    unpair: () => {
-      paired = false;
-    },
-    start: () => element('admin-create').onclick(),
-    finish: () => element('admin-confirm').onclick(),
-    answer: () => element('admin-response').value,
-  };
-}
+import { generateIdentity, toBase64Url } from '@luxy/remote-crypto';
+import { fixture, openViewer } from './enrollment-test-fixture.js';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -180,24 +45,9 @@ describe('acreditación manual en el visor emparejado', () => {
 
   it('prepara e importa la respuesta desde los controles del visor real sin enviarla por red', async () => {
     const f = await fixture(false);
-    const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
-    const ids = new Set([...html.matchAll(/ id="([^"]+)"/g)].map((match) => match[1]));
-    vi.stubGlobal('document', {
-      getElementById: (id: string) => (ids.has(id) ? f.element(id) : null),
-      addEventListener: () => {},
-    });
-    vi.doMock('./store.js', async (original) => ({
-      ...(await original<Record<string, unknown>>()),
-      loadPairing: async () => f.pair,
-      viewerIdentity: async () => f.identity,
-    }));
     const fetch = vi.fn(async () => Response.json({ gateway: f.pins.gatewayOrigin }));
-    vi.stubGlobal('fetch', fetch);
     try {
-      await import('./main.js');
-      await vi.waitFor(() =>
-        expect(f.element('status').textContent).toContain('Equipo emparejado'),
-      );
+      await openViewer(f, fetch);
       await f.start();
       await f.finish();
       expect(await f.issuer.check(JSON.parse(f.answer()), () => f.pins)).toMatchObject({

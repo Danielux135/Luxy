@@ -29,6 +29,8 @@
 
 Estado: pendiente. Tarea `F8-REMOTE-001.6.2`. Responsable: Daniel. Usar el controlador emparejado desde `http://localhost:47831` y el host abierto. Requiere el emparejamiento con los equipos de LA-081 y haber observado el comportamiento del autenticador en LA-085. El PIN o la biometría sólo se introducen en el autenticador.
 
+Si se usa el gateway de LA-079, en el host elegir «Iniciar alta por gateway para» y «Publicar reto». En el visor pulsar «Recoger reto del host», «Crear credencial», «Verificar y firmar» y «Enviar respuesta cifrada al host». En la bandeja elegir «Recoger respuesta del gateway…». El guardado se confirma en el host. La alternativa manual se describe a continuación.
+
 1. En el PC de casa, bandeja de Luxy → «Acreditación para cortes y revocaciones» → «Iniciar alta para». Elegir el portátil emparejado y «Copiar reto».
 2. En el visor del portátil abrir «Preparar acreditación para cortes y revocaciones». Llevar allí el reto por un medio propio. Pulsar «Crear credencial», después «Verificar y firmar». Llevar la respuesta al portapapeles del host antes de dos minutos. En la bandeja elegir «Importar respuesta del portapapeles…».
 3. Cancelar la confirmación en el host y comprobar en «Consultar o retirar credencial» que no hay alta. Repetir desde un reto nuevo, esta vez con «Guardar credencial». Comprobar que el host la muestra tras reiniciar **la aplicación**, que el visor sigue requiriendo aceptación local para una sesión y que «Retirar credencial local» la elimina. Un factor de prueba puede dejar una credencial en el gestor del autenticador.
@@ -148,7 +150,7 @@ Estado: pendiente. Responsable: Daniel. Tarea: `F8-REMOTE-001`.
 
 Tras completar LA-078, en PowerShell 5.1 del equipo de administración abrir
 la carpeta `apps\gateway` del repositorio. Comparar `wrangler.toml` local con
-la sección `REMOTE_SIGNAL_ROOMS` y la migración SQLite de
+los bindings `REMOTE_SIGNAL_ROOMS` y `REMOTE_ENROLLMENT_MAILBOXES` y las dos migraciones de clase SQLite de
 `wrangler.toml.example`. Conservar los bindings y migraciones previos del
 proyecto. Confirmar en la cuenta que Workers sigue en Free. Sólo Daniel
 ejecuta `npx.cmd --no-install wrangler deploy`. Anotar la versión que muestra.
@@ -160,7 +162,7 @@ node.exe ..\..\scripts\check-remote-gateway.mjs $gatewayLuxy
 ```
 
 Devolver la versión desplegada y la línea de resultado con salud 200, configurado
-sí y ticket sin firma 400 (`malformed`). La prueba distingue una ruta ausente
+sí, dos bindings presentes y ticket y buzón sin firma 400 (`malformed`). La prueba distingue una ruta ausente
 y una configuración incompleta. La autorización positiva se comprueba en LA-081.
 Si falla, devolver el paso y el mensaje sin incluir la configuración privada.
 

@@ -88,7 +88,7 @@ vuelto a mostrar el PIN o la biometría en esa ocasión. LA-085 registra la
 interacción real. Hasta verificar esa propiedad, el diagnóstico no habilita
 el acceso desatendido ni la administración de otros aparatos.
 
-La ceremonia de alta para cortes requiere las claves emparejadas del host y del par y una clave distinta para el factor. El host comprueba la aserción para el RP `localhost`, el origen exacto `http://localhost:47831`, el reto de un uso, la firma y los bits de presencia y verificación. No se exige atestación del fabricante. La aceptación local posterior guarda el registro con la protección del sistema y revalida la identidad. Un cambio de clave o de origen obliga a revisar el alta. El registro sólo identifica un factor para corte y revocación.
+La ceremonia de alta para cortes requiere las claves emparejadas del host y del par y una clave distinta para el factor. El host comprueba la aserción para el RP `localhost`, el origen exacto `http://localhost:47831`, el reto de un uso, la firma y los bits de presencia y verificación. No se exige atestación del fabricante. La aceptación local posterior guarda el registro con la protección del sistema y revalida la identidad. Un cambio de clave o de origen obliga a revisar el alta. El registro sólo identifica un factor para corte y revocación. El gateway del alta ve identificadores de ambos aparatos, tiempos, nonces públicos, claves públicas emparejadas y efímeras y el tamaño del sobre. Guarda una oferta y una respuesta durante el plazo del reto. La respuesta del autenticador viaja cifrada mediante ECDH P-256, HKDF y AES-GCM. El gateway puede retrasarla, perderla u ocultarla, pero la aceptación depende de las dos firmas y la confirmación en la bandeja.
 
 ### 4. Teléfono perdido
 

@@ -106,15 +106,41 @@ export class AttendedReceiver {
           label: 'Comprobar aparatos con el gateway…',
           click: () => this.run(() => this.checkDirectory(client)),
         },
-        this.cutCredentials.item(known.map(peer => ({
-          id: peer.id, label: labels.get(peer.id) ?? peer.name, active: peers.some(p => p.id === peer.id),
-          pins: activeOnly => {
-            const origin = this.context?.origin;
-            if (generation !== this.generation || !origin || !self || !this.currentPeer(client, self, peer) || this.identity.publicKeyBase64() !== hostKey) return null;
-            if (activeOnly && (this.denied.has(this.denyKey(peer.id)) || this.identity.findDevice(peer.id)?.revokedAt !== null)) return null;
-            return { hostId: self, peerId: peer.id, hostKey, peerKey: peer.publicKey, gatewayOrigin: origin, controllerOrigin: ADMIN_ENROLLMENT_ORIGIN };
-          },
-        })), () => this.identity.privateKey(), action => this.run(action)),
+        this.cutCredentials.item(
+          known.map((peer) => ({
+            id: peer.id,
+            label: labels.get(peer.id) ?? peer.name,
+            active: peers.some((p) => p.id === peer.id),
+            pins: (activeOnly) => {
+              const origin = this.context?.origin;
+              if (
+                generation !== this.generation ||
+                !origin ||
+                !self ||
+                !this.currentPeer(client, self, peer) ||
+                this.identity.publicKeyBase64() !== hostKey
+              )
+                return null;
+              if (
+                activeOnly &&
+                (this.denied.has(this.denyKey(peer.id)) ||
+                  this.identity.findDevice(peer.id)?.revokedAt !== null)
+              )
+                return null;
+              return {
+                hostId: self,
+                peerId: peer.id,
+                hostKey,
+                peerKey: peer.publicKey,
+                gatewayOrigin: origin,
+                controllerOrigin: ADMIN_ENROLLMENT_ORIGIN,
+              };
+            },
+          })),
+          () => this.identity.privateKey(),
+          (action) => this.run(action),
+          client,
+        ),
       ]).popup();
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Remote no disponible';
@@ -556,6 +582,7 @@ export class AttendedReceiver {
 
   async stop(cause: AuditEndCause = 'user_ended_local'): Promise<void> {
     this.generation++;
+    this.cutCredentials.ceremony.cancel();
     this.pairing?.cancel();
     this.pairing = null;
     this.sessionId = null;

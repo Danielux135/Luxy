@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { bindAdminEnrollment } from './admin-enrollment.js';
+import { bindEnrollmentMailbox } from './enrollment-mailbox.js';
 import { api, claimInvitation, finishPairing, type Pending } from './gateway.js';
 import { bindInput } from './input.js';
 import { bindReceiptCheck } from './receipt.js';
@@ -49,6 +50,7 @@ async function run() {
   );
 
   bindAdminEnrollment(element, gateway, identity, () => pair);
+  const clearMailbox = bindEnrollmentMailbox(element, gateway, identity, () => pair);
 
   function render(target: Pairing | null) {
     element('enroll').hidden = !!target;
@@ -129,6 +131,7 @@ async function run() {
         )
       )
         return;
+      clearMailbox();
       await forgetPairing(gateway);
       location.reload();
     });

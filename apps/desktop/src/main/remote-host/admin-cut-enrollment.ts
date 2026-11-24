@@ -2,6 +2,7 @@ import {
   AdminEnrollment,
   sameAdminEnrollmentPins,
   type AdminCutGrant,
+  type AdminEnrollmentChallenge,
   type AdminEnrollmentPins,
 } from '@luxy/remote-crypto';
 import type { AdminCutStore } from './admin-cut-store.js';
@@ -28,6 +29,7 @@ export class HostCutEnrollment {
     private readonly store: AdminCutStore,
     private readonly now = Date.now,
     private readonly monotonic = () => performance.now(),
+    private readonly onClose?: (token: symbol) => void,
   ) {}
 
   private live(a: Attempt): boolean {
@@ -58,11 +60,16 @@ export class HostCutEnrollment {
     if (!this.attempt || (token !== undefined && this.attempt.token !== token)) return;
     clearTimeout(this.expiryTimer);
     this.expiryTimer = undefined;
+    const closed = this.attempt.token;
     this.attempt.verifier.cancel();
     this.attempt = null;
+    this.onClose?.(closed);
   }
 
-  begin(pins: AdminEnrollmentPins, signingKey: Uint8Array): { token: symbol; text: string } {
+  begin(
+    pins: AdminEnrollmentPins,
+    signingKey: Uint8Array,
+  ): { token: symbol; text: string; challenge: AdminEnrollmentChallenge } {
     if (this.current())
       throw new Error('Termina o cancela el reto pendiente antes de iniciar otro.');
     if (this.store.inspect(pins))
@@ -87,7 +94,7 @@ export class HostCutEnrollment {
     };
     this.expiryTimer = setTimeout(() => this.cancel(token), duration);
     this.expiryTimer.unref?.();
-    return { token, text: JSON.stringify(challenge) };
+    return { token, text: JSON.stringify(challenge), challenge };
   }
 
   async finish(

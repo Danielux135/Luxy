@@ -23,7 +23,9 @@ Remote sobre el relevo anterior. Único escritor en main.
 | F8-REMOTE-001.6.2.1 | done | Botón ligado a su sesión, historial del veto y de las liberaciones, y diagnóstico local de corte y revocación con dos firmas independientes. |
 | F8-REMOTE-001.6.2.2 | done | La bandeja conserva el comprobante firmado del corte desde el indicador. El visor lo coteja con el host, el par y su última sesión. |
 | F8-REMOTE-001.6.2.3 | done | El host y el visor emparejados tramitan y confirman un alta manual para corte y revocación. El host puede retirar esa credencial. Validación personal en LA-085 y LA-086. |
-| F8-REMOTE-001.6.2.4 | in_progress | Entregar por el gateway un reto de alta y su respuesta cifrada entre dos aparatos ya emparejados, con confirmación final en el host. |
+| F8-REMOTE-001.6.2.4 | done | El buzón entrega el reto público de alta y la respuesta cifrada, con recogida y confirmación en el host. Verificado en workerd local. |
+| F8-REMOTE-001.6.2.5 | in_progress | Ensayar una orden de corte o revocación contra el host atendido con claves y sesiones de prueba y comprobar su resultado firmado. |
+| F8-REMOTE-001.6.2.6 | in_progress | Transportar una petición previa de reto, poder cancelarla y reconocer únicamente la recepción firmada por el host. |
 | F8-REMOTE-001.6.3 | blocked | Servicio propio para la consola bloqueada o recién arrancada. Requiere la autoridad de .6.2, autorización de instalación y aceptación en LA-083 y LA-084. |
 | F8-REMOTE-001.7 | planned | Internet y acceso sin aceptación en la misma sesión, por aparato y estado de Windows. |
 

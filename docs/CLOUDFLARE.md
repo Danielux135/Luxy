@@ -32,6 +32,10 @@ Workers Free el binding `REMOTE_SIGNAL_ROOMS` usa una clase SQLite.
 Consultar el ejemplo de Wrangler y LA-079 antes de desplegar. La migración
 de clase Durable Object es distinta de la migración SQL del registro de pares.
 
+### Buzón de alta de una credencial de corte
+
+El POST firmado `/api/remote/enrollment/mailbox` usa `REMOTE_ENROLLMENT_MAILBOXES`, una clase SQLite separada. El Worker comprueba el par en el registro en cada petición. Cada buzón admite una oferta del host y una respuesta cifrada del controlador. Una respuesta repetida idéntica es idempotente y una diferente devuelve 409. La consulta deja de devolver la oferta a los dos minutos aunque se retrase la alarma. El host necesita su clave efímera y la confirmación de Daniel para completar el alta. Se conserva el plan Free. La sala de señalización y el buzón sólo se despliegan en LA-079. [Almacenamiento de Durable Objects](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/) · [Alarmas](https://developers.cloudflare.com/durable-objects/api/alarms/)
+
 ## 1. Preparar
 
 ```powershell

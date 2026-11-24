@@ -11,3 +11,4 @@ export * from './pairing-flow.js';
 export * from './web-signature.js';
 export * from './local-cut-receipt.js';
 export * from './admin-enrollment.js';
+export * from './admin-enrollment-box.js';

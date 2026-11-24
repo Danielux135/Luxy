@@ -18,6 +18,14 @@ class_name = "RemoteSignalRoom"
 tag = "remote-signal-room-v1"
 new_sqlite_classes = ["RemoteSignalRoom"]
 
+[[durable_objects.bindings]]
+name = "REMOTE_ENROLLMENT_MAILBOXES"
+class_name = "RemoteEnrollmentMailbox"
+
+[[migrations]]
+tag = "remote-enrollment-mailbox-v1"
+new_sqlite_classes = ["RemoteEnrollmentMailbox"]
+
 # no se sube codigo fuente innecesario al worker
 [build]
 command = ""

@@ -18,6 +18,8 @@ import {
 import { RemoteRepository } from './remote-repository.js';
 import { handleSignalingSocket, handleSignalingTicket } from './handlers/remote-signaling.js';
 export { RemoteSignalRoom } from './remote-signal-room.js';
+export { RemoteEnrollmentMailbox } from './remote-enrollment-mailbox.js';
+import { handleEnrollmentMailbox } from './handlers/remote-enrollment.js';
 import { VaultObjectStore } from './object-store.js';
 import {
   handleRegister,
@@ -68,7 +70,7 @@ import {
 } from './handlers/vault-sync-v2.js';
 import { VAULT_SYNC_V2_PATHS, redact } from '@luxy/shared';
 
-type Deps = ApiDeps & WebhookDeps & { signalRooms?: DurableObjectNamespace };
+type Deps = ApiDeps & WebhookDeps & { signalRooms?: DurableObjectNamespace; enrollmentMailboxes?: DurableObjectNamespace };
 
 /** host del proyecto de Supabase, para saber contra cual se hablo de verdad */
 function safeHost(url: string): string {
@@ -180,6 +182,7 @@ const router = new Router<Deps>()
   // reclamarlo.
   // -------------------------------------------------------------------------
   .post('/api/remote/pair/start', (request, deps) => handlePairStart(request, deps))
+  .post('/api/remote/enrollment/mailbox', (request, deps) => handleEnrollmentMailbox(request, deps))
   .post('/api/remote/signaling/ticket', (request, deps) =>
     handleSignalingTicket(request, deps),
   )
@@ -217,6 +220,7 @@ function buildDeps(env: Env, requestId: string): Deps {
     repo: new Repository(db),
     remote: new RemoteRepository(db),
     signalRooms: env.REMOTE_SIGNAL_ROOMS,
+    enrollmentMailboxes: env.REMOTE_ENROLLMENT_MAILBOXES,
     objects: new VaultObjectStore(config),
     telegram: new TelegramClient(config.TELEGRAM_BOT_TOKEN),
     logger,
@@ -234,6 +238,7 @@ export default {
         service: 'luxy-gateway',
         status: 'ok',
         configured,
+        remote: { signaling: Boolean(env.REMOTE_SIGNAL_ROOMS), enrollment: Boolean(env.REMOTE_ENROLLMENT_MAILBOXES) },
         time: new Date().toISOString(),
       });
     }

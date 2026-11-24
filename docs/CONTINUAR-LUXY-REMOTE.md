@@ -387,6 +387,7 @@ No otorga permisos ni cambia sesiones. LA-085 comprueba el factor de Daniel.
 Para administrar otra sesión en Luxy queda este recorrido:
 
 1. La bandeja del host ya emite un reto firmado para un par confirmado y el visor requiere una credencial de WebAuthn y una firma de su propia identidad. Daniel confirma de nuevo en la bandeja para guardar la credencial pública cifrada. Puede consultarla y retirarla allí. La ceremonia caduca a los dos minutos y sólo admite un canje. Las claves de LA-085 son del diagnóstico. LA-086 comprueba el recorrido real de alta y retirada.
+   El alta también dispone de un buzón por par en el gateway. En la bandeja se puede publicar el reto y en el visor recogerlo con un clic. La clave efímera de la oferta está firmada por el host. El visor cifra su respuesta y conserva el mismo sobre si necesita reintentar. El host la recoge, la descifra y pide confirmación. Un 200 al publicar sólo acredita recepción por el buzón. Una oferta caducada deja de estar disponible aunque se retrase la alarma de limpieza.
 2. El host emite un reto temporal de un solo uso ligado al PC, al administrador,
    al aparato afectado, a la operación y, para un corte, a la sesión concreta.
    Exige tanto la firma del par como el factor con verificación del usuario.

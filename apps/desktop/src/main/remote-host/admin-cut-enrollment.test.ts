@@ -13,6 +13,11 @@ import {
   ADMIN_ENROLLMENT_ORIGIN,
   ADMIN_ENROLLMENT_RESPONSE_CONTEXT,
   adminEnrollmentResponseParts,
+  sealAdminEnrollmentResponse,
+  createAdminEnrollmentOffer,
+  hashBody,
+  verifySignedRequest,
+  type AdminEnrollmentOffer,
   fingerprint,
   generateIdentity,
   sign,
@@ -23,6 +28,8 @@ import {
 } from '@luxy/remote-crypto';
 import { AdminCutStore } from './admin-cut-store.js';
 import { HostCutEnrollment } from './admin-cut-enrollment.js';
+import { HostCutMailbox } from './admin-cut-mailbox.js';
+import type { EnrollmentMailboxPacket } from '../remote-client.js';
 import { AttendedReceiver } from './attended-receiver.js';
 import { RemoteIdentityStore, remoteIdentityPath } from '../remote-identity.js';
 import { SessionHostSlot, type CaptureHostPort } from './session-host.js';
@@ -328,6 +335,160 @@ describe('alta local del par para corte y revocación', () => {
   });
 });
 
+describe('entrega opcional por buzón cifrado', () => {
+  function setupMailbox() {
+    const host = new HostCutEnrollment(
+      store,
+      () => wall,
+      () => mono,
+      (t) => box.dismiss(t),
+    );
+    const box = new HostCutMailbox(host);
+    const attempt = host.begin(pins, identity.privateKey());
+    const port = {
+      publishEnrollment: vi.fn(async (_peer: string, _offer: AdminEnrollmentOffer) => {}),
+      readEnrollment: vi.fn<() => Promise<EnrollmentMailboxPacket | null>>(),
+      clearEnrollment: vi.fn(async (_peer: string, _id: string) => {}),
+    };
+    const publish = () =>
+      box.publish(attempt.token, attempt.challenge, identity.privateKey(), port, () => pins);
+    const packet = async (uv = true) => {
+      const offer = port.publishEnrollment.mock.calls[0]![1];
+      return {
+        id: attempt.challenge.id,
+        expiresAt: attempt.challenge.expiresAt,
+        challenge: offer,
+        reply: await sealAdminEnrollmentResponse(offer, pins, response(attempt.challenge, uv)),
+      };
+    };
+    return { host, box, attempt, port, publish, packet };
+  }
+  it.each([
+    'id exterior',
+    'plazo exterior',
+    'otra oferta válida',
+    'reto manipulado',
+    'cifrado alterado',
+    'otro pin local',
+    'factor sin UV',
+    'confirmación rechazada',
+  ])('no registra una respuesta con %s', async (kind) => {
+    const { host, box, attempt, port, publish, packet } = setupMailbox();
+    expect(await publish()).toBe(true);
+    const wire = await packet(kind !== 'factor sin UV');
+    if (kind === 'id exterior') wire.id = randomUUID();
+    if (kind === 'plazo exterior') wire.expiresAt += 1;
+    if (kind === 'otra oferta válida')
+      wire.challenge = (
+        await createAdminEnrollmentOffer(attempt.challenge, identity.privateKey())
+      ).offer;
+    if (kind === 'reto manipulado')
+      wire.challenge = {
+        ...wire.challenge,
+        challenge: { ...wire.challenge.challenge, peerId: randomUUID() },
+      };
+    if (kind === 'cifrado alterado') {
+      const last = wire.reply.ciphertext[0];
+      wire.reply = {
+        ...wire.reply,
+        ciphertext: (last === 'A' ? 'B' : 'A') + wire.reply.ciphertext.slice(1),
+      };
+    }
+    port.readEnrollment.mockResolvedValue(wire);
+    const consent = vi.fn(async () => kind !== 'confirmación rechazada');
+    expect(
+      await box.collect(
+        attempt.token,
+        () => (kind === 'otro pin local' ? { ...pins, peerKey: pins.hostKey } : pins),
+        consent,
+      ),
+    ).toBe('invalid');
+    expect(consent).toHaveBeenCalledTimes(kind === 'confirmación rechazada' ? 1 : 0);
+    expect(port.readEnrollment).toHaveBeenCalledTimes(kind === 'otro pin local' ? 0 : 1);
+    expect(store.inspect(pins)).toBeNull();
+    host.cancel();
+    expect(port.clearEnrollment).toHaveBeenCalledWith(pins.peerId, attempt.challenge.id);
+  });
+  it('la publicación tardía se retira por su ID tras cancelar; no destruye el nuevo intento', async () => {
+    const { host, box, attempt, port, publish } = setupMailbox();
+    let release!: () => void;
+    port.publishEnrollment.mockImplementation(
+      () =>
+        new Promise<void>((ok) => {
+          release = ok;
+        }),
+    );
+    const delayed = publish();
+    await vi.waitFor(() => expect(port.publishEnrollment).toHaveBeenCalledOnce());
+    expect(box.ready(attempt.token)).toBe(false);
+    expect(await publish()).toBe(false);
+    host.cancel(attempt.token);
+    expect(box.owns(attempt.token)).toBe(false);
+    expect(port.clearEnrollment).toHaveBeenCalledTimes(1);
+    const newer = host.begin(pins, identity.privateKey());
+    release();
+    expect(await delayed).toBe(false);
+    expect(host.current()?.token).toBe(newer.token);
+    expect(port.clearEnrollment.mock.calls).toEqual([
+      [pins.peerId, attempt.challenge.id],
+      [pins.peerId, attempt.challenge.id],
+    ]);
+    host.cancel();
+  });
+  it('ignora una lectura tardía y una simultánea incluso si el borrado remoto falla', async () => {
+    const { host, box, attempt, port, publish, packet } = setupMailbox();
+    await publish();
+    const wire = await packet();
+    let release!: (p: EnrollmentMailboxPacket) => void;
+    port.readEnrollment.mockImplementation(
+      () =>
+        new Promise((ok) => {
+          release = ok;
+        }),
+    );
+    port.clearEnrollment.mockRejectedValue(Error('fuera de línea'));
+    const consent = vi.fn(async () => true);
+    const delayed = box.collect(attempt.token, () => pins, consent);
+    expect(await box.collect(attempt.token, () => pins, consent)).toBe('invalid');
+    expect(port.readEnrollment).toHaveBeenCalledOnce();
+    host.cancel();
+    release(wire);
+    expect(await delayed).toBe('invalid');
+    expect(consent).not.toHaveBeenCalled();
+    expect(store.inspect(pins)).toBeNull();
+  });
+  it('expira y descarta el sobre aunque el menú permanezca cerrado', async () => {
+    vi.useFakeTimers();
+    try {
+      const { host, box, attempt, port, publish } = setupMailbox();
+      await publish();
+      expect(box.ready(attempt.token)).toBe(true);
+      vi.advanceTimersByTime(120000);
+      expect(host.current()).toBeNull();
+      expect(box.owns(attempt.token)).toBe(false);
+      expect(port.clearEnrollment).toHaveBeenCalledOnce();
+      expect(port.readEnrollment).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('un fallo de lectura deja reintentar a petición del usuario; al fallar publicar no lo deja pendiente', async () => {
+    const { host, box, attempt, port, publish } = setupMailbox();
+    await publish();
+    port.readEnrollment.mockRejectedValueOnce(Error('sin red')).mockResolvedValueOnce(null);
+    const consent = vi.fn(async () => true);
+    await expect(box.collect(attempt.token, () => pins, consent)).rejects.toThrow('sin red');
+    expect(await box.collect(attempt.token, () => pins, consent)).toBe('waiting');
+    expect(consent).not.toHaveBeenCalled();
+    host.cancel();
+    const next = setupMailbox();
+    next.port.publishEnrollment.mockRejectedValueOnce(Error('sin red'));
+    await expect(next.publish()).rejects.toThrow('sin red');
+    expect(next.host.current()).toBeNull();
+    expect(next.box.owns(next.attempt.token)).toBe(false);
+  });
+});
+
 type Menu = { label: string; enabled?: boolean; click?: () => void; submenu?: Menu[] };
 const pick = (menu: Menu[], label: string) => {
   const item = menu.find((m) => m.label === label);
@@ -357,6 +518,101 @@ describe('alta real desde la bandeja con autenticador de prueba', () => {
     vi.stubGlobal('fetch', fetch);
     return { receiver, menu, report, stop, fetch, before };
   }
+  it('recorre la bandeja y el cliente firmado sin tocar el portapapeles ni el emparejamiento', async () => {
+    const { menu, report, fetch, stop, before } = setup();
+    electron.ask.mockResolvedValue({ response: 1 });
+    let packet: EnrollmentMailboxPacket | null = null;
+    const path = '/api/remote/enrollment/mailbox',
+      ops: string[] = [],
+      nonces = new Set<string>();
+    fetch.mockImplementation(async (url: string, init: RequestInit) => {
+      expect(url).toBe(gateway + path);
+      expect(init.method).toBe('POST');
+      expect(init.redirect).toBe('error');
+      const h = new Headers(init.headers),
+        raw = String(init.body),
+        body = JSON.parse(raw);
+      const signature = {
+        deviceId: h.get('x-luxy-device'),
+        nonce: h.get('x-luxy-nonce')!,
+        timestamp: Number(h.get('x-luxy-timestamp')),
+        signature: h.get('x-luxy-signature'),
+      };
+      expect(
+        verifySignedRequest({
+          headers: signature,
+          method: 'POST',
+          path,
+          bodyHash: await hashBody(raw),
+          publicKey: identity.publicKey(),
+          nonceSeen: nonces.has(signature.nonce),
+          revoked: false,
+        }),
+      ).toEqual({ ok: true, deviceId: pins.hostId });
+      nonces.add(signature.nonce);
+      ops.push(body.op);
+      expect(body.peerDeviceId).toBe(pins.peerId);
+      if (body.op === 'publish') {
+        expect(body.id).toBe(body.challenge.challenge.id);
+        expect(body.expiresAt).toBe(body.challenge.challenge.expiresAt);
+        packet = { id: body.id, expiresAt: body.expiresAt, challenge: body.challenge, reply: null };
+      }
+      if (body.op === 'read') return Response.json({ packet });
+      if (body.op === 'clear') {
+        expect(body.id).toBe(packet!.id);
+        packet = null;
+      }
+      return Response.json({ ok: true });
+    });
+    const start = () =>
+      pick(pick(menu(), 'Iniciar alta por gateway para').submenu!, 'Controlador').click!();
+    start();
+    await vi.waitFor(() =>
+      expect(report).toHaveBeenCalledWith(expect.stringContaining('Reto publicado')),
+    );
+    expect(ops).toEqual(['publish']);
+    expect(electron.copy).not.toHaveBeenCalled();
+    expect(pick(menu(), 'Importar respuesta del portapapeles…').enabled).toBe(false);
+    const collect = () => pick(menu(), 'Recoger respuesta del gateway…').click!();
+    collect();
+    await vi.waitFor(() =>
+      expect(report).toHaveBeenCalledWith(expect.stringContaining('Aún no hay respuesta')),
+    );
+    expect(ops).toEqual(['publish', 'read']);
+    expect(electron.ask).toHaveBeenCalledTimes(1);
+    const pending = packet as EnrollmentMailboxPacket | null;
+    if (!pending) throw Error('faltó el paquete');
+    const proof = response(pending.challenge.challenge);
+    pending.reply = await sealAdminEnrollmentResponse(pending.challenge, pins, proof);
+    expect(JSON.stringify(pending.reply)).not.toContain(proof.credentialId);
+    collect();
+    await vi.waitFor(() => expect(ops).toEqual(['publish', 'read', 'read', 'clear']));
+    expect(electron.ask).toHaveBeenCalledTimes(2);
+    expect(electron.paste).not.toHaveBeenCalled();
+    expect(electron.copy).not.toHaveBeenCalled();
+    expect(store.inspect(pins)?.grant.credentialId).toBe(proof.credentialId);
+    expect(readFileSync(remoteIdentityPath(directory, gateway))).toEqual(before);
+    expect(stop).not.toHaveBeenCalled();
+  });
+  it('al cerrar el host olvida el reto y envía el descarte sin esperar al gateway', async () => {
+    const { menu, receiver, fetch, report } = setup();
+    electron.ask.mockResolvedValue({ response: 1 });
+    const ops: string[] = [];
+    fetch.mockImplementation(async (_url: string, init: RequestInit) => {
+      const op = JSON.parse(String(init.body)).op;
+      ops.push(op);
+      if (op === 'clear') throw Error('sin red');
+      return Response.json({ ok: true });
+    });
+    pick(pick(menu(), 'Iniciar alta por gateway para').submenu!, 'Controlador').click!();
+    await vi.waitFor(() =>
+      expect(report).toHaveBeenCalledWith(expect.stringContaining('Reto publicado')),
+    );
+    await receiver.stop('host_shutdown');
+    expect(pick(menu(), 'Recoger respuesta del gateway…').enabled).toBe(false);
+    await vi.waitFor(() => expect(ops).toEqual(['publish', 'clear']));
+    expect(store.inspect(pins)).toBeNull();
+  });
   it('inicia, importa una vez, confirma, consulta y retira; no altera los permisos ni abre una conexión', async () => {
     const { menu, report, fetch, stop, before } = setup();
     electron.ask.mockResolvedValue({ response: 1 });

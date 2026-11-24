@@ -228,6 +228,48 @@ describe('peticiones firmadas', () => {
   });
 });
 
+describe('respuestas del buzón del alta', () => {
+  it.each([{ packet: null, extra: true }, { ok: true }, { packet: { id: 'incompleto' } }])(
+    'valida la forma del paquete firmado',
+    async (value) => {
+      const c = cliente(fetchFalso({ mailbox: value }));
+      c.adoptHostDeviceId('host-1');
+      await expect(c.readEnrollment('par')).rejects.toThrow();
+    },
+  );
+  it('rechaza un acuse falso al descartar', async () => {
+    const c = cliente(fetchFalso({ mailbox: { ok: false } }));
+    c.adoptHostDeviceId('host-1');
+    await expect(c.clearEnrollment('par', 'id')).rejects.toThrow();
+  });
+  it('limita los bytes reales aunque no haya cabecera de tamaño', async () => {
+    const raw = JSON.stringify({ packet: null }) + ' '.repeat(32 * 1024);
+    let cancelled = false;
+    const c = cliente(
+      async () =>
+        new Response(
+          new ReadableStream<Uint8Array>(
+            {
+              start(controller) {
+                controller.enqueue(new TextEncoder().encode(raw));
+              },
+              pull(controller) {
+                controller.close();
+              },
+              cancel() {
+                cancelled = true;
+              },
+            },
+            { highWaterMark: 0 },
+          ),
+        ),
+    );
+    c.adoptHostDeviceId('host-1');
+    await expect(c.readEnrollment('par')).rejects.toMatchObject({ code: 'bad_response' });
+    expect(cancelled).toBe(true);
+  });
+});
+
 describe('errores del gateway', () => {
   it('un error con codigo se propaga con su codigo', async () => {
     const c = cliente(

@@ -135,6 +135,20 @@ describe('arranque local y proxy de Luxy Remote', () => {
     expect(remote).not.toHaveBeenCalled();
   });
 
+  it('reenvía sólo el POST firmado a la ruta exacta del buzón de acreditación', async () => {
+    const { request, remote } = setup();
+    const endpoint = '/api/remote/enrollment/mailbox';
+    const headers = { host, origin: local, 'content-type': 'application/json', 'x-luxy-signature': 'firma' };
+    expect((await request(endpoint, 'GET', { host })).status).toBe(404);
+    expect((await request(endpoint + '/otro', 'POST', headers)).status).toBe(404);
+    expect((await request(endpoint, 'POST', { ...headers, origin: 'https://otro.test' })).status).toBe(403);
+    expect((await request(endpoint, 'POST', headers)).status).toBe(200);
+    expect(remote).toHaveBeenCalledOnce();
+    expect(remote).toHaveBeenCalledWith(gateway + endpoint, expect.objectContaining({
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-luxy-signature': 'firma' },
+    }));
+  });
+
   it('la lista de API restringe rutas y métodos y exige JSON', async () => {
     const { request, remote } = setup();
     expect(

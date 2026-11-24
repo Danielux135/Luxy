@@ -17,6 +17,9 @@ import {
   pairStartParts,
   pairConfirmParts,
   canonicalPublicKey,
+  adminEnrollmentOfferSchema,
+  adminEnrollmentEnvelopeSchema,
+  type AdminEnrollmentOffer,
 } from '@luxy/remote-crypto';
 import { DEVICE_KINDS, realtimeTicketSchema, type Capability, type DeviceKind } from '@luxy/remote-protocol';
 import type { RemoteIdentityStore } from './remote-identity.js';
@@ -70,6 +73,41 @@ const pairingStateSchema = z.object({
   claimantKind: z.enum(DEVICE_KINDS).nullable().default(null),
   deviceId: z.string().uuid().nullable(),
 });
+
+const enrollmentPath = '/api/remote/enrollment/mailbox';
+const enrollmentOk = z.object({ ok: z.literal(true) }).strict();
+const enrollmentPacket = z
+  .object({
+    id: z.string().uuid(),
+    expiresAt: z.number().int(),
+    challenge: adminEnrollmentOfferSchema,
+    reply: adminEnrollmentEnvelopeSchema.nullable(),
+  })
+  .strict();
+const enrollmentRead = z.object({ packet: enrollmentPacket.nullable() }).strict();
+export type EnrollmentMailboxPacket = z.infer<typeof enrollmentPacket>;
+
+async function readEnrollmentBody(response: Response): Promise<string> {
+  const reader = response.body?.getReader();
+  if (!reader) return '';
+  const chunks: Uint8Array[] = [];
+  let received = 0;
+  try {
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      received += chunk.value.byteLength;
+      if (received > 32 * 1024) {
+        void reader.cancel().catch(() => {});
+        throw new RemoteClientError('respuesta del buzón demasiado grande', 'bad_response');
+      }
+      chunks.push(chunk.value);
+    }
+    return Buffer.concat(chunks).toString('utf8');
+  } finally {
+    reader.releaseLock();
+  }
+}
 
 export class RemoteClient {
   private readonly fetchImpl: typeof fetch;
@@ -188,6 +226,30 @@ export class RemoteClient {
     return realtimeTicketSchema.parse(ticket);
   }
 
+  async publishEnrollment(peerDeviceId: string, offer: AdminEnrollmentOffer): Promise<void> {
+    const { id, expiresAt } = offer.challenge;
+    enrollmentOk.parse(
+      await this.callSigned('POST', enrollmentPath, {
+        peerDeviceId,
+        op: 'publish',
+        id,
+        expiresAt,
+        challenge: offer,
+      }),
+    );
+  }
+
+  async readEnrollment(peerDeviceId: string): Promise<EnrollmentMailboxPacket | null> {
+    const data = await this.callSigned('POST', enrollmentPath, { peerDeviceId, op: 'read' });
+    return enrollmentRead.parse(data).packet;
+  }
+
+  async clearEnrollment(peerDeviceId: string, id: string): Promise<void> {
+    enrollmentOk.parse(
+      await this.callSigned('POST', enrollmentPath, { peerDeviceId, op: 'clear', id }),
+    );
+  }
+
   async listDevices(): Promise<unknown> {
     return this.callSigned('GET', '/api/remote/devices', null);
   }
@@ -259,7 +321,8 @@ export class RemoteClient {
       ...(body === null ? {} : { body: JSON.stringify(body) }),
     });
 
-    const texto = await respuesta.text();
+    const texto =
+      path === enrollmentPath ? await readEnrollmentBody(respuesta) : await respuesta.text();
     let datos: unknown = null;
     if (texto.length > 0) {
       try {

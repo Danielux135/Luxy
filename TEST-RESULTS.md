@@ -1,5 +1,11 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-24 — F8-REMOTE-001.6.2.4 — transporte del alta por el gateway propio
+
+`npm run check` en la copia del índice del buzón. Vitest aprobó 285 archivos y 6.294 pruebas. Quedaron un archivo y 14 pruebas omitidos. Con el Worker completo en workerd y dos Durable Objects SQLite, se hicieron 24 peticiones firmadas contra un registro de pares simulado. Una de dos respuestas simultáneas obtuvo 200 y la otra 409. El reenvío idéntico obtuvo 200. El host descifró la respuesta, comprobó las dos firmas y rechazó un segundo canje. Cancelar hizo desaparecer la oferta. Al llegar a la caducidad ya no se pudo leer ni republicar. Un segundo par permaneció aislado y la revocación cortó las consultas del primero. No hubo tráfico externo.
+
+Chromium 150 de Electron 43.2.0 generó la respuesta en un contexto local seguro con una identidad WebCrypto y un autenticador sintético. El visor envió un sobre cifrado y el comprobador independiente lo abrió. Se probó el mismo cifrado con un productor OpenSSL. En pruebas enfocadas se detectaron 18 mutaciones de criptografía, 16 del host, 17 del visor y 16 de autorización y almacenamiento del gateway. Las comprobaciones del gateway desde PowerShell rechazaron seis configuraciones o respuestas incorrectas, incluido un binding ausente y una ruta de buzón que devolvía 404.
+
 ### 2026-11-24 — F8-REMOTE-001.6.2.3 — alta manual de credenciales de corte
 
 `npm run check` en la copia del índice del alta manual. Vitest aprobó 282 archivos y 6.234 pruebas, con un archivo y 14 pruebas omitidos. En las pruebas enfocadas pasaron 38 casos de la ceremonia criptográfica, 20 de alta en el host, 25 de su bandeja y 13 del visor. El host validó la respuesta emitida por el visor con dos claves de prueba independientes y rechazó el segundo canje. Se probaron cancelación, caducidad con reloj monótono, revalidación después del diálogo y retirada de la credencial. Las pruebas detectaron las 42 mutaciones (16 en la biblioteca, 12 en el host y 14 en el visor). LA-085 sigue siendo necesaria para observar si el autenticador pide PIN o biometría en cada intento. LA-086 comprueba el alta y la retirada en los equipos reales.

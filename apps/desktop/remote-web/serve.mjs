@@ -14,7 +14,7 @@ const localHosts = new Set([loopback + ':' + port, 'localhost:' + port]);
 const root = fileURLToPath(new URL('.', import.meta.url));
 const apiRoutes = {
   GET: [/^\/api\/remote\/pair\/\d{8}\/state$/],
-  POST: [/^\/api\/remote\/pair\/(claim|confirm)$/, /^\/api\/remote\/signaling\/ticket$/],
+  POST: [/^\/api\/remote\/pair\/(claim|confirm)$/, /^\/api\/remote\/signaling\/ticket$/, /^\/api\/remote\/enrollment\/mailbox$/],
 };
 
 export function gatewayOrigin(value) {

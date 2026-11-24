@@ -1,5 +1,14 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-24 — Codex — F8-REMOTE-001.6.2.5 y .6.2.6 — in_progress
+
+- Comprobar con dos pares que una orden administrativa autenticada corta exclusivamente su sesión objetivo, y que una revocación produce un veto persistente y un resultado firmado. Conectar por separado la solicitud previa de reto entre visor y bandeja. Se comprobará la pérdida de red y se distinguirá el acuse de lectura de una operación aplicada. El factor físico sigue pendiente de LA-085.
+
+### 2026-11-24 — Codex — F8-REMOTE-001.6.2.4 — done
+
+- Buzón propio de alta por par. Visor, bandeja y gateway tramitan oferta y respuesta con claves efímeras. La respuesta del factor sólo se descifra en el host. En el visor, un reintento tras pérdida del acuse envía el mismo sobre cifrado. El host exige confirmación local antes de guardar la credencial.
+- Se probaron el recorrido con dos Durable Objects en workerd, las firmas en Chromium y la interoperabilidad criptográfica con OpenSSL. Detectadas 67 mutaciones. Las acciones en los dos equipos están en LA-086 y la configuración del gateway en LA-079. La comprobación del gesto físico sigue en LA-085.
+
 ### 2026-11-24 — Codex — F8-REMOTE-001.6.2.3 — done
 
 - Alta manual de una credencial de corte mediante el visor emparejado y confirmación en la bandeja. Dos firmas, reto de un uso, máximo de dos minutos y comprobación del par al guardar. El host cifra el registro local y permite retirarlo. El alta conserva los permisos de acceso del par.

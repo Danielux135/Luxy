@@ -44,16 +44,23 @@
           <h1 id="hostname"></h1>
           <details>
             <summary>Preparar acreditación para cortes y revocaciones</summary>
-            <label for="admin-challenge">Pega el reto copiado en la bandeja del host.</label>
+            <button id="admin-read" type="button" class="secondary">Recoger reto del host</button>
+            <label for="admin-challenge">Reto del host. También puedes pegarlo desde su bandeja.</label>
             <textarea id="admin-challenge" rows="3" spellcheck="false" autocomplete="off"></textarea>
             <button id="admin-create" type="button" class="secondary">Crear credencial</button>
             <button id="admin-confirm" type="button" hidden>Verificar y firmar</button>
             <button id="admin-cancel" type="button" class="link" hidden>Cancelar preparación</button>
             <div id="admin-result" hidden>
-              <label for="admin-response">Respuesta para el host</label>
-              <textarea id="admin-response" rows="3" spellcheck="false" readonly></textarea>
+              <div id="admin-manual-output">
+                <label for="admin-response">Copia esta respuesta en la bandeja del host.</label>
+                <textarea id="admin-response" rows="3" spellcheck="false" readonly></textarea>
+              </div>
+              <button id="admin-send" type="button" class="secondary" hidden>
+                Enviar respuesta cifrada al host
+              </button>
             </div>
             <p id="admin-status" role="status"></p>
+            <p id="admin-mailbox-status" role="status"></p>
           </details>
           <label class="check"
             ><input id="control" type="checkbox" /> Solicitar ratón y teclado</label

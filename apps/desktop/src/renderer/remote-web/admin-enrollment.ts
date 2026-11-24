@@ -203,7 +203,7 @@ export function bindAdminEnrollment(
       registration = null;
       confirm.hidden = true;
       status.textContent =
-        'Copia la respuesta y pégala en «Acreditación para cortes y revocaciones» del host para confirmar el alta.';
+        'Respuesta preparada. El host debe verificarla y confirmar el alta.';
     } catch {
       if (active !== operation) return;
       reset();
