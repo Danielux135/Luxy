@@ -76,7 +76,11 @@ Diseño aprobado en D-118. Cuando el componente correspondiente esté disponible
 
 Estado: pendiente. Responsable: Daniel. Tarea: `F8-REMOTE-001`.
 
-Comprobar los aparatos disponibles, identificar navegador y red, y registrar WebRTC y controles. El relay forzado requiere decisión sobre el repetidor.
+Tras LA-078 y LA-079, usar Chrome en el Android y en el portátil con ambos equipos en la misma red que el host. Seguir «Prueba con Chrome de Android por USB» en `apps/desktop/remote-web/LEEME.txt`. El reenvío USB sirve la página del controlador; el Android debe alcanzar por su propia red el gateway y el host. Emparejar ese navegador como aparato nuevo y comparar las palabras.
+
+Probar primero sólo vista y luego control concedido por el host. En «Texto para el host» escribir `pingüino €` con el teclado virtual. Comprobar que sólo llega una copia al documento de prueba después de pulsar Enviar. Anotar modelo, versión del sistema y de Chrome, primer fotograma, control y resultado del texto. Al terminar, cerrar el visor y devolver la depuración USB a su estado anterior.
+
+La guía cubre la instalación de prueba para Chrome en Android. La validación en Safari del iPhone/iPad queda para cuando exista una distribución de confianza en ese aparato. La prueba forzada del repetidor espera D-119.
 
 ## LA-081 — probar dos Windows y dos monitores
 
@@ -91,7 +95,7 @@ En la bandeja de Luxy elegir «Luxy Remote» y «Emparejar un aparato…».
 En el portátil controlador, abrir PowerShell 5.1 en la carpeta de distribución
 `apps\desktop\out\remote-web`. Con Node ya disponible ejecutar
 `$gateway = Read-Host 'Origen HTTPS del gateway de Luxy'`, después
-`node.exe .\serve.mjs $gateway`. Abrir en Edge `http://127.0.0.1:47831`.
+`node.exe .\serve.mjs $gateway`. Para un emparejamiento nuevo, abrir en Edge `http://localhost:47831`. Si ya se emparejó en `http://127.0.0.1:47831`, ese perfil conserva su clave en esa dirección.
 Comparar las palabras en los dos equipos. No enviar invitaciones ni tickets
 en el acta. En la bandeja del host elegir «Recibir solicitudes de» y el par.
 Desde el visor pedir sólo vista y comprobar que no mueve el cursor; repetir

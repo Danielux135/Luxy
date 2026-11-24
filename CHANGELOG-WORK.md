@@ -1,5 +1,14 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-24 — Codex — F8-REMOTE-001.6.2.3 — in_progress
+
+- El diagnóstico de LA-085 mide la interacción del autenticador. Se puede integrar por separado el alta de un factor para corte o revocación. Se usarán la bandeja del host, el visor emparejado y la biblioteca de verificación compartida. Confirmación explícita en el host, caducidad y retirada del rol. La prueba con el aparato de Daniel sigue pendiente.
+
+### 2026-11-24 — Codex — F8-REMOTE-001.4.1.1 — done
+
+- El visor de control admite texto compuesto, teclado virtual y AltGr. La composición queda local hasta el envío, y pausa o cierre vacían el campo. Se documentó la prueba por USB con Android y el origen necesario en el controlador.
+- Pruebas de entrada y composición, ejecución del visor en Chromium y retirada aislada de 12 protecciones. F6 llevó el foco a Desconectar. Las 12 mutaciones fallaron y al restaurar el código todas las pruebas enfocadas pasaron. Queda la aceptación física de LA-081 y LA-082.
+
 ### 2026-11-24 — Codex — F8-REMOTE-001.3.1 — done
 
 - Archivos: migración 0010, comprobaciones de catálogos y órdenes de confirmación en `supabase/checks`, prueba estructural de permisos, comprobación del gateway para PowerShell, guía y acciones LA-078/079/081.

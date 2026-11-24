@@ -53,6 +53,13 @@
           <label for="monitor">Pantalla del host</label>
           <select id="monitor"></select>
         </section>
+        <form id="remote-text" hidden autocomplete="off">
+          <label for="remote-draft">Texto para el host</label>
+          <textarea id="remote-draft" rows="2" maxlength="4096" spellcheck="false"
+            autocomplete="off" autocorrect="off" autocapitalize="off" aria-describedby="text-help" disabled></textarea>
+          <p id="text-help">Escribe o pega el texto. Se enviará al host cuando pulses el botón.</p>
+          <button type="submit" disabled>Enviar texto al host</button>
+        </form>
         <p role="status" id="status">Abriendo la identidad local…</p>
       </aside>
       <section class="screen" aria-label="Pantalla remota">

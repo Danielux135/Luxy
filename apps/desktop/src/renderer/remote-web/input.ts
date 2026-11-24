@@ -25,10 +25,13 @@ export function picturePoint(x: number, y: number, box: Box, width: number, heig
 type KeyboardInput = Pick<
   KeyboardEvent,
   'key' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'metaKey' | 'isComposing'
->;
+> &
+  Partial<Pick<KeyboardEvent, 'getModifierState'>>;
 
 export function translateKey(event: KeyboardInput): ControlMessage | null {
   if (event.isComposing) return null;
+  if (!event.metaKey && event.getModifierState?.('AltGraph') && [...event.key].length === 1)
+    return { type: 'key.text', text: event.key };
   const name = event.key === ' ' ? 'space' : event.key.toLowerCase().replace(/^arrow/, '');
   const key = SPECIAL_KEYS.find((value) => value === name);
   if (key) {
@@ -45,7 +48,11 @@ export function translateKey(event: KeyboardInput): ControlMessage | null {
 
 const buttons: Partial<Record<number, MouseButton>> = { 0: 'left', 1: 'middle', 2: 'right' };
 
-export function bindInput(video: HTMLVideoElement, send: (message: ControlMessage) => boolean) {
+export function bindInput(
+  video: HTMLVideoElement,
+  send: (message: ControlMessage) => boolean,
+  focusLocal: () => void = () => video.blur(),
+) {
   const point = (event: MouseEvent) =>
     picturePoint(
       event.clientX,
@@ -103,7 +110,7 @@ export function bindInput(video: HTMLVideoElement, send: (message: ControlMessag
     // F6 devuelve siempre el foco a los controles locales.
     if (event.key === 'F6') {
       event.preventDefault();
-      video.blur();
+      focusLocal();
       return;
     }
     const message = translateKey(event);

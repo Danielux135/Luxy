@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { api, claimInvitation, finishPairing, type Pending } from './gateway.js';
 import { bindInput } from './input.js';
+import { bindTextComposer } from './text-composer.js';
 import { ViewerSession, type Monitors } from './session.js';
 import { forgetPairing, loadPairing, savePairing, viewerIdentity, type Pairing } from './store.js';
 
@@ -30,6 +31,14 @@ async function run() {
   let activeMonitor = '';
   let busy = false;
   let frames = 0;
+  const textForm = element<HTMLFormElement>('remote-text');
+  const textComposer = bindTextComposer(
+    textForm,
+    element<HTMLTextAreaElement>('remote-draft'),
+    textForm.querySelector('button')!,
+    text => session?.send({ type: 'key.text', text }) ?? false,
+    message => { status.textContent = message; },
+  );
 
   function render(target: Pairing | null) {
     element('enroll').hidden = !!target;
@@ -129,6 +138,9 @@ async function run() {
         status.textContent = message;
       },
       monitors: showMonitors,
+      textAvailable: available => {
+        if (session === current) textComposer(available);
+      },
       media: (stream) => {
         video.srcObject = stream;
         if (frames) video.cancelVideoFrameCallback(frames);
@@ -139,6 +151,7 @@ async function run() {
       ended: (message) => {
         if (session !== current) return;
         session = null;
+        textComposer(false);
         if (frames) video.cancelVideoFrameCallback(frames);
         frames = 0;
         video.srcObject = null;
@@ -159,7 +172,10 @@ async function run() {
     monitor.value = activeMonitor;
     session?.send({ type: 'monitor.select', monitorId: requested });
   };
-  bindInput(video, (message) => session?.send(message) ?? false);
+  bindInput(video, (message) => session?.send(message) ?? false, () => {
+    const local = session ? disconnect : pair ? connect : element<HTMLInputElement>('name');
+    local.focus();
+  });
   window.addEventListener('pagehide', () => session?.close('Visor cerrado.'));
   render(pair);
 }

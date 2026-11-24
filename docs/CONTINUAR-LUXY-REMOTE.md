@@ -402,6 +402,10 @@ Para administrar otra sesión en Luxy queda este recorrido:
    la respuesta. Las pruebas finales de aviso y corte en el escritorio bloqueado
    requieren la consola de Windows, según LA-083 y LA-084.
 
+### Entrada de texto en el visor atendido
+
+«Texto para el host» aparece con control concedido y canal disponible. La composición, el dictado o el pegado en ese campo permanecen en el controlador hasta pulsar Enviar. La pausa o el corte vacían el borrador. F6 lleva al botón Desconectar. El visor indica si entregó el texto al canal. La llegada a una aplicación de Windows se comprueba físicamente en LA-081 o LA-082. Para Chrome en Android la guía de distribución explica el reenvío USB al servidor local del portátil. El vídeo requiere además una ruta propia desde el Android hasta el host. [Documentación de Chrome](https://developer.chrome.com/docs/devtools/remote-debugging/local-server)
+
 ## 6. Acciones de Daniel
 
 Consultar LA-078 a LA-085 en LOCAL-ACTIONS.md antes de probar con infraestructura
@@ -409,17 +413,17 @@ o equipos reales. No aplicar SQL basándose en este documento.
 
 ## 7. Comandos del proyecto
 
-```bash
-npm run typecheck      # tsc -b
-npm run lint           # eslint
-npm test               # vitest run
-npm run build          # todos los workspaces
-npm run check          # los cuatro
+Desde la raíz del repositorio, en Windows PowerShell 5.1:
 
-npx vitest run <ruta>                      # un archivo
-npx vitest run <ruta> --reporter=basic     # cuenta de fallos legible
+```powershell
+npm.cmd run typecheck
+npm.cmd run lint
+npm.cmd test
+npm.cmd run build
+npm.cmd run check
 
-cd apps/desktop && npm run package         # instalador Windows
+npx.cmd --no-install vitest run ruta/del/archivo.test.ts
+npm.cmd run desktop:package                # instalador Windows
 ```
 
 ### Avisos prácticos del entorno (ya costaron tiempo una vez)
@@ -431,7 +435,7 @@ cd apps/desktop && npm run package         # instalador Windows
   puesta, `electron.exe` se comporta como Node puro y aborta con
   `Assertion failed: (isolate_data->snapshot_data()) != nullptr`. Para ejecutar
   Electron de verdad hay que **desactivarla**, no ponerla vacía:
-  `env -u ELECTRON_RUN_AS_NODE npx electron <script>`.
+  En PowerShell 5.1, `Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue` en la consola de prueba antes de lanzar Electron.
 - **koffi y los install scripts**: npm los bloquea en este repo
   (`npm warn allow-scripts`). No importa: koffi trae los binarios precompilados
   en la dependencia opcional `@koromix/koffi-win32-x64`, y carga igualmente.

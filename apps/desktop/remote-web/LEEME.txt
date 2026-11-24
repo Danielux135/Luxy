@@ -1,12 +1,12 @@
 Luxy Remote · Visor atendido para Windows
 
-En el repositorio de Luxy, ejecuta npm run desktop:build. Copia toda la carpeta
+En PowerShell 5.1, desde el repositorio de Luxy, ejecuta npm.cmd run desktop:build. Copia toda la carpeta
 apps/desktop/out/remote-web al ordenador desde el que vas a controlar el host.
 Utiliza una copia obtenida de la persona que administra la instalación.
 
 Abre una consola en esa carpeta. Con Node 20.19 o posterior, ejecuta
 
-  node serve.mjs https://gateway-de-luxy
+  node.exe .\serve.mjs https://gateway-de-luxy
 
 Sustituye el último argumento por el origen HTTPS real que configuraste en el
 host. También puedes usar la ruta completa de un node.exe portable. Abre el
@@ -31,7 +31,40 @@ El navegador recuerda la identidad en su perfil local.
 Solicita una sesión desde el visor. El host debe estar abierto, emparejado y
 aceptar la solicitud. Marca «Solicitar ratón y teclado» antes de conectarte si
 necesitas controlar la pantalla. Haz clic en la imagen para darle el foco y
-pulsa F6 para recuperarlo. Ambos equipos pueden terminar la sesión.
+pulsa F6 para ir al botón local «Desconectar». Ambos equipos pueden terminar la sesión.
+
+Con control autorizado aparece «Texto para el host». Toca ese campo para abrir
+el teclado del móvil o usa el IME, AltGr o el pegado local. Termina la composición
+y pulsa «Enviar texto al host». Sólo ese texto se transmite, una vez; el campo
+se vacía al enviarlo, al pausarse el control y al cerrar la sesión. El límite
+es 4096 unidades de texto UTF-16 por envío. El teclado dirigido al vídeo sigue
+funcionando en el ordenador y F6 permite salir de él.
+
+Prueba con Chrome de Android por USB (LA-082)
+
+1. Inicia el visor en el portátil como se indica arriba. En el Android de
+   prueba habilita las opciones para desarrolladores y la depuración USB.
+   Conéctalo por un cable USB de datos, abre Chrome y autoriza ese portátil
+   cuando Android lo pregunte.
+2. En Chrome del portátil, abre chrome://inspect/#devices y activa Discover
+   USB devices. Cuando aparezca tu Android, entra en Port forwarding, activa
+   el reenvío y añade puerto del dispositivo 47831 y destino localhost:47831.
+3. En Chrome del Android abre http://localhost:47831 y empareja ese navegador
+   como un controlador nuevo. El origen y el perfil pertenecen al Android.
+   El USB lleva la página y sus peticiones HTTP locales hasta el portátil.
+   El Android necesita por separado acceso al gateway y una ruta WebRTC al host
+   para ver vídeo o controlarlo. Empieza con los equipos en la misma red.
+4. Tras la prueba desactiva el reenvío y restaura la depuración USB a su estado
+   anterior. Registra navegador y versión, si hubo imagen y si el teclado
+   virtual envió exactamente el texto confirmado. Falta la validación física.
+
+Google documenta este procedimiento para Chrome de Android. La distribución
+estable para móviles y la prueba en Safari de iPhone/iPad siguen pendientes
+de un origen de distribución de confianza independiente del gateway.
+
+Documentación oficial de Chrome consultada el 24/11/2026:
+https://developer.chrome.com/docs/devtools/remote-debugging
+https://developer.chrome.com/docs/devtools/remote-debugging/local-server
 
 Esta versión intenta una conexión WebRTC directa, sin servidores ICE externos.
 El vídeo empieza cuando se establece una ruta entre los equipos. En redes con

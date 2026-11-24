@@ -1,5 +1,9 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-24 — F8-REMOTE-001.4.1.1 — entrada de texto del visor
+
+`npm run check` en la copia del índice del visor terminó con código 0. Pasaron 276 archivos y 6.117 pruebas, con un archivo y 14 pruebas omitidos. Se probaron por separado 12 mutaciones de entrada, cada una provocó un fallo y las 16 pruebas correspondientes pasaron tras restaurar el código. En Chromium 150 de Electron 43.2.0, el HTML y el código de producción mantuvieron el campo oculto en sólo vista, enviaron una sola composición y un solo AltGr, respetaron el foco local y borraron el borrador en pausa y cierre. El transporte de la prueba y los eventos de teclado eran sintéticos. La validación física sigue en LA-081 y LA-082.
+
 ### 2026-11-24 — F8-REMOTE-001.3.1 — preparación de la base Remote y del gateway
 
 `npm run check` terminó con código 0 en la copia del índice del cambio SQL. Vitest aprobó 275 archivos y omitió uno, con 6.114 pruebas aprobadas y 14 omitidas. Se retiraron por separado nueve permisos o restricciones de 0010 en copias locales. Los nueve provocaron un fallo de aserción y las 49 pruebas estructurales de migraciones pasaron otra vez al restaurarlos.

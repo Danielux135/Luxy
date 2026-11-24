@@ -20,6 +20,7 @@ import {
   channelForMessage,
   DATA_CHANNEL_LABEL,
   inputProtectionSchema,
+  MAX_CONTROL_BYTES,
   type DataChannelKind,
 } from '../../shared/capture-ipc.js';
 import { signedPost } from './gateway.js';
@@ -94,6 +95,7 @@ interface ViewerHooks {
   status: (status: string) => void;
   media: (stream: MediaStream) => void;
   monitors: (monitors: Monitors) => void;
+  textAvailable?: (available: boolean) => void;
   ended: (reason: string) => void;
 }
 
@@ -255,6 +257,7 @@ export class ViewerSession {
       if (!this.closed && track.kind === 'video') this.hooks.media(new MediaStream([track]));
     };
     peer.onconnectionstatechange = () => {
+      this.notifyTextAvailability();
       if (peer.connectionState === 'connected') {
         clearTimeout(this.timer);
         if (this.inputPaused) return;
@@ -286,6 +289,10 @@ export class ViewerSession {
         return;
       }
       this.channels.set(kind, channel);
+      if (kind === 'control') {
+        channel.onopen = () => this.notifyTextAvailability();
+        this.notifyTextAvailability();
+      }
       channel.onclose = () => this.close('Se ha cerrado un canal de la sesión.');
       if (kind === 'control')
         channel.onmessage = ({ data }) => {
@@ -296,6 +303,7 @@ export class ViewerSession {
             this.hooks.monitors(notice);
           } else if (this.granted.includes('control') && this.inputPaused !== notice.paused) {
             this.inputPaused = notice.paused;
+            this.notifyTextAvailability();
             this.hooks.status(notice.paused
               ? 'Windows ha pausado el control remoto del ratón y el teclado en el host.'
               : 'El control remoto del ratón y el teclado se ha reanudado.');
@@ -305,11 +313,18 @@ export class ViewerSession {
     return peer;
   }
 
+  private notifyTextAvailability(): void {
+    const available = !this.closed && !this.inputPaused && this.granted.includes('control') &&
+      this.peer?.connectionState === 'connected' && this.channels.get('control')?.readyState === 'open';
+    this.hooks.textAvailable?.(available);
+  }
+
   send(message: ControlMessage): boolean {
     if (
       this.closed ||
       this.peer?.connectionState !== 'connected' ||
-      !this.granted.includes(requiredCapability(message))
+      !this.granted.includes(requiredCapability(message)) ||
+      (message.type === 'key.text' && this.inputPaused)
     )
       return false;
     const kind = channelForMessage(message.type);
@@ -320,7 +335,11 @@ export class ViewerSession {
       return false;
     }
     try {
-      ch.send(JSON.stringify({ ...nextEnvelope(this.sid, this.counters[kind]), msg: message }));
+      const raw = JSON.stringify({ ...nextEnvelope(this.sid, this.counters[kind]), msg: message });
+      if (message.type === 'key.text' &&
+          (!message.text.length || message.text.length > 4096 || new TextEncoder().encode(raw).length > MAX_CONTROL_BYTES))
+        return false;
+      ch.send(raw);
       return true;
     } catch {
       this.close('No se pudo entregar la entrada.');
@@ -331,6 +350,7 @@ export class ViewerSession {
   close(reason: string, notify = true): void {
     if (this.closed) return;
     this.closed = true;
+    this.notifyTextAvailability();
     clearTimeout(this.timer);
     const ch = this.signal;
     this.signal = null;

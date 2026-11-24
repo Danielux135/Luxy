@@ -68,6 +68,7 @@ class TestPeer {
 }
 let identity: ViewerIdentity;
 const ended = vi.fn();
+const textAvailable = vi.fn();
 const status = vi.fn();
 let session: ViewerSession;
 beforeEach(async () => {
@@ -98,6 +99,7 @@ async function start(control: boolean) {
     status,
     media: vi.fn(),
     monitors: vi.fn(),
+    textAvailable,
     ended,
   });
   await session.start();
@@ -127,6 +129,9 @@ describe('negociación atendida del visor', () => {
     expect(fast.onmessage).toBeNull();
     const notify = (paused: unknown, extra = {}) =>
       reliable.onmessage?.({ data: JSON.stringify({ type: 'input.protection', paused, ...extra }) });
+    expect(textAvailable).toHaveBeenLastCalledWith(control);
+    expect(session.send({ type: 'key.text', text: 'antes' })).toBe(control);
+    expect(session.send({ type: 'key.text', text: '\u0000'.repeat(4096) })).toBe(false);
     status.mockClear();
     notify(false);
     notify('true');
@@ -134,6 +139,8 @@ describe('negociación atendida del visor', () => {
     notify(true, { type: 'inesperado' });
     expect(status).not.toHaveBeenCalled();
     notify(true);
+    expect(textAvailable).toHaveBeenLastCalledWith(false);
+    expect(session.send({ type: 'key.text', text: 'pausa' })).toBe(false);
     if (control) TestPeer.current?.onconnectionstatechange?.();
     notify(true);
     notify(false);
@@ -142,7 +149,9 @@ describe('negociación atendida del visor', () => {
       ['Windows ha pausado el control remoto del ratón y el teclado en el host.'],
       ['El control remoto del ratón y el teclado se ha reanudado.'],
     ] : []);
+    expect(textAvailable).toHaveBeenLastCalledWith(control);
     session.close('Fin de prueba');
+    expect(textAvailable).toHaveBeenLastCalledWith(false);
     status.mockClear();
     notify(true);
     expect(status).not.toHaveBeenCalled();

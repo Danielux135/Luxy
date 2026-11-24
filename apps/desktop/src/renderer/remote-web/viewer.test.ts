@@ -56,6 +56,34 @@ describe('visor web atendido', () => {
       modifiers: ['ctrl'],
     });
     expect(translateKey({ ...keys, key: 'c', ctrlKey: true })).toBeNull();
+    expect(
+      translateKey({
+        ...keys,
+        key: '@',
+        ctrlKey: true,
+        altKey: true,
+        getModifierState: (key) => key === 'AltGraph',
+      }),
+    ).toEqual({ type: 'key.text', text: '@' });
+    expect(
+      translateKey({
+        ...keys,
+        key: '@',
+        ctrlKey: true,
+        altKey: true,
+        getModifierState: () => false,
+      }),
+    ).toBeNull();
+    expect(
+      translateKey({
+        ...keys,
+        key: '€',
+        ctrlKey: true,
+        altKey: true,
+        metaKey: true,
+        getModifierState: () => true,
+      }),
+    ).toBeNull();
     expect(translateKey({ ...keys, key: 'a', isComposing: true })).toBeNull();
   });
 });

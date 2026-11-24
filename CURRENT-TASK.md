@@ -13,7 +13,7 @@ Remote sobre el relevo anterior. Único escritor en main.
 | F8-REMOTE-001.3.1 | done | Migración 0010 preparada, comprobaciones de LA-078 y prueba de la ruta de LA-079 en el Worker local. |
 | F8-REMOTE-001.4 | blocked | Implementación comprobada en el portátil. Falta aceptación en el PC de casa por LA-078, LA-079 y LA-081. |
 | F8-REMOTE-001.4.1 | done | Entrega local del visor y del host atendido. |
-| F8-REMOTE-001.4.1.1 | in_progress | Probar la entrada de texto por composición y teclado táctil en el visor atendido. |
+| F8-REMOTE-001.4.1.1 | done | Texto confirmado, AltGr y composición comprobados en Chromium. El teclado físico de los aparatos se comprueba en LA-081 y LA-082. |
 | F8-REMOTE-001.4.2 | blocked | Aceptación entre los dos Windows en LA-081 y registro de monitores, entrada y corte. |
 | F8-REMOTE-001.5 | blocked | D-119 en espera de LA-080 y LA-084, según Daniel. |
 | F8-REMOTE-001.6 | blocked | D-118 aprobada. Barreras del modo usuario entregadas. La aceptación del factor físico queda en LA-085, la del host en LA-083 y LA-084. |
@@ -22,6 +22,7 @@ Remote sobre el relevo anterior. Único escritor en main.
 | F8-REMOTE-001.6.2 | blocked | Validar el factor fresco (LA-085). Quedan el alta explícita del administrador en el host, el buzón de órdenes y el corte o revocación de otro aparato con acuse del host. |
 | F8-REMOTE-001.6.2.1 | done | Botón ligado a su sesión, historial del veto y de las liberaciones, y diagnóstico local de corte y revocación con dos firmas independientes. |
 | F8-REMOTE-001.6.2.2 | in_progress | Acreditar el resultado del corte con la identidad del host y comprobarlo con la clave emparejada. |
+| F8-REMOTE-001.6.2.3 | in_progress | Alta local de un segundo factor por par para cortar o revocar, con confirmación del host y sin conceder acceso remoto. |
 | F8-REMOTE-001.6.3 | blocked | Servicio propio para la consola bloqueada o recién arrancada. Requiere la autoridad de .6.2, autorización de instalación y aceptación en LA-083 y LA-084. |
 | F8-REMOTE-001.7 | planned | Internet y acceso sin aceptación en la misma sesión, por aparato y estado de Windows. |
 
