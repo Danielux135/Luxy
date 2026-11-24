@@ -1,5 +1,11 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-24 — F8-REMOTE-001.6.2.5 — efecto y recibo de una orden administrativa en el host atendido
+
+`npm run check` en la copia del índice aprobó 287 archivos y 6.338 pruebas, con un archivo y 14 pruebas omitidos. `npm.cmd run test:remote-admin` usa el host de sesión, la identidad, el registro y las firmas del producto, con pares, factor, red y entrada de prueba aislados. La comprobación retiró el permiso tras verificar las dos firmas y dejó expirar el reto justo antes del efecto. El corte válido de A liberó su entrada y cerró su captura manteniendo B activa. Al perderse la confirmación de revocación del gateway, el recibo distinguió el veto local de la respuesta pendiente. Se reintentó con un reto nuevo y se revocó también un aparato con sesión activa. El recibo se cotejó con el pin del host, el actor, el destino y la sesión.
+
+Las pruebas detectaron 23 mutaciones de biblioteca, 13 en los recorridos del host y 10 al contrastar el ensayo de integración. Hay protecciones compartidas entre las dos últimas tandas. El ensayo final se restauró y pasó. La verificación del gesto físico y la administración desde otra máquina no se ejecutaron en esta prueba.
+
 ### 2026-11-24 — F8-REMOTE-001.6.2.4 — transporte del alta por el gateway propio
 
 `npm run check` en la copia del índice del buzón. Vitest aprobó 285 archivos y 6.294 pruebas. Quedaron un archivo y 14 pruebas omitidos. Con el Worker completo en workerd y dos Durable Objects SQLite, se hicieron 24 peticiones firmadas contra un registro de pares simulado. Una de dos respuestas simultáneas obtuvo 200 y la otra 409. El reenvío idéntico obtuvo 200. El host descifró la respuesta, comprobó las dos firmas y rechazó un segundo canje. Cancelar hizo desaparecer la oferta. Al llegar a la caducidad ya no se pudo leer ni republicar. Un segundo par permaneció aislado y la revocación cortó las consultas del primero. No hubo tráfico externo.

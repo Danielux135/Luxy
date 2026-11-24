@@ -1,6 +1,7 @@
 import { z } from 'zod';
-import { canonicalPublicKey, fromBase64Url, sign, toBase64Url, verify } from './identity.js';
-import { requireLocalDiagnosticOrigin, verifyDiagnosticFactor } from './webauthn-diagnostic.js';
+import { canonicalPublicKey, sign, toBase64Url } from './identity.js';
+import { requireLocalDiagnosticOrigin } from './webauthn-diagnostic.js';
+import { AdminAttemptSlot, verifyAdministrativeProof } from './admin-attempt.js';
 
 const id = z.string().uuid().toLowerCase();
 const scope = { host: id, admin: id, target: id };
@@ -29,8 +30,6 @@ type Challenge = { id: string; challenge: string };
 interface Attempt extends Challenge {
   intent: DiagnosticAdminIntent;
   grant: DiagnosticAdminGrant;
-  wallDeadline: number;
-  monotonicDeadline: number;
 }
 const proofSchema = z
   .object({ pairSignature: z.string().regex(/^[A-Za-z0-9_-]{86}$/), assertion: z.unknown() })
@@ -64,15 +63,15 @@ export function signDiagnosticIntent(
 
 /** Diagnóstico sin efectos. La resolución de autoridad se inyecta desde el anfitrión de prueba. */
 export class AdminIntentDiagnostic {
-  private pending: Attempt | null = null;
-  private generation = 0;
+  private readonly attempts: AdminAttemptSlot<Attempt>;
   constructor(
     private readonly origin: string,
     private readonly lookup: Lookup,
     private readonly wallNow = Date.now,
-    private readonly monotonicNow = () => performance.now(),
+    monotonicNow = () => performance.now(),
   ) {
     requireLocalDiagnosticOrigin(origin);
+    this.attempts = new AdminAttemptSlot(this.wallNow, monotonicNow);
   }
 
   private grantFor(intent: DiagnosticAdminIntent): DiagnosticAdminGrant | null {
@@ -95,8 +94,7 @@ export class AdminIntentDiagnostic {
   }
 
   issue(raw: unknown): Challenge {
-    this.pending = null;
-    this.generation++;
+    this.attempts.cancel();
     const intent = intentSchema.parse(raw),
       grant = this.grantFor(intent);
     if (!grant) throw new Error('La autoridad local de prueba no permite esta intención.');
@@ -104,18 +102,8 @@ export class AdminIntentDiagnostic {
       id: crypto.randomUUID(),
       challenge: toBase64Url(crypto.getRandomValues(new Uint8Array(32))),
     };
-    this.pending = {
-      ...challenge,
-      intent,
-      grant,
-      wallDeadline: this.wallNow() + ttl,
-      monotonicDeadline: this.monotonicNow() + ttl,
-    };
+    this.attempts.issue(challenge.id, { ...challenge, intent, grant }, this.wallNow(), ttl);
     return challenge;
-  }
-
-  private live(attempt: Attempt): boolean {
-    return this.wallNow() < attempt.wallDeadline && this.monotonicNow() < attempt.monotonicDeadline;
   }
 
   private stillAuthorized(attempt: Attempt): boolean {
@@ -132,40 +120,26 @@ export class AdminIntentDiagnostic {
   }
 
   async check(attemptId: string, rawIntent: unknown, rawProof: unknown): Promise<boolean> {
-    const attempt = this.pending;
-    if (!attempt || attempt.id !== attemptId) return false;
-    this.pending = null;
-    const generation = this.generation;
+    const entry = this.attempts.take(attemptId);
+    if (!entry) return false;
+    const attempt = entry.value;
     const intent = intentSchema.safeParse(rawIntent),
       proof = proofSchema.safeParse(rawProof);
     if (!intent.success || !proof.success || binding(intent.data) !== binding(attempt.intent))
       return false;
     try {
-      if (!this.live(attempt) || !this.stillAuthorized(attempt)) return false;
-      const signature = fromBase64Url(proof.data.pairSignature);
-      if (
-        toBase64Url(signature) !== proof.data.pairSignature ||
-        !verify(
-          fromBase64Url(attempt.grant.pairKey),
-          context,
-          [attempt.id, attempt.challenge, binding(attempt.intent)],
-          signature,
-        )
-      )
-        return false;
-      const verified = await verifyDiagnosticFactor(
+      if (!entry.live() || !this.stillAuthorized(attempt)) return false;
+      const verified = await verifyAdministrativeProof(
+        context,
+        [attempt.id, attempt.challenge, binding(attempt.intent)],
+        attempt.grant.pairKey,
+        proof.data.pairSignature,
         this.origin,
         attempt.challenge,
         attempt.grant,
         proof.data.assertion,
-        attempt.grant.pairKey,
       );
-      return (
-        verified &&
-        this.stillAuthorized(attempt) &&
-        generation === this.generation &&
-        this.live(attempt)
-      );
+      return verified && entry.live() && this.stillAuthorized(attempt);
     } catch {
       return false;
     }

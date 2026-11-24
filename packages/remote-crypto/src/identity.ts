@@ -115,6 +115,9 @@ export const SIGNING_CONTEXTS = [
   'luxy.admin.enroll.host.v1',
   'luxy.admin.enroll.peer.v1',
   'luxy.admin.enroll.transport.v1',
+  'luxy.admin.order.host.v1',
+  'luxy.admin.order.peer.v1',
+  'luxy.admin.order.receipt.v1',
 ] as const;
 export type SigningContext = (typeof SIGNING_CONTEXTS)[number];
 

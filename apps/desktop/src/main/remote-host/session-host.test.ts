@@ -240,6 +240,58 @@ async function settle(): Promise<void> {
   await Promise.resolve();
 }
 
+describe('corte por par y sesión exactos', () => {
+  it('rechaza otro par, otra sesión y otra orden sobre el cierre ya iniciado', async () => {
+    const h = await harness();
+    const slot = new SessionHostSlot();
+    slot.adopt(h.host);
+    await activate(h);
+    expect(slot.cutExact(HOST_ID, SESSION_ID, 'user_ended_local')).toBeNull();
+    expect(slot.cutExact(MOBILE_ID, HOST_ID, 'user_ended_local')).toBeNull();
+    expect(h.order).toEqual([]);
+    const closing = slot.cutExact(MOBILE_ID, SESSION_ID, 'user_ended_local');
+    expect(closing).not.toBeNull();
+    expect(slot.activeIdFor(MOBILE_ID)).toBeNull();
+    expect(slot.cutExact(MOBILE_ID, SESSION_ID, 'user_ended_local')).toBeNull();
+    expect(await closing).toEqual({ input: 'clear', capture: 'closed' });
+    expect(h.host.snapshot()?.endCause).toBe('user_ended_local');
+    expect(h.order).toEqual(['release', 'dispose']);
+  });
+  it('devuelve el estado observado de entrada y captura aunque el transporte del visor no cierre', async () => {
+    const h = await harness();
+    const slot = new SessionHostSlot();
+    slot.adopt(h.host);
+    let release!: () => void;
+    const network = new Promise<void>((ok) => {
+      release = ok;
+    });
+    const blocked = vi.fn(() => network);
+    const open = h.transport.open.bind(h.transport);
+    vi.spyOn(h.transport, 'open').mockImplementation(async (sid, self) => {
+      const ch = await open(sid, self);
+      const send = ch.send.bind(ch);
+      vi.spyOn(ch, 'send').mockImplementation((msg) =>
+        msg.kind === 'session.end' ? blocked() : send(msg),
+      );
+      return ch;
+    });
+    await activate(h);
+    vi.spyOn(h.dispatcher, 'pressedCount').mockReturnValue(1);
+    vi.spyOn(h.capture, 'dispose').mockRejectedValue(new Error('captura ocupada'));
+    try {
+      expect(await slot.cutExact(MOBILE_ID, SESSION_ID, 'device_revoked')).toEqual({
+        input: 'pending',
+        capture: 'unknown',
+      });
+      expect(blocked).toHaveBeenCalledOnce();
+      expect(h.host.isReleased()).toBe(false);
+      expect(h.host.snapshot()?.endCause).toBe('device_revoked');
+    } finally {
+      release();
+      await h.host.end('device_revoked');
+    }
+  });
+});
 describe('historial del host atendido', () => {
   it('el indicador firma una sola vez lo observado, incluso si la captura y la liberación fallan', async () => {
     const onAudit = vi.fn();

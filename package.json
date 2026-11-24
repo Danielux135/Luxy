@@ -19,6 +19,7 @@
     "typecheck": "tsc -b tsconfig.build.json && npm run typecheck:tests",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:remote-admin": "tsc -b packages/remote-crypto packages/remote-protocol && vitest run apps/desktop/src/main/remote-host/admin-command-integration.test.ts",
     "test:live": "vitest run apps/agent/src/providers/live.test.ts",
     "build": "npm run build --workspaces --if-present",
     "start": "npm run start --workspace @luxy/agent",

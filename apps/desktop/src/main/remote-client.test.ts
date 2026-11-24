@@ -169,6 +169,23 @@ describe('palabras de confirmacion', () => {
 });
 
 describe('peticiones firmadas', () => {
+  it('recomprueba la autorización de revocación después del hash y antes de firmar y enviar', async () => {
+    const c = cliente(fetchFalso({}));
+    c.adoptHostDeviceId('host-1');
+    let allowed = true;
+    const pending = c.revokeDevice('par', () => allowed);
+    allowed = false;
+    await expect(pending).rejects.toMatchObject({ code: 'not_authorized' });
+    expect(llamadas).toHaveLength(0);
+  });
+  it('una identidad reemplazada durante el hash no firma la petición anterior', async () => {
+    const c = cliente(fetchFalso({}));
+    c.adoptHostDeviceId('host-1');
+    const pending = c.listDevices();
+    c.adoptHostDeviceId('host-2');
+    await expect(pending).rejects.toMatchObject({ code: 'not_authorized' });
+    expect(llamadas).toHaveLength(0);
+  });
   it('llevan las cuatro cabeceras de firma', async () => {
     const c = cliente(
       fetchFalso({

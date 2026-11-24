@@ -1,6 +1,6 @@
 import { dialog, Menu, clipboard, safeStorage } from 'electron';
 import { setTimeout as delay } from 'node:timers/promises';
-import { ADMIN_ENROLLMENT_ORIGIN, fromBase64Url } from '@luxy/remote-crypto';
+import { ADMIN_ENROLLMENT_ORIGIN, fromBase64Url, sameAdminEnrollmentPins, type AdminOrderIntent, type AdminOrderAuthority, type AdminOrderResult } from '@luxy/remote-crypto';
 import {
   GatewaySignalingTransport,
   type Capability,
@@ -18,6 +18,8 @@ import {
 import { InputDispatcher } from './input-dispatcher.js';
 import { AdminCutMenu } from './admin-cut-menu.js';
 import { AdminCutStore } from './admin-cut-store.js';
+import { LocalAdminOrders } from './admin-orders.js';
+import type { SessionCutEvidence } from './session-host.js';
 import { createKoffiInputBackend } from './input-backend-koffi.js';
 import { SessionHost, type SessionHostSlot, type CaptureHostPort } from './session-host.js';
 import { SessionIndicator } from './session-indicator.js';
@@ -50,6 +52,8 @@ export class AttendedReceiver {
   private auditProblem = false;
   private dispatcher: InputDispatcher | null = null;
   private readonly cutCredentials: AdminCutMenu;
+  private readonly cutStore: AdminCutStore;
+  private orders: LocalAdminOrders | null = null;
 
   constructor(
     private readonly dataDir: string,
@@ -60,7 +64,8 @@ export class AttendedReceiver {
     private readonly audit = new SessionAudit(dataDir),
   ) {
     this.identity = new RemoteIdentityStore(remoteIdentityPath(dataDir), safeStorage);
-    this.cutCredentials = new AdminCutMenu(new AdminCutStore(dataDir, safeStorage), report);
+    this.cutStore = new AdminCutStore(dataDir, safeStorage);
+    this.cutCredentials = new AdminCutMenu(this.cutStore, report);
   }
 
   showMenu(): void {
@@ -308,6 +313,7 @@ export class AttendedReceiver {
     }
     if (this.context?.origin !== url.origin) {
       this.cutCredentials.ceremony.cancel();
+      this.orders?.cancel();
       const identity = new RemoteIdentityStore(remoteIdentityPath(this.dataDir, url.origin), safeStorage);
       identity.load();
       const client = new RemoteClient({
@@ -524,6 +530,125 @@ export class AttendedReceiver {
     }
   }
 
+  /** Punto de entrada en proceso para el ensayo aislado. La aplicación no lo publica por IPC ni red. */
+  localAdminOrders(): LocalAdminOrders {
+    this.client();
+    this.orders ??= new LocalAdminOrders({
+      authority: (intent) => this.orderAuthority(intent),
+      hostKey: () => this.identity.privateKey(),
+      apply: (intent, authority) => this.applyOrder(intent, authority),
+    });
+    return this.orders;
+  }
+
+  private orderAuthority(intent: AdminOrderIntent): AdminOrderAuthority | null {
+    const context = this.context;
+    const hostId = context?.client.currentHostDeviceId();
+    const actor = this.identity.findDevice(intent.adminId),
+      target = this.identity.findDevice(intent.targetId);
+    if (
+      !context ||
+      !hostId ||
+      !actor ||
+      !target ||
+      actor.id === target.id ||
+      hostId === target.id ||
+      hostId === actor.id ||
+      actor.revokedAt !== null ||
+      this.denied.has(this.denyKey(actor.id)) ||
+      !this.currentPeer(context.client, hostId, actor) ||
+      !this.currentPeer(context.client, hostId, target)
+    )
+      return null;
+    const activeSessionId = this.slot.activeIdFor(target.id);
+    if (
+      intent.action === 'cut' &&
+      (target.revokedAt !== null ||
+        this.denied.has(this.denyKey(target.id)) ||
+        activeSessionId !== intent.sessionId)
+    )
+      return null;
+    try {
+      const record = this.cutStore.inspect({
+        hostId,
+        hostKey: this.identity.publicKeyBase64(),
+        peerId: actor.id,
+        peerKey: actor.publicKey,
+        gatewayOrigin: context.origin,
+        controllerOrigin: ADMIN_ENROLLMENT_ORIGIN,
+      });
+      if (!record?.matches) return null;
+      return {
+        grant: record.grant,
+        targetId: target.id,
+        targetKey: target.publicKey,
+        activeSessionId,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  private async applyOrder(
+    intent: AdminOrderIntent,
+    expected: AdminOrderAuthority,
+  ): Promise<AdminOrderResult | null> {
+    const client = this.context?.client;
+    const peer = this.identity.findDevice(intent.targetId);
+    const live = () => {
+      const current = this.orderAuthority(intent);
+      return (
+        !!current &&
+        this.context?.client === client &&
+        current.targetKey === expected.targetKey &&
+        current.targetId === expected.targetId &&
+        current.grant.grantId === expected.grant.grantId &&
+        current.grant.credentialId === expected.grant.credentialId &&
+        current.grant.spki === expected.grant.spki &&
+        sameAdminEnrollmentPins(current.grant, expected.grant)
+      );
+    };
+    if (!client || !peer || !live()) return null;
+    if (intent.action === 'cut') {
+      const cut = this.slot.cutExact(peer.id, intent.sessionId, 'user_ended_local');
+      if (!cut) return null;
+      return {
+        sessionId: intent.sessionId,
+        veto: 'applied',
+        ...(await cut),
+        localRevocation: 'not_applicable',
+        gatewayRevocation: 'not_applicable',
+      };
+    }
+    const sessionId = this.slot.activeIdFor(peer.id);
+    const cut = async () => {
+      const cleanup = sessionId ? this.slot.cutExact(peer.id, sessionId, 'device_revoked') : null;
+      if (this.listeningDeviceId === peer.id) {
+        this.generation++;
+        this.listeningDeviceId = null;
+        this.sessionId = null;
+        const inbox = this.inbox;
+        this.inbox = null;
+        if (inbox) void inbox.close().catch(() => {});
+      }
+      return cleanup ?? Promise.resolve(null);
+    };
+    const result = await this.revokePinned(client, peer, sessionId, live, cut, () =>
+      client.revokeDevice(peer.id, live),
+    );
+    if (!result) return null;
+    const evidence = sessionId
+      ? (result.evidence ?? { input: 'unknown' as const, capture: 'unknown' as const })
+      : { input: 'not_applicable' as const, capture: 'not_applicable' as const };
+    return {
+      sessionId,
+      veto: 'applied',
+      ...evidence,
+      localRevocation: result.local ? 'saved' : 'pending',
+      gatewayRevocation: result.gateway ? 'confirmed' : 'pending',
+    };
+  }
+
   private async revoke(client: RemoteClient, peer: PairedDevice): Promise<void> {
     const self = client.currentHostDeviceId();
     const generation = this.generation;
@@ -536,38 +661,26 @@ export class AttendedReceiver {
       defaultId: 0,
       cancelId: 0,
     });
-    if (answer.response !== 1 || generation !== this.generation || !this.currentPeer(client, self, peer)) return;
+    if (
+      answer.response !== 1 ||
+      generation !== this.generation ||
+      !this.currentPeer(client, self, peer)
+    )
+      return;
     const affectedSession = this.slot.activeIdFor(peer.id);
-    this.denied.add(this.denyKey(peer.id));
-    const enrollment = this.cutCredentials.ceremony.current();
-    if (enrollment?.peerId === peer.id) this.cutCredentials.ceremony.cancel(enrollment.token);
-    const stopping =
-      this.listeningDeviceId !== null && this.listeningDeviceId !== peer.id
-        ? Promise.resolve()
-        : this.stop('device_revoked');
-    const cutOutcome = stopping.then(() => true, () => false);
-    let local = false;
-    let gateway = false;
-    try { this.record({ kind: 'revocation_veto', deviceId: peer.id, sessionId: affectedSession }); }
-    catch { /* La revocación sigue aunque el historial no se pueda escribir. */ }
-    try {
-      local = this.identity.revokeDevice(peer.id) || !!this.identity.findDevice(peer.id)?.revokedAt;
-    } catch {
-      /* El veto sigue en memoria y la revocación del gateway se intenta igualmente. */
-    }
-    try {
-      const response = await client.revokeDevice(peer.id);
-      if (response && typeof response === 'object') {
-        gateway = ('revoked' in response && response.revoked === true) ||
-          ('alreadyRevoked' in response && response.alreadyRevoked === true);
-      }
-    } catch { /* El registro del gateway sigue pendiente. El veto local ya está aplicado. */ }
-    try {
-      this.record({ kind: 'revocation', deviceId: peer.id, sessionId: affectedSession, local, gateway });
-    } catch {
-      /* La indisponibilidad del historial ya se mostró localmente. */
-    }
-    const cutCompleted = await cutOutcome;
+    const result = await this.revokePinned(
+      client,
+      peer,
+      affectedSession,
+      () => this.currentPeer(client, self, peer),
+      async () => {
+        if (this.listeningDeviceId === null || this.listeningDeviceId === peer.id)
+          await this.stop('device_revoked');
+        return null;
+      },
+    );
+    if (!result) return;
+    const { local, gateway, cutCompleted } = result;
     if (!local || !gateway || !cutCompleted) {
       this.report(
         'Revocación: ' +
@@ -580,9 +693,65 @@ export class AttendedReceiver {
     }
   }
 
+  private async revokePinned(
+    client: RemoteClient,
+    peer: PairedDevice,
+    affectedSession: string | null,
+    live: () => boolean,
+    cut: () => Promise<SessionCutEvidence | null>,
+    send = () => client.revokeDevice(peer.id),
+  ) {
+    if (!live()) return null;
+    this.denied.add(this.denyKey(peer.id));
+    const enrollment = this.cutCredentials.ceremony.current();
+    if (enrollment?.peerId === peer.id) this.cutCredentials.ceremony.cancel(enrollment.token);
+    const cutOutcome = cut().then(
+      (evidence) => ({ completed: true, evidence }),
+      () => ({ completed: false, evidence: null }),
+    );
+    let local = false;
+    let gateway = false;
+    try {
+      this.record({ kind: 'revocation_veto', deviceId: peer.id, sessionId: affectedSession });
+    } catch {
+      /* La revocación sigue aunque el historial no se pueda escribir. */
+    }
+    try {
+      if (live())
+        local =
+          this.identity.revokeDevice(peer.id) || !!this.identity.findDevice(peer.id)?.revokedAt;
+    } catch {
+      /* El veto sigue en memoria y la revocación del gateway se intenta igualmente. */
+    }
+    try {
+      const response = live() ? await send() : null;
+      if (response && typeof response === 'object') {
+        gateway =
+          ('revoked' in response && response.revoked === true) ||
+          ('alreadyRevoked' in response && response.alreadyRevoked === true);
+      }
+    } catch {
+      /* El registro del gateway sigue pendiente. El veto local ya está aplicado. */
+    }
+    try {
+      this.record({
+        kind: 'revocation',
+        deviceId: peer.id,
+        sessionId: affectedSession,
+        local,
+        gateway,
+      });
+    } catch {
+      /* La indisponibilidad del historial ya se mostró localmente. */
+    }
+    const outcome = await cutOutcome;
+    return { local, gateway, cutCompleted: outcome.completed, evidence: outcome.evidence };
+  }
+
   async stop(cause: AuditEndCause = 'user_ended_local'): Promise<void> {
     this.generation++;
     this.cutCredentials.ceremony.cancel();
+    this.orders?.cancel();
     this.pairing?.cancel();
     this.pairing = null;
     this.sessionId = null;

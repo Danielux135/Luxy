@@ -60,6 +60,15 @@ const pins = z
   })
   .strict();
 
+export {
+  pins as adminPinsSchema,
+  id as adminIdSchema,
+  nonce as adminNonceSchema,
+  signature as adminSignatureSchema,
+  time as adminTimeSchema,
+  publicKey as adminPublicKeySchema,
+};
+
 export interface AdminEnrollmentPins {
   hostId: string;
   peerId: string;

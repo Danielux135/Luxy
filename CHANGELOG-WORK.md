@@ -1,5 +1,10 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-24 — Codex — F8-REMOTE-001.6.2.5 — done
+
+- El ensayo reproduce las órdenes de corte y revocación contra el host atendido. El host revalida los anclajes y la vigencia antes del efecto y firma un recibo ligado a la orden. La bandeja y el ensayo comparten la lógica que veta y revoca un aparato.
+- `npm.cmd run test:remote-admin` y `npm run check` pasaron. Se observaron la caducidad justo antes del efecto, la pérdida de un acuse, el reintento y el aislamiento de un segundo par. El factor y el transporte son de prueba. No se habilitó un receptor de órdenes operativas. Siguiente paso de aceptación en LA-085 y LA-086.
+
 ### 2026-11-24 — Codex — F8-REMOTE-001.6.2.5 y .6.2.6 — in_progress
 
 - Comprobar con dos pares que una orden administrativa autenticada corta exclusivamente su sesión objetivo, y que una revocación produce un veto persistente y un resultado firmado. Conectar por separado la solicitud previa de reto entre visor y bandeja. Se comprobará la pérdida de red y se distinguirá el acuse de lectura de una operación aplicada. El factor físico sigue pendiente de LA-085.

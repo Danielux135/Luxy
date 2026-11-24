@@ -76,7 +76,7 @@ antes de iniciar sesión, UAC, suspensión y los estados previos al arranque.
 
 Estado: pendiente. Responsable: Daniel. Tarea: `F8-REMOTE-001`.
 
-Diseño aprobado en D-118. Cuando el componente correspondiente esté disponible:
+Diseño aprobado en D-118. El ensayo local de las órdenes se reproduce con `npm.cmd run test:remote-admin`. La ejecución en un equipo de Daniel requiere validar LA-085 y dar de alta ese par en LA-086. Cuando el componente correspondiente esté disponible:
 
 1. En el PC de casa, emparejar el controlador y mantener sin habilitar su acceso desatendido. Comprobar que se rechaza el intento. Autorizarlo expresamente en el host. No desactivar UAC.
 2. En cada nuevo intento, probar cancelación y después un PIN o biometría del autenticador. Comprobar que una verificación previa no sirve para una segunda sesión. Tras reinicio debe seguir apareciendo la autenticación de Windows.

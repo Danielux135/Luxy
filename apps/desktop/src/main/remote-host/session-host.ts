@@ -139,7 +139,13 @@ const defaultScheduler: SessionScheduler = {
   clearInterval: (handle) => clearInterval(handle as ReturnType<typeof setInterval>),
 };
 
+export interface SessionCutEvidence {
+  input: 'no_control' | 'clear' | 'pending' | 'unknown';
+  capture: 'closed' | 'unknown';
+}
+
 export class SessionHost {
+  private onLocalCut?: (evidence: SessionCutEvidence) => void;
   private session: RemoteSession | null = null;
   private channel: SignalingChannel | null = null;
   private unsubscribe: (() => void) | null = null;
@@ -365,6 +371,22 @@ export class SessionHost {
 
   end(cause: SessionEndCause, auditCause: AuditEndCause = cause): Promise<void> {
     return this.finish(cause, auditCause, false);
+  }
+
+  /** Invalida la sesión ahora y devuelve la limpieza local sin esperar la red del controlador. */
+  cutExact(
+    deviceId: string,
+    sessionId: string,
+    cause: 'device_revoked' | 'user_ended_local',
+  ): Promise<SessionCutEvidence> | null {
+    if (this.activeIdFor(deviceId) !== sessionId || this.ending) return null;
+    return new Promise((resolve) => {
+      this.onLocalCut = resolve;
+      void this.end(cause).catch(() => {
+        this.onLocalCut?.({ input: 'unknown', capture: 'unknown' });
+        this.onLocalCut = undefined;
+      });
+    });
   }
 
   cutFromIndicator(): Promise<void> {
@@ -673,6 +695,8 @@ export class SessionHost {
           this.log('no se pudo firmar el recibo local del corte');
         }
       }
+      this.onLocalCut?.({ input, capture });
+      this.onLocalCut = undefined;
       this.audit({ kind: 'cleanup', input, capture, ...(receipt ? { receipt } : {}) });
       if (input === 'pending') {
         const { deviceId, sessionId } = this.session;
@@ -683,6 +707,10 @@ export class SessionHost {
         });
       }
     }
+
+    // Una solicitud todavía sin permiso también puede cortarse por su ID exacto.
+    this.onLocalCut?.({ input: 'no_control', capture });
+    this.onLocalCut = undefined;
 
     if (
       channel !== null &&
@@ -755,6 +783,14 @@ export class SessionHostSlot {
 
   activeIdFor(deviceId: string): string | null {
     return this.active?.activeIdFor(deviceId) ?? null;
+  }
+
+  cutExact(
+    deviceId: string,
+    sessionId: string,
+    cause: 'device_revoked' | 'user_ended_local',
+  ): Promise<SessionCutEvidence> | null {
+    return this.active?.cutExact(deviceId, sessionId, cause) ?? null;
   }
 
   adopt(host: SessionHost): boolean {

@@ -261,8 +261,8 @@ export class RemoteClient {
     return this.callSigned('POST', `/api/remote/devices/${deviceId}/access`, values);
   }
 
-  async revokeDevice(deviceId: string): Promise<unknown> {
-    return this.callSigned('POST', `/api/remote/devices/${deviceId}/revoke`, null);
+  async revokeDevice(deviceId: string, stillAuthorized?: () => boolean): Promise<unknown> {
+    return this.callSigned('POST', `/api/remote/devices/${deviceId}/revoke`, null, stillAuthorized);
   }
 
   // ---------------------------------------------------------------------------
@@ -280,8 +280,9 @@ export class RemoteClient {
    * gateway rechazara la segunda como replay, que es exactamente lo que debe
    * pasar si alguien reenvia una capturada.
    */
-  private async callSigned(method: string, path: string, body: unknown): Promise<unknown> {
-    if (this.hostDeviceId === null) {
+  private async callSigned(method: string, path: string, body: unknown, stillAuthorized?: () => boolean): Promise<unknown> {
+    const self = this.hostDeviceId;
+    if (self === null) {
       throw new RemoteClientError(
         'este ordenador todavia no esta registrado en el gateway',
         'not_registered',
@@ -289,12 +290,16 @@ export class RemoteClient {
     }
 
     const texto = body === null ? '' : JSON.stringify(body);
+    const bodyHash = await hashBody(texto);
+    if (this.hostDeviceId !== self || (stillAuthorized && !stillAuthorized())) {
+      throw new RemoteClientError('La autorización local ha cambiado.', 'not_authorized');
+    }
     const headers = signRequest({
       privateKey: this.options.identity.privateKey(),
-      deviceId: this.hostDeviceId,
+      deviceId: self,
       method,
       path,
-      bodyHash: await hashBody(texto),
+      bodyHash,
       nonce: randomUUID(),
     });
 
