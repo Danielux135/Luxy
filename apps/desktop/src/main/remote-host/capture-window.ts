@@ -136,7 +136,9 @@ export class CaptureHost {
     ventana.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     ventana.webContents.on('will-attach-webview', (event) => event.preventDefault());
 
+    this.window = ventana;
     ventana.on('closed', () => {
+      if (this.window !== ventana) return;
       this.window = null;
       this.activa = false;
     });
@@ -147,7 +149,6 @@ export class CaptureHost {
       await ventana.loadFile(outDir('renderer', 'capture.html'));
     }
 
-    this.window = ventana;
     return ventana;
   }
 
@@ -159,8 +160,8 @@ export class CaptureHost {
    * tardia no debe poder empezar a capturar de nuevo.
    */
   private configurarSesion(particion: Electron.Session): void {
-    particion.setPermissionRequestHandler((_contents, permiso, callback) => {
-      callback(this.activa && permiso === 'display-capture');
+    particion.setPermissionRequestHandler((contents, permiso, callback) => {
+      callback(this.activa && this.window?.webContents === contents && permiso === 'display-capture');
     });
     // setPermissionCheckHandler recibe una lista de permisos MAS CORTA que la
     // del manejador de peticiones: 'display-capture' no esta en ella porque la
@@ -184,8 +185,11 @@ export class CaptureHost {
     const particion = session.fromPartition('luxy-capture');
 
     particion.setDisplayMediaRequestHandler(
-      (_request, callback) => {
-        if (!this.activa) {
+      (request, callback) => {
+        const owner = this.window;
+        const allowed = () => this.activa && owner !== null && this.window === owner &&
+          !owner.isDestroyed() && request.frame === owner.webContents.mainFrame;
+        if (!allowed()) {
           // callback sin argumentos = denegado. Es la unica forma de rechazar.
           callback({});
           return;
@@ -202,7 +206,7 @@ export class CaptureHost {
           .getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } })
           .then((fuentes) => {
             const fuente = fuentes.find((f) => f.id === elegido.sourceId);
-            if (fuente === undefined) {
+            if (!allowed() || this.resolveSource(getSelectedMonitorId())?.sourceId !== elegido.sourceId || !fuente) {
               callback({});
               return;
             }
@@ -246,8 +250,8 @@ export class CaptureHost {
   send(message: ToCapture): void {
     if (this.window === null || this.window.isDestroyed()) return;
     if (message.type === 'start') this.activa = true;
-    this.window.webContents.send(CAPTURE_CHANNEL.toCapture, message);
     if (message.type === 'stop') this.activa = false;
+    this.window.webContents.send(CAPTURE_CHANNEL.toCapture, message);
   }
 
   isActive(): boolean {
@@ -263,13 +267,16 @@ export class CaptureHost {
    * destruye.
    */
   async dispose(reason: string): Promise<void> {
-    if (this.window !== null && !this.window.isDestroyed()) {
-      this.send({ type: 'stop', reason });
-      // margen para que el renderer suelte las pistas antes de morir
-      await new Promise((resolver) => setTimeout(resolver, 150));
-      if (this.window !== null && !this.window.isDestroyed()) this.window.destroy();
-    }
-    this.window = null;
+    const owner = this.window;
     this.activa = false;
+    if (!owner || owner.isDestroyed()) return;
+    try {
+      this.send({ type: 'stop', reason });
+      // Se da tiempo al renderer para soltar las pistas cuando todavía responde.
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    } finally {
+      if (!owner.isDestroyed()) owner.destroy();
+      if (this.window === owner) this.window = null;
+    }
   }
 }

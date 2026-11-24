@@ -377,6 +377,81 @@ describe('SessionHost', () => {
     expect(h.transport.openChannels()).toBe(1);
   });
 
+  it('revocar antes de la siguiente pulsación libera la entrada sin esperar al temporizador', async () => {
+    const h = await harness();
+    await activate(h);
+    h.active.value = false;
+    await h.host.handleCaptureMessage({ type: 'control', channel: 'control',
+      raw: controlRaw({ type: 'key.press', key: 'enter', modifiers: [] }, { seq: 0 }, h.now.value) });
+    expect(h.dispatcher.dispatched).toEqual([]);
+    expect(h.order).toEqual(['release', 'dispose']);
+  });
+
+  it('una decisión local que llega tras la revocación no anuncia permisos', async () => {
+    let valid = true;
+    const h = await harness(['view'], {
+      policy: { devicePermissions: ['view'], deviceActive: true, unattended: false },
+      isDeviceActive: () => valid,
+      askUser: async () => { valid = false; return { accepted: true, granted: ['view'] }; },
+    });
+    const messages: string[] = [];
+    h.mobileChannel.subscribe(message => messages.push(message.kind));
+    const result = await h.host.start({ sessionId: SESSION_ID, deviceId: MOBILE_ID, requested: ['view'] });
+    expect(result.ok).toBe(false);
+    expect(messages).not.toContain('session.accept');
+    expect(h.capture.sent).toEqual([]);
+  });
+
+  it('descarta señalización ya encolada si se corta la sesión antes de procesarla', async () => {
+    const h = await harness();
+    const channel = await h.transport.open(SESSION_ID, HOST_ID);
+    vi.spyOn(h.transport, 'open').mockResolvedValue(channel);
+    const subscribe = vi.spyOn(channel, 'subscribe');
+    await start(h);
+    subscribe.mock.calls[0]![0](signalingMessage('ice.candidate', SESSION_ID, MOBILE_ID,
+      { candidate: 'candidate:1', sdpMid: '0', sdpMLineIndex: 0 }));
+    await h.host.end('user_ended_local');
+    await settle();
+    expect(h.capture.sent.filter(message => message.type === 'ice')).toEqual([]);
+  });
+
+  it('un cambio de pantallas pendiente no modifica el dispatcher después del corte', async () => {
+    const h = await harness();
+    await start(h);
+    let release!: (displays: CapturableDisplay[]) => void;
+    vi.spyOn(h.capture, 'refreshDisplays').mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+    const screenEvent = h.host.displaysChanged();
+    await h.host.end('user_ended_local');
+    release([display('tardío')]);
+    await screenEvent;
+    expect(h.dispatcher.displays.map(item => item.id)).toEqual(['monitor-1']);
+  });
+
+  it('ignora al remitente ajeno aunque comparta el identificador de sesión', async () => {
+    const h = await harness();
+    await start(h);
+    const otherId = '55555555-5555-4555-8555-555555555555';
+    const other = await h.transport.open(SESSION_ID, otherId);
+    await other.send(signalingMessage('session.end', SESSION_ID, otherId, { cause: 'user_ended_local' }));
+    await settle();
+    expect(h.order).toEqual([]);
+    expect(h.host.snapshot()?.state).not.toBe('ended');
+    await other.close();
+  });
+
+  it('cortar mientras se prepara la ventana impide empezar la captura', async () => {
+    const h = await harness();
+    let ready!: () => void;
+    const loading = new Promise<void>(resolve => { ready = resolve; });
+    const ensureWindow = vi.spyOn(h.capture, 'ensureWindow').mockReturnValue(loading);
+    const pending = h.host.start({ sessionId: SESSION_ID, deviceId: MOBILE_ID, requested: ['view'] });
+    await vi.waitFor(() => expect(ensureWindow).toHaveBeenCalledOnce());
+    await h.host.end('user_ended_local');
+    ready();
+    expect((await pending).ok).toBe(false);
+    expect(h.capture.sent.some(c => c.type === 'start')).toBe(false);
+  });
+
   it('si abrir la senalizacion falla tambien libera antes de disponer captura', async () => {
     const h = await harness(undefined, {
       signaling: {

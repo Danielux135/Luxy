@@ -1,5 +1,15 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-24 — Codex — F8-REMOTE-001.3 — done
+
+- Resultado y pruebas: npm run check completo: 262 archivos pasaron y uno omitido, 5907 pruebas verdes y 14 omitidas. Un primer lint del refuerzo detectó un import de tipo, corregido. Workerd local aisló dos parejas, denegó un tercero y rechazó el ticket reutilizado. Cerrar sólo el WebSocket del host llegó al otro cliente en 10,216 s, sin afectar a la segunda pareja. PostgREST simulado. Retirar 25 defensas de gateway/transporte y cinco de consentimiento/captura hizo fallar pruebas; el caso del autor del sobre necesitó una aserción adicional. Otras once regresiones fallaron con el host anterior y pasaron con el corregido. Producción pendiente de LA-078 y LA-079.
+- Siguiente paso exacto: integrar el visor y comprobar el recorrido de .4.
+
+### 2026-11-24 — Codex — F8-REMOTE-001.3 — in_progress
+
+- Resultado y pruebas: Implementación de la señalización privada mediante WebSocket y sala propia en el gateway. Sólo SDP, negociación y candidatos ICE. Se conecta a la bandeja del host atendido.
+- Siguiente paso exacto: validar tickets de un uso, aislamiento y cierre de sesión.
+
 ### 2026-11-24 — Codex — F8-REMOTE-001.2 — done
 
 - Resultado y pruebas: npm run check, salida 0. 257 archivos en verde y uno omitido, 5877 pruebas en verde y 14 omitidas. Las 16 mutaciones de defensas fallaron: 7 de firma, identidad y ciclo de emparejamiento y 9 de la estructura SQL. La suite enfocada pasó 288 pruebas en 14 archivos. El SQL de 0009 queda sin aplicar ni ejecutar en PostgreSQL (LA-078).

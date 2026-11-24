@@ -10,6 +10,14 @@ main = "src/index.ts"
 compatibility_date = "2024-12-30"
 compatibility_flags = ["nodejs_compat"]
 
+[[durable_objects.bindings]]
+name = "REMOTE_SIGNAL_ROOMS"
+class_name = "RemoteSignalRoom"
+
+[[migrations]]
+tag = "remote-signal-room-v1"
+new_sqlite_classes = ["RemoteSignalRoom"]
+
 # no se sube codigo fuente innecesario al worker
 [build]
 command = ""

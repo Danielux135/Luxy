@@ -1,5 +1,9 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-24 — F8-REMOTE-001.3
+
+npm run check completo: 262 archivos pasaron y uno omitido, 5907 pruebas verdes y 14 omitidas. Un primer lint del refuerzo detectó un import de tipo, corregido. Workerd local aisló dos parejas, denegó un tercero y rechazó el ticket reutilizado. Cerrar sólo el WebSocket del host llegó al otro cliente en 10,216 s, sin afectar a la segunda pareja. PostgREST simulado. Retirar 25 defensas de gateway/transporte y cinco de consentimiento/captura hizo fallar pruebas; el caso del autor del sobre necesitó una aserción adicional. Otras once regresiones fallaron con el host anterior y pasaron con el corregido. Producción pendiente de LA-078 y LA-079.
+
 ### 2026-11-24 — F8-REMOTE-001.2
 
 npm run check, salida 0. 257 archivos en verde y uno omitido, 5877 pruebas en verde y 14 omitidas. Las 16 mutaciones de defensas fallaron: 7 de firma, identidad y ciclo de emparejamiento y 9 de la estructura SQL. La suite enfocada pasó 288 pruebas en 14 archivos. El SQL de 0009 queda sin aplicar ni ejecutar en PostgreSQL (LA-078).

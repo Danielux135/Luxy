@@ -92,13 +92,14 @@ export type DeviceHandler = (
  * El coste es que una firma invalida consume un nonce, y eso da igual: el nonce
  * lo elige el cliente y solo se le impide repetirlo.
  */
-export function withDeviceAuth(handler: DeviceHandler) {
+export function withDeviceAuth(handler: DeviceHandler, maxBytes?: number) {
   return async (
     request: Request,
     deps: RemoteDeps,
     params: Record<string, string> = {},
   ): Promise<Response> => {
-    const body = await request.text();
+    const body = maxBytes === undefined ? await request.text() : await readLimitedText(request, maxBytes);
+    if (body === null) return fail('too_large', 'el cuerpo excede el límite', 413);
     const url = new URL(request.url);
 
     const headers = {
@@ -153,6 +154,23 @@ export function withDeviceAuth(handler: DeviceHandler) {
 
     return handler(request, deps, { row, body }, params);
   };
+}
+
+async function readLimitedText(request: Request, limit: number): Promise<string | null> {
+  const reader = request.body?.getReader();
+  if (!reader) return '';
+  const decoder = new TextDecoder();
+  let result = '';
+  let total = 0;
+  try {
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) return result + decoder.decode();
+      total += chunk.value.byteLength;
+      if (total > limit) { await reader.cancel(); return null; }
+      result += decoder.decode(chunk.value, { stream: true });
+    }
+  } finally { reader.releaseLock(); }
 }
 
 // -----------------------------------------------------------------------------

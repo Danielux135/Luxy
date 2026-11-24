@@ -8,6 +8,7 @@ export interface TrayActions {
   onStop: () => void;
   onRestart: () => void;
   onOpenLogs: () => void;
+  onRemote: () => void;
   onQuit: () => void;
 }
 
@@ -100,6 +101,7 @@ export class LuxyTray {
         { label: 'Detener agente', enabled: running && !busy, click: () => this.actions.onStop() },
         { label: 'Reiniciar agente', enabled: running && !busy, click: () => this.actions.onRestart() },
         { type: 'separator' },
+        { label: 'Luxy Remote…', click: () => this.actions.onRemote() },
         { label: 'Abrir carpeta de registros', click: () => this.actions.onOpenLogs() },
         { type: 'separator' },
         { label: 'Salir completamente', click: () => this.actions.onQuit() },

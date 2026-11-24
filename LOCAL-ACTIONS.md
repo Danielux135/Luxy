@@ -81,7 +81,17 @@ pública aparente aún requiere una prueba desde fuera para acreditar el puerto.
 
 Estado: pendiente. Responsable: Daniel. Tarea: `F8-REMOTE-001`.
 
-Tras la revisión, desplegar el gateway y comprobar salud, denegación de peticiones ajenas y señalización entre los dos aparatos.
+Tras completar LA-078, en PowerShell 5.1 del equipo de administración abrir
+la carpeta `apps\\gateway` del repositorio. Comparar `wrangler.toml` local con
+la sección `REMOTE_SIGNAL_ROOMS` y la migración SQLite de
+`wrangler.toml.example`. Conservar los bindings y migraciones previos del
+proyecto. Confirmar en la cuenta que Workers sigue en Free. Sólo Daniel
+ejecuta `npx.cmd --no-install wrangler deploy`. Comprobar en PowerShell:
+`$g = (Read-Host 'Origen HTTPS de tu gateway Luxy').TrimEnd('/')` y
+`(Invoke-WebRequest -UseBasicParsing -Uri ($g + '/health') -TimeoutSec 15).StatusCode`.
+Verificar que un POST sin firma a `/api/remote/signaling/ticket` es rechazado
+y continuar con LA-081. Devolver versión desplegada, código de salud y código
+del rechazo, sin claves, tokens ni configuración privada.
 
 ## LA-078 — comprobar y aplicar el esquema Remote
 

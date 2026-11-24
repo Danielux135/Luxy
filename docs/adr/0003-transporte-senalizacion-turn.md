@@ -1,6 +1,6 @@
 # ADR 0003 — Transporte WebRTC, señalización sobre Supabase Realtime, TURN de Cloudflare
 
-- **Estado:** aceptada
+- **Estado:** aceptada parcialmente. El 24/11/2026 D-117 sustituye la señalización Realtime por WebSocket propio en el gateway de Luxy. La elección de un repetidor de medios está pendiente de decisión separada de Daniel. Las alternativas de julio se conservan como fundamento de la decisión original.
 - **Fecha:** 2026-07-31
 - **Fase:** 0 (investigación) → 2 (señalización)
 

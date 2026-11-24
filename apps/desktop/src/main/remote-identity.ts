@@ -57,6 +57,7 @@ export type PairedDevice = z.infer<typeof pairedDeviceSchema>;
 
 const storeSchema = z.object({
   version: z.literal(1),
+  registration: z.object({ origin: z.string().url(), hostId: z.string().uuid() }).optional(),
   /** clave privada cifrada, en base64. Solo la puede abrir este usuario de Windows */
   encryptedPrivateKey: z.string().min(1),
   publicKey: z.string().min(80).max(100),
@@ -67,6 +68,7 @@ export class RemoteIdentityStore {
   private identity: Identity | null = null;
   private devices: PairedDevice[] = [];
   private publicKeyB64 = '';
+  private registration: { origin: string; hostId: string } | undefined;
 
   constructor(
     private readonly filePath: string,
@@ -113,6 +115,7 @@ export class RemoteIdentityStore {
     this.identity = { privateKey, publicKey };
     this.publicKeyB64 = parsed.data.publicKey;
     this.devices = parsed.data.devices;
+    this.registration = parsed.data.registration;
   }
 
   private create(): void {
@@ -136,6 +139,7 @@ export class RemoteIdentityStore {
       JSON.stringify(
         {
           version: 1,
+          registration: this.registration,
           encryptedPrivateKey: cifrada,
           publicKey: this.publicKeyB64,
           devices,
@@ -145,6 +149,15 @@ export class RemoteIdentityStore {
       ),
       'utf8',
     );
+  }
+
+  registeredHost(origin: string): string | null {
+    return this.registration?.origin === origin ? this.registration.hostId : null;
+  }
+
+  rememberHost(origin: string, hostId: string): void {
+    this.registration = { origin, hostId: z.string().uuid().parse(hostId) };
+    this.persist();
   }
 
   /** clave privada, solo para firmar. No se expone fuera del proceso principal */

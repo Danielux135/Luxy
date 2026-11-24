@@ -1,0 +1,39 @@
+import { describe, expect, it } from 'vitest';
+import { attendedRequest, sessionChoices } from './attended-access.js';
+import type { SignalingMessage } from '@luxy/remote-protocol';
+
+const peer = '00000000-0000-4000-8000-000000000001';
+const request: SignalingMessage = {
+  kind: 'session.request',
+  from: peer,
+  sessionId: '00000000-0000-4000-8000-000000000002',
+  ts: 1000,
+  payload: { type: 'session.request', mode: 'attended', deviceId: peer, requested: ['view'] },
+};
+describe('solicitud en el buzon del host', () => {
+  it('admite al par del buzon y solo en modo atendido', () => {
+    expect(attendedRequest(request, peer, 1000)?.requested).toEqual(['view']);
+    expect(attendedRequest(request, request.sessionId, 1000)).toBeNull();
+    expect(attendedRequest({ ...request, from: request.sessionId }, peer, 1000)).toBeNull();
+    expect(
+      attendedRequest(
+        {
+          ...request,
+          payload: {
+            type: 'session.request',
+            mode: 'unattended',
+            deviceId: peer,
+            requested: ['view'],
+          },
+        },
+        peer,
+        1000,
+      ),
+    ).toBeNull();
+    expect(attendedRequest(request, peer, 61001)).toBeNull();
+  });
+  it('el dialogo local solo ofrece los permisos disponibles', () => {
+    expect(sessionChoices(['view']).map((c) => c.granted)).toEqual([[], ['view']]);
+    expect(sessionChoices(['control'])).toEqual([{ label: 'Rechazar', granted: [] }]);
+  });
+});

@@ -28,6 +28,7 @@ import {
   type RemoteDeps,
 } from './remote.js';
 import { MemoriaRemota } from './remote-memoria.js';
+import { handleSignalingTicket, handleSignalingSocket } from './remote-signaling.js';
 
 
 let memoria: MemoriaRemota;
@@ -486,6 +487,59 @@ describe('revocacion', () => {
 
     expect(respuesta.status).toBe(403);
     expect(memoria.devices.get(deviceId)?.revoked_at).toBeNull();
+  });
+});
+
+describe('permisos de senalizacion', () => {
+  const path = '/api/remote/signaling/ticket';
+  function rooms() {
+    const issue = vi.fn(async () => Response.json({ token: 'A'.repeat(43), expiresAt: Date.now() + 120_000 }));
+    const scope = vi.fn(() => ({ toString: () => '1'.repeat(64) }));
+    const binding = { idFromName: scope, get: () => ({ fetch: issue }) } as unknown as DurableObjectNamespace;
+    return { issue, scope, binding };
+  }
+  it('firma a ambos miembros confirmados y deriva roles y sala de la relación', async () => {
+    const { hostId, deviceId } = await emparejar();
+    const { scope, binding } = rooms();
+    const sessionId = randomUUID();
+    for (const [self, peerDeviceId, id, role] of [[hostId, deviceId, pc, 'host'], [deviceId, hostId, movil, 'controller']] as const) {
+      const request = await firmada('POST', path, id, self, { peerDeviceId, sessionId });
+      const res = await handleSignalingTicket(request, { ...deps, signalRooms: binding });
+      expect(res.status).toBe(200);
+      expect(res.headers.get('cache-control')).toBe('no-store');
+      expect(await res.json()).toMatchObject({ role, self, peerDeviceId, sessionId, url: 'wss://gateway.test/api/remote/signaling/socket/' + '1'.repeat(64) });
+    }
+    expect(scope.mock.calls[0]).toEqual(scope.mock.calls[1]);
+  });
+  it('rechaza pares ajenos o revocados, suplantación, repetición y cuerpos grandes antes de emitir', async () => {
+    const { hostId, deviceId } = await emparejar();
+    const { issue, binding } = rooms();
+    const handle = (request: Request) => handleSignalingTicket(request, { ...deps, signalRooms: binding });
+    expect((await handle(await firmada('POST', path, pc, hostId, { peerDeviceId: randomUUID(), sessionId: null }))).status).toBe(403);
+    expect((await handle(await firmada('POST', path, pc, hostId, { peerDeviceId: hostId, sessionId: null }))).status).toBe(403);
+    const other = randomUUID();
+    memoria.devices.set(other, { ...memoria.devices.get(deviceId)!, id: other, peer_device_id: randomUUID() });
+    expect((await handle(await firmada('POST', path, pc, hostId, { peerDeviceId: other, sessionId: null }))).status).toBe(403);
+    expect((await handle(await firmada('POST', path, movil, hostId, { peerDeviceId: deviceId, sessionId: null }))).status).toBe(401);
+    expect((await handle(peticion(path, 'a'.repeat(600)))).status).toBe(413);
+    const request = await firmada('POST', path, pc, hostId, { peerDeviceId: deviceId, sessionId: null });
+    const repeat = request.clone();
+    expect((await handle(request)).status).toBe(200);
+    expect((await handle(repeat)).status).toBe(401);
+    await memoria.revokeDevice(deviceId);
+    expect((await handle(await firmada('POST', path, pc, hostId, { peerDeviceId: deviceId, sessionId: null }))).status).toBe(403);
+    expect(issue).toHaveBeenCalledTimes(1);
+  });
+  it('no abre sin el binding, sin Upgrade ni con un ticket en la URL', async () => {
+    const { hostId, deviceId } = await emparejar();
+    const request = await firmada('POST', path, pc, hostId, { peerDeviceId: deviceId, sessionId: null });
+    expect((await handleSignalingTicket(request, deps)).status).toBe(503);
+    const { binding } = rooms();
+    const wrong = new Request(BASE + '/?token=' + 'a'.repeat(43));
+    expect((await handleSignalingSocket(wrong, binding, '1'.repeat(64))).status).toBe(403);
+    const headers = { Upgrade: 'websocket', 'Sec-WebSocket-Protocol': 'luxy-remote-v1, ' + 'a'.repeat(43) };
+    const socket = new Request(BASE + '/?tracking=unexpected', { headers });
+    expect((await handleSignalingSocket(socket, binding, '1'.repeat(64))).status).toBe(403);
   });
 });
 

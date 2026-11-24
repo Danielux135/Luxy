@@ -11,6 +11,7 @@ export interface Env {
   TELEGRAM_ALLOWED_CHAT_IDS: string;
   SUPABASE_URL: string;
   SUPABASE_SERVICE_ROLE_KEY: string;
+  REMOTE_SIGNAL_ROOMS?: DurableObjectNamespace;
   MACHINE_REGISTRATION_SECRET: string;
   // variables publicas (wrangler.toml [vars])
   TELEGRAM_BOT_USERNAME?: string;

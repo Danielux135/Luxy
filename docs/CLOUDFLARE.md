@@ -3,6 +3,18 @@
 El Worker es la **única** pieza pública de Luxy. Recibe los webhooks de Telegram
 y expone la API privada que consultan tus ordenadores.
 
+## Señalización de Luxy Remote
+
+El gateway de Luxy emite un ticket opaco tras una petición POST firmada a
+`/api/remote/signaling/ticket`. La firma cubre el destinatario y el cuerpo.
+El gateway verifica la pareja y su estado en la base existente. El ticket
+caduca, tiene un solo uso y viaja en el subprotocolo de WebSocket sobre TLS.
+En la sala se verifica quién envía, a qué pareja y sesión, el rol y el tipo de
+mensaje. Las salas WebSocket sólo transportan señalización. Para el plan
+Workers Free el binding `REMOTE_SIGNAL_ROOMS` usa una clase SQLite.
+Consultar el ejemplo de Wrangler y LA-079 antes de desplegar. La migración
+de clase Durable Object es distinta de la migración SQL del registro de pares.
+
 ## 1. Preparar
 
 ```powershell

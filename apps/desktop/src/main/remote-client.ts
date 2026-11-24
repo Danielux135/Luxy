@@ -18,7 +18,7 @@ import {
   pairConfirmParts,
   canonicalPublicKey,
 } from '@luxy/remote-crypto';
-import { DEVICE_KINDS, type Capability, type DeviceKind } from '@luxy/remote-protocol';
+import { DEVICE_KINDS, realtimeTicketSchema, type Capability, type DeviceKind } from '@luxy/remote-protocol';
 import type { RemoteIdentityStore } from './remote-identity.js';
 
 export interface RemoteClientOptions {
@@ -183,6 +183,11 @@ export class RemoteClient {
   // dispositivos (peticiones firmadas)
   // ---------------------------------------------------------------------------
 
+  async signalingTicket(peerDeviceId: string, sessionId: string | null) {
+    const ticket = await this.callSigned('POST', '/api/remote/signaling/ticket', { peerDeviceId, sessionId });
+    return realtimeTicketSchema.parse(ticket);
+  }
+
   async listDevices(): Promise<unknown> {
     return this.callSigned('GET', '/api/remote/devices', null);
   }
@@ -248,6 +253,8 @@ export class RemoteClient {
     const url = `${this.options.gatewayUrl.replace(/\/+$/, '')}${path}`;
     const respuesta = await this.fetchImpl(url, {
       method,
+      redirect: 'error',
+      signal: AbortSignal.timeout(12_000),
       headers: { 'content-type': 'application/json', ...extraHeaders },
       ...(body === null ? {} : { body: JSON.stringify(body) }),
     });

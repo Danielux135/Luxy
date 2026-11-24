@@ -6,6 +6,7 @@
 import {
   app,
   BrowserWindow,
+  dialog,
   Notification,
   ipcMain,
   powerMonitor,
@@ -50,6 +51,7 @@ import { registerIpcHandlers, unregisterIpcHandlers } from './ipc/handlers.js';
 import { LuxyTray } from './tray.js';
 import { applyContentSecurityPolicy, createMainWindow, revealWindow } from './windows.js';
 import { IPC_EVENT } from '../shared/ipc.js';
+import { AttendedReceiver } from './remote-host/attended-receiver.js';
 import { CaptureHost } from './remote-host/capture-window.js';
 import { SessionHostSlot } from './remote-host/session-host.js';
 import type { AgentEvent, AgentHostStatus } from '@luxy/shared';
@@ -80,6 +82,12 @@ let privateMedia: PrivateMediaStore | null = null;
 let vaultLocks: VaultLockCoordinator | null = null;
 let captureHost: CaptureHost | null = null;
 const remoteSessions = new SessionHostSlot();
+let remoteReceiver: AttendedReceiver | null = null;
+const stopRemoteOnLock = (): void => remoteReceiver?.lock();
+const allowAttendedRemote = (): void => remoteReceiver?.unlock();
+const onRemoteResume = (): void => {
+  if (powerMonitor.getSystemIdleState(1) === 'active') allowAttendedRemote();
+};
 /** distingue ocultar la ventana de salir de verdad */
 let quitting = false;
 
@@ -153,6 +161,7 @@ function migrationCandidateFiles(): string[] {
  * controlador nunca tendria configuracion que darle.
  */
 async function reconfigureAgent(): Promise<void> {
+  await remoteReceiver?.changedConfig();
   if (controller === null || configStore === null || secretStore === null) return;
 
   let stored;
@@ -294,8 +303,7 @@ async function bootstrap(): Promise<void> {
   applyContentSecurityPolicy(isDev);
 
   // CaptureHost vive con la aplicacion, pero no crea la ventana ni concede el
-  // permiso hasta que SessionHost acepta una sesion. El transporte real de
-  // Supabase adoptara esa sesion en remoteSessions cuando exista.
+  // permiso hasta que la persona delante del ordenador acepta una sesion.
   captureHost = new CaptureHost({
     onMessage: (message) => void remoteSessions.handleCaptureMessage(message),
     onLog: log,
@@ -442,7 +450,18 @@ async function bootstrap(): Promise<void> {
     reconfigureAgent,
   });
 
+  remoteReceiver = new AttendedReceiver(luxyConfigDir(), () => configStore?.load() ?? null,
+    remoteSessions, captureHost, message => {
+      void dialog.showMessageBox({ title: 'Luxy Remote', message, buttons: ['Cerrar'] })
+        .catch(() => log('no se pudo mostrar el aviso local de Remote'));
+    });
+  powerMonitor.on('lock-screen', stopRemoteOnLock);
+  powerMonitor.on('suspend', stopRemoteOnLock);
+  powerMonitor.on('unlock-screen', allowAttendedRemote);
+  // Tras una suspension con bloqueo, solo unlock-screen permite volver a aceptar.
+  powerMonitor.on('resume', onRemoteResume);
   tray = new LuxyTray({
+    onRemote: () => remoteReceiver?.showMenu(),
     onOpen: () => {
       if (mainWindow === null || mainWindow.isDestroyed()) openMainWindow();
       else revealWindow(mainWindow);
@@ -513,6 +532,11 @@ async function quitCompletely(): Promise<void> {
     screen.off('display-added', onDisplaysChanged);
     screen.off('display-removed', onDisplaysChanged);
     screen.off('display-metrics-changed', onDisplaysChanged);
+    powerMonitor.off('lock-screen', stopRemoteOnLock);
+    powerMonitor.off('suspend', stopRemoteOnLock);
+    powerMonitor.off('unlock-screen', allowAttendedRemote);
+    powerMonitor.off('resume', onRemoteResume);
+    await remoteReceiver?.stop();
     await remoteSessions.end('host_shutdown');
     await captureHost?.dispose('host_shutdown');
     captureHost = null;

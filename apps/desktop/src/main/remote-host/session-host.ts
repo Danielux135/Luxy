@@ -136,6 +136,9 @@ export class SessionHost {
   private unsubscribe: (() => void) | null = null;
   private ticker: unknown = null;
   private ending: Promise<void> | null = null;
+  private released = false;
+
+  isReleased(): boolean { return this.released; }
   private captureStarted = false;
   private nextIndicatorUpdate = 0;
   private signalingQueue: Promise<void> = Promise.resolve();
@@ -168,6 +171,11 @@ export class SessionHost {
       await this.end('transport_failed');
       return { ok: false, reason: 'no se pudo abrir el transporte de senalizacion' };
     }
+    if (this.ending || !this.options.isDeviceActive()) {
+      await this.channel.close();
+      await this.end('device_revoked');
+      return { ok: false, reason: 'la solicitud ha terminado' };
+    }
     this.unsubscribe = this.channel.subscribe((message) => {
       // La cola conserva el orden incluso si el transporte entrega callbacks sin
       // esperar a que termine la verificacion criptografica anterior.
@@ -192,6 +200,10 @@ export class SessionHost {
         this.log('no se pudo pedir la decision local', { error: String(error) });
         await this.end('protocol_error');
         return { ok: false, reason: 'no se pudo pedir la decision local' };
+      }
+      if (!this.options.isDeviceActive()) {
+        await this.end('device_revoked');
+        return { ok: false, reason: 'el dispositivo dejó de estar autorizado' };
       }
       if (!this.session.userDecision(decision.accepted, decision.granted, this.now())) {
         await this.end('protocol_error');
@@ -224,6 +236,7 @@ export class SessionHost {
   async handleCaptureMessage(message: FromCapture): Promise<void> {
     const session = this.session;
     if (session === null || session.snapshot().state === 'ended') return;
+    if (!this.options.isDeviceActive()) { await this.end('device_revoked'); return; }
 
     switch (message.type) {
       case 'offer': {
@@ -268,6 +281,7 @@ export class SessionHost {
   async displaysChanged(): Promise<void> {
     if (this.session === null || this.session.snapshot().state === 'ended') return;
     const displays = await this.options.captureHost.refreshDisplays();
+    if (this.ending || !this.options.isDeviceActive()) return;
     // La MISMA instancia de lista alimenta captura y entrada: dos lecturas
     // separadas pueden observar disposiciones distintas durante un hot-plug.
     this.options.dispatcher.updateDisplays(displays);
@@ -291,7 +305,7 @@ export class SessionHost {
   async end(cause: SessionEndCause): Promise<void> {
     if (this.ending !== null) return this.ending;
     this.session?.end(cause, this.now());
-    this.ending = this.cleanup(cause);
+    this.ending = this.cleanup(cause).finally(() => { this.released = true; });
     return this.ending;
   }
 
@@ -301,6 +315,7 @@ export class SessionHost {
 
   private async prepareCapture(sessionId: string): Promise<void> {
     const displays = await this.options.captureHost.refreshDisplays();
+    if (this.ending || !this.options.isDeviceActive()) throw new Error('la solicitud ha terminado');
     this.options.dispatcher.updateDisplays(displays);
     this.options.captureHost.installDisplayMediaHandler(() =>
       this.options.dispatcher.currentMonitorId(),
@@ -312,6 +327,7 @@ export class SessionHost {
     }
 
     await this.options.captureHost.ensureWindow();
+    if (this.ending || !this.options.isDeviceActive()) throw new Error('la solicitud ha terminado');
     this.options.captureHost.send({
       type: 'start',
       sessionId,
@@ -327,7 +343,8 @@ export class SessionHost {
 
   private async handleSignaling(raw: unknown): Promise<void> {
     const session = this.session;
-    if (session === null) return;
+    if (session === null || this.ending || session.snapshot().state === 'ended') return;
+    if (!this.options.isDeviceActive()) { await this.end('device_revoked'); return; }
     const verdict = acceptSignaling(raw, session.sessionId, this.options.hostDeviceId);
     if (!verdict.ok) {
       this.log('mensaje de senalizacion rechazado', { code: verdict.code });
@@ -335,6 +352,7 @@ export class SessionHost {
     }
 
     const message = verdict.message;
+    if (message.from !== session.deviceId) return;
     switch (message.kind) {
       case 'sdp.answer': {
         const parsed = signedSdpSchema.safeParse(message.payload);
@@ -580,7 +598,7 @@ export class SessionHostSlot {
   private active: SessionHost | null = null;
 
   adopt(host: SessionHost): boolean {
-    if (this.active?.snapshot()?.state !== 'ended' && this.active !== null) return false;
+    if (this.active && !this.active.isReleased()) return false;
     this.active = host;
     return true;
   }
@@ -595,8 +613,8 @@ export class SessionHostSlot {
 
   async end(cause: SessionEndCause): Promise<void> {
     const active = this.active;
-    this.active = null;
     await active?.end(cause);
+    if (this.active === active) this.active = null;
   }
 }
 

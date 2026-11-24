@@ -77,8 +77,8 @@ que releerlas:
   `GetLastError` lo indican. Ya está el mensaje al usuario en
   `describeElevatedBlock`.
 - **Bloqueo y reinicio del PC de casa:** objetivo pendiente de decisión de seguridad. El host atendido de usuario se limita al escritorio ordinario.
-- **TURN será la ruta habitual (30-50%)**, no la excepción: móvil en CGNAT hacia
-  PC doméstico. Habilitar IPv6 es la mitigación de mayor retorno.
+- **Internet:** la proporción de conexiones directas o retransmitidas del PC de
+  casa está sin medir. LA-080 comprueba primero su conectividad.
 - Librerías: `react-native-webrtc` oficial está anclado a libwebrtc M124
   (jun-2024). Usar **`@stream-io/react-native-webrtc`** (M145, MIT) y aislar
   WebRTC tras interfaz propia.
@@ -254,7 +254,14 @@ seguridad. Son las trampas reales de este dominio.
 
 ---
 
-## 5. Lo que FALTA, en orden
+## 5. Tramo común y evidencia anterior
+
+El adaptador de señalización privada de Luxy vive en `gateway-signaling.ts`.
+El host abre el buzón desde «Luxy Remote» en la bandeja. Elige un par, su
+permiso máximo y, por separado, aprueba o rechaza cada sesión entrante.
+El SDP sigue firmado contra la clave anclada del otro equipo. La migración
+0009 y el despliegue de la sala real pertenecen a LA-078 y LA-079. El detalle
+de 4c/4d que sigue describe la base anterior al tramo común.
 
 ### FASE 4 (orquestador probado; falta el transporte real) — Host de Windows
 
@@ -275,10 +282,7 @@ seguridad. Son las trampas reales de este dominio.
 
 - [x] **Orquestador implementado y probado sin Electron.** Ver el estado de la
       Fase 4d más abajo.
-- [ ] **PENDIENTE: transporte y escucha privados del gateway de Luxy.** El contrato
-      `SignalingTransport` y `InMemorySignaling` existen, pero Desktop todavía
-      no tiene un adaptador de producción que reciba `session.request` y adopte
-      el `SessionHost` en la ranura conectada en `main/index.ts`.
+- [x] En .3 se conecta el adaptador WebSocket de Luxy a la ranura `SessionHost`. Queda la prueba tras desplegar el gateway (LA-079).
 
 #### Verificado empíricamente en este equipo (Electron 43, Windows 11)
 Sonda ejecutada dentro de Electron, no deducido:
@@ -298,15 +302,13 @@ Sonda ejecutada dentro de Electron, no deducido:
 - El bloqueo UIPI contra ventanas elevadas.
 - El indicador flotando sobre una aplicación a pantalla completa.
 - Que koffi sobreviva al empaquetado (`asarUnpack` está puesto, no comprobado).
-- El enganche de ciclo de vida de `main/index.ts` compila y su ranura tiene
-  prueba sin Electron, pero no se ha ejecutado una sesión real porque falta el
-  adaptador de señalización del gateway y todavía no existe el cliente móvil.
+- El ensayo en workerd y Chromium usa claves de prueba y vídeo sintético. La captura del PC de casa se comprueba en LA-081.
 
 ---
 
 ### FASE 4d — El orquestador (IMPLEMENTADO Y PROBADO SIN ELECTRON)
 
-Estado actual: `session-host.ts` une todas las piezas mediante interfaces
+Registro del cierre de 4d: `session-host.ts` une todas las piezas mediante interfaces
 inyectables y `main/index.ts` conecta captura, cambios de pantalla y apagado. Las
 20 pruebas nuevas cubren sólo visualización, canal equivocado, ventanas de replay
 separadas, SDP alterado y renegociado, revocación en caliente, límite UTF-8, las
@@ -316,7 +318,7 @@ El ritual de mutaciones revirtió 10 protecciones: las 10 rompieron pruebas. Nue
 provocaron 1 fallo, compartir una lista distinta de monitores provocó 2 y disponer
 captura antes de liberar entrada provocó 14. El script temporal se borró después.
 
-**Límite que no debe ocultarse:** `SignalingTransport` tiene interfaz y transporte
+**Al cerrar 4d:** `SignalingTransport` tiene interfaz y transporte
 en memoria, sin adaptador de producción en la base de partida. Por eso el orquestador
 está probado de extremo a extremo en memoria, pero un móvil real aún no puede
 originar `session.request` en Desktop.
