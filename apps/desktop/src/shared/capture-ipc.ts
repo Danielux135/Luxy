@@ -69,6 +69,11 @@ const iceServerSchema = z.object({
   credential: z.string().max(300).optional(),
 });
 
+const monitorListSchema = z.array(z.object({
+  id: z.string().min(1).max(64),
+  label: z.string().max(64),
+})).min(1).max(16);
+
 const qualitySchema = z.object({
   preset: z.enum(QUALITY_PRESETS),
   maxFps: z.number().int().min(1).max(60).optional(),
@@ -83,6 +88,7 @@ const qualitySchema = z.object({
 export const toCaptureSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('start'),
+    monitors: monitorListSchema.optional(),
     sessionId: z.string().min(1).max(128),
     /** id de desktopCapturer; lo resuelve el main, NUNCA lo elige el renderer */
     sourceId: z.string().min(1).max(128),
@@ -99,6 +105,7 @@ export const toCaptureSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('stop'), reason: z.string().max(120).default('') }),
   z.object({
     type: z.literal('switch-monitor'),
+    monitors: monitorListSchema.optional(),
     sourceId: z.string().min(1).max(128),
     monitorId: z.string().min(1).max(64),
     sourceHeight: z.number().int().min(1).max(8192),

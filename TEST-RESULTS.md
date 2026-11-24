@@ -1,5 +1,11 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-24 — F8-REMOTE-001.4.1
+
+El empaquetado x64 con `electron-builder --win --x64 --dir --publish never` en el repositorio, con Electron local y sin descarga ni firma, produjo `win-unpacked`. Una sonda en Electron 43.2 resolvió las trece importaciones externas y cargó el módulo de entrada Koffi (`sizeof('uint32_t') === 4`). El agente y el preload de captura estaban en el paquete. Una copia de trabajo temporal con dependencias enlazadas había dado un falso negativo de Koffi. Quedan por probar el instalador y la entrada en el PC físico.
+
+npm run check completo: 268 archivos en verde y uno omitido, 5934 pruebas en verde y 14 omitidas. Build de producción y prueba HTTP real de HTML, JS, CSS, política de contenido y configuración en loopback. Renderers reales de captura y visor, SessionHost, InputDispatcher y sala workerd: cuatro y tres fotogramas de dos pantallas sintéticas en dos ensayos, cambio sin renegociar, clic y liberación en el centro de la segunda. La identidad del visor recuperó su clave privada no extraíble desde IndexedDB. PostgREST, consentimiento, puente de captura y backend de entrada eran de prueba. Ocho mutaciones del visor, una de monitores y tres del aviso hicieron fallar al menos una prueba cada una. Los dos ordenadores físicos y DPI mixto figuran en LA-081; edición del host, en LA-084.
+
 ### 2026-11-24 — F8-REMOTE-001.3
 
 npm run check completo: 262 archivos pasaron y uno omitido, 5907 pruebas verdes y 14 omitidas. Un primer lint del refuerzo detectó un import de tipo, corregido. Workerd local aisló dos parejas, denegó un tercero y rechazó el ticket reutilizado. Cerrar sólo el WebSocket del host llegó al otro cliente en 10,216 s, sin afectar a la segunda pareja. PostgREST simulado. Retirar 25 defensas de gateway/transporte y cinco de consentimiento/captura hizo fallar pruebas; el caso del autor del sobre necesitó una aserción adicional. Otras once regresiones fallaron con el host anterior y pasaron con el corregido. Producción pendiente de LA-078 y LA-079.

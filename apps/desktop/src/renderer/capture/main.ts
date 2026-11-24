@@ -39,6 +39,14 @@ let stream: MediaStream | null = null;
 let sender: RTCRtpSender | null = null;
 let statsTimer: number | null = null;
 let alturaFuente = 1080;
+let monitorChannel: RTCDataChannel | null = null;
+let monitorState: string | null = null;
+const earlyIce: RTCIceCandidateInit[] = [];
+
+function announceMonitors(order: Extract<ToCapture, { type: 'start' | 'switch-monitor' }>): void {
+  monitorState = JSON.stringify({ type: 'monitors', monitors: order.monitors ?? [], selectedId: order.monitorId });
+  if (monitorChannel?.readyState === 'open') monitorChannel.send(monitorState);
+}
 let calidad: Parameters<typeof encodingFor>[0] = { preset: 'balanced' };
 
 function enviar(message: FromCapture): void {
@@ -160,7 +168,11 @@ async function iniciar(orden: Extract<ToCapture, { type: 'start' }>): Promise<vo
   await aplicarCalidad();
 
   abrirCanal(conexion, 'input');
-  abrirCanal(conexion, 'control');
+  monitorChannel = abrirCanal(conexion, 'control');
+  announceMonitors(orden);
+  monitorChannel.onopen = () => {
+    if (monitorChannel?.readyState === 'open' && monitorState !== null) monitorChannel.send(monitorState);
+  };
 
   conexion.onicecandidate = (evento) => {
     if (evento.candidate === null) return;
@@ -372,6 +384,9 @@ function arrancarEstadisticas(): void {
  * creeria que le siguen viendo la pantalla.
  */
 function parar(): void {
+  monitorChannel = null;
+  monitorState = null;
+  earlyIce.length = 0;
   if (statsTimer !== null) {
     window.clearInterval(statsTimer);
     statsTimer = null;
@@ -398,24 +413,23 @@ async function manejar(orden: ToCapture): Promise<void> {
 
     case 'answer': {
       if (pc === null) return;
-      await pc.setRemoteDescription({ type: 'answer', sdp: orden.sdp });
+      const connection = pc;
+      await connection.setRemoteDescription({ type: 'answer', sdp: orden.sdp });
+      for (const candidate of earlyIce.splice(0)) await connection.addIceCandidate(candidate);
       return;
     }
 
     case 'ice': {
-      // los candidatos que llegan antes de la respuesta se descartan: sin
-      // descripcion remota, addIceCandidate lanza. El otro extremo los reenvia.
-      if (pc === null || pc.remoteDescription === null) return;
-      await pc.addIceCandidate({
-        candidate: orden.candidate,
-        sdpMid: orden.sdpMid,
-        sdpMLineIndex: orden.sdpMLineIndex,
-      });
+      const candidate = { candidate: orden.candidate, sdpMid: orden.sdpMid, sdpMLineIndex: orden.sdpMLineIndex };
+      if (pc?.remoteDescription) await pc.addIceCandidate(candidate);
+      else if (earlyIce.length < 64) earlyIce.push(candidate);
+      else throw new Error('Demasiados candidatos ICE pendientes');
       return;
     }
 
     case 'switch-monitor':
       await cambiarMonitor(orden);
+      announceMonitors(orden);
       return;
 
     case 'quality':

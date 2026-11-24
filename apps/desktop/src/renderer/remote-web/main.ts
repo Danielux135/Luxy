@@ -1,0 +1,170 @@
+import { z } from 'zod';
+import { api, claimInvitation, finishPairing, type Pending } from './gateway.js';
+import { bindInput } from './input.js';
+import { ViewerSession, type Monitors } from './session.js';
+import { forgetPairing, loadPairing, savePairing, viewerIdentity, type Pairing } from './store.js';
+
+function element<T extends HTMLElement>(id: string): T {
+  const result = document.getElementById(id);
+  if (!result) throw new Error('Falta un control de la interfaz.');
+  return result as T;
+}
+
+const status = element('status');
+const video = element<HTMLVideoElement>('screen');
+const empty = element('empty');
+const form = element<HTMLFormElement>('claim');
+const comparison = element('comparison');
+const control = element<HTMLInputElement>('control');
+const connect = element<HTMLButtonElement>('connect');
+const disconnect = element<HTMLButtonElement>('disconnect');
+const forget = element<HTMLButtonElement>('forget');
+const monitor = element<HTMLSelectElement>('monitor');
+
+async function run() {
+  const { gateway } = z.object({ gateway: z.string().url() }).parse(await api('/config.json'));
+  const identity = await viewerIdentity(gateway);
+  let pair = await loadPairing(gateway);
+  let pending: Pending | null = null;
+  let session: ViewerSession | null = null;
+  let activeMonitor = '';
+  let busy = false;
+  let frames = 0;
+
+  function render(target: Pairing | null) {
+    element('enroll').hidden = !!target;
+    element('paired').hidden = !target;
+    element('hostname').textContent = target?.name ?? '';
+    form.hidden = !!pending;
+    comparison.hidden = !pending;
+    status.textContent = target
+      ? 'Equipo emparejado. El host debe aceptar cada sesión.'
+      : 'Pide al anfitrión una invitación vigente.';
+  }
+
+  function controls(active: boolean) {
+    connect.hidden = active;
+    disconnect.hidden = !active;
+    control.disabled = active;
+    forget.disabled = active;
+  }
+
+  async function task(action: () => Promise<void>) {
+    if (busy) return;
+    busy = true;
+    for (const button of document.querySelectorAll<HTMLButtonElement>('#enroll button'))
+      button.disabled = true;
+    try {
+      await action();
+    } catch (error) {
+      status.textContent =
+        error instanceof Error ? error.message : 'No se pudo completar la acción.';
+    } finally {
+      busy = false;
+      for (const button of document.querySelectorAll<HTMLButtonElement>('#enroll button'))
+        button.disabled = false;
+    }
+  }
+
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    void task(async () => {
+      const raw = element<HTMLTextAreaElement>('invitation');
+      const name = element<HTMLInputElement>('name').value.trim();
+      if (!name) throw new Error('Pon un nombre a este controlador.');
+      pending = await claimInvitation(raw.value.trim(), name, gateway, identity);
+      raw.value = '';
+      render(null);
+      element('words').textContent = pending.words;
+      status.textContent = 'Confirma la comparación con ' + pending.name + '.';
+    });
+  };
+
+  function confirm(accept: boolean) {
+    void task(async () => {
+      if (!pending) return;
+      status.textContent = accept
+        ? 'Esperando la confirmación del host…'
+        : 'Rechazando la invitación…';
+      const attempt = pending;
+      try {
+        const confirmed = await finishPairing(attempt, identity, accept);
+        if (confirmed) {
+          await savePairing(gateway, confirmed);
+          pair = confirmed;
+        }
+      } finally {
+        pending = null;
+        render(pair);
+      }
+    });
+  }
+  element('approve').onclick = () => confirm(true);
+  element('decline').onclick = () => confirm(false);
+  forget.onclick = () => {
+    void task(async () => {
+      if (
+        session ||
+        !window.confirm(
+          '¿Borrar este emparejamiento y su identidad local? También puedes revocar el controlador en el host.',
+        )
+      )
+        return;
+      await forgetPairing(gateway);
+      location.reload();
+    });
+  };
+
+  function showMonitors(data: Monitors) {
+    activeMonitor = data.selectedId;
+    monitor.replaceChildren(...data.monitors.map(({ id, label }) => new Option(label, id)));
+    monitor.value = activeMonitor;
+    element('monitor-tools').hidden = false;
+  }
+
+  connect.onclick = () => {
+    if (!pair || session || busy) return;
+    const current = new ViewerSession(pair, identity, gateway, control.checked, {
+      status: (message) => {
+        status.textContent = message;
+      },
+      monitors: showMonitors,
+      media: (stream) => {
+        video.srcObject = stream;
+        if (frames) video.cancelVideoFrameCallback(frames);
+        frames = video.requestVideoFrameCallback(() => {
+          if (session === current) empty.hidden = true;
+        });
+      },
+      ended: (message) => {
+        if (session !== current) return;
+        session = null;
+        if (frames) video.cancelVideoFrameCallback(frames);
+        frames = 0;
+        video.srcObject = null;
+        empty.hidden = false;
+        element('monitor-tools').hidden = true;
+        controls(false);
+        status.textContent = message;
+      },
+    });
+    session = current;
+    controls(true);
+    status.textContent = 'Esperando que el host acepte la solicitud…';
+    void current.start().catch(() => current.close('No se pudo solicitar la sesión al host.'));
+  };
+  disconnect.onclick = () => session?.close('Has desconectado la sesión.');
+  monitor.onchange = () => {
+    const requested = monitor.value;
+    monitor.value = activeMonitor;
+    session?.send({ type: 'monitor.select', monitorId: requested });
+  };
+  bindInput(video, (message) => session?.send(message) ?? false);
+  window.addEventListener('pagehide', () => session?.close('Visor cerrado.'));
+  render(pair);
+}
+
+void run().catch(() => {
+  status.textContent =
+    'No se pudo abrir el visor. Comprueba el servidor local y el acceso al almacenamiento del navegador.';
+});

@@ -1,0 +1,156 @@
+:root {
+  color-scheme: dark;
+  font:
+    16px/1.5 'Segoe UI',
+    system-ui,
+    sans-serif;
+  background: #11171d;
+  color: #eff3f4;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 1.3rem 3vw;
+  border-bottom: 1px solid #33424a;
+}
+header strong {
+  font-size: 1.8rem;
+  letter-spacing: -0.05em;
+}
+header strong span {
+  color: #82d5ba;
+}
+header > span {
+  color: #bac7ce;
+  font-size: 0.9rem;
+}
+main {
+  display: grid;
+  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
+  gap: 2rem;
+  padding: 2rem 3vw;
+}
+h1 {
+  font-size: 1.45rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  margin: 0 0 1.5rem;
+}
+aside section + section {
+  margin-top: 1.5rem;
+}
+input,
+textarea,
+button,
+select {
+  font: inherit;
+}
+label {
+  display: block;
+  color: #d1dcdf;
+  margin: 0.8rem 0 0.32rem;
+}
+textarea,
+input:not([type='checkbox']),
+select {
+  display: block;
+  width: 100%;
+  border: 1px solid #607179;
+  border-radius: 0.35rem;
+  padding: 0.6rem;
+  background: #19242d;
+  color: inherit;
+}
+textarea {
+  resize: vertical;
+}
+button {
+  display: block;
+  border: 1px solid transparent;
+  padding: 0.55rem 0.9rem;
+  background: #8ddbbf;
+  color: #11221c;
+  border-radius: 0.35rem;
+  cursor: pointer;
+  font-weight: 600;
+  margin-top: 0.8rem;
+}
+button.secondary {
+  background: #283640;
+  color: inherit;
+  border-color: #596b75;
+}
+button.link {
+  padding: 0.2rem 0;
+  background: transparent;
+  color: #bed0d8;
+  text-decoration: underline;
+  font-weight: 400;
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+:focus-visible {
+  outline: 3px solid #ffcf76;
+  outline-offset: 2px;
+}
+output {
+  display: block;
+  color: #b0efd6;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.stage {
+  position: relative;
+  height: min(74vh, 58vw);
+  min-height: 260px;
+  background: #070a0c;
+  border: 1px solid #39464c;
+  border-radius: 0.45rem;
+}
+.stage p {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: fit-content;
+  height: fit-content;
+  color: #a8b6bd;
+  pointer-events: none;
+}
+video {
+  display: block;
+  height: 100%;
+  width: 100%;
+  object-fit: contain;
+  touch-action: none;
+  border-radius: inherit;
+}
+#input-help,
+#status {
+  font-size: 0.91rem;
+  color: #c0ced3;
+}
+#status {
+  border-top: 1px solid #33424a;
+  padding-top: 0.9rem;
+}
+[hidden] {
+  display: none !important;
+}
+@media (max-width: 760px) {
+  main {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+  .stage {
+    height: 55vh;
+  }
+}

@@ -52,7 +52,27 @@ Comprobar los aparatos disponibles, identificar navegador y red, y registrar Web
 
 Estado: pendiente. Responsable: Daniel. Tarea: `F8-REMOTE-001`.
 
-Abrir la versión de prueba en los dos Windows autorizados y comprobar vídeo, entrada, aviso, corte, instalador y segundo monitor con escala distinta.
+Para el tramo atendido, completar LA-078 y LA-079 primero. Usar la versión
+de Luxy que contiene este tramo en el PC de casa. Con la carpeta del repo y
+las dependencias ya disponibles, PowerShell 5.1: `npm.cmd run desktop:build`.
+Para iniciarla desde una copia de desarrollo, `npm.cmd run desktop:dev`.
+En la bandeja de Luxy elegir «Luxy Remote» y «Emparejar un aparato…».
+
+En el portátil controlador, abrir PowerShell 5.1 en la carpeta de distribución
+`apps\desktop\out\remote-web`. Con Node ya disponible ejecutar
+`$gateway = Read-Host 'Origen HTTPS del gateway de Luxy'`, después
+`node.exe .\serve.mjs $gateway`. Abrir en Edge `http://127.0.0.1:47831`.
+Comparar las palabras en los dos equipos. No enviar invitaciones ni tickets
+en el acta. En la bandeja del host elegir «Recibir solicitudes de» y el par.
+Desde el visor pedir sólo vista y comprobar que no mueve el cursor; repetir
+con control, aceptar en el host, teclear en un documento de prueba, cambiar
+monitor y cortar desde el botón local mientras hay una tecla pulsada.
+
+Devolver para cada caso: versión instalada, si hubo aceptación, primer
+fotograma visible, control concedido o denegado, monitores/escalas, corte
+local y si la tecla quedó suelta. Probar primero en una misma red con
+ambos equipos; el tramo común sólo incluye conexión directa. Si se usa
+asistencia externa para preparar los equipos, cerrarla antes de medir Luxy.
 
 ## LA-080 — comprobar si el PC de casa puede alojar el repetidor
 
@@ -67,7 +87,9 @@ al router habitual y sin VPN. No abrir puertos ni tocar el firewall.
 3. Para comparar, usar el origen HTTPS del gateway de Luxy en PowerShell:
    `$g = (Read-Host 'Origen HTTPS del gateway Luxy').TrimEnd('/')` y
    `(Invoke-RestMethod -Uri ($g + '/cdn-cgi/trace') -TimeoutSec 15) -split "\n" | Where-Object { $_ -match '^ip=' }`.
-   Si no hay línea ip o da IPv6, indicar «sin comparación IPv4». Si da IPv4,
+   Si da IPv6 y está disponible `curl.exe`, probar desde la misma consola
+   `curl.exe -4 --silent --show-error --max-time 15 ($g + '/cdn-cgi/trace') | Select-String '^ip='`.
+   Si sigue sin haber IPv4, indicar «sin comparación IPv4». Si da IPv4,
    comparar localmente con la WAN. Una WAN privada o compartida apunta a NAT
    aguas arriba; un segundo router doméstico también puede explicarlo.
 4. Para IPv6 usar
@@ -82,15 +104,16 @@ pública aparente aún requiere una prueba desde fuera para acreditar el puerto.
 Estado: pendiente. Responsable: Daniel. Tarea: `F8-REMOTE-001`.
 
 Tras completar LA-078, en PowerShell 5.1 del equipo de administración abrir
-la carpeta `apps\\gateway` del repositorio. Comparar `wrangler.toml` local con
+la carpeta `apps\gateway` del repositorio. Comparar `wrangler.toml` local con
 la sección `REMOTE_SIGNAL_ROOMS` y la migración SQLite de
 `wrangler.toml.example`. Conservar los bindings y migraciones previos del
 proyecto. Confirmar en la cuenta que Workers sigue en Free. Sólo Daniel
 ejecuta `npx.cmd --no-install wrangler deploy`. Comprobar en PowerShell:
 `$g = (Read-Host 'Origen HTTPS de tu gateway Luxy').TrimEnd('/')` y
 `(Invoke-WebRequest -UseBasicParsing -Uri ($g + '/health') -TimeoutSec 15).StatusCode`.
-Verificar que un POST sin firma a `/api/remote/signaling/ticket` es rechazado
-y continuar con LA-081. Devolver versión desplegada, código de salud y código
+Comprobar el rechazo del POST sin firma desde la misma consola:
+`try { (Invoke-WebRequest -UseBasicParsing -Method Post -ContentType 'application/json' -Body '{}' -Uri ($g + '/api/remote/signaling/ticket')).StatusCode } catch { if ($_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { throw } }`.
+Confirmar un 4xx y continuar con LA-081. Devolver versión desplegada, código de salud y código
 del rechazo, sin claves, tokens ni configuración privada.
 
 ## LA-078 — comprobar y aplicar el esquema Remote

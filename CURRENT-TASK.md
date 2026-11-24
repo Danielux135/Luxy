@@ -10,12 +10,14 @@ Remote sobre el relevo anterior. Único escritor en main.
 | F8-REMOTE-001.1 | done | Continuidad, CRLF y decisiones aprobadas. |
 | F8-REMOTE-001.2 | done | Identidades entre plataformas y anclaje en ambos órdenes. |
 | F8-REMOTE-001.3 | done | Señalización privada, autorización de pares, conexión y cierre del host. |
-| F8-REMOTE-001.4 | planned | Dos Windows, vídeo, control atendido, monitores y corte local. |
+| F8-REMOTE-001.4 | blocked | Implementación comprobada en el portátil. Falta aceptación en el PC de casa por LA-078, LA-079 y LA-081. |
+| F8-REMOTE-001.4.1 | done | Entrega local del visor y del host atendido. |
+| F8-REMOTE-001.4.2 | blocked | Aceptación entre los dos Windows en LA-081 y registro de monitores, entrada y corte. |
 | F8-REMOTE-001.5 | blocked | Relay propio por Internet; requiere elegir gateway WebSocket o PC de casa. |
 | F8-REMOTE-001.6 | blocked | Acceso desatendido en el PC de casa; falta el sí de Daniel. |
 | F8-REMOTE-001.7 | planned | Internet y acceso sin aceptación en la misma sesión, por aparato y estado de Windows. |
 
-Siguiente paso exacto: integrar el visor y comprobar el recorrido de .4. Las LA-078 a LA-084
+Siguiente paso exacto: Daniel comprueba edición y red del PC de casa en LA-084 y LA-080, y completa LA-078, LA-079 y LA-081 para cerrar .4.2. Las LA-078 a LA-084
 distinguen las comprobaciones de Daniel de las pruebas locales.
 
 > **Por dónde entrar (2026-09-23).** Este archivo va de más nuevo a más viejo y

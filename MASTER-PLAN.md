@@ -352,7 +352,7 @@ Estado global: `in_progress` (D-116 y D-117, 24/11/2026).
 `F8-REMOTE-001` retoma el host Windows para controladores Windows, Android y
 navegadores, incluido iOS/iPadOS si funciona a coste cero. Los objetivos de
 Internet y acceso tras bloqueo o reinicio se comprobarán en equipos reales.
-El primer tramo autorizado es el atendido (.1 a .4).
+El tramo atendido (.1 a .4) tiene ensayo local. La aceptación física de .4 está en LA-081.
 
 ## Fase 9 — Espacio privado cifrado y sincronizado
 

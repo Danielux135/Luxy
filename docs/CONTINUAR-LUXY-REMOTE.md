@@ -263,7 +263,7 @@ El SDP sigue firmado contra la clave anclada del otro equipo. La migración
 0009 y el despliegue de la sala real pertenecen a LA-078 y LA-079. El detalle
 de 4c/4d que sigue describe la base anterior al tramo común.
 
-### FASE 4 (orquestador probado; falta el transporte real) — Host de Windows
+### Fase 4 — Base del host de Windows en el momento de la integración de 4d
 
 - [x] Renderer oculto dedicado (`BrowserWindow` con `show:false`) para captura y
       `RTCPeerConnection`. Sesión propia (`partition: luxy-capture`) para no
@@ -301,7 +301,7 @@ Sonda ejecutada dentro de Electron, no deducido:
   varios monitores y la geometría con escalas mixtas están sin ejercitar.
 - El bloqueo UIPI contra ventanas elevadas.
 - El indicador flotando sobre una aplicación a pantalla completa.
-- Que koffi sobreviva al empaquetado (`asarUnpack` está puesto, no comprobado).
+- Probar el instalador final y la entrada en el PC de casa. En .4.1 se generó `win-unpacked` x64 desde el repo y se cargó su módulo Koffi en Electron.
 - El ensayo en workerd y Chromium usa claves de prueba y vídeo sintético. La captura del PC de casa se comprueba en LA-081.
 
 ---
@@ -334,7 +334,17 @@ originar `session.request` en Desktop.
 
 La transferencia de archivos en ambos sentidos sigue prevista para un tramo
 posterior. Existen los permisos `file_send` y `file_receive`. Todavía no hay
-transporte de archivos ni un tamaño máximo implementado o probado.
+transporte de archivos ni un tamaño máximo implementado o probado. La sección
+12 de `threat-model.md` exige un tope por archivo y verificación de su hash.
+El valor del tope queda por decidir y probar.
+
+Visor local: `npm.cmd run desktop:build` genera la distribución en
+`apps/desktop/out/remote-web`. Las instrucciones de puesta en marcha están
+en `apps/desktop/remote-web/LEEME.txt` y los pasos físicos en LA-081.
+Dos ensayos con el renderer de captura real y el visor mostraron cuatro y tres
+fotogramas de dos pantallas sintéticas, cambiaron de monitor y despacharon clic y liberación
+al backend de prueba. El WebRTC eligió loopback. El puente de captura y el
+consentimiento estaban simulados; falta medir el host de casa.
 
 Los dos canales de datos los crea el host. El controlador los recibe y usa
 secuencias independientes. Una sesión de prueba atendida no cierra el objetivo

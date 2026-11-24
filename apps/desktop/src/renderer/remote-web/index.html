@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Luxy Remote · Visor</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header>
+      <strong>Luxy <span>Remote</span></strong
+      ><span>Visor de escritorio</span>
+    </header>
+    <main>
+      <aside>
+        <section id="enroll" hidden>
+          <h1>Emparejar un equipo</h1>
+          <form id="claim">
+            <label for="name">Nombre de este controlador</label>
+            <input id="name" required minlength="1" maxlength="64" value="Portátil Windows" />
+            <label for="invitation">Invitación del host</label>
+            <textarea
+              id="invitation"
+              required
+              maxlength="4096"
+              rows="3"
+              spellcheck="false"
+              autocomplete="off"
+              placeholder="Código de 8 dígitos o contenido del QR"
+            ></textarea>
+            <button type="submit">Comparar palabras</button>
+          </form>
+          <div id="comparison" hidden>
+            <p>
+              Compara estas palabras con las que aparecen en el ordenador anfitrión y confirma en
+              ambos equipos.
+            </p>
+            <output id="words"></output>
+            <button id="approve">Las palabras coinciden</button>
+            <button id="decline" class="secondary">Rechazar</button>
+          </div>
+        </section>
+        <section id="paired" hidden>
+          <h1 id="hostname"></h1>
+          <label class="check"
+            ><input id="control" type="checkbox" /> Solicitar ratón y teclado</label
+          >
+          <button id="connect">Solicitar sesión atendida</button>
+          <button id="disconnect" class="secondary" hidden>Desconectar</button>
+          <button id="forget" class="link">Olvidar este host en el visor</button>
+        </section>
+        <section id="monitor-tools" hidden>
+          <label for="monitor">Pantalla del host</label>
+          <select id="monitor"></select>
+        </section>
+        <p role="status" id="status">Abriendo la identidad local…</p>
+      </aside>
+      <section class="screen" aria-label="Pantalla remota">
+        <div class="stage">
+          <p id="empty">Esperando imagen del host</p>
+          <video
+            id="screen"
+            autoplay
+            muted
+            playsinline
+            tabindex="0"
+            aria-label="Escritorio remoto"
+            aria-describedby="input-help"
+          ></video>
+        </div>
+        <p id="input-help">
+          Con el control autorizado, haz clic en la imagen para dirigir el ratón y el teclado al
+          host. F6 libera el foco.
+        </p>
+      </section>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,218 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  fromBase64Url,
+  generateIdentity,
+  signSdp,
+  toBase64Url,
+  verifySdp,
+  type SignedSdp,
+} from '@luxy/remote-crypto';
+import {
+  signalingMessage,
+  type SignalingListener,
+  type SignalingMessage,
+} from '@luxy/remote-protocol';
+import { ViewerSession } from './session.js';
+import type { ViewerIdentity } from './store.js';
+
+const wire = vi.hoisted(() => ({
+  publish: vi.fn<(message: SignalingMessage) => Promise<void>>(),
+  request: vi.fn<(message: SignalingMessage) => Promise<void>>(),
+  close: vi.fn<() => Promise<void>>(),
+  listener: null as SignalingListener | null,
+}));
+vi.mock('@luxy/remote-protocol', async (original) => ({
+  ...(await original<Record<string, unknown>>()),
+  GatewaySignalingTransport: class {
+    async open() {
+      return {
+        close: wire.close,
+        send: wire.publish,
+        subscribe: (listener: SignalingListener) => {
+          wire.listener = listener;
+        },
+      };
+    }
+    sendRequest = wire.request;
+  },
+}));
+
+const gateway = 'https://gateway.test';
+const host = generateIdentity();
+const hostKey = toBase64Url(host.publicKey);
+const hostId = crypto.randomUUID();
+const deviceId = crypto.randomUUID();
+const sdp = 'v=0\r\na=fingerprint:sha-256 ' + Array(32).fill('BC').join(':') + '\r\n';
+
+class TestPeer {
+  static current: TestPeer | null = null;
+  connectionState = 'connected';
+  remoteDescription: RTCSessionDescriptionInit | null = null;
+  localDescription: RTCSessionDescriptionInit | null = null;
+  ondatachannel: ((event: { channel: unknown }) => void) | null = null;
+  close = vi.fn();
+  addIceCandidate = vi.fn();
+  constructor() {
+    TestPeer.current = this;
+  }
+  async setRemoteDescription(description: RTCSessionDescriptionInit) {
+    this.remoteDescription = description;
+  }
+  async createAnswer() {
+    return { type: 'answer' as const, sdp };
+  }
+  async setLocalDescription(description: RTCSessionDescriptionInit) {
+    this.localDescription = description;
+  }
+}
+let identity: ViewerIdentity;
+const ended = vi.fn();
+let session: ViewerSession;
+beforeEach(async () => {
+  vi.clearAllMocks();
+  wire.listener = null;
+  wire.request.mockResolvedValue();
+  wire.publish.mockResolvedValue();
+  wire.close.mockResolvedValue();
+  TestPeer.current = null;
+  vi.stubGlobal('RTCPeerConnection', TestPeer);
+  const keys = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, [
+    'sign',
+    'verify',
+  ]);
+  identity = {
+    privateKey: keys.privateKey,
+    publicKey: toBase64Url(new Uint8Array(await crypto.subtle.exportKey('raw', keys.publicKey))),
+  };
+});
+afterEach(() => {
+  session?.close('Fin de prueba');
+  vi.unstubAllGlobals();
+});
+
+async function start(control: boolean) {
+  const pair = { deviceId, hostId, hostKey, name: 'Casa' };
+  session = new ViewerSession(pair, identity, gateway, control, {
+    status: vi.fn(),
+    media: vi.fn(),
+    monitors: vi.fn(),
+    ended,
+  });
+  await session.start();
+  const request = wire.request.mock.calls[0]?.[0];
+  if (!request) throw new Error('Falta la solicitud');
+  return request.sessionId;
+}
+const deliver = (sid: string, kind: SignalingMessage['kind'], data: unknown, from = hostId) => {
+  wire.listener?.(signalingMessage(kind, sid, from, data));
+};
+const offer = (sid: string) => signSdp(host.privateKey, 'offer', sid, sdp);
+
+describe('negociación atendida del visor', () => {
+  it('solo negocia después de la aceptación y de autenticar al host', async () => {
+    const sid = await start(false);
+    expect(wire.request.mock.calls[0]?.[0].payload).toMatchObject({
+      mode: 'attended',
+      requested: ['view'],
+    });
+    deliver(sid, 'session.accept', { granted: ['view'] }, crypto.randomUUID());
+    deliver(sid, 'sdp.offer', offer(sid));
+    await vi.waitFor(() => expect(ended).toHaveBeenCalledOnce());
+    expect(TestPeer.current).toBeNull();
+  });
+  it('una oferta firmada por otra identidad no llega a WebRTC', async () => {
+    const sid = await start(true);
+    deliver(sid, 'session.accept', { granted: ['view', 'control'] });
+    deliver(sid, 'sdp.offer', signSdp(generateIdentity().privateKey, 'offer', sid, sdp));
+    await vi.waitFor(() => expect(ended).toHaveBeenCalledOnce());
+    expect(TestPeer.current).toBeNull();
+  });
+  it('acepta ICE adelantado, firma la respuesta y conserva el modo de solo vista', async () => {
+    const sid = await start(true);
+    deliver(sid, 'session.accept', { granted: ['view'] });
+    const ice = { candidate: '', sdpMid: '0', sdpMLineIndex: 0 };
+    deliver(sid, 'ice.candidate', ice);
+    deliver(sid, 'sdp.offer', offer(sid));
+    await vi.waitFor(() => expect(wire.publish).toHaveBeenCalled());
+    const answer = wire.publish.mock.calls
+      .map(([message]) => message)
+      .find((message) => message.kind === 'sdp.answer');
+    expect(
+      verifySdp(answer?.payload as SignedSdp, {
+        expectedRole: 'answer',
+        expectedSession: sid,
+        pinnedPublicKey: fromBase64Url(identity.publicKey),
+      }).ok,
+    ).toBe(true);
+    const peer = TestPeer.current;
+    expect(peer?.addIceCandidate).toHaveBeenCalledWith(ice);
+    const send = vi.fn();
+    peer?.ondatachannel?.({
+      channel: {
+        label: 'luxy-control',
+        ordered: true,
+        maxRetransmits: null,
+        maxPacketLifeTime: null,
+        readyState: 'open',
+        bufferedAmount: 0,
+        send,
+      },
+    });
+    expect(session.send({ type: 'key.text', text: 'k' })).toBe(false);
+    expect(session.send({ type: 'monitor.select', monitorId: '2' })).toBe(true);
+    expect(JSON.parse(send.mock.calls[0]?.[0])).toMatchObject({
+      sid,
+      seq: 1,
+      msg: { type: 'monitor.select', monitorId: '2' },
+    });
+    session.close('Cierre local');
+    expect(session.send({ type: 'monitor.select', monitorId: '1' })).toBe(false);
+    expect(peer?.close).toHaveBeenCalledOnce();
+  });
+  it('control autorizado separa movimientos y botones, y al desconectar impide nuevos envíos', async () => {
+    const sid = await start(true);
+    deliver(sid, 'session.accept', { granted: ['view', 'control'] });
+    deliver(sid, 'sdp.offer', offer(sid));
+    await vi.waitFor(() => expect(wire.publish).toHaveBeenCalled());
+    const peer = TestPeer.current;
+    const reliable = vi.fn();
+    const fast = vi.fn();
+    const channel = {
+      ordered: true,
+      maxRetransmits: null,
+      maxPacketLifeTime: null,
+      readyState: 'open',
+      bufferedAmount: 0,
+    };
+    peer?.ondatachannel?.({ channel: { ...channel, label: 'luxy-control', send: reliable } });
+    peer?.ondatachannel?.({
+      channel: { ...channel, label: 'luxy-input', send: fast, ordered: false, maxRetransmits: 0 },
+    });
+    expect(session.send({ type: 'mouse.move', x: 0.4, y: 0.6 })).toBe(true);
+    expect(
+      session.send({ type: 'mouse.button', action: 'down', button: 'left', x: 0.4, y: 0.6 }),
+    ).toBe(true);
+    expect(session.send({ type: 'input.release_all' })).toBe(true);
+    expect(JSON.parse(fast.mock.calls[0]?.[0])).toMatchObject({
+      sid,
+      seq: 1,
+      msg: { type: 'mouse.move' },
+    });
+    expect(JSON.parse(reliable.mock.calls[1]?.[0])).toMatchObject({
+      sid,
+      seq: 2,
+      msg: { type: 'input.release_all' },
+    });
+    deliver(sid, 'session.end', { cause: 'user_ended_local' });
+    await vi.waitFor(() => expect(ended).toHaveBeenCalledOnce());
+    expect(session.send({ type: 'key.text', text: 'k' })).toBe(false);
+  });
+  it('el corte y la denegación del host interrumpen la solicitud sin negociar', async () => {
+    const sid = await start(true);
+    deliver(sid, 'session.deny', { reason: 'user_rejected' });
+    await vi.waitFor(() => expect(ended).toHaveBeenCalledOnce());
+    deliver(sid, 'sdp.offer', offer(sid));
+    expect(TestPeer.current).toBeNull();
+    expect(wire.publish).not.toHaveBeenCalled();
+  });
+});

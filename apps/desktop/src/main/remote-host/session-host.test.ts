@@ -496,6 +496,15 @@ describe('SessionHost', () => {
     );
   });
 
+  it('ofrece al visor solo las pantallas capturables e identifica la seleccionada', async () => {
+    const h = await harness();
+    h.capture.displays = [display(), { ...display('privada'), sourceId: null }];
+    await start(h);
+    expect(h.capture.sent.find(m => m.type === 'start')).toMatchObject({
+      monitorId: 'monitor-1', monitors: [{ id: 'monitor-1', label: 'monitor-1' }],
+    });
+  });
+
   it('la ranura de main enruta eventos y corta la sesion al apagar Luxy', async () => {
     const h = await harness();
     const slot = new SessionHostSlot();

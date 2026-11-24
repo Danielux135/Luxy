@@ -1,0 +1,28 @@
+Luxy Remote · Visor atendido para Windows
+
+En el repositorio de Luxy, ejecuta npm run desktop:build. Copia toda la carpeta
+apps/desktop/out/remote-web al ordenador desde el que vas a controlar el host.
+Utiliza una copia obtenida de la persona que administra la instalación.
+
+Abre una consola en esa carpeta. Con Node 20.19 o posterior, ejecuta
+
+  node serve.mjs https://gateway-de-luxy
+
+Sustituye el último argumento por el origen HTTPS real que configuraste en el
+host. También puedes usar la ruta completa de un node.exe portable. Abre
+http://127.0.0.1:47831 en Edge o Chrome de ese mismo equipo. El servidor solo
+escucha en ese ordenador. Ctrl+C en la consola lo cierra.
+
+En Luxy del host genera la invitación de emparejamiento. Introduce en el visor
+el código de ocho dígitos o el texto completo del QR. Compara las palabras que
+aparecen en los dos equipos por un medio de confianza y confirma en ambos.
+El navegador recuerda la identidad en su perfil local.
+
+Solicita una sesión desde el visor. El host debe estar abierto, emparejado y
+aceptar la solicitud. Marca «Solicitar ratón y teclado» antes de conectarte si
+necesitas controlar la pantalla. Haz clic en la imagen para darle el foco y
+pulsa F6 para recuperarlo. Ambos equipos pueden terminar la sesión.
+
+Esta versión intenta una conexión WebRTC directa, sin servidores ICE externos.
+El vídeo empieza cuando se establece una ruta entre los equipos. En redes con
+NAT o cortafuegos restrictivos la solicitud puede llegar sin que haya vídeo.

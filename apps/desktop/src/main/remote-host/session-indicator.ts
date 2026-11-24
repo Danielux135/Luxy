@@ -53,6 +53,7 @@ const MARGEN = 16;
  */
 export class SessionIndicator {
   private window: BrowserWindow | null = null;
+  private state: IndicatorState | null = null;
 
   constructor(private readonly onCut: () => void) {}
 
@@ -63,22 +64,26 @@ export class SessionIndicator {
   }
 
   update(state: IndicatorState): void {
-    if (this.window === null || this.window.isDestroyed()) return;
+    this.state = state;
+    if (this.window === null || this.window.isDestroyed() || this.window.webContents.isLoading()) return;
 
     const texto = indicatorLabel(state, Date.now());
     // se pasa por JSON.stringify y no por interpolacion directa: el nombre del
     // dispositivo lo controla quien empareja, y sin escapar podria inyectar
     // codigo en esta ventana, que es privilegiada
     const carga = JSON.stringify({ texto, controlando: state.controlling });
-    void this.window.webContents.executeJavaScript(
-      `window.luxyIndicador && window.luxyIndicador(${carga});`,
-    );
+    const current = this.window;
+    void current.webContents.executeJavaScript(
+      `{const state = ${carga}; document.getElementById('texto').textContent = state.texto;
+      document.getElementById('caja').classList.toggle('controlando', state.controlando);}`,
+    ).catch(() => { if (this.window === current) this.onCut(); });
   }
 
   hide(): void {
     if (this.window === null || this.window.isDestroyed()) return;
-    this.window.destroy();
+    const window = this.window;
     this.window = null;
+    window.destroy();
   }
 
   private crear(): void {
@@ -122,8 +127,18 @@ export class SessionIndicator {
       if (url.endsWith('#cortar')) this.onCut();
     });
 
-    void ventana.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(HTML)}`);
+    ventana.webContents.on('did-navigate-in-page', (_event, url, mainFrame) => {
+      if (mainFrame && url.endsWith('#cortar')) this.onCut();
+    });
+    ventana.on('closed', () => {
+      if (this.window === ventana) { this.window = null; this.onCut(); }
+    });
     this.window = ventana;
+    ventana.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    ventana.webContents.on('render-process-gone', () => { if (this.window === ventana) this.onCut(); });
+    void ventana.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(HTML)}`).then(() => {
+      if (this.window === ventana && this.state) this.update(this.state);
+    }).catch(() => { if (this.window === ventana) this.onCut(); });
   }
 }
 
@@ -153,9 +168,4 @@ const HTML = `<!doctype html><html lang="es"><head><meta charset="utf-8">
 </style></head><body>
 <div id="caja"><span id="punto"></span><span id="texto">Sesion remota activa</span>
 <a id="cortar" href="#cortar">Cortar</a></div>
-<script>
-  window.luxyIndicador = function (datos) {
-    document.getElementById('texto').textContent = datos.texto;
-    document.getElementById('caja').classList.toggle('controlando', datos.controlando);
-  };
-</script></body></html>`;
+</body></html>`;

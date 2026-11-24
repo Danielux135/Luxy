@@ -2,8 +2,10 @@
 
 **24/11/2026 — Luxy Remote.** D-116 reanuda la fase 8 y D-117 amplía los
 controladores. El portátil controlador usa Windows 11 Home. Falta comprobar la edición del PC de casa (LA-084).
-El adaptador de firma y el emparejamiento web se prueban en .2, con SQL real pendiente de LA-078. Tramo común autorizado
-en F8-REMOTE-001 de CURRENT-TASK.md. El acceso por Internet y tras bloqueo o
+La señalización propia y el visor atendido funcionan en el ensayo local con
+workerd, dos contextos Chromium, vídeo sintético, selección de monitor y entrada
+de prueba. La prueba física y la infraestructura real requieren LA-078, LA-079
+y LA-081. Véase F8-REMOTE-001 en CURRENT-TASK.md. El acceso por Internet y tras bloqueo o
 reinicio son objetivos de aceptación. Falta aprobar sus mecanismos.
 
 Última actualización: **2026-10-06 — el trabajo de fondo de la bóveda estaba

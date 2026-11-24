@@ -4,6 +4,7 @@
 // entrada, pero no conoce Electron ni koffi. Las fronteras se inyectan para que
 // el orden de las protecciones se pueda probar sin mover el raton de nadie.
 import { z } from 'zod';
+import { clipAtWord } from '@luxy/shared';
 import {
   RemoteSession,
   acceptSignaling,
@@ -140,6 +141,7 @@ export class SessionHost {
 
   isReleased(): boolean { return this.released; }
   private captureStarted = false;
+  private displays: readonly CapturableDisplay[] = [];
   private nextIndicatorUpdate = 0;
   private signalingQueue: Promise<void> = Promise.resolve();
   private readonly windows: Record<DataChannelKind, ReplayWindow> = {
@@ -284,6 +286,7 @@ export class SessionHost {
     if (this.ending || !this.options.isDeviceActive()) return;
     // La MISMA instancia de lista alimenta captura y entrada: dos lecturas
     // separadas pueden observar disposiciones distintas durante un hot-plug.
+    this.displays = displays;
     this.options.dispatcher.updateDisplays(displays);
 
     if (!this.captureStarted) return;
@@ -316,6 +319,7 @@ export class SessionHost {
   private async prepareCapture(sessionId: string): Promise<void> {
     const displays = await this.options.captureHost.refreshDisplays();
     if (this.ending || !this.options.isDeviceActive()) throw new Error('la solicitud ha terminado');
+    this.displays = displays;
     this.options.dispatcher.updateDisplays(displays);
     this.options.captureHost.installDisplayMediaHandler(() =>
       this.options.dispatcher.currentMonitorId(),
@@ -330,6 +334,7 @@ export class SessionHost {
     if (this.ending || !this.options.isDeviceActive()) throw new Error('la solicitud ha terminado');
     this.options.captureHost.send({
       type: 'start',
+      monitors: this.monitorList(source),
       sessionId,
       sourceId: source.sourceId,
       monitorId: source.id,
@@ -496,10 +501,16 @@ export class SessionHost {
     };
   }
 
+  private monitorList(selected: CapturableDisplay): Array<{ id: string; label: string }> {
+    const available = this.displays.filter(d => d.id !== selected.id && d.sourceId !== null);
+    return [selected, ...available].slice(0, 16).map(d => ({ id: d.id, label: clipAtWord(d.label, 64) }));
+  }
+
   private switchMessage(source: CapturableDisplay): Extract<ToCapture, { type: 'switch-monitor' }> {
     if (source.sourceId === null) throw new Error('esa pantalla no tiene fuente de captura');
     return {
       type: 'switch-monitor',
+      monitors: this.monitorList(source),
       sourceId: source.sourceId,
       monitorId: source.id,
       sourceHeight: toPhysical(source).height,
