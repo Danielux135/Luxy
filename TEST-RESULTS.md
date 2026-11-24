@@ -1,5 +1,9 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-24 — F8-REMOTE-001.2
+
+npm run check, salida 0. 257 archivos en verde y uno omitido, 5877 pruebas en verde y 14 omitidas. Las 16 mutaciones de defensas fallaron: 7 de firma, identidad y ciclo de emparejamiento y 9 de la estructura SQL. La suite enfocada pasó 288 pruebas en 14 archivos. El SQL de 0009 queda sin aplicar ni ejecutar en PostgreSQL (LA-078).
+
 ### 2026-11-24 — F8-REMOTE-001.1
 
 npm run check completo, salida 0. 256 archivos pasaron y uno se omitió, 5857 pruebas en verde y 14 omitidas. Lint, tipos y build correctos. Comparados los párrafos de worktrees y sus CRLF. No se probó acceso remoto.

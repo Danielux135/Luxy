@@ -61,6 +61,7 @@ function clienteFalso(overrides: Partial<Record<string, unknown>> = {}) {
       state: 'claimed' as const,
       words: ['gato', 'luna', 'roble', 'sal'],
       claimantName: 'Daniel-phone',
+      claimantKind: 'android',
       claimantPublicKey: MOVIL_KEY,
       deviceId: null,
     })),
@@ -83,6 +84,49 @@ describe('coordinador', () => {
     const guardado = store.findDevice(DEVICE_ID);
     expect(guardado?.publicKey).toBe(MOVIL_KEY);
     expect(guardado?.fingerprint).toBe(fingerprint(movil.publicKey));
+  });
+
+  it.each(['desktop', 'web'] as const)('conserva el tipo %s y ancla cuando el host confirma primero', async (kind) => {
+    const claimed = { state: 'claimed', words: ['gato', 'luna', 'roble', 'sal'], claimantName: 'Cliente',
+      claimantKind: kind, claimantPublicKey: MOVIL_KEY, deviceId: null };
+    const pairingProgress = vi.fn().mockResolvedValueOnce(claimed)
+      .mockResolvedValueOnce({ ...claimed, state: 'confirmed', deviceId: DEVICE_ID });
+    const coord = new PairingCoordinator(clienteFalso({ pairingProgress,
+      confirmPairing: vi.fn(async () => ({ paired: false, deviceId: null })) }), store);
+    await coord.invite();
+    await coord.poll();
+    expect(await coord.confirm(true)).toEqual({ paired: false, device: null });
+    expect(store.listDevices()).toHaveLength(0);
+    const result = await coord.poll();
+    expect(result.device).toMatchObject({ id: DEVICE_ID, publicKey: MOVIL_KEY, kind, permissions: [] });
+    expect((await coord.poll()).device).toEqual(result.device);
+    expect(store.listDevices()).toHaveLength(1);
+  });
+
+  it('detecta sustitución tras aceptar las palabras y no ancla una confirmación unilateral', async () => {
+    const claimed = { state: 'claimed', words: ['a', 'b', 'c', 'd'], claimantName: 'Cliente',
+      claimantKind: 'web', claimantPublicKey: MOVIL_KEY, deviceId: null };
+    const confirmed = { ...claimed, state: 'confirmed', deviceId: DEVICE_ID };
+    const pairingProgress = vi.fn().mockResolvedValueOnce(confirmed).mockResolvedValueOnce(claimed)
+      .mockResolvedValueOnce({ ...confirmed, claimantPublicKey: toBase64Url(generateIdentity().publicKey) });
+    const coord = new PairingCoordinator(clienteFalso({ pairingProgress,
+      confirmPairing: vi.fn(async () => ({ paired: false, deviceId: null })) }), store);
+    await coord.invite();
+    await expect(coord.poll()).rejects.toThrow(/confirmación local/);
+    await coord.invite();
+    await coord.poll();
+    await coord.confirm(true);
+    await expect(coord.poll()).rejects.toThrow(/cambió/);
+    expect(store.listDevices()).toEqual([]);
+  });
+
+  it('no inventa un UUID si el gateway omite el identificador definitivo', async () => {
+    const coord = new PairingCoordinator(clienteFalso({
+      confirmPairing: vi.fn(async () => ({ paired: true, deviceId: null })) }), store);
+    await coord.invite();
+    await coord.poll();
+    await expect(coord.confirm(true)).rejects.toThrow(/identificador/);
+    expect(store.listDevices()).toEqual([]);
   });
 
   it('el anclaje SOBREVIVE al reinicio', async () => {
@@ -176,9 +220,7 @@ describe('coordinador', () => {
       store,
     );
     await coord.invite();
-    await coord.poll();
-
-    await expect(coord.confirm(true)).rejects.toThrow(PairingError);
+    await expect(coord.poll()).rejects.toThrow(PairingError);
     expect(store.listDevices()).toHaveLength(0);
   });
 });

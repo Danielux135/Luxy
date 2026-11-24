@@ -1,7 +1,8 @@
 # Luxy — estado canónico del proyecto
 
 **24/11/2026 — Luxy Remote.** D-116 reanuda la fase 8 y D-117 amplía los
-controladores. El host de El portátil controlador usa Windows 11 Home. La edición del PC de casa está por comprobar (LA-084). Tramo común autorizado
+controladores. El portátil controlador usa Windows 11 Home. Falta comprobar la edición del PC de casa (LA-084).
+El adaptador de firma y el emparejamiento web se prueban en .2, con SQL real pendiente de LA-078. Tramo común autorizado
 en F8-REMOTE-001 de CURRENT-TASK.md. El acceso por Internet y tras bloqueo o
 reinicio son objetivos de aceptación. Falta aprobar sus mecanismos.
 

@@ -1,5 +1,15 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-24 — Codex — F8-REMOTE-001.2 — done
+
+- Resultado y pruebas: npm run check, salida 0. 257 archivos en verde y uno omitido, 5877 pruebas en verde y 14 omitidas. Las 16 mutaciones de defensas fallaron: 7 de firma, identidad y ciclo de emparejamiento y 9 de la estructura SQL. La suite enfocada pasó 288 pruebas en 14 archivos. El SQL de 0009 queda sin aplicar ni ejecutar en PostgreSQL (LA-078).
+- Siguiente paso exacto: conectar el host al gateway de señalización propio (.3).
+
+### 2026-11-24 — Codex — F8-REMOTE-001.2 — in_progress
+
+- Resultado y pruebas: Se ha comprobado que el host fijaba Android y perdía la clave si confirmaba antes que el controlador. Se revisan firma P-256, protocolo, persistencia, gateway y sus pruebas.
+- Siguiente paso exacto: probar ambos órdenes y el rechazo de sustituciones.
+
 ### 2026-11-24 — Codex — F8-REMOTE-001.1 — done
 
 - Resultado y pruebas: npm run check completo, salida 0. 256 archivos pasaron y uno se omitió, 5857 pruebas en verde y 14 omitidas. Lint, tipos y build correctos. Comparados los párrafos de worktrees y sus CRLF. No se probó acceso remoto.

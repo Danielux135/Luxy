@@ -6,9 +6,8 @@
 // en cada mensaje. Ver docs/adr/0002-modelo-de-capacidades.md
 import { z } from 'zod';
 
-// iOS queda FUERA DEL ALCANCE por decision del proyecto (uso personal,
-// sideload, sin App Store). Ver docs/adr/0006-alcance-android-windows.md
-export const DEVICE_KINDS = ['desktop', 'android'] as const;
+// El navegador usa una identidad propia en cualquier sistema operativo.
+export const DEVICE_KINDS = ['desktop', 'android', 'web'] as const;
 export type DeviceKind = (typeof DEVICE_KINDS)[number];
 
 /**
@@ -93,6 +92,7 @@ export function validateCapabilitySet(granted: readonly Capability[]): string | 
  * Ver docs/adr/0002-modelo-de-capacidades.md para las fuentes.
  */
 export const PLATFORM_HOST_LIMITS: Record<DeviceKind, readonly Capability[]> = {
+  web: [],
   desktop: [
     'view',
     'control',
@@ -114,6 +114,9 @@ export function explainMissing(kind: DeviceKind, capability: Capability): Capabi
     return { capability, available: true, reason: null, detail: '' };
   }
 
+  if (kind === 'web') {
+    return { capability, available: false, reason: 'host_disabled', detail: 'El navegador solo actua como controlador.' };
+  }
   if (kind === 'android' && capability === 'control') {
     return {
       capability,

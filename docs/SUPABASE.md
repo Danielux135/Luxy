@@ -18,8 +18,8 @@ eventos de progreso y la auditoría de aprobaciones.
 3. `supabase/migrations/0003_luxy_model_registry.sql`
 4. `supabase/migrations/0005_luxy_studio_jobs.sql`
 
-`0004_luxy_remote.sql` es independiente y pertenece a Luxy Remote, actualmente
-pausado. No hace falta aplicarla para Studio. La aplicación nunca ejecuta estas
+Para Luxy Remote, LA-078 requiere comprobar `0004_luxy_remote.sql` y probar después
+`0009_luxy_remote_pairing.sql`, que serializa las confirmaciones por código. No hace falta aplicarla para Studio. La aplicación nunca ejecuta estas
 migraciones automáticamente.
 
 > **Antes de aplicarlas a tu proyecto real, pruébalas en uno de pruebas.**

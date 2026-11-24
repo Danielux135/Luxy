@@ -4,7 +4,8 @@
 // el nonce se comporta como clave primaria (comprobar y registrar es atomico) y
 // las transiciones filtran por estado (dos reclamaciones simultaneas no ganan
 // las dos). Sin eso, las pruebas pasarian y la realidad fallaria.
-import type { RemoteDeviceRow, PairingCodeRow } from '../remote-repository.js';
+import type { DeviceKind } from '@luxy/remote-protocol';
+import type { RemoteDeviceRow, PairingCodeRow, PairDecision, PairResolution } from '../remote-repository.js';
 
 export class MemoriaRemota {
   devices = new Map<string, RemoteDeviceRow>();
@@ -21,9 +22,12 @@ export class MemoriaRemota {
   async listPeersOf(hostId: string) {
     return [...this.devices.values()].filter((d) => d.peer_device_id === hostId);
   }
-  async createDevice(input: {
+  async createDevice(input: Parameters<MemoriaRemota['insertDevice']>[0]) {
+    return this.insertDevice(input);
+  }
+  private insertDevice(input: {
     name: string;
-    kind: 'desktop' | 'android';
+    kind: DeviceKind;
     publicKey: string;
     fingerprint: string;
     peerDeviceId: string | null;
@@ -72,6 +76,31 @@ export class MemoriaRemota {
   async markDeviceSeen(id: string) {
     const row = this.devices.get(id);
     if (row !== undefined) row.last_seen_at = new Date().toISOString();
+  }
+  async confirmPairingCode(decision: PairDecision): Promise<PairResolution> {
+    const row = this.codes.get(decision.code);
+    if (!row || row.state !== 'claimed' || row.host_device_id !== decision.host ||
+        row.claimant_public_key !== decision.claimant || !row.claimant_kind) return { state: 'wrong_state' };
+    if (Date.parse(row.expires_at) <= Date.now()) return { state: 'expired' };
+    if (!decision.accepted) {
+      row.state = 'rejected';
+      row.resolved_at = new Date().toISOString();
+      return { state: 'rejected' };
+    }
+    const host = decision.side === 'host' || row.host_confirmed;
+    const claimant = decision.side === 'claimant' || row.claimant_confirmed;
+    if (host && claimant) {
+      if ([...this.devices.values()].some((entry) => entry.public_key === decision.claimant)) {
+        return { state: 'already_paired' };
+      }
+      // Todo el cambio es síncrono, igual que una transacción SQL.
+      const device = this.insertDevice({ name: row.claimant_name!, kind: row.claimant_kind,
+        publicKey: decision.claimant, fingerprint: decision.fingerprint, peerDeviceId: decision.host, permissions: [] });
+      Object.assign(row, { state: 'confirmed', host_confirmed: true, claimant_confirmed: true, resolved_at: new Date().toISOString() });
+      return { state: 'confirmed', deviceId: device.id };
+    }
+    Object.assign(row, { host_confirmed: host, claimant_confirmed: claimant });
+    return { state: 'claimed' };
   }
   async getPairingCode(code: string) {
     return this.codes.get(code) ?? null;

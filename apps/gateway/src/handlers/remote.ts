@@ -17,13 +17,10 @@ import {
   generatePairingCode,
   startPairing,
   claimPairing,
-  confirmPairing,
-  isPaired,
-  pairedDeviceFrom,
   PAIRING_CODE_TTL_MS,
   type PairingSession,
 } from '@luxy/remote-crypto';
-import { CAPABILITIES, validateCapabilitySet, type Capability } from '@luxy/remote-protocol';
+import { DEVICE_KINDS, CAPABILITIES, validateCapabilitySet, type Capability } from '@luxy/remote-protocol';
 import type { RemoteRepository, RemoteDeviceRow, PairingCodeRow } from '../remote-repository.js';
 import type { Logger } from '../logger.js';
 
@@ -248,7 +245,7 @@ const claimSchema = z.object({
   code: z.string().regex(/^\d{8}$/),
   publicKey: z.string().regex(CLAVE_RE),
   name: z.string().min(1).max(64),
-  kind: z.enum(['android', 'desktop']),
+  kind: z.enum(DEVICE_KINDS),
   signature: z.string().regex(/^[A-Za-z0-9_-]{80,100}$/),
 });
 
@@ -296,6 +293,7 @@ export async function handlePairClaim(request: Request, deps: RemoteDeps): Promi
   // las dos claves publicas que tiene.
   return json({
     state: 'claimed',
+    hostDeviceId: host.id,
     hostName: host.name,
     hostPublicKey: host.public_key,
     hostFingerprint: host.fingerprint,
@@ -326,8 +324,6 @@ export async function handlePairConfirm(request: Request, deps: RemoteDeps): Pro
   const host = fila === null ? null : await deps.remote.getDeviceById(fila.host_device_id);
   if (fila === null || host === null) return fail('not_found', 'ese codigo no existe', 404);
 
-  const sesion = sessionFromRow(fila, host);
-
   if (fila.claimant_public_key === null) {
     return fail('wrong_state', 'ese codigo todavia no se ha reclamado', 400);
   }
@@ -351,63 +347,31 @@ export async function handlePairConfirm(request: Request, deps: RemoteDeps): Pro
   );
   if (!firmaValida) return fail('unauthorized', 'no autorizado', 401);
 
-  const resultado = confirmPairing({
-    session: sesion,
+  const result = await deps.remote.confirmPairingCode({
+    code: fila.code,
+    host: host.id,
+    claimant: fila.claimant_public_key,
     side: parsed.data.side,
     accepted: parsed.data.accepted,
+    fingerprint: fingerprint(fromBase64Url(fila.claimant_public_key)),
   });
-  if (!resultado.ok) return fail(resultado.code, resultado.detail, 400);
-
-  if (resultado.value.state === 'rejected') {
-    await deps.remote.transitionPairingCode(parsed.data.code, 'claimed', {
-      state: 'rejected',
-      resolved_at: new Date().toISOString(),
-    });
-    await deps.remote.audit('pair.reject', { deviceId: host.id });
-    return json({ state: 'rejected', paired: false });
+  switch (result.state) {
+    case 'claimed':
+      return json({ state: 'claimed', paired: false, waitingFor: otroLado(parsed.data.side) });
+    case 'rejected':
+      await deps.remote.audit('pair.reject', { deviceId: host.id });
+      return json({ state: 'rejected', paired: false });
+    case 'expired':
+      return fail('expired', 'el código ha caducado', 400);
+    case 'wrong_state':
+      return fail('wrong_state', 'ese código ya se resolvió', 400);
+    case 'already_paired':
+      return fail('already_paired', 'esta identidad ya está registrada', 409);
+    case 'confirmed':
+      await deps.remote.audit('pair.confirm', { deviceId: result.deviceId, detail: { hostDeviceId: host.id } });
+      return json({ state: 'confirmed', paired: true, deviceId: result.deviceId,
+        hostDeviceId: host.id, hostPublicKey: host.public_key });
   }
-
-  if (!isPaired(resultado.value)) {
-    // falta la otra confirmacion. El estado de las confirmaciones vive en el
-    // codigo mientras tanto; no se crea nada todavia.
-    await deps.remote.transitionPairingCode(parsed.data.code, 'claimed', {
-      ...(parsed.data.side === 'host'
-        ? { host_confirmed: true }
-        : { claimant_confirmed: true }),
-    });
-    return json({ state: 'claimed', paired: false, waitingFor: otroLado(parsed.data.side) });
-  }
-
-  const nuevo = pairedDeviceFrom(resultado.value);
-  if (nuevo === null) return fail('wrong_state', 'no hay dispositivo que guardar', 400);
-
-  const dispositivo = await deps.remote.createDevice({
-    name: nuevo.name,
-    kind: nuevo.kind,
-    publicKey: nuevo.publicKey,
-    fingerprint: nuevo.fingerprint,
-    peerDeviceId: host.id,
-    // SIN permisos y SIN desatendido: se conceden despues, a mano, desde el
-    // ordenador. Emparejar no es autorizar.
-    permissions: [],
-  });
-
-  await deps.remote.transitionPairingCode(parsed.data.code, 'claimed', {
-    state: 'confirmed',
-    resolved_at: new Date().toISOString(),
-  });
-  await deps.remote.audit('pair.confirm', {
-    deviceId: dispositivo.id,
-    detail: { hostDeviceId: host.id },
-  });
-
-  return json({
-    state: 'confirmed',
-    paired: true,
-    deviceId: dispositivo.id,
-    hostDeviceId: host.id,
-    hostPublicKey: host.public_key,
-  });
 }
 
 /**
@@ -440,9 +404,11 @@ export async function handlePairState(
       : null;
 
   return json({
-    state: caducado && fila.state === 'waiting' ? 'expired' : fila.state,
+    state: caducado && (fila.state === 'waiting' || fila.state === 'claimed') ? 'expired' : fila.state,
     claimantPublicKey: fila.claimant_public_key,
     claimantName: fila.claimant_name,
+    claimantKind: fila.claimant_kind,
+    hostDeviceId: fila.host_device_id,
     hostConfirmed: fila.host_confirmed,
     claimantConfirmed: fila.claimant_confirmed,
     deviceId: dispositivo?.id ?? null,

@@ -4,6 +4,7 @@
 // renderer NUNCA la ve ni la puede pedir; solo recibe el texto del QR ya hecho y
 // las palabras de confirmacion. Si la firma ocurriera en el renderer, cualquier
 // fallo de aislamiento de contexto expondria la identidad del ordenador.
+import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import {
   signRequest,
@@ -15,9 +16,9 @@ import {
   sign,
   pairStartParts,
   pairConfirmParts,
-  type PublicKey,
+  canonicalPublicKey,
 } from '@luxy/remote-crypto';
-import type { Capability } from '@luxy/remote-protocol';
+import { DEVICE_KINDS, type Capability, type DeviceKind } from '@luxy/remote-protocol';
 import type { RemoteIdentityStore } from './remote-identity.js';
 
 export interface RemoteClientOptions {
@@ -51,10 +52,24 @@ export interface PairingProgress {
   /** palabras que hay que comparar con la pantalla del movil */
   words: string[] | null;
   claimantName: string | null;
+  claimantKind: DeviceKind | null;
   /** clave del movil en crudo; hace falta para firmar la confirmacion */
   claimantPublicKey: string | null;
   deviceId: string | null;
 }
+
+const confirmationSchema = z.discriminatedUnion('paired', [
+  z.object({ paired: z.literal(true), deviceId: z.string().uuid() }),
+  z.object({ paired: z.literal(false), deviceId: z.null().optional() }),
+]);
+
+const pairingStateSchema = z.object({
+  state: z.enum(['waiting', 'claimed', 'confirmed', 'rejected', 'expired']),
+  claimantPublicKey: z.string().nullable(),
+  claimantName: z.string().min(1).max(64).nullable(),
+  claimantKind: z.enum(DEVICE_KINDS).nullable().default(null),
+  deviceId: z.string().uuid().nullable(),
+});
 
 export class RemoteClient {
   private readonly fetchImpl: typeof fetch;
@@ -125,31 +140,15 @@ export class RemoteClient {
    * la confirmacion del usuario no valdria de nada.
    */
   async pairingProgress(code: string): Promise<PairingProgress> {
-    const respuesta = (await this.call('GET', `/api/remote/pair/${code}/state`, null)) as {
-      state: PairingProgress['state'];
-      claimantPublicKey: string | null;
-      claimantName: string | null;
-      deviceId: string | null;
-    };
-
-    let words: string[] | null = null;
-    if (respuesta.claimantPublicKey !== null) {
-      let clave: PublicKey;
-      try {
-        clave = fromBase64Url(respuesta.claimantPublicKey);
-      } catch {
-        throw new RemoteClientError('la clave del movil no es valida', 'bad_key');
-      }
-      words = confirmationWords(this.options.identity.publicKey(), clave);
+    const parsed = pairingStateSchema.safeParse(await this.call('GET', `/api/remote/pair/${code}/state`, null));
+    if (!parsed.success) throw new RemoteClientError('estado de emparejamiento no valido', 'bad_response');
+    const { state, claimantPublicKey, claimantName, claimantKind, deviceId } = parsed.data;
+    if (claimantPublicKey !== null && canonicalPublicKey(claimantPublicKey) !== claimantPublicKey) {
+      throw new RemoteClientError('la clave del dispositivo no es valida', 'bad_key');
     }
-
-    return {
-      state: respuesta.state,
-      words,
-      claimantName: respuesta.claimantName,
-      claimantPublicKey: respuesta.claimantPublicKey,
-      deviceId: respuesta.deviceId,
-    };
+    const words = claimantPublicKey === null ? null
+      : confirmationWords(this.options.identity.publicKey(), fromBase64Url(claimantPublicKey));
+    return { state, claimantPublicKey, claimantName, claimantKind, deviceId, words };
   }
 
   /**
@@ -170,14 +169,14 @@ export class RemoteClient {
       pairConfirmParts(code, this.options.identity.publicKeyBase64(), claimantPublicKey, accepted),
     );
 
-    const respuesta = (await this.call('POST', '/api/remote/pair/confirm', {
+    const parsed = confirmationSchema.safeParse(await this.call('POST', '/api/remote/pair/confirm', {
       code,
       side: 'host',
       accepted,
       signature: toBase64Url(firma),
-    })) as { paired: boolean; deviceId?: string };
-
-    return { paired: respuesta.paired, deviceId: respuesta.deviceId ?? null };
+    }));
+    if (!parsed.success) throw new RemoteClientError('confirmación no válida', 'bad_response');
+    return { paired: parsed.data.paired, deviceId: parsed.data.deviceId ?? null };
   }
 
   // ---------------------------------------------------------------------------

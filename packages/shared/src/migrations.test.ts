@@ -341,3 +341,38 @@ describe('migracion 0005 - trabajos de Studio', () => {
     );
   });
 });
+
+describe('migraciones - confirmación remota', () => {
+  const sql = allSql.replace(/--[^\n]*/g, '').replace(/\s+/g, ' ').toLowerCase();
+  const functions = [...sql.matchAll(/create (?:or replace )?function (?:public\.)?luxy_confirm_remote_pair\b.*?\$\$;/g)];
+  const definition = functions.at(-1)?.[0] ?? '';
+
+  it('acota la comprobación a la última definición de la RPC', () => {
+    expect(definition).toMatch(/^create (?:or replace )?function (?:public\.)?luxy_confirm_remote_pair\b/);
+    expect(definition).toMatch(/end; \$\$;$/);
+  });
+
+  it.each([
+    ['bloqueo de la invitación', /from public\.remote_pairing_codes where code = p_code for update/],
+    ['clave comparada', /pairing\.claimant_public_key is distinct from p_claimant/],
+    ['host emparejado', /pairing\.host_device_id <> p_host/],
+    ['uso único', /pairing\.state <> 'claimed'/],
+    ['caducidad', /pairing\.expires_at <= clock_timestamp\(\)/],
+    ['las dos decisiones', /if pairing\.host_confirmed and pairing\.claimant_confirmed then insert into public\.remote_devices/],
+    ['identidad única', /on conflict do nothing returning id into device/],
+    ['sin elevación', /security invoker set search_path = ''/],
+  ] as const)('exige %s y detecta su eliminación', (_name, required) => {
+    expect(definition).not.toBe('');
+    expect(definition).toMatch(required);
+    expect(definition.replace(required, '')).not.toMatch(required);
+  });
+
+  it('reserva la ejecución de esta RPC al rol de servicio', () => {
+    const revoke = /revoke all on function public\.luxy_confirm_remote_pair\([^)]*\) from public, anon, authenticated;/;
+    const grant = /grant execute on function public\.luxy_confirm_remote_pair\([^)]*\) to service_role;/;
+    expect(sql).toMatch(revoke);
+    expect(sql).toMatch(grant);
+    expect(sql.replace(revoke, '')).not.toMatch(revoke);
+    expect(sql.replace(grant, '')).not.toMatch(grant);
+  });
+});

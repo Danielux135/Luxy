@@ -140,13 +140,13 @@ async function abrirCodigo(identidad = pc, nombre = 'PC casa'): Promise<string> 
   return cuerpo.code;
 }
 
-async function reclamar(code: string, identidad = movil, nombre = 'Daniel-phone') {
+async function reclamar(code: string, identidad = movil, nombre = 'Daniel-phone', kind = 'android') {
   return handlePairClaim(
     peticion('/api/remote/pair/claim', {
       code,
       publicKey: toBase64Url(identidad.publicKey),
       name: nombre,
-      kind: 'android',
+      kind,
       signature: toBase64Url(
         sign(identidad.privateKey, 'luxy.pair.claim.v1', [code, toBase64Url(identidad.publicKey)]),
       ),
@@ -191,6 +191,26 @@ describe('RECORRIDO COMPLETO por los endpoints', () => {
     expect(dispositivo?.name).toBe('Daniel-phone');
     expect(dispositivo?.peer_device_id).toBe(hostId);
     expect(dispositivo?.public_key).toBe(toBase64Url(movil.publicKey));
+  });
+
+  it.each(['web', 'desktop'])('la confirmación simultánea registra una sola identidad %s con el mismo anclaje', async (kind) => {
+    const code = await abrirCodigo();
+    const { hostDeviceId } = await (await reclamar(code, movil, 'Controlador', kind)).json() as { hostDeviceId: string };
+    const hostKey = toBase64Url(pc.publicKey);
+    const claimantKey = toBase64Url(movil.publicKey);
+    const confirm = (side: 'host' | 'claimant') => handlePairConfirm(
+      peticion('/api/remote/pair/confirm', cuerpoConfirm(side === 'host' ? pc : movil, code, side, hostKey, claimantKey)),
+      deps,
+    );
+    const replies = await Promise.all([confirm('host'), confirm('claimant')]);
+    const bodies = await Promise.all(replies.map((reply) => reply.json() as Promise<{ paired: boolean; deviceId?: string }>));
+    expect(bodies.map((body) => body.paired).sort()).toEqual([false, true]);
+    const deviceId = bodies.find((body) => body.paired)!.deviceId;
+    const state = await handlePairState(new Request(`${BASE}/api/remote/pair/${code}/state`), deps, { code });
+    expect(await state.json()).toMatchObject({ state: 'confirmed', deviceId, hostDeviceId, claimantKind: kind,
+      claimantPublicKey: claimantKey, hostConfirmed: true, claimantConfirmed: true });
+    expect((await confirm('claimant')).ok).toBe(false);
+    expect(memoria.devices.size).toBe(2);
   });
 
   it('EMPAREJAR NO ES AUTORIZAR: sale sin permisos y sin desatendido', async () => {

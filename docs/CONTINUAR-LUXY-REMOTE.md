@@ -175,6 +175,12 @@ escrito no valen lo mismo.
 
 ---
 
+Desde F8-REMOTE-001.2, `web` identifica al controlador de navegador y se
+conservan los pares `desktop` y `android`. El host ancla la clave cotejada
+en ambos órdenes de confirmación. El adaptador WebCrypto firma sin extraer la
+clave. La migración aditiva 0009 serializa las dos confirmaciones en la base
+de datos. Su ejecución real está en LA-078.
+
 ## 4. Fallos ya encontrados y corregidos — NO reintroducir
 
 Esta lista existe porque cada uno costó una prueba roja o una revisión de
@@ -323,6 +329,10 @@ originar `session.request` en Desktop.
 | .2 Emparejamiento e identidad | Ambos órdenes de confirmación, claves ancladas, compatibilidad de firmas y tipos de controlador. |
 | .3 Señalización privada | Solicitud real, oferta, respuesta e ICE entre pares autorizados, aislamiento de terceros y cierre al revocar. |
 | .4 Control atendido | Cliente web en otro Windows, aviso local, vídeo, ratón, teclado, cambio de monitor y corte; sólo vista rechaza entrada. |
+
+La transferencia de archivos en ambos sentidos sigue prevista para un tramo
+posterior. Existen los permisos `file_send` y `file_receive`. Todavía no hay
+transporte de archivos ni un tamaño máximo implementado o probado.
 
 Los dos canales de datos los crea el host. El controlador los recibe y usa
 secuencias independientes. Una sesión de prueba atendida no cierra el objetivo

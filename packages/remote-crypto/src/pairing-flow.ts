@@ -21,6 +21,8 @@ import {
 } from './identity.js';
 import { PAIRING_CODE_TTL_MS, type PairingState } from './pairing.js';
 
+type PairingDeviceKind = 'android' | 'desktop' | 'web';
+
 export interface PairingSession {
   code: string;
   state: PairingState;
@@ -31,7 +33,7 @@ export interface PairingSession {
 
   claimantPublicKey: string | null;
   claimantName: string | null;
-  claimantKind: 'android' | 'desktop' | null;
+  claimantKind: PairingDeviceKind | null;
 
   /** confirmaciones recibidas; hacen falta LAS DOS */
   hostConfirmed: boolean;
@@ -79,7 +81,7 @@ export interface ClaimOptions {
   session: PairingSession | null;
   claimantPublicKey: string;
   claimantName: string;
-  claimantKind: 'android' | 'desktop';
+  claimantKind: PairingDeviceKind;
   /** firma del codigo con la privada del que reclama, en base64url */
   signature: string;
   now?: number;
@@ -210,13 +212,13 @@ export function isPaired(session: PairingSession): boolean {
 /** datos del dispositivo resultante, listos para persistir */
 export function pairedDeviceFrom(
   session: PairingSession,
-): { publicKey: string; fingerprint: string; name: string; kind: 'android' | 'desktop' } | null {
-  if (!isPaired(session) || session.claimantPublicKey === null) return null;
+): { publicKey: string; fingerprint: string; name: string; kind: PairingDeviceKind } | null {
+  if (!isPaired(session) || session.claimantPublicKey === null || session.claimantKind === null) return null;
   return {
     publicKey: session.claimantPublicKey,
     fingerprint: fingerprint(fromBase64Url(session.claimantPublicKey)),
     name: session.claimantName ?? 'dispositivo',
-    kind: session.claimantKind ?? 'android',
+    kind: session.claimantKind,
   };
 }
 

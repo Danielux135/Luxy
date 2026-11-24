@@ -87,7 +87,14 @@ Tras la revisión, desplegar el gateway y comprobar salud, denegación de petici
 
 Estado: pendiente. Responsable: Daniel. Tarea: `F8-REMOTE-001`.
 
-Comprobar primero qué migraciones existen en el proyecto. Aplicar sólo el SQL revisado, tras prueba en entorno de prueba, y comprobar permisos de tablas y canales.
+En el editor SQL del proyecto de prueba, consultar primero
+`select to_regclass('public.remote_devices'), to_regprocedure('public.luxy_confirm_remote_pair(text,uuid,text,text,boolean,text)');`.
+Si falta el esquema, aplicar allí 0004 y después 0009. Si ya existe 0004, revisar
+su estructura y aplicar sólo 0009 cuando falte. Verificar las cinco tablas con
+RLS y que la función de confirmación admite service_role y deniega anon y
+authenticated. Probar ambos órdenes de confirmación sobre dos identidades
+de prueba. Devolver únicamente el resultado por rol y prueba. Antes de pasar
+a producción, comprobar el estado del proyecto destino; sin datos ni claves.
 
 ## LA-077 — iniciar sesión en Claude Code desde Luxy (`CLI-SESION-001`)
 

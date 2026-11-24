@@ -147,7 +147,7 @@ Detalle completo en [docs/TELEGRAM.md](docs/TELEGRAM.md).
    - `supabase/migrations/0003_luxy_model_registry.sql`
    - `supabase/migrations/0005_luxy_studio_jobs.sql`
 
-`0004_luxy_remote.sql` pertenece al módulo Remote pausado y no es requisito de
+Las migraciones `0004` y `0009` pertenecen a Luxy Remote (LA-078) y son independientes de
 Studio. `0005` está preparada en el repositorio, pero no se aplica automáticamente.
 
 3. Copia de **Settings → API**:

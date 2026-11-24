@@ -21,7 +21,7 @@ import {
   isValidPublicKey,
   type Identity,
 } from '@luxy/remote-crypto';
-import type { Capability } from '@luxy/remote-protocol';
+import { DEVICE_KINDS, type Capability } from '@luxy/remote-protocol';
 
 /** lo minimo que hace falta de safeStorage, para poder probar sin Electron */
 export interface EncryptionBackend {
@@ -33,7 +33,7 @@ export interface EncryptionBackend {
 export const pairedDeviceSchema = z.object({
   id: z.string().uuid(),
   name: z.string().min(1).max(64),
-  kind: z.enum(['android', 'desktop']),
+  kind: z.enum(DEVICE_KINDS),
   publicKey: z.string().min(80).max(100),
   fingerprint: z.string().length(64),
   pairedAt: z.string(),
@@ -123,7 +123,7 @@ export class RemoteIdentityStore {
     this.persist();
   }
 
-  private persist(): void {
+  private persist(devices = this.devices): void {
     if (this.identity === null) throw new Error('no hay identidad que guardar');
 
     mkdirSync(dirname(this.filePath), { recursive: true });
@@ -138,7 +138,7 @@ export class RemoteIdentityStore {
           version: 1,
           encryptedPrivateKey: cifrada,
           publicKey: this.publicKeyB64,
-          devices: this.devices,
+          devices,
         },
         null,
         2,
@@ -193,8 +193,10 @@ export class RemoteIdentityStore {
     if (this.devices.some((existing) => existing.publicKey === device.publicKey)) {
       throw new Error('ese dispositivo ya esta emparejado');
     }
-    this.devices.push(pairedDeviceSchema.parse(device));
-    this.persist();
+    if (this.findDevice(device.id) !== null) throw new Error('ese identificador ya pertenece a otro dispositivo');
+    const devices = [...this.devices, pairedDeviceSchema.parse(device)];
+    this.persist(devices);
+    this.devices = devices;
   }
 
   /**

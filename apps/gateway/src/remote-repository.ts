@@ -3,12 +3,26 @@
 // Se separa de Repository a proposito: son tablas nuevas, con su propio ciclo de
 // vida, y mezclarlas con las de trabajos de IA haria de Repository una clase de
 // mil lineas donde nadie encuentra nada.
+import type { DeviceKind } from '@luxy/remote-protocol';
 import { eq, type SupabaseClient } from './supabase.js';
+
+export interface PairDecision {
+  code: string;
+  host: string;
+  claimant: string;
+  side: 'host' | 'claimant';
+  accepted: boolean;
+  fingerprint: string;
+}
+
+export type PairResolution =
+  | { state: 'confirmed'; deviceId: string }
+  | { state: 'claimed' | 'rejected' | 'expired' | 'wrong_state' | 'already_paired' };
 
 export interface RemoteDeviceRow {
   id: string;
   name: string;
-  kind: 'desktop' | 'android';
+  kind: DeviceKind;
   public_key: string;
   fingerprint: string;
   peer_device_id: string | null;
@@ -26,7 +40,7 @@ export interface PairingCodeRow {
   state: 'waiting' | 'claimed' | 'confirmed' | 'rejected' | 'expired' | 'used';
   claimant_public_key: string | null;
   claimant_name: string | null;
-  claimant_kind: 'desktop' | 'android' | null;
+  claimant_kind: DeviceKind | null;
   host_confirmed: boolean;
   claimant_confirmed: boolean;
   expires_at: string;
@@ -70,7 +84,7 @@ export class RemoteRepository {
 
   async createDevice(input: {
     name: string;
-    kind: 'desktop' | 'android';
+    kind: DeviceKind;
     publicKey: string;
     fingerprint: string;
     peerDeviceId: string | null;
@@ -138,6 +152,13 @@ export class RemoteRepository {
   // ---------------------------------------------------------------------------
   // codigos de emparejamiento
   // ---------------------------------------------------------------------------
+
+  async confirmPairingCode(decision: PairDecision): Promise<PairResolution> {
+    return this.db.rpc<PairResolution>('luxy_confirm_remote_pair', {
+      p_code: decision.code, p_host: decision.host, p_claimant: decision.claimant,
+      p_side: decision.side, p_accepted: decision.accepted, p_fingerprint: decision.fingerprint,
+    });
+  }
 
   async getPairingCode(code: string): Promise<PairingCodeRow | null> {
     return this.db.selectOne<PairingCodeRow>('remote_pairing_codes', {

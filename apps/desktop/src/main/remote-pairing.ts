@@ -1,16 +1,4 @@
-// coordinador del emparejamiento en el escritorio.
-//
-// LA PIEZA QUE CIERRA EL MODELO DE AMENAZAS.
-//
-// Todo el diseno parte de que el gateway NO es de fiar. Pero mientras el
-// escritorio no guardara localmente las claves publicas de sus pares, la unica
-// fuente sobre "con quien estoy emparejado" era justo el gateway: aunque el
-// emparejamiento se firme y se confirme bien, despues un gateway comprometido
-// podia afirmar dispositivos que el ordenador no tenia forma de contrastar.
-//
-// Aqui se ANCLA la clave del movil en disco en el momento de confirmar, y a
-// partir de entonces la lista del gateway se contrasta contra la local.
-import { randomUUID } from 'node:crypto';
+// Ancla en disco la clave cuyas palabras aceptó el usuario del host.
 import { fingerprint, fromBase64Url, canonicalPublicKey } from '@luxy/remote-crypto';
 import type { RemoteIdentityStore, PairedDevice } from './remote-identity.js';
 import type { RemoteClient, PairingProgress } from './remote-client.js';
@@ -38,103 +26,139 @@ export interface PairingPendingView {
   claimantName: string | null;
   /** true cuando ya se puede pulsar "confirmar" */
   readyToConfirm: boolean;
+  /** Anclaje completado, también cuando la otra parte confirma después. */
+  device: PairedDevice | null;
+}
+
+interface ActivePairing {
+  code: string;
+  expiresAt: number;
+  peer: Pick<PairedDevice, 'name' | 'publicKey' | 'kind'> | null;
+  accepted: boolean;
+  confirming: boolean;
+  device: PairedDevice | null;
 }
 
 export class PairingCoordinator {
-  private codigoActivo: string | null = null;
-  private claveDelMovil: string | null = null;
+  private active: ActivePairing | null = null;
+  private generation = 0;
 
   constructor(
     private readonly client: RemoteClient,
     private readonly identity: RemoteIdentityStore,
   ) {}
 
-  /** abre una invitacion nueva y devuelve lo que hay que pintar */
   async invite(): Promise<PairingInvitationView> {
-    const invitacion = await this.client.startPairing();
-    this.codigoActivo = invitacion.code;
-    this.claveDelMovil = null;
-
-    return {
-      code: invitacion.code,
-      qrPayload: invitacion.qrPayload,
-      expiresAt: invitacion.expiresAt,
-    };
+    this.cancel();
+    const generation = this.generation;
+    const { code, qrPayload, expiresAt } = await this.client.startPairing();
+    if (this.generation !== generation) throw new PairingError('la invitación ha cambiado', 'no_pairing');
+    this.active = { code, expiresAt, peer: null, accepted: false, confirming: false, device: null };
+    return { code, qrPayload, expiresAt };
   }
 
-  /** consulta el estado; guarda la clave del movil para poder firmar despues */
   async poll(): Promise<PairingPendingView> {
-    if (this.codigoActivo === null) {
-      throw new PairingError('no hay ningun emparejamiento en curso', 'no_pairing');
+    const active = this.current();
+    if (active.device !== null) return this.completed(active.device);
+    const progress = await this.client.pairingProgress(active.code);
+    this.requireActive(active);
+    if (active.device !== null) return this.completed(active.device);
+    if (progress.state === 'confirmed' && !active.accepted) {
+      this.cancel();
+      throw new PairingError('faltó la confirmación local', 'not_accepted');
     }
-
-    const progreso = await this.client.pairingProgress(this.codigoActivo);
-    this.claveDelMovil = progreso.claimantPublicKey;
-
+    if (progress.state === 'expired' || progress.state === 'rejected') {
+      this.cancel();
+      return { state: progress.state, words: null, claimantName: null, readyToConfirm: false, device: null };
+    }
+    if (active.peer !== null && (progress.claimantPublicKey !== active.peer.publicKey ||
+        progress.claimantKind !== active.peer.kind)) {
+      this.cancel();
+      throw new PairingError('el dispositivo cambió después de mostrar sus palabras', 'peer_changed');
+    }
+    if (progress.state === 'claimed' || progress.state === 'confirmed') {
+      const key = progress.claimantPublicKey;
+      if (key === null || canonicalPublicKey(key) !== key || progress.words === null) {
+        throw new PairingError('la clave del dispositivo no es válida', 'bad_key');
+      }
+      if (!progress.claimantKind) {
+        throw new PairingError('el gateway no indica el tipo de dispositivo; actualiza el gateway', 'missing_kind');
+      }
+      active.peer ??= { publicKey: key, name: progress.claimantName ?? 'dispositivo', kind: progress.claimantKind };
+    }
+    if (progress.state === 'confirmed') {
+      this.pin(active, progress.deviceId);
+    }
     return {
-      state: progreso.state,
-      words: progreso.words,
-      claimantName: progreso.claimantName,
-      readyToConfirm: progreso.state === 'claimed' && progreso.words !== null,
+      state: progress.state,
+      words: progress.words,
+      claimantName: active.peer?.name ?? null,
+      readyToConfirm: progress.state === 'claimed' && !active.accepted && !active.confirming,
+      device: active.device,
     };
   }
 
-  /**
-   * confirma desde el ordenador y ANCLA la clave del movil en disco.
-   *
-   * El orden importa: primero se confirma contra el gateway (que puede fallar) y
-   * solo despues se guarda en local. Al reves quedaria un dispositivo anclado
-   * localmente que el gateway no reconoce, y el usuario lo veria en su lista sin
-   * poder conectarse nunca.
-   */
   async confirm(accepted: boolean): Promise<{ paired: boolean; device: PairedDevice | null }> {
-    if (this.codigoActivo === null) {
-      throw new PairingError('no hay ningun emparejamiento en curso', 'no_pairing');
+    const active = this.current();
+    if (active.device !== null) return { paired: true, device: active.device };
+    if (!active.peer) throw new PairingError('todavía no ha reclamado ningún dispositivo', 'not_claimed');
+    if (active.confirming) throw new PairingError('hay una confirmación en curso', 'in_progress');
+    active.confirming = true;
+    // Conservamos la decisión si se pierde la respuesta. El estado final permite recuperarla.
+    active.accepted = accepted;
+    try {
+      const result = await this.client.confirmPairing(active.code, accepted, active.peer.publicKey);
+      this.requireActive(active);
+      if (!accepted) this.cancel();
+      else if (result.paired) this.pin(active, result.deviceId);
+      return { paired: active.device !== null, device: active.device };
+    } finally {
+      active.confirming = false;
     }
-    if (this.claveDelMovil === null) {
-      throw new PairingError('todavia no ha reclamado ningun movil', 'not_claimed');
+  }
+
+  private completed(device: PairedDevice): PairingPendingView {
+    return { state: 'confirmed', words: null, claimantName: device.name, readyToConfirm: false, device };
+  }
+
+  private pin(active: ActivePairing, id: string | null): void {
+    if (active.device !== null) {
+      if (id !== active.device.id) throw new PairingError('el identificador del dispositivo cambió', 'peer_changed');
+      return;
     }
-
-    const canonica = canonicalPublicKey(this.claveDelMovil);
-    if (canonica === null) {
-      throw new PairingError('la clave del movil no es valida', 'bad_key');
-    }
-
-    const nombre = (await this.poll()).claimantName ?? 'dispositivo';
-    const resultado = await this.client.confirmPairing(this.codigoActivo, accepted, canonica);
-
-    if (!accepted || !resultado.paired) {
-      this.reset();
-      return { paired: false, device: null };
-    }
-
+    if (!id || !active.peer) throw new PairingError('falta el identificador del dispositivo', 'bad_response');
     const device: PairedDevice = {
-      id: resultado.deviceId ?? randomUUID(),
-      name: nombre,
-      kind: 'android',
-      publicKey: canonica,
-      fingerprint: fingerprint(fromBase64Url(canonica)),
+      ...active.peer,
+      id,
+      fingerprint: fingerprint(fromBase64Url(active.peer.publicKey)),
       pairedAt: new Date().toISOString(),
       lastSeenAt: null,
-      // emparejar no es autorizar: los permisos se conceden aparte
       permissions: [],
       unattended: false,
       requireBiometrics: false,
       revokedAt: null,
     };
-
     this.identity.addDevice(device);
-    this.reset();
-    return { paired: true, device };
+    active.device = device;
+  }
+
+  private current(): ActivePairing {
+    if (this.active === null) throw new PairingError('no hay ningun emparejamiento en curso', 'no_pairing');
+    this.requireActive(this.active);
+    return this.active;
+  }
+
+  private requireActive(active: ActivePairing): void {
+    if (this.active !== active) throw new PairingError('la invitación ha cambiado', 'no_pairing');
+    if (!active.device && Date.now() >= active.expiresAt) {
+      this.cancel();
+      throw new PairingError('el código ha caducado', 'expired');
+    }
   }
 
   cancel(): void {
-    this.reset();
-  }
-
-  private reset(): void {
-    this.codigoActivo = null;
-    this.claveDelMovil = null;
+    this.active = null;
+    this.generation++;
   }
 }
 
