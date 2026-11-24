@@ -1,5 +1,10 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-24 — Codex — F8-REMOTE-001.6.2 — LA-085 completada
+
+- Daniel completó LA-085 en Chrome con Windows Hello. El diagnóstico confirmó la firma y detectó la cancelación de otro intento. Al repetir inmediatamente después de una verificación válida, Windows le pidió de nuevo el PIN. Queda registrada la prueba personal en `LOCAL-ACTIONS.md` y `TEST-RESULTS.md`. El siguiente paso para acreditar el portátil ante el host es LA-086 tras el emparejamiento de LA-081. Para decidir D-119 quedan LA-084 y LA-080 en casa.
+- `npm.cmd run check` terminó con código 0 y 6.384 pruebas aprobadas. La fase 8 sigue en curso.
+
 ### 2026-11-24 — Codex — F8-REMOTE-001.6.2.7 — done
 
 - El diagnóstico permite elegir «Usar Windows Hello en este equipo». La verificación posterior pide la credencial integrada elegida. Si Windows Hello no está disponible o se cancela el cuadro, muestra el resultado y permite reintentar.

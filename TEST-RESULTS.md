@@ -1,5 +1,11 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-24 — LA-085 — prueba personal en el portátil
+
+Comprobación del repositorio con `npm.cmd run check`, código 0. Pasaron lint, tipos, compilación y 6.384 pruebas en 291 archivos. Quedaron omitidos 14 casos en un archivo.
+
+Daniel probó Windows Hello en su portátil Windows 11 Home desde Google Chrome (versión instalada 157.0.8103.79). Se vio el mensaje de firma, reto, presencia y verificación de usuario comprobados. Tras cancelar otro intento, la página indicó que el autenticador no completó la operación. Daniel repitió la prueba justo después de una verificación válida y confirmó que Windows le pidió el PIN como la primera vez. Con esta observación se cierra LA-085 para esta combinación de portátil, navegador y autenticador. El alta ante el host y su retirada se comprueban en LA-086.
+
 ### 2026-11-24 — F8-REMOTE-001.6.2.7 — selección del autenticador integrado
 
 La repetición de `npm.cmd run check` terminó con código 0. Pasaron lint, tipos y compilación. Vitest aprobó 291 archivos y 6.384 pruebas, con un archivo y 14 pruebas omitidos.

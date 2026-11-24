@@ -382,20 +382,20 @@ Para reproducir la comprobación de órdenes administrativas, ejecutar
 usa dos claves de prueba distintas para la identidad y el factor y conserva
 sólo retos efímeros en memoria. Comprueba el destino y la sesión de un corte,
 la revocación de un aparato, la retirada del rol en vuelo y la repetición.
-No otorga permisos ni cambia sesiones. LA-085 comprueba el factor de Daniel.
+En LA-085 Daniel probó por separado Windows Hello en su portátil con Windows 11 Home y Google Chrome 157.0.8103.79. Obtuvo una firma válida. Al cancelar el cuadro vio el mensaje de operación incompleta y, en el intento inmediatamente posterior al válido, Windows volvió a pedir el mismo PIN. La credencial usada pertenece al diagnóstico.
 
 Para administrar otra sesión en Luxy queda este recorrido:
 
-1. La bandeja del host ya emite un reto firmado para un par confirmado y el visor requiere una credencial de WebAuthn y una firma de su propia identidad. Daniel confirma de nuevo en la bandeja para guardar la credencial pública cifrada. Puede consultarla y retirarla allí. La ceremonia caduca a los dos minutos y sólo admite un canje. Las claves de LA-085 son del diagnóstico. LA-086 comprueba el recorrido real de alta y retirada.
+1. La bandeja del host ya emite un reto firmado para un par confirmado y el visor requiere una credencial de WebAuthn y una firma de su propia identidad. Daniel confirma de nuevo en la bandeja para guardar la credencial pública cifrada. Puede consultarla y retirarla allí. La ceremonia caduca a los dos minutos y sólo admite un canje. Tras LA-078, LA-079 y el emparejamiento de LA-081, falta comprobar el alta y la retirada de la credencial operativa en LA-086.
    El alta también dispone de un buzón por par en el gateway. En la bandeja se puede publicar el reto y en el visor recogerlo con un clic. La clave efímera de la oferta está firmada por el host. El visor cifra su respuesta y conserva el mismo sobre si necesita reintentar. El host la recoge, la descifra y pide confirmación. Un 200 al publicar sólo acredita recepción por el buzón. Una oferta caducada deja de estar disponible aunque se retrase la alarma de limpieza.
-2. `npm.cmd run test:remote-admin` reproduce el canje, el efecto y el recibo sobre el host atendido con equipos de prueba en proceso. El inicio de un corte o una revocación desde otro equipo requiere validar el factor en LA-085 y la credencial en LA-086. El host emite un reto temporal de un solo uso ligado al PC, al administrador,
+2. `npm.cmd run test:remote-admin` reproduce el canje, el efecto y el recibo sobre el host atendido con equipos de prueba en proceso. El canje operativo desde otro equipo sigue pendiente. Para probarlo con el controlador de Daniel falta registrar su credencial en LA-086. El host emite un reto temporal de un solo uso ligado al PC, al administrador,
    al aparato afectado, a la operación y, para un corte, a la sesión concreta.
    Exige tanto la firma del par como el factor con verificación del usuario.
    El gateway sólo transporta la petición.
 3. Antes de ejecutar, el host vuelve a comprobar rol, claves y estado de ambos
    aparatos. Una petición caducada, duplicada o destinada a una sesión anterior
    no cambia el estado de la sesión actual. Revocar se puede reintentar.
-4. En el visor y la bandeja ya se puede tramitar una petición previa de reto y verificar su acuse de lectura. El método es `POST /api/remote/admin/requests`. Una única petición se dirige a host, administrador, aparato objetivo y operación, y caduca en dos minutos. El host verifica que el par tiene su credencial activa. La ruta admite publicación, consulta, cancelación y acuse. La fase posterior deberá aceptar una prueba que acredite el requisito de LA-085 antes de activar el canje operativo con el aparato de Daniel.
+4. En el visor y la bandeja ya se puede tramitar una petición previa de reto y verificar su acuse de lectura. El método es `POST /api/remote/admin/requests`. Una única petición se dirige a host, administrador, aparato objetivo y operación, y caduca en dos minutos. El host verifica que el par tiene su credencial activa. La ruta admite publicación, consulta, cancelación y acuse. Para el canje operativo con el controlador real faltan el alta de LA-086 y la integración que exija una verificación del usuario para cada orden.
 5. Mostrar el resultado después del acuse del host. Sin conexión, el estado es
    pendiente. Para revocar, registrar por separado el veto local, el cierre y
    la confirmación del gateway. Probar dos pares y revocar A mientras B sigue

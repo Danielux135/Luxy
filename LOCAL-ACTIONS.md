@@ -27,7 +27,7 @@
 
 ## LA-086 — confirmar y retirar una credencial de corte en los equipos de Daniel
 
-Estado: pendiente. Tarea `F8-REMOTE-001.6.2`. Responsable: Daniel. Usar el controlador emparejado desde `http://localhost:47831` y el host abierto. Requiere el emparejamiento con los equipos de LA-081 y haber observado el comportamiento del autenticador en LA-085. El PIN o la biometría sólo se introducen en el autenticador.
+Estado: pendiente. Tarea `F8-REMOTE-001.6.2`. Responsable: Daniel. Usar el controlador emparejado desde `http://localhost:47831` y el host abierto. El comportamiento del autenticador del portátil quedó comprobado en LA-085. Para realizar el alta falta el emparejamiento con los equipos de LA-081. El PIN o la biometría sólo se introducen en el autenticador.
 
 Si se usa el gateway de LA-079, en el host elegir «Iniciar alta por gateway para» y «Publicar reto». En el visor pulsar «Recoger reto del host», «Crear credencial», «Verificar y firmar» y «Enviar respuesta cifrada al host». En la bandeja elegir «Recoger respuesta del gateway…». El guardado se confirma en el host. La alternativa manual se describe a continuación.
 
@@ -39,7 +39,7 @@ Si se usa el gateway de LA-079, en el host elegir «Iniciar alta por gateway par
 
 ## LA-085 — comprobar el autenticador real en el portátil controlador
 
-Estado: pendiente de prueba personal. Responsable: Daniel. Tarea: `F8-REMOTE-001.6.2`. Se puede probar en el portátil sin el PC de casa, con el PIN, la huella o la cara que Daniel use en Windows Hello. Windows comunicó que hay un autenticador integrado disponible (`S_OK`, `TRUE`). Falta observar qué pide Windows en cada intento.
+Estado: completada por Daniel el 24/11/2026 en el portátil Windows 11 Home con Google Chrome (versión instalada 157.0.8103.79). Tarea: `F8-REMOTE-001.6.2`. Luxy confirmó la firma tras la verificación en Windows. En un intento cancelado mostró «El autenticador no completó la operación». Al repetir inmediatamente después de una verificación válida, Windows Hello volvió a pedirle el PIN igual que la primera vez. La credencial usada era la del diagnóstico local. El alta del controlador emparejado se prueba en LA-086.
 
 1. Si el diagnóstico ya está abierto, cancelar cualquier cuadro de la prueba anterior y recargar su página en Edge o Chrome. Para iniciarlo desde cero, abrir Windows PowerShell 5.1 en la carpeta del proyecto, ejecutar `npm.cmd run diagnose:factor --workspace @luxy/remote-crypto` y abrir la dirección completa `http://localhost:…` que imprime la consola.
 2. Pulsar **«Usar Windows Hello en este equipo»**. Completar el cuadro de Windows en el portátil. Avanzar cuando la página confirme que la credencial de prueba está preparada. Si el navegador indica que el autenticador integrado no está disponible, anotar ese resultado y revisar **Configuración → Cuentas → Opciones de inicio de sesión**. Si aparece una petición de llave USB, cancelarla e indicar en qué paso apareció. Un intento de creación fallido puede dejar seleccionada una credencial anterior. El autenticador puede conservar la credencial «Prueba local de Luxy».
@@ -63,7 +63,7 @@ antes de iniciar sesión, UAC, suspensión y los estados previos al arranque.
 
 Estado: pendiente. Responsable: Daniel. Tarea: `F8-REMOTE-001`.
 
-Diseño aprobado en D-118. El ensayo local de las órdenes se reproduce con `npm.cmd run test:remote-admin`. La ejecución en un equipo de Daniel requiere validar LA-085 y dar de alta ese par en LA-086. Cuando el componente correspondiente esté disponible:
+Diseño aprobado en D-118. El ensayo local de las órdenes se reproduce con `npm.cmd run test:remote-admin`. Daniel verificó el comportamiento de Windows Hello en el portátil en LA-085. Para el ensayo con su equipo hace falta dar de alta ese par en LA-086. Cuando el componente correspondiente esté disponible:
 
 1. En el PC de casa, emparejar el controlador y mantener sin habilitar su acceso desatendido. Comprobar que se rechaza el intento. Autorizarlo expresamente en el host. No desactivar UAC.
 2. En cada nuevo intento, probar cancelación y después un PIN o biometría del autenticador. Comprobar que una verificación previa no sirve para una segunda sesión. Tras reinicio debe seguir apareciendo la autenticación de Windows.
