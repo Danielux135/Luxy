@@ -62,6 +62,21 @@
             <p id="admin-status" role="status"></p>
             <p id="admin-mailbox-status" role="status"></p>
           </details>
+          <details>
+            <summary>Pedir un reto al host</summary>
+            <p>El aviso caduca en dos minutos. Para un corte, el host seleccionará la sesión.</p>
+            <label for="notice-target">UUID del aparato afectado</label>
+            <input id="notice-target" maxlength="36" autocomplete="off" spellcheck="false" />
+            <label for="notice-action">Reto que solicitas</label>
+            <select id="notice-action">
+              <option value="cut">Corte de sesión</option>
+              <option value="revoke">Revocación del aparato</option>
+            </select>
+            <button id="notice-publish" type="button" class="secondary">Pedir reto</button>
+            <button id="notice-read" type="button" class="secondary" hidden>Consultar recepción</button>
+            <button id="notice-cancel" type="button" class="link" hidden>Retirar petición</button>
+            <p id="notice-status" role="status"></p>
+          </details>
           <label class="check"
             ><input id="control" type="checkbox" /> Solicitar ratón y teclado</label
           >

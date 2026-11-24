@@ -395,7 +395,8 @@ Para administrar otra sesión en Luxy queda este recorrido:
 3. Antes de ejecutar, el host vuelve a comprobar rol, claves y estado de ambos
    aparatos. Una petición caducada, duplicada o destinada a una sesión anterior
    no cambia el estado de la sesión actual. Revocar se puede reintentar.
-4. Mostrar el resultado después del acuse del host. Sin conexión, el estado es
+4. En el visor y la bandeja ya se puede tramitar una petición previa de reto y verificar su acuse de lectura. El método es `POST /api/remote/admin/requests`. Una única petición se dirige a host, administrador, aparato objetivo y operación, y caduca en dos minutos. El host verifica que el par tiene su credencial activa. La ruta admite publicación, consulta, cancelación y acuse. La fase posterior deberá aceptar una prueba que acredite el requisito de LA-085 antes de activar el canje operativo con el aparato de Daniel.
+5. Mostrar el resultado después del acuse del host. Sin conexión, el estado es
    pendiente. Para revocar, registrar por separado el veto local, el cierre y
    la confirmación del gateway. Probar dos pares y revocar A mientras B sigue
    conectado. Probar también una revocación del administrador entre el reto y

@@ -20,6 +20,9 @@ import {
   adminEnrollmentOfferSchema,
   adminEnrollmentEnvelopeSchema,
   type AdminEnrollmentOffer,
+  adminRequestSchema,
+  adminRequestSeenSchema,
+  type AdminRequestSeen,
 } from '@luxy/remote-crypto';
 import { DEVICE_KINDS, realtimeTicketSchema, type Capability, type DeviceKind } from '@luxy/remote-protocol';
 import type { RemoteIdentityStore } from './remote-identity.js';
@@ -75,7 +78,11 @@ const pairingStateSchema = z.object({
 });
 
 const enrollmentPath = '/api/remote/enrollment/mailbox';
-const enrollmentOk = z.object({ ok: z.literal(true) }).strict();
+const adminRequestsPath = '/api/remote/admin/requests';
+const adminRequestRead = z.object({
+  packet: z.object({ request: adminRequestSchema, seen: adminRequestSeenSchema.nullable() }).strict().nullable(),
+}).strict();
+const mailboxOk = z.object({ ok: z.literal(true) }).strict();
 const enrollmentPacket = z
   .object({
     id: z.string().uuid(),
@@ -87,7 +94,7 @@ const enrollmentPacket = z
 const enrollmentRead = z.object({ packet: enrollmentPacket.nullable() }).strict();
 export type EnrollmentMailboxPacket = z.infer<typeof enrollmentPacket>;
 
-async function readEnrollmentBody(response: Response): Promise<string> {
+async function readMailboxBody(response: Response): Promise<string> {
   const reader = response.body?.getReader();
   if (!reader) return '';
   const chunks: Uint8Array[] = [];
@@ -228,7 +235,7 @@ export class RemoteClient {
 
   async publishEnrollment(peerDeviceId: string, offer: AdminEnrollmentOffer): Promise<void> {
     const { id, expiresAt } = offer.challenge;
-    enrollmentOk.parse(
+    mailboxOk.parse(
       await this.callSigned('POST', enrollmentPath, {
         peerDeviceId,
         op: 'publish',
@@ -245,8 +252,24 @@ export class RemoteClient {
   }
 
   async clearEnrollment(peerDeviceId: string, id: string): Promise<void> {
-    enrollmentOk.parse(
+    mailboxOk.parse(
       await this.callSigned('POST', enrollmentPath, { peerDeviceId, op: 'clear', id }),
+    );
+  }
+
+  async readAdminRequest(peerDeviceId: string, stillAuthorized: () => boolean) {
+    const data = await this.callSigned('POST', adminRequestsPath, { peerDeviceId, op: 'read' }, stillAuthorized);
+    return adminRequestRead.parse(data).packet;
+  }
+
+  async markAdminRequestSeen(
+    peerDeviceId: string,
+    id: string,
+    seen: AdminRequestSeen,
+    stillAuthorized: () => boolean,
+  ): Promise<void> {
+    mailboxOk.parse(
+      await this.callSigned('POST', adminRequestsPath, { peerDeviceId, op: 'seen', id, seen }, stillAuthorized),
     );
   }
 
@@ -327,7 +350,9 @@ export class RemoteClient {
     });
 
     const texto =
-      path === enrollmentPath ? await readEnrollmentBody(respuesta) : await respuesta.text();
+      path === enrollmentPath || path === adminRequestsPath
+        ? await readMailboxBody(respuesta)
+        : await respuesta.text();
     let datos: unknown = null;
     if (texto.length > 0) {
       try {

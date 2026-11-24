@@ -34,7 +34,8 @@ Si se usa el gateway de LA-079, en el host elegir «Iniciar alta por gateway par
 1. En el PC de casa, bandeja de Luxy → «Acreditación para cortes y revocaciones» → «Iniciar alta para». Elegir el portátil emparejado y «Copiar reto».
 2. En el visor del portátil abrir «Preparar acreditación para cortes y revocaciones». Llevar allí el reto por un medio propio. Pulsar «Crear credencial», después «Verificar y firmar». Llevar la respuesta al portapapeles del host antes de dos minutos. En la bandeja elegir «Importar respuesta del portapapeles…».
 3. Cancelar la confirmación en el host y comprobar en «Consultar o retirar credencial» que no hay alta. Repetir desde un reto nuevo, esta vez con «Guardar credencial». Comprobar que el host la muestra tras reiniciar **la aplicación**, que el visor sigue requiriendo aceptación local para una sesión y que «Retirar credencial local» la elimina. Un factor de prueba puede dejar una credencial en el gestor del autenticador.
-4. Devolver navegador y versión, si solicitó un gesto en cada operación, y el resultado de cancelar, guardar, consultar y retirar. Conservar los retos, códigos y respuestas dentro de tus equipos. El corte de un tercero y las pruebas en la consola bloqueada corresponden a LA-083.
+4. Si además hay un tercer aparato emparejado de prueba, antes de retirar el alta se puede comprobar la recepción de avisos. En la bandeja del host, «Peticiones de administración» → «Copiar referencia de destino». En el visor del administrador, «Pedir un reto al host», elegir acción y pedir reto para ese UUID. En la bandeja, «Revisar petición de» → «Marcar como recibida». En el visor, «Consultar recepción». Comprobar que el visor indica que el host leyó el aviso y que la sesión y los permisos del objetivo se conservan. Repetir y retirar la petición antes de que el host la lea. Este paso es opcional para la prueba del alta.
+5. Devolver navegador y versión, si solicitó un gesto en cada operación, y el resultado de cancelar, guardar, consultar y retirar. Conservar los retos, códigos y respuestas dentro de tus equipos. El corte de un tercero y las pruebas en la consola bloqueada corresponden a LA-083.
 
 ## LA-085 — comprobar el autenticador real en el portátil controlador
 
@@ -66,8 +67,7 @@ Estado: pendiente. Responsable: Daniel. Tarea: `F8-REMOTE-001`.
 
 Ahora, en PowerShell 5.1 del PC de casa:
 `Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,BuildNumber`.
-Devolver sólo esas tres columnas. Para suspensión ejecutar `powercfg /a` e
-indicar los estados disponibles. No enviar números de serie ni claves BitLocker.
+Devolver sólo esas tres columnas. Para elegir el paquete de prueba, ejecutar `[System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture` y devolver si indica `X64`, `Arm64` u otro valor. Para suspensión ejecutar `powercfg /a` e indicar los estados disponibles. No enviar números de serie ni claves BitLocker.
 D-118 ya está aprobada. Cuando exista una versión comprobable, Daniel autoriza
 e instala el servicio expresamente. Entonces se prueba bloqueo y reinicio
 antes de iniciar sesión, UAC, suspensión y los estados previos al arranque.
@@ -98,9 +98,9 @@ La guía cubre la instalación de prueba para Chrome en Android. La validación 
 Estado: pendiente. Responsable: Daniel. Tarea: `F8-REMOTE-001`.
 
 Para el tramo atendido, completar LA-078 y LA-079 primero. Usar la versión
-de Luxy que contiene este tramo en el PC de casa. Con la carpeta del repo y
-las dependencias ya disponibles, PowerShell 5.1: `npm.cmd run desktop:build`.
-Para iniciarla desde una copia de desarrollo, `npm.cmd run desktop:dev`.
+de Luxy que contiene este tramo en el PC de casa. Para los Windows x64 se preparan en el portátil `apps/desktop/release/Luxy-Remote-LA081-20261124/Luxy-Host-Windows-x64.zip`, `Luxy-Visor.zip` y `SHA256.txt`. Copiar el ZIP del host y el listado de huellas al PC de casa por un medio propio. Allí, desde la carpeta que los contiene, ejecutar `certutil.exe -hashfile .\Luxy-Host-Windows-x64.zip SHA256`, cotejarlo con la huella del portátil, extraer **todo** el ZIP a una carpeta nueva y abrir `Luxy.exe`. Es la aplicación x64 atendida. Se puede usar con la configuración existente del usuario. La copia de desarrollo sigue disponible mediante `npm.cmd run desktop:build` y `npm.cmd run desktop:dev`.
+
+Si es la primera vez que se abre Luxy en ese PC, configurar el nombre de máquina y el mismo origen HTTPS del gateway que usará el visor. Se puede usar el asistente de Luxy. Para un perfil de prueba nuevo el fichero `%APPDATA%\Luxy\config.json` admite `machineName` y `gatewayUrl` como únicas propiedades. Conservar el perfil si ya existe. En el portátil, extraer `Luxy-Visor.zip` a una carpeta y lanzar su `serve.mjs` como sigue.
 En la bandeja de Luxy elegir «Luxy Remote» y «Emparejar un aparato…».
 
 En el portátil controlador, abrir PowerShell 5.1 en la carpeta de distribución
@@ -162,7 +162,7 @@ node.exe ..\..\scripts\check-remote-gateway.mjs $gatewayLuxy
 ```
 
 Devolver la versión desplegada y la línea de resultado con salud 200, configurado
-sí, dos bindings presentes y ticket y buzón sin firma 400 (`malformed`). La prueba distingue una ruta ausente
+sí, dos bindings presentes y las tres rutas sin firma (ticket, buzón y solicitud) con 400 (`malformed`). La prueba distingue una ruta ausente
 y una configuración incompleta. La autorización positiva se comprueba en LA-081.
 Si falla, devolver el paso y el mensaje sin incluir la configuración privada.
 

@@ -16,7 +16,7 @@ y, si el sistema ofrece IPv6, también en ::1. Ctrl+C en la consola lo cierra.
 Si ya lo emparejaste en http://127.0.0.1:47831, sigue usando esa dirección
 para conservar las claves y el emparejamiento de tu perfil. Para un primer
 emparejamiento puedes abrir http://localhost:47831. Ese nombre permitirá
-probar WebAuthn cuando Luxy incorpore el segundo factor.
+probar WebAuthn y preparar la credencial de corte descrita en LA-086.
 
 El navegador guarda las claves por origen. Si cambias de dirección debes
 emparejar el visor de nuevo como otro controlador; la identidad anterior
@@ -65,6 +65,8 @@ de un origen de distribución de confianza independiente del gateway.
 Documentación oficial de Chrome consultada el 24/11/2026:
 https://developer.chrome.com/docs/devtools/remote-debugging
 https://developer.chrome.com/docs/devtools/remote-debugging/local-server
+
+Para un administrador emparejado, «Pedir un reto al host» permite enviar un aviso de corte o revocación. El UUID se copia en la bandeja del host con «Peticiones de administración» y «Copiar referencia de destino». El aviso caduca a los dos minutos y se puede retirar. «Consultar recepción» comprueba si el host firmó su lectura. Para probar el efecto de una orden de forma aislada, el repositorio ofrece npm.cmd run test:remote-admin.
 
 Esta versión intenta una conexión WebRTC directa, sin servidores ICE externos.
 El vídeo empieza cuando se establece una ruta entre los equipos. En redes con

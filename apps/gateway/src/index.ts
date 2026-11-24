@@ -182,6 +182,7 @@ const router = new Router<Deps>()
   // reclamarlo.
   // -------------------------------------------------------------------------
   .post('/api/remote/pair/start', (request, deps) => handlePairStart(request, deps))
+  .post('/api/remote/admin/requests', (request, deps) => handleEnrollmentMailbox(request, deps))
   .post('/api/remote/enrollment/mailbox', (request, deps) => handleEnrollmentMailbox(request, deps))
   .post('/api/remote/signaling/ticket', (request, deps) =>
     handleSignalingTicket(request, deps),

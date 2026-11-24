@@ -149,6 +149,18 @@ describe('arranque local y proxy de Luxy Remote', () => {
     }));
   });
 
+  it('permite el aviso firmado sólo por POST a la ruta exacta de peticiones administrativas', async () => {
+    const { request, remote } = setup();
+    const endpoint = '/api/remote/admin/requests';
+    const headers = { host, origin: local, 'content-type': 'application/json', 'x-luxy-signature': 'firma' };
+    expect((await request(endpoint, 'GET', { host })).status).toBe(404);
+    expect((await request(endpoint + '/execute', 'POST', headers)).status).toBe(404);
+    expect((await request(endpoint, 'POST', { ...headers, origin: 'https://otro.test' })).status).toBe(403);
+    expect((await request(endpoint, 'POST', headers)).status).toBe(200);
+    expect(remote).toHaveBeenCalledOnce();
+    expect(remote).toHaveBeenCalledWith(gateway + endpoint, expect.objectContaining({ method: 'POST' }));
+  });
+
   it('la lista de API restringe rutas y métodos y exige JSON', async () => {
     const { request, remote } = setup();
     expect(

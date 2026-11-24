@@ -25,14 +25,12 @@ Remote sobre el relevo anterior. Único escritor en main.
 | F8-REMOTE-001.6.2.3 | done | El host y el visor emparejados tramitan y confirman un alta manual para corte y revocación. El host puede retirar esa credencial. Validación personal en LA-085 y LA-086. |
 | F8-REMOTE-001.6.2.4 | done | El buzón entrega el reto público de alta y la respuesta cifrada, con recogida y confirmación en el host. Verificado en workerd local. |
 | F8-REMOTE-001.6.2.5 | done | Ensayo reproducible de orden firmada, corte de sesión y revocación. Usa host atendido y pares de prueba en proceso. Repetir con `npm.cmd run test:remote-admin`. |
-| F8-REMOTE-001.6.2.6 | in_progress | Transportar una petición previa de reto, poder cancelarla y reconocer únicamente la recepción firmada por el host. |
+| F8-REMOTE-001.6.2.6 | done | Petición previa de reto, cancelación y acuse de lectura firmado por el host. La ruta pública sólo admite avisos. |
 | F8-REMOTE-001.6.3 | blocked | Servicio propio para la consola bloqueada o recién arrancada. Requiere la autoridad de .6.2, autorización de instalación y aceptación en LA-083 y LA-084. |
 | F8-REMOTE-001.7 | planned | Internet y acceso sin aceptación en la misma sesión, por aparato y estado de Windows. |
 
-Siguiente paso exacto: Daniel puede probar su autenticador en el portátil (LA-085).
-Desde casa devuelve edición y red en LA-084 y LA-080. Sólo entonces se retoma
-D-119. Completadas LA-078 y LA-079, la prueba de ambos Windows está en LA-081.
-En LA-086 Daniel puede registrar y retirar la credencial de su controlador una vez emparejado. La orden desde un tercer aparato requiere el alta real de su credencial y la entrega del resultado al administrador. El ensayo de .6.2.1 permite reproducir ahora la verificación de las dos firmas. El inicio de Windows sigue pendiente.
+Siguiente paso exacto: primero Daniel devuelve LA-085 desde el portátil. En la misma visita al PC de casa puede devolver LA-084 (edición, compilación, arquitectura y suspensión) y LA-080 (categoría WAN, coincidencia de IPv4 e IPv6 global). Con esos dos informes se propone D-119 para su decisión. En paralelo, la cadena de aceptación atendida es LA-078 → LA-079 → LA-081. Tras el emparejamiento, LA-086 registra el factor y LA-082 permite probar Android. LA-083 y la instalación de un servicio quedan para una versión que las permita.
+En LA-086 Daniel puede registrar y retirar la credencial de su controlador una vez emparejado. La orden desde un tercer aparato requiere el alta real de su credencial y la entrega del resultado al administrador. El buzón de .6.2.6 permite pedir un reto y acreditar la recepción del aviso. `npm.cmd run test:remote-admin` prueba por separado el canje y el resultado de una orden en un entorno aislado. La activación entre aparatos depende de la verificación fresca en LA-085. El inicio de Windows sigue pendiente.
 
 > **Por dónde entrar (2026-09-23).** Este archivo va de más nuevo a más viejo y
 > tiene varios «siguiente paso exacto» abiertos a la vez, con dueños distintos.

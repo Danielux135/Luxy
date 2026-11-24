@@ -23,7 +23,7 @@ async function checkGateway(raw) {
   if (state.remote?.signaling !== true || state.remote?.enrollment !== true) {
     throw new Error('Falta el binding de señalización o del buzón de alta en el gateway.');
   }
-  for (const path of ['/api/remote/signaling/ticket', '/api/remote/enrollment/mailbox']) {
+  for (const path of ['/api/remote/signaling/ticket', '/api/remote/enrollment/mailbox', '/api/remote/admin/requests']) {
     const response = await request(path, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
     });
@@ -32,7 +32,7 @@ async function checkGateway(raw) {
       throw new Error(path + ' debe devolver HTTP 400 y el código malformed.');
     }
   }
-  console.log('Salud: 200. Configurado: sí. Bindings: dos. Ticket y buzón sin firma: 400 (malformed).');
+  console.log('Salud: 200. Configurado: sí. Bindings: dos. Ticket, buzón y petición sin firma: 400 (malformed).');
 }
 try {
   await checkGateway(process.argv[2]);

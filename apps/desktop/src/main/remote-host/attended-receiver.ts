@@ -16,7 +16,8 @@ import {
   localDeviceLabels,
 } from '../remote-pairing.js';
 import { InputDispatcher } from './input-dispatcher.js';
-import { AdminCutMenu } from './admin-cut-menu.js';
+import { AdminCutMenu, type EnrollmentPeer } from './admin-cut-menu.js';
+import { AdminRequestMenu } from './admin-request-menu.js';
 import { AdminCutStore } from './admin-cut-store.js';
 import { LocalAdminOrders } from './admin-orders.js';
 import type { SessionCutEvidence } from './session-host.js';
@@ -53,6 +54,7 @@ export class AttendedReceiver {
   private dispatcher: InputDispatcher | null = null;
   private readonly cutCredentials: AdminCutMenu;
   private readonly cutStore: AdminCutStore;
+  private readonly adminRequests: AdminRequestMenu;
   private orders: LocalAdminOrders | null = null;
 
   constructor(
@@ -66,6 +68,7 @@ export class AttendedReceiver {
     this.identity = new RemoteIdentityStore(remoteIdentityPath(dataDir), safeStorage);
     this.cutStore = new AdminCutStore(dataDir, safeStorage);
     this.cutCredentials = new AdminCutMenu(this.cutStore, report);
+    this.adminRequests = new AdminRequestMenu(this.cutStore, report);
   }
 
   showMenu(): void {
@@ -81,6 +84,36 @@ export class AttendedReceiver {
       const self = client.currentHostDeviceId();
       const hostKey = this.identity.publicKeyBase64();
       const generation = this.generation;
+      const enrollmentPeers: EnrollmentPeer[] = known.map((peer) => ({
+        id: peer.id,
+        label: labels.get(peer.id) ?? peer.name,
+        active: peers.some((p) => p.id === peer.id),
+        pins: (activeOnly) => {
+          const origin = this.context?.origin;
+          if (
+            generation !== this.generation ||
+            !origin ||
+            !self ||
+            !this.currentPeer(client, self, peer) ||
+            this.identity.publicKeyBase64() !== hostKey
+          )
+            return null;
+          if (
+            activeOnly &&
+            (this.denied.has(this.denyKey(peer.id)) ||
+              this.identity.findDevice(peer.id)?.revokedAt !== null)
+          )
+            return null;
+          return {
+            hostId: self,
+            peerId: peer.id,
+            hostKey,
+            peerKey: peer.publicKey,
+            gatewayOrigin: origin,
+            controllerOrigin: ADMIN_ENROLLMENT_ORIGIN,
+          };
+        },
+      }));
       Menu.buildFromTemplate([
         {
           label: 'Emparejar un aparato…',
@@ -112,39 +145,16 @@ export class AttendedReceiver {
           click: () => this.run(() => this.checkDirectory(client)),
         },
         this.cutCredentials.item(
-          known.map((peer) => ({
-            id: peer.id,
-            label: labels.get(peer.id) ?? peer.name,
-            active: peers.some((p) => p.id === peer.id),
-            pins: (activeOnly) => {
-              const origin = this.context?.origin;
-              if (
-                generation !== this.generation ||
-                !origin ||
-                !self ||
-                !this.currentPeer(client, self, peer) ||
-                this.identity.publicKeyBase64() !== hostKey
-              )
-                return null;
-              if (
-                activeOnly &&
-                (this.denied.has(this.denyKey(peer.id)) ||
-                  this.identity.findDevice(peer.id)?.revokedAt !== null)
-              )
-                return null;
-              return {
-                hostId: self,
-                peerId: peer.id,
-                hostKey,
-                peerKey: peer.publicKey,
-                gatewayOrigin: origin,
-                controllerOrigin: ADMIN_ENROLLMENT_ORIGIN,
-              };
-            },
-          })),
+          enrollmentPeers,
           () => this.identity.privateKey(),
           (action) => this.run(action),
           client,
+        ),
+        this.adminRequests.item(
+          enrollmentPeers,
+          () => this.identity.privateKey(),
+          client,
+          (action) => this.run(action),
         ),
       ]).popup();
     } catch (error) {

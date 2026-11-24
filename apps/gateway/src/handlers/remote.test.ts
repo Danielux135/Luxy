@@ -493,6 +493,80 @@ describe('revocacion', () => {
   });
 });
 
+describe('canal de solicitudes previas de administración', () => {
+  it('aísla el buzón de altas, deduce roles de los pares y restringe el cuerpo por ruta', async () => {
+    const path = '/api/remote/admin/requests',
+      enroll = '/api/remote/enrollment/mailbox';
+    const { hostId, deviceId } = await emparejar();
+    const scope = vi.fn((name: string) => name),
+      forward = vi.fn(async () => Response.json({ ok: true }));
+    const boxes = {
+      idFromName: scope,
+      get: () => ({ fetch: forward }),
+    } as unknown as DurableObjectNamespace;
+    const post = async (route: string, self: string, raw: object) =>
+      handleEnrollmentMailbox(
+        await firmada('POST', route, self === hostId ? pc : movil, self, {
+          peerDeviceId: self === hostId ? deviceId : hostId,
+          ...raw,
+        }),
+        { ...deps, enrollmentMailboxes: boxes },
+      );
+    expect((await post(enroll, deviceId, { op: 'read' })).status).toBe(200);
+    expect((await post(path, deviceId, { op: 'read' })).status).toBe(200);
+    expect((await post(path, hostId, { op: 'read' })).status).toBe(200);
+    expect(scope.mock.calls[0]).not.toEqual(scope.mock.calls[1]);
+    expect(scope.mock.calls[1]).toEqual(scope.mock.calls[2]);
+    const id = crypto.randomUUID();
+    expect((await post(path, hostId, { op: 'clear', id })).status).toBe(403);
+    expect((await post(path, deviceId, { op: 'clear', id })).status).toBe(200);
+    const signature = toBase64Url(new Uint8Array(64)),
+      issuedAt = Date.now();
+    const request = {
+      version: 1,
+      purpose: 'ask_admin_challenge',
+      hostId,
+      adminId: deviceId,
+      gatewayOrigin: BASE,
+      id,
+      targetId: crypto.randomUUID(),
+      action: 'cut',
+      issuedAt,
+      expiresAt: issuedAt + 120000,
+      signature,
+    };
+    expect((await post(path, deviceId, { op: 'publish', request })).status).toBe(200);
+    expect((await post(path, hostId, { op: 'publish', request })).status).toBe(403);
+    for (const change of [
+      { adminId: crypto.randomUUID() },
+      { hostId: crypto.randomUUID() },
+      { gatewayOrigin: 'https://other.test' },
+    ]) {
+      expect(
+        (await post(path, deviceId, { op: 'publish', request: { ...request, ...change } })).status,
+      ).toBe(400);
+    }
+    const seen = {
+      version: 1,
+      purpose: 'admin_request_seen',
+      requestId: id,
+      requestSignature: signature,
+      seenAt: issuedAt,
+      signature,
+    };
+    expect((await post(path, deviceId, { op: 'seen', id, seen })).status).toBe(403);
+    expect((await post(path, hostId, { op: 'seen', id, seen })).status).toBe(200);
+    expect((await post(path, hostId, { op: 'seen', id: crypto.randomUUID(), seen })).status).toBe(
+      400,
+    );
+    expect((await post(enroll, deviceId, { op: 'publish', request })).status).toBe(400);
+    expect((await post(path, deviceId, { op: 'execute', request })).status).toBe(400);
+    expect(
+      (await post(path, deviceId, { op: 'read', peerDeviceId: crypto.randomUUID() })).status,
+    ).toBe(403);
+  });
+});
+
 describe('buzón de alta de un factor', () => {
   const path = '/api/remote/enrollment/mailbox';
   it('autentica, asigna los roles desde la relación vigente y aísla los dos pares', async () => {

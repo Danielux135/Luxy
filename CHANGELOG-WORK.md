@@ -1,5 +1,11 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-24 — Codex — F8-REMOTE-001.6.2.6 — done
+
+- Protocolo firmado de petición de reto, bandeja de revisión para administradores acreditados, seguimiento en el visor y un buzón por par y finalidad en el gateway existente. Se retrasa la publicación en pruebas para comprobar que cancelar un aviso evita que reaparezca y conserva las solicitudes ajenas. El acuse de lectura está ligado al documento firmado.
+- `npm run check` aprobó 6.374 pruebas y omitió 14. El circuito completo de workerd cursó 51 peticiones firmadas sin red externa. Se probaron visor en Chromium, host en proceso y empaquetado x64. Quedan preparados y comprobados los dos ZIP y sus SHA-256 para LA-081. La regresión del corte midió 44,974 s en el peor caso del host y 45,014 s en Electron. TEST-RESULTS.md detalla alcance y mutaciones.
+- Siguiente paso exacto: Daniel devuelve el resultado de LA-085 en el portátil y los datos de LA-080 y LA-084 desde casa. Para probar el tramo atendido completa LA-078, LA-079 y LA-081 en ese orden. D-119 sigue pendiente de decisión. LA-086 comprueba el alta del aparato real. La ejecución operativa desde otro aparato y la aceptación en la consola bloqueada siguen pendientes.
+
 ### 2026-11-24 — Codex — F8-REMOTE-001.6.2.5 — done
 
 - El ensayo reproduce las órdenes de corte y revocación contra el host atendido. El host revalida los anclajes y la vigencia antes del efecto y firma un recibo ligado a la orden. La bandeja y el ensayo comparten la lógica que veta y revoca un aparato.
