@@ -1,5 +1,11 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-24 — LA-084 — inventario del PC de casa
+
+Daniel ejecutó las consultas en el host de casa. `Win32_OperatingSystem` devolvió Windows 11 Pro, versión `10.0.22631`, compilación `22631`. `Win32_ComputerSystem.SystemType` devolvió `x64-based PC`. `powercfg /a` indicó que S1, S2, S3, el modo de espera S0 de bajo consumo, hibernación, suspensión híbrida e inicio rápido no estaban disponibles en la configuración probada. Quedan para LA-083 las pruebas operativas con bloqueo y reinicio.
+
+El repositorio pasó `npm.cmd run check` (código 0). Lint, tipos y compilación terminaron correctamente. Vitest aprobó 291 archivos y 6.384 pruebas. Quedaron omitidos un archivo y 14 pruebas.
+
 ### 2026-11-24 — LA-085 — prueba personal en el portátil
 
 Comprobación del repositorio con `npm.cmd run check`, código 0. Pasaron lint, tipos, compilación y 6.384 pruebas en 291 archivos. Quedaron omitidos 14 casos en un archivo.

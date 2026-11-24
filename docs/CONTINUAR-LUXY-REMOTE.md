@@ -7,12 +7,12 @@ El bloque de trabajo es `F8-REMOTE-001` en CURRENT-TASK.md.
 
 Controlar un PC Windows emparejado desde otro PC, teléfono o tableta.
 El primer controlador será web en Windows. Android y Safari en iPhone/iPad
-compartirán el cliente donde las pruebas lo permitan. El portátil controlador usa Windows 11 Home. La edición del PC de casa está por comprobar (LA-084).
+compartirán el cliente donde las pruebas lo permitan. El portátil controlador usa Windows 11 Home. Daniel completó el inventario del PC de casa (LA-084). El host usa Microsoft Windows 11 Pro 10.0.22631, compilación 22631. `Win32_ComputerSystem.SystemType` devolvió `x64-based PC`. La salida de `powercfg /a` indicó que ninguno de los estados enumerados estaba disponible y que la hibernación estaba deshabilitada.
 Ver la pantalla, cambiar de monitor y manejar teclado, ratón y Luxy debe funcionar
 también por Internet y sin nadie delante, incluso tras bloqueo o reinicio.
 Tras el tramo común (.1–.4), Daniel aprobó en D-118 el diseño del acceso
 desatendido. El servicio, la aceptación en pantalla bloqueada y el arranque
-antes de iniciar sesión siguen pendientes. D-119 espera LA-080 y LA-084.
+antes de iniciar sesión siguen pendientes. Para decidir D-119, Daniel necesita los datos de red de LA-080.
 Controlar un Android queda para después.
 
 Coste cero, sin tarjeta, VPS ni tiendas de pago. Migraciones, instalaciones,
@@ -401,7 +401,7 @@ Para administrar otra sesión en Luxy queda este recorrido:
    la confirmación del gateway. Probar dos pares y revocar A mientras B sigue
    conectado. Probar también una revocación del administrador entre el reto y
    la respuesta. Las pruebas finales de aviso y corte en el escritorio bloqueado
-   requieren la consola de Windows, según LA-083 y LA-084.
+   requieren la consola de Windows en el PC de casa. LA-083 incluye las pruebas físicas de bloqueo, reinicio y UAC.
 
 ### Entrada de texto en el visor atendido
 
@@ -471,4 +471,4 @@ pruebas y tener pruebas que sirven.
 
 Leer el bloque F8-REMOTE-001 de CURRENT-TASK.md, el último resultado real de
 TEST-RESULTS.md y la entrada del subpaso en CHANGELOG-WORK.md. Contrastar con
-la rama activa. D-118 está aprobada. D-119 sigue pendiente de LA-080 y LA-084.
+la rama activa. D-118 está aprobada. Con el inventario de LA-084 entregado, D-119 sigue pendiente de LA-080 y de la decisión de Daniel.

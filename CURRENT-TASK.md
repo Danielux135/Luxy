@@ -15,8 +15,8 @@ Remote sobre el relevo anterior. Único escritor en main.
 | F8-REMOTE-001.4.1 | done | Entrega local del visor y del host atendido. |
 | F8-REMOTE-001.4.1.1 | done | Texto confirmado, AltGr y composición comprobados en Chromium. El teclado físico de los aparatos se comprueba en LA-081 y LA-082. |
 | F8-REMOTE-001.4.2 | blocked | Aceptación entre los dos Windows en LA-081 y registro de monitores, entrada y corte. |
-| F8-REMOTE-001.5 | blocked | D-119 en espera de LA-080 y LA-084, según Daniel. |
-| F8-REMOTE-001.6 | blocked | D-118 aprobada. Barreras del modo usuario entregadas. Daniel completó LA-085 con Windows Hello en el portátil. Quedan las comprobaciones del host en LA-083 y LA-084. |
+| F8-REMOTE-001.5 | blocked | Inventario LA-084 entregado. D-119 espera los datos de red de LA-080 y la decisión de Daniel. |
+| F8-REMOTE-001.6 | blocked | D-118 aprobada. Barreras del modo usuario entregadas. Daniel completó LA-085 con Windows Hello en el portátil. El inventario del host está completo en LA-084. Quedan las pruebas físicas de bloqueo, reinicio y UAC en LA-083. |
 | F8-REMOTE-001.6.1 | done | Barreras del host atendido, historial local, control de revocaciones, aviso de pausa y diagnóstico local del autenticador. |
 | F8-REMOTE-001.6.1.1 | done | Permiso de 45 s. Probados el borde de vencimiento, una renovación sin respuesta, la liberación de entrada y el cierre independiente de la pista en Electron antes de 60 s. |
 | F8-REMOTE-001.6.2 | blocked | El diagnóstico de LA-085 confirmó que Windows Hello volvió a pedir el PIN en el portátil. Quedan el alta y la retirada de la credencial del controlador emparejado (LA-086) y la habilitación del canje remoto de órdenes. En .6.2.5 el host atendido firma el resultado del ensayo en proceso. |
@@ -27,10 +27,10 @@ Remote sobre el relevo anterior. Único escritor en main.
 | F8-REMOTE-001.6.2.5 | done | Ensayo reproducible de orden firmada, corte de sesión y revocación. Usa host atendido y pares de prueba en proceso. Repetir con `npm.cmd run test:remote-admin`. |
 | F8-REMOTE-001.6.2.6 | done | Petición previa de reto, cancelación y acuse de lectura firmado por el host. La ruta pública sólo admite avisos. |
 | F8-REMOTE-001.6.2.7 | done | LA-085 completada en Windows 11 Home con Google Chrome 157.0.8103.79. El diagnóstico comprobó una firma válida. Cancelar dejó la operación incompleta y un intento inmediato tras el válido volvió a pedir el mismo PIN de Windows Hello. |
-| F8-REMOTE-001.6.3 | blocked | Servicio propio para la consola bloqueada o recién arrancada. Requiere la autoridad de .6.2, autorización de instalación y aceptación en LA-083 y LA-084. |
+| F8-REMOTE-001.6.3 | blocked | Servicio propio para la consola bloqueada o recién arrancada. Requiere la autoridad de .6.2, autorización de instalación y aceptación en la consola del PC de casa en LA-083. |
 | F8-REMOTE-001.7 | planned | Internet y acceso sin aceptación en la misma sesión, por aparato y estado de Windows. |
 
-El siguiente paso para la prueba atendida es completar LA-078, después LA-079 y finalmente emparejar el portátil con el PC de casa en LA-081. Con ambos equipos emparejados, LA-086 comprueba el alta y la retirada de la credencial operativa. LA-082 permite probar Android. En la misma visita al PC de casa, Daniel puede recoger LA-084 (edición, compilación, arquitectura y suspensión) y LA-080 (categoría WAN, coincidencia de IPv4 e IPv6 global). Con ambos informes podrá decidir D-119. LA-083 y la instalación de un servicio quedan para una versión que las permita.
+El siguiente paso para la prueba atendida es completar LA-078, después LA-079 y finalmente emparejar el portátil con el PC de casa en LA-081. Con ambos equipos emparejados, LA-086 comprueba el alta y la retirada de la credencial operativa. LA-082 permite probar Android. El inventario de LA-084 identifica el PC de casa como un sistema x64 con Windows 11 Pro 10.0.22631 (compilación 22631). `powercfg /a` indicó que ninguno de los estados enumerados estaba disponible y que la hibernación estaba deshabilitada. Para decidir D-119 falta LA-080 (categoría WAN, coincidencia de IPv4 e IPv6 global). LA-083 y la instalación de un servicio quedan para una versión que las permita.
 Una orden desde un tercer aparato requiere el alta real de su credencial y la entrega del resultado al administrador. El buzón de .6.2.6 permite pedir un reto y acreditar la recepción del aviso. `npm.cmd run test:remote-admin` prueba por separado el canje y el resultado de una orden en un entorno aislado. El canje de órdenes entre aparatos y el inicio con Windows siguen pendientes.
 
 > **Por dónde entrar (2026-09-23).** Este archivo va de más nuevo a más viejo y

@@ -1,13 +1,13 @@
 # Luxy — estado canónico del proyecto
 
 **24/11/2026 — Luxy Remote.** D-116 reanuda la fase 8 y D-117 amplía los
-controladores. El portátil controlador usa Windows 11 Home. Falta comprobar la edición del PC de casa (LA-084).
+controladores. El portátil controlador usa Windows 11 Home. Daniel completó LA-084 en el PC de casa. Usa Microsoft Windows 11 Pro 10.0.22631, compilación 22631. `Win32_ComputerSystem.SystemType` devolvió `x64-based PC`. `powercfg /a` indicó que ninguno de los estados enumerados estaba disponible y que la hibernación estaba deshabilitada.
 El campo «Texto para el host» permite confirmar texto compuesto y la combinación AltGr en sesiones atendidas de control. Se probó el visor en Chromium con una sesión simulada. El teclado de Android queda para LA-082.
 La señalización propia y el visor atendido funcionan en el ensayo local con
 workerd, dos contextos Chromium, vídeo sintético, selección de monitor y entrada
 de prueba. Los scripts de LA-078 comprueban los permisos y ambos órdenes de emparejamiento. El de LA-079 comprueba la respuesta exacta del gateway. La prueba física y la infraestructura real requieren LA-078, LA-079
 y LA-081. Véase F8-REMOTE-001 en CURRENT-TASK.md. El acceso por Internet y tras bloqueo o
-reinicio son objetivos de aceptación. Daniel aprobó D-118 para el acceso desatendido. D-119 queda en espera de LA-080 y LA-084.
+reinicio son objetivos de aceptación. Daniel aprobó D-118 para el acceso desatendido. La prueba física de bloqueo, reinicio y UAC queda en LA-083.
 El host atendido registra el ciclo de sesión y la revocación en el PC. La
 entrada se pausa ante un escritorio protegido o una consulta incierta. En el
 ensayo de workerd, los tickets de un par revocado devolvieron 403 al abrir el
@@ -19,7 +19,7 @@ sintética y su conexión WebRTC se cerraron a los 45,028 s. La repetición sobr
 LA-085 Daniel comprobó Windows Hello en su portátil con Windows 11 Home y Google Chrome 157.0.8103.79. El diagnóstico validó la firma y mostró que la operación quedó incompleta al cancelar el cuadro de Windows. En un intento iniciado inmediatamente después del válido, Windows volvió a pedir el mismo PIN. El historial ya
 distingue veto, captura, liberaciones pendientes y confirmación del gateway.
 El botón «Cortar» actúa sobre la sesión que lo mostró. El host firma el resultado observado y el visor puede comprobarlo sin consultar el gateway. El perfil de identidad del host queda ligado a su origen. Un perfil histórico sin origen requiere volver a emparejar. El diagnóstico local
-de corte y revocación comprueba dos firmas con claves de prueba. Para el alta se puede usar el buzón del gateway propio. El visor cifra la respuesta para el host y éste la verifica y pide confirmación local. La ruta se probó en workerd sin salidas externas. La bandeja y el visor también tramitan el alta manual de una credencial para corte y revocación, con confirmación y retirada en el host. `npm.cmd run test:remote-admin` reproduce un corte de A conservando B, revocación, fallo del gateway y recibo firmado desde el host atendido en proceso. El visor puede pedir un reto para otro aparato y comprobar un acuse de lectura firmado por el host. La petición se cancela incluso si su publicación llega tarde. La aceptación atendida sigue la cadena LA-078, LA-079 y LA-081. Tras el emparejamiento con el PC de casa, falta probar el alta y la retirada de la credencial del controlador en LA-086. El canje operativo de órdenes entre aparatos sigue pendiente. D-119 espera los datos de red de LA-080 y el inventario de LA-084.
+de corte y revocación comprueba dos firmas con claves de prueba. Para el alta se puede usar el buzón del gateway propio. El visor cifra la respuesta para el host y éste la verifica y pide confirmación local. La ruta se probó en workerd sin salidas externas. La bandeja y el visor también tramitan el alta manual de una credencial para corte y revocación, con confirmación y retirada en el host. `npm.cmd run test:remote-admin` reproduce un corte de A conservando B, revocación, fallo del gateway y recibo firmado desde el host atendido en proceso. El visor puede pedir un reto para otro aparato y comprobar un acuse de lectura firmado por el host. La petición se cancela incluso si su publicación llega tarde. La aceptación atendida sigue la cadena LA-078, LA-079 y LA-081. Tras el emparejamiento con el PC de casa, falta probar el alta y la retirada de la credencial del controlador en LA-086. El canje operativo de órdenes entre aparatos sigue pendiente. D-119 espera los datos de red de LA-080 y la decisión de Daniel.
 
 Última actualización: **2026-10-06 — el trabajo de fondo de la bóveda estaba
 parado desde el 28/09: el `claude` de la consola perdió la sesión y Luxy

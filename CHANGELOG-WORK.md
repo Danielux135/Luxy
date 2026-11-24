@@ -1,5 +1,10 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-24 — Codex — F8-REMOTE-001 — inventario de LA-084 completado
+
+- Daniel comprobó Windows 11 Pro x64, compilación 22631, y los estados de suspensión del PC de casa. Los resultados y comandos figuran en `LOCAL-ACTIONS.md` y `TEST-RESULTS.md`. Los documentos de continuidad identifican el paquete x64 para el host. D-119 sigue pendiente de los resultados de red en LA-080 y de la decisión de Daniel.
+- `npm.cmd run check` terminó con código 0. Pasaron 6.384 pruebas y quedaron 14 omitidas.
+
 ### 2026-11-24 — Codex — F8-REMOTE-001.6.2 — LA-085 completada
 
 - Daniel completó LA-085 en Chrome con Windows Hello. El diagnóstico confirmó la firma y detectó la cancelación de otro intento. Al repetir inmediatamente después de una verificación válida, Windows le pidió de nuevo el PIN. Queda registrada la prueba personal en `LOCAL-ACTIONS.md` y `TEST-RESULTS.md`. El siguiente paso para acreditar el portátil ante el host es LA-086 tras el emparejamiento de LA-081. Para decidir D-119 quedan LA-084 y LA-080 en casa.

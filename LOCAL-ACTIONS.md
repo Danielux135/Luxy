@@ -50,11 +50,12 @@ Devolver únicamente navegador y versión, resultado al crear la credencial y, p
 
 ## LA-084 — comprobar la edición y los estados del PC de casa
 
-Estado: pendiente. Responsable: Daniel. Tarea: `F8-REMOTE-001`.
+Estado: inventario completado por Daniel el 24/11/2026. Tarea: `F8-REMOTE-001`.
 
-Ahora, en PowerShell 5.1 del PC de casa:
-`Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,BuildNumber`.
-Devolver sólo esas tres columnas. Para elegir el paquete de prueba, ejecutar `[System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture` y devolver si indica `X64`, `Arm64` u otro valor. Para suspensión ejecutar `powercfg /a` e indicar los estados disponibles. No enviar números de serie ni claves BitLocker.
+`Win32_OperatingSystem` devolvió Microsoft Windows 11 Pro, versión `10.0.22631`, compilación `22631`. La consulta de `OSArchitecture` dejó la línea en blanco. `Get-CimInstance Win32_ComputerSystem | Select-Object -ExpandProperty SystemType` devolvió `x64-based PC`. Para este equipo corresponde el paquete x64.
+
+`powercfg /a` no enumeró ningún estado disponible. S1, S2, S3 y el modo de espera S0 de bajo consumo figuraron como no disponibles. La hibernación estaba deshabilitada y tampoco estaban disponibles la suspensión híbrida ni el inicio rápido.
+
 D-118 ya está aprobada. Cuando exista una versión comprobable, Daniel autoriza
 e instala el servicio expresamente. Entonces se prueba bloqueo y reinicio
 antes de iniciar sesión, UAC, suspensión y los estados previos al arranque.
@@ -108,8 +109,7 @@ asistencia externa para preparar los equipos, cerrarla antes de medir Luxy.
 
 ## LA-080 — comprobar si el PC de casa puede alojar el repetidor
 
-Estado: pendiente. Responsable: Daniel. Hacerlo en el PC de casa, conectado
-al router habitual y sin VPN. No abrir puertos ni tocar el firewall.
+Estado: en curso. Daniel localizó la puerta de enlace del PC de casa por Ethernet. Faltan la categoría IPv4 WAN del router, su comparación con la IPv4 de salida y la comprobación de IPv6 global. Usar la red habitual de casa, sin VPN. No abrir puertos ni tocar el firewall.
 
 1. En Windows PowerShell 5.1, mostrar la puerta de enlace con
    `Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway } | Select-Object InterfaceAlias,IPv4DefaultGateway`.
