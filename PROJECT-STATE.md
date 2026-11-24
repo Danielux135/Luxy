@@ -6,7 +6,14 @@ La señalización propia y el visor atendido funcionan en el ensayo local con
 workerd, dos contextos Chromium, vídeo sintético, selección de monitor y entrada
 de prueba. La prueba física y la infraestructura real requieren LA-078, LA-079
 y LA-081. Véase F8-REMOTE-001 en CURRENT-TASK.md. El acceso por Internet y tras bloqueo o
-reinicio son objetivos de aceptación. Falta aprobar sus mecanismos.
+reinicio son objetivos de aceptación. Daniel aprobó D-118 para el acceso desatendido. D-119 queda en espera de LA-080 y LA-084.
+El host atendido registra el ciclo de sesión y la revocación en el PC. La
+entrada se pausa ante un escritorio protegido o una consulta incierta. En el
+ensayo de workerd, los tickets de un par revocado devolvieron 403 al abrir el
+socket y el otro par siguió operativo. Una sesión ya abierta con una baja sólo
+en el gateway se cortó unos 78 segundos después, en la renovación. En
+LA-085 se comprueba físicamente el factor del controlador. Falta integrar el
+alta y las órdenes del administrador en el host y validar el servicio de arranque.
 
 Última actualización: **2026-10-06 — el trabajo de fondo de la bóveda estaba
 parado desde el 28/09: el `claude` de la consola perdió la sesión y Luxy

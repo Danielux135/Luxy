@@ -10,7 +10,7 @@ import { resolve } from 'node:path';
 
 const loopback = '127.0.0.1';
 const port = 47831;
-const localOrigin = 'http://' + loopback + ':' + port;
+const localHosts = new Set([loopback + ':' + port, 'localhost:' + port]);
 const root = fileURLToPath(new URL('.', import.meta.url));
 const apiRoutes = {
   GET: [/^\/api\/remote\/pair\/\d{8}\/state$/],
@@ -53,6 +53,7 @@ export function createViewerServer(gateway, fetchRemote = fetch) {
         "; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
     );
     res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'no-store');
     const reply = (status, mime, data) => {
@@ -61,11 +62,14 @@ export function createViewerServer(gateway, fetchRemote = fetch) {
     };
     const method = req.method || '';
     const path = req.url || '';
+    const host = req.headers.host;
+    const requestOrigin = req.headers.origin;
+    const expectedOrigin = 'http://' + host;
     if (
-      req.headers.host !== loopback + ':' + port ||
-      (req.headers.origin && req.headers.origin !== localOrigin) ||
+      !localHosts.has(host) ||
+      (requestOrigin !== undefined && requestOrigin !== expectedOrigin) ||
       req.headers['sec-fetch-site'] === 'cross-site' ||
-      (method === 'POST' && req.headers.origin !== localOrigin)
+      (method === 'POST' && requestOrigin !== expectedOrigin)
     ) {
       reply(403, 'text/plain', 'Origen no autorizado.');
       return;
@@ -123,16 +127,40 @@ export function createViewerServer(gateway, fetchRemote = fetch) {
   return server;
 }
 
-if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
-  try {
-    const server = createViewerServer(process.argv[2]);
-    server.once('error', () => {
-      console.error('No se pudo abrir el puerto local del visor.');
-      process.exitCode = 1;
+async function listenOnLoopback(gateway, address) {
+  const server = createViewerServer(gateway);
+  return new Promise((ready, reject) => {
+    server.once('error', reject);
+    server.listen({ port, host: address, ipv6Only: address === '::1' }, () => {
+      server.off('error', reject);
+      ready(server);
     });
-    server.listen(port, loopback, () => console.log('Visor de Luxy: ' + localOrigin));
-  } catch {
-    console.error('Uso: node serve.mjs https://gateway-de-luxy');
+  });
+}
+
+if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+  let ipv4;
+  try {
+    const gateway = gatewayOrigin(process.argv[2]);
+    ipv4 = await listenOnLoopback(gateway, loopback);
+    try {
+      await listenOnLoopback(gateway, '::1');
+    } catch (error) {
+      // En equipos sin IPv6, localhost aún puede resolverse al loopback IPv4.
+      if (!['EAFNOSUPPORT', 'EADDRNOTAVAIL', 'EPROTONOSUPPORT'].includes(error.code)) throw error;
+    }
+    console.log('Visor de Luxy en http://localhost:' + port + ' y http://' + loopback + ':' + port);
+  } catch (error) {
+    // Si otro proceso ocupa ::1, no anunciar localhost ni dejar una apertura parcial.
+    if (ipv4) {
+      ipv4.close();
+      ipv4.closeAllConnections();
+    }
+    console.error(
+      error.code === 'EADDRINUSE'
+        ? 'El puerto del visor ya está en uso en este equipo.'
+        : 'Comprueba el puerto local y el argumento HTTPS: node serve.mjs https://gateway-de-luxy',
+    );
     process.exitCode = 1;
   }
 }

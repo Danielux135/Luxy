@@ -238,7 +238,84 @@ async function settle(): Promise<void> {
   await Promise.resolve();
 }
 
+describe('historial del host atendido', () => {
+  it('atribuye una respuesta local caducada al rechazo aunque el reloj del host no haya disparado el intervalo', async () => {
+    let time = 1_000;
+    const onAudit = vi.fn();
+    const h = await harness(['view'], {
+      now: () => time, onAudit,
+      askUser: async () => { time += 60_001; return { accepted: true, granted: ['view'] }; },
+    });
+    const result = await h.host.start({ sessionId: SESSION_ID, deviceId: MOBILE_ID, requested: ['view'] });
+    expect(result.ok).toBe(false);
+    expect(onAudit.mock.calls.map(call => call[2])).toEqual([
+      { kind: 'requested' }, { kind: 'ended', cause: 'user_rejected' },
+    ]);
+    expect(h.capture.sent.some(order => order.type === 'start')).toBe(false);
+  });
+
+  it('registra por orden el consentimiento efectivo, la conexión y un solo cierre con su causa local', async () => {
+    const onAudit = vi.fn();
+    const h = await harness(['view', 'control'], {
+      onAudit, policy: { deviceActive: true, devicePermissions: ['view', 'control'], unattended: false },
+      askUser: async () => ({ accepted: true, granted: ['view'] }),
+    });
+    await activate(h);
+    await Promise.all([h.host.end('user_ended_local', 'system_lock'), h.host.end('user_ended_local')]);
+    expect(onAudit.mock.calls).toEqual([
+      [MOBILE_ID, SESSION_ID, { kind: 'requested' }], [MOBILE_ID, SESSION_ID, { kind: 'allowed', permission: 'view' }],
+      [MOBILE_ID, SESSION_ID, { kind: 'connected' }], [MOBILE_ID, SESSION_ID, { kind: 'ended', cause: 'system_lock' }],
+    ]);
+  });
+  it('el rechazo local deja una solicitud y un cierre, sin acceso ni captura', async () => {
+    const onAudit = vi.fn();
+    const h = await harness(['view'], { onAudit, policy: { deviceActive: true, devicePermissions: ['view'], unattended: false },
+      askUser: async () => ({ accepted: false, granted: [] }) });
+    expect((await h.host.start({ sessionId: SESSION_ID, deviceId: MOBILE_ID, requested: ['view'] })).ok).toBe(false);
+    expect(onAudit.mock.calls.map(call => call[2])).toEqual([{ kind: 'requested' }, { kind: 'ended', cause: 'user_rejected' }]);
+    expect(h.capture.sent).toEqual([]);
+  });
+  it.each(['requested', 'allowed'] as const)('no concede acceso si falla la escritura de %s', async (failure) => {
+    const h = await harness(['view'], { onAudit: (_device, _sid, event) => { if (event.kind === failure) throw Error('disco'); } });
+    const received: string[] = [];
+    h.mobileChannel.subscribe(message => received.push(message.kind));
+    const result = await h.host.start({ sessionId: SESSION_ID, deviceId: MOBILE_ID, requested: ['view'] });
+    expect(result.ok).toBe(false);
+    expect(received).not.toContain('session.accept');
+    expect(h.capture.sent).toEqual([]);
+  });
+  it('si falla el historial al conectar se liberan las entradas aunque también falle el registro de cierre', async () => {
+    const h = await harness(['view'], { onAudit: (_device, _sid, event) => {
+      if (event.kind === 'connected' || event.kind === 'ended') throw Error('disco');
+    } });
+    await start(h, ['view']);
+    await h.host.handleCaptureMessage({ type: 'state', state: 'connected', detail: 'marcador privado' });
+    expect(h.host.snapshot()?.endCause).toBe('protocol_error');
+    expect(h.indicator.show).not.toHaveBeenCalled();
+    expect(h.order).toContain('release');
+  });
+});
+
 describe('SessionHost', () => {
+  it('un par con unattended histórico no inicia la captura sin permiso para este intento', async () => {
+    let responder!: (value: { accepted: boolean; granted: Capability[] }) => void;
+    const askUser = vi.fn(() => new Promise<{ accepted: boolean; granted: Capability[] }>(
+      resolve => { responder = resolve; },
+    ));
+    const h = await harness(['view', 'control'], { askUser });
+    const received: string[] = [];
+    h.mobileChannel.subscribe(message => received.push(message.kind));
+    const pending = h.host.start({ sessionId: SESSION_ID, deviceId: MOBILE_ID, requested: ['view', 'control'] });
+    await vi.waitFor(() => expect(askUser).toHaveBeenCalledTimes(1));
+    expect(h.host.snapshot()?.state).toBe('awaiting_user');
+    expect(h.capture.calls).toEqual([]);
+    expect(received).not.toContain('session.accept');
+    responder({ accepted: false, granted: [] });
+    expect((await pending).ok).toBe(false);
+    expect(h.capture.sent).toEqual([]);
+    expect(received).not.toContain('session.accept');
+  });
+
   it('completa la negociacion firmada y no entrega la respuesta antes de verificarla', async () => {
     const h = await harness();
     const offers: unknown[] = [];
@@ -329,6 +406,41 @@ describe('SessionHost', () => {
     });
 
     expect(h.dispatcher.dispatched.map((message) => message.type)).toEqual(['mouse.move']);
+  });
+
+  it('avisa de la entrada protegida una vez y sólo reanuda al ejecutar una tecla o movimiento', async () => {
+    const onLog = vi.fn();
+    const h = await harness(['view', 'control'], { onLog });
+    await activate(h);
+    const counters = { input: { seq: 0 }, control: { seq: 0 } };
+    function send(channel: 'input' | 'control', message: ControlMessage) {
+      return h.host.handleCaptureMessage({
+        type: 'control', channel, raw: controlRaw(message, counters[channel], h.now.value),
+      });
+    }
+    const failure = { ok: false, reason: 'detalle privado de prueba' };
+    let result: { ok: boolean; protectedInput?: boolean } = failure;
+    vi.spyOn(h.dispatcher, 'dispatch').mockImplementation(() => result);
+    const notices = () => h.capture.sent.filter(m => m.type === 'input.protection').map(m => m.paused);
+    const move = { type: 'mouse.move', x: 0.25, y: 0.5 } as const;
+    const key = { type: 'key.text', text: 'a' } as const;
+    await send('input', move);
+    expect(notices()).toEqual([]);
+    result = { ...failure, protectedInput: true };
+    await send('input', move);
+    await send('control', key);
+    expect(notices()).toEqual([true]);
+    result = { ok: true };
+    await send('control', { type: 'monitor.select', monitorId: 'monitor-1' });
+    await send('control', { type: 'input.release_all' });
+    result = failure;
+    await send('input', move);
+    expect(notices()).toEqual([true]);
+    result = { ok: true };
+    await send('control', key);
+    await send('input', move);
+    expect(notices()).toEqual([true, false]);
+    expect(JSON.stringify(onLog.mock.calls)).not.toContain(failure.reason);
   });
 
   it('una sesion de solo visualizacion no mueve el raton', async () => {

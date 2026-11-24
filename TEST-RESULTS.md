@@ -1,5 +1,15 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-24 — F8-REMOTE-001.6.1 — D-118
+
+`npm run check` terminó con código 0. Lint, tipos y compilación correctos. Vitest: 274 archivos aprobados y uno omitido, 6.050 pruebas aprobadas y 14 omitidas.
+
+El recorrido local de la bandeja, con workerd real y base, captura y entrada de prueba, vetó el par seleccionado, conservó el otro y soltó la entrada antes de la respuesta del gateway. El registro del éxito en ambos lados llegó a los 35 ms. Un ticket anterior a la baja obtuvo 403 al canjearse. En una sesión ya establecida, al revocar sólo en el gateway, la renovación fue rechazada y el host liberó la entrada a los 77,765 s. La lectura de la base y la apertura del WebSocket son operaciones distintas.
+
+Windows x64: `inputAvailable()` devolvió true en el escritorio ordinario, tanto en Node como en Electron 43.2.0 con Koffi del paquete x64. La sonda mantuvo cero ventanas y no envió entrada. UAC y cambios de foco se ejercitaron en pruebas con dobles. Se comprobó HTTP por ambos loopbacks y el diagnóstico verificó firmas ES256 sintéticas de un solo uso. Quedan pendientes la interacción real del autenticador (LA-085), los dos Windows (.4.2), y la consola bloqueada y anterior al inicio de sesión (LA-083/084).
+
+Se ejecutaron 90 mutaciones dirigidas: 6 de autorización del protocolo, 16 de entrada y liberaciones, 12 de aviso al visor, 15 de registro/revocación y cambio de sesión, 1 de clasificación del consentimiento caducado, 4 del servidor del visor, 12 del diagnóstico de factor, 13 de contraste del directorio y 11 de admisión del WebSocket. Al principio, retirar el rechazo del PID cero no falló: la prueba sólo comprobaba el resultado y su doble fallaba más tarde. Se añadió la comprobación de que nunca se abre ese proceso y se repitió. Todas las variantes definitivas fallaron por aserción y, restauradas las protecciones, sus pruebas volvieron a verde.
+
 ### 2026-11-24 — F8-REMOTE-001.4.1
 
 El empaquetado x64 con `electron-builder --win --x64 --dir --publish never` en el repositorio, con Electron local y sin descarga ni firma, produjo `win-unpacked`. Una sonda en Electron 43.2 resolvió las trece importaciones externas y cargó el módulo de entrada Koffi (`sizeof('uint32_t') === 4`). El agente y el preload de captura estaban en el paquete. Una copia de trabajo temporal con dependencias enlazadas había dado un falso negativo de Koffi. Quedan por probar el instalador y la entrada en el PC físico.

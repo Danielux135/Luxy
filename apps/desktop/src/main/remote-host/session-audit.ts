@@ -1,0 +1,114 @@
+import { randomUUID } from 'node:crypto';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { join } from 'node:path';
+import { SESSION_END_CAUSES } from '@luxy/remote-protocol';
+import { z } from 'zod';
+
+const causes = [...SESSION_END_CAUSES, 'system_lock', 'system_suspend', 'config_changed'] as const;
+export type AuditEndCause = (typeof causes)[number];
+const ids = { deviceId: z.string().uuid(), sessionId: z.string().uuid() };
+const eventSchema = z.discriminatedUnion('kind', [
+  z.object({ ...ids, kind: z.literal('requested') }).strict(),
+  z
+    .object({ ...ids, kind: z.literal('allowed'), permission: z.enum(['view', 'control']) })
+    .strict(),
+  z.object({ ...ids, kind: z.literal('connected') }).strict(),
+  z.object({ ...ids, kind: z.literal('ended'), cause: z.enum(causes) }).strict(),
+  z
+    .object({
+      deviceId: ids.deviceId,
+      kind: z.literal('revocation'),
+      local: z.boolean(),
+      gateway: z.boolean(),
+    })
+    .strict(),
+]);
+export type AuditEvent = z.infer<typeof eventSchema>;
+type SessionEvent = Exclude<AuditEvent, { kind: 'revocation' }>;
+type WithoutIds<T> = T extends unknown ? Omit<T, 'deviceId' | 'sessionId'> : never;
+export type SessionAuditEvent = WithoutIds<SessionEvent>;
+const entrySchema = z
+  .object({ at: z.number().int().min(0).max(8.64e15), event: eventSchema })
+  .strict();
+export type AuditEntry = z.infer<typeof entrySchema>;
+const LIMIT = 128;
+const entriesSchema = z.array(entrySchema).max(LIMIT);
+const causeLabels: Record<AuditEndCause, string> = {
+  user_ended_local: 'corte local',
+  user_ended_remote: 'corte del visor',
+  user_rejected: 'solicitud rechazada o caducada',
+  timeout_idle: 'inactividad',
+  timeout_max_duration: 'duración máxima',
+  permission_expired: 'permiso caducado',
+  device_revoked: 'aparato revocado',
+  transport_failed: 'conexión perdida',
+  host_shutdown: 'salida de Luxy',
+  protocol_error: 'error de sesión',
+  system_lock: 'bloqueo de Windows',
+  system_suspend: 'suspensión',
+  config_changed: 'cambio de gateway',
+};
+
+export function describeAuditEntry({ at, event }: AuditEntry): string {
+  let summary: string;
+  switch (event.kind) {
+    case 'requested':
+      summary = 'Solicitud recibida';
+      break;
+    case 'allowed':
+      summary =
+        event.permission === 'control' ? 'Autorizado ver y controlar' : 'Autorizado solo ver';
+      break;
+    case 'connected':
+      summary = 'Sesión conectada';
+      break;
+    case 'ended':
+      summary = 'Sesión terminada por ' + causeLabels[event.cause];
+      break;
+    case 'revocation':
+      summary =
+        'Revocación · local ' +
+        (event.local ? 'confirmada' : 'pendiente') +
+        ' · gateway ' +
+        (event.gateway ? 'confirmada' : 'pendiente');
+      break;
+  }
+  return new Date(at).toLocaleString('es-ES') + ' · ' + summary + ' · aparato ' + event.deviceId;
+}
+
+/** El proceso principal tiene una sola instancia. Leer, actualizar y reemplazar sin await
+ * serializa las operaciones incluso cuando llegan varios callbacks al mismo tiempo. */
+export class SessionAudit {
+  private readonly file: string;
+  constructor(private readonly directory: string) {
+    this.file = join(directory, 'remote-session-audit.json');
+  }
+
+  read(): AuditEntry[] {
+    if (!existsSync(this.file)) return [];
+    if (statSync(this.file).size > 64 * 1024) throw new Error('Historial de Remote ilegible.');
+    return entriesSchema.parse(JSON.parse(readFileSync(this.file, 'utf8')));
+  }
+
+  record(event: AuditEvent, at = Date.now()): void {
+    const entry = entrySchema.parse({ at, event });
+    const previous = this.read();
+    const entries = [...previous.slice(1 - LIMIT), entry];
+    mkdirSync(this.directory, { recursive: true });
+    const temporary = this.file + '.' + randomUUID() + '.tmp';
+    try {
+      writeFileSync(temporary, JSON.stringify(entries), { flag: 'wx', mode: 0o600 });
+      renameSync(temporary, this.file);
+    } finally {
+      rmSync(temporary, { force: true });
+    }
+  }
+}

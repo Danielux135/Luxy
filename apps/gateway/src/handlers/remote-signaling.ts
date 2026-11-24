@@ -4,11 +4,22 @@ import {
   realtimeTopic,
   REMOTE_SOCKET_PROTOCOL,
   remoteTokenSchema,
+  type RemoteEndpoint,
 } from '@luxy/remote-protocol';
 import type { RemoteDeps } from './remote.js';
 import { withDeviceAuth } from './remote.js';
+import type { RemoteDeviceRow } from '../remote-repository.js';
+import { socketRedemptionSchema } from '../remote-signal-room.js';
 
 type RoomDeps = RemoteDeps & { signalRooms?: DurableObjectNamespace };
+type SignalingPeer = Pick<RemoteDeviceRow, 'id' | 'kind' | 'peer_device_id' | 'revoked_at'>;
+
+function activeRole(self?: SignalingPeer | null, peer?: SignalingPeer | null) {
+  if (!self || !peer || self.revoked_at !== null || peer.revoked_at !== null || self.id === peer.id) return null;
+  if (self.kind === 'desktop' && self.peer_device_id === null && peer.peer_device_id === self.id) return 'host';
+  if (peer.kind === 'desktop' && peer.peer_device_id === null && self.peer_device_id === peer.id) return 'controller';
+  return null;
+}
 function reply(data: unknown, status: number): Response {
   return new Response(JSON.stringify(data), {
     status,
@@ -20,6 +31,10 @@ function unavailable() {
     { error: { code: 'unavailable', detail: 'senalizacion privada no disponible' } },
     503,
   );
+}
+
+function socketDenied() {
+  return reply({ error: { code: 'denied' } }, 403);
 }
 
 export async function handleSignalingTicket(request: Request, deps: RoomDeps): Promise<Response> {
@@ -37,16 +52,10 @@ export async function handleSignalingTicket(request: Request, deps: RoomDeps): P
     const peer = await deps.remote.getDeviceById(peerDeviceId);
     const self = device.row;
     const denied = () => reply({ error: { code: 'forbidden', detail: 'par no autorizado' } }, 403);
-    if (!peer || peer.revoked_at !== null || self.revoked_at !== null || self.id === peer.id)
-      return denied();
-    const host =
-      self.kind === 'desktop' && self.peer_device_id === null && peer.peer_device_id === self.id;
-    const controller =
-      peer.kind === 'desktop' && peer.peer_device_id === null && self.peer_device_id === peer.id;
-    if (!host && !controller) return denied();
+    const role = activeRole(self, peer);
+    if (!peer || !role) return denied();
     if (!deps.signalRooms) return unavailable();
-    const role = host ? ('host' as const) : ('controller' as const);
-    const endpoint = { self: self.id, peerDeviceId: peer.id, sessionId, role };
+    const endpoint: RemoteEndpoint = { self: self.id, peerDeviceId: peer.id, sessionId, role };
     const id = deps.signalRooms.idFromName(realtimeTopic(endpoint));
     const url = new URL('/api/remote/signaling/socket/' + id.toString(), request.url);
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -68,9 +77,10 @@ export async function handleSignalingTicket(request: Request, deps: RoomDeps): P
 
 export async function handleSignalingSocket(
   request: Request,
-  rooms: DurableObjectNamespace | undefined,
+  deps: RoomDeps,
   room: string,
 ): Promise<Response> {
+  const rooms = deps.signalRooms;
   if (!rooms) return unavailable();
   const credentials = (request.headers.get('Sec-WebSocket-Protocol') ?? '')
     .split(',')
@@ -83,18 +93,31 @@ export async function handleSignalingSocket(
     credentials[0] !== REMOTE_SOCKET_PROTOCOL ||
     !remoteTokenSchema.safeParse(credentials[1]).success
   )
-    return reply({ error: { code: 'denied' } }, 403);
+    return socketDenied();
   try {
-    const id = rooms.idFromString(room);
-    // Se reconstruye la petición interna: ninguna cabecera del cliente fija el rol ni la pareja.
-    return await rooms.get(id).fetch('https://room.internal/connect', {
+    const stub = rooms.get(rooms.idFromString(room));
+    const redemption = await stub.fetch('https://room.internal/redeem', {
+      method: 'POST', headers: { 'X-Luxy-Room-Ticket': credentials[1]! },
+    });
+    if (!redemption.ok) return socketDenied();
+    const redeemed = socketRedemptionSchema.safeParse(await redemption.json());
+    if (!redeemed.success) return socketDenied();
+    const { lease, proof } = redeemed.data;
+    if (rooms.idFromName(realtimeTopic(lease)).toString() !== room) return socketDenied();
+    const peers = await deps.remote.signalingPeers(lease.self, lease.peerDeviceId);
+    const role = activeRole(
+      peers.find(row => row.id === lease.self),
+      peers.find(row => row.id === lease.peerDeviceId),
+    );
+    if (role !== lease.role || Date.now() >= lease.expiresAt) return socketDenied();
+    return await stub.fetch('https://room.internal/connect', {
       headers: {
         Upgrade: 'websocket',
         'Sec-WebSocket-Protocol': REMOTE_SOCKET_PROTOCOL,
-        'X-Luxy-Room-Ticket': credentials[1]!,
+        'X-Luxy-Socket-Proof': proof,
       },
     });
   } catch {
-    return reply({ error: { code: 'denied' } }, 403);
+    return socketDenied();
   }
 }

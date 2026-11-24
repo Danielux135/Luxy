@@ -165,6 +165,40 @@ describe('sala privada de dos dispositivos', () => {
       db.close();
     }
   });
+  it('canjea el ticket una sola vez por una prueba interna distinta, sin extender su vigencia', async () => {
+    const { room, host, local, db } = fixture();
+    try {
+      const issued = await room.fetch(new Request('https://room.invalid/issue', {
+        method: 'POST', body: JSON.stringify(host),
+      }));
+      const { token, expiresAt } = await issued.json<{ token: string; expiresAt: number }>();
+      const redeem = (value: string) => room.fetch(new Request('https://room.invalid/redeem', {
+        method: 'POST', headers: { 'X-Luxy-Room-Ticket': value },
+      }));
+      const connect = (value: string) => room.fetch(new Request('https://room.invalid/connect', {
+        headers: { Upgrade: 'websocket', 'X-Luxy-Socket-Proof': value },
+      }));
+      expect((await connect(token)).status).toBe(403);
+      const results = await Promise.all([redeem(token), redeem(token)]);
+      expect(results.map(res => res.status).sort()).toEqual([200, 403]);
+      const { lease, proof } = await results.find(res => res.ok)!.json<{ lease: unknown; proof: string }>();
+      expect(lease).toEqual({ ...host, expiresAt });
+      expect(proof).not.toBe(token);
+      const row = db.prepare('SELECT hash,expires FROM tickets').get();
+      expect(row?.expires).toBe(expiresAt);
+      expect(JSON.stringify(row)).not.toContain(proof);
+      expect((await redeem(proof)).status).toBe(403);
+      for (const value of [token, proof]) {
+        await room.webSocketMessage(asWebSocket(local), JSON.stringify({ op: 'refresh', token: value }));
+      }
+      expect(local.send).not.toHaveBeenCalled();
+      expect(local.close).toHaveBeenCalledTimes(2);
+      db.prepare('UPDATE tickets SET expires=?').run(Date.now() - 1);
+      expect((await connect(proof)).status).toBe(403);
+    } finally {
+      db.close();
+    }
+  });
   it('corta el permiso caducado sin dar tiempo adicional al emisor ni al receptor', async () => {
     const { room, local, remote, host, peer, db } = fixture();
     try {

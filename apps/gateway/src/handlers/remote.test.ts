@@ -510,6 +510,13 @@ describe('permisos de senalizacion', () => {
       expect(await res.json()).toMatchObject({ role, self, peerDeviceId, sessionId, url: 'wss://gateway.test/api/remote/signaling/socket/' + '1'.repeat(64) });
     }
     expect(scope.mock.calls[0]).toEqual(scope.mock.calls[1]);
+    // Postgres normaliza los UUID al leerlos. Las dos grafías deben identificar la misma sala.
+    vi.spyOn(memoria, 'getDeviceById').mockImplementation(async id => memoria.devices.get(id.toLowerCase()) ?? null);
+    const alternate = await firmada('POST', path, pc, hostId, { peerDeviceId: deviceId.toUpperCase(), sessionId });
+    const response = await handleSignalingTicket(alternate, { ...deps, signalRooms: binding });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ peerDeviceId: deviceId });
+    expect(scope.mock.calls[2]).toEqual(scope.mock.calls[0]);
   });
   it('rechaza pares ajenos o revocados, suplantación, repetición y cuerpos grandes antes de emitir', async () => {
     const { hostId, deviceId } = await emparejar();
@@ -530,16 +537,98 @@ describe('permisos de senalizacion', () => {
     expect((await handle(await firmada('POST', path, pc, hostId, { peerDeviceId: deviceId, sessionId: null }))).status).toBe(403);
     expect(issue).toHaveBeenCalledTimes(1);
   });
+  it('la revocación firmada por el host impide renovar y reconectar a A y conserva los tickets de B', async () => {
+    const { hostId, deviceId: a } = await emparejar();
+    const keyB = generateIdentity();
+    const b = await memoria.createDevice({
+      name: 'Segundo visor', kind: 'web', publicKey: toBase64Url(keyB.publicKey),
+      fingerprint: fingerprint(keyB.publicKey), peerDeviceId: hostId, permissions: ['view'],
+    });
+    const { issue, binding } = rooms();
+    const current = randomUUID();
+    const revokePath = `/api/remote/devices/${a}/revoke`;
+    const ticket = async (
+      key: typeof pc, self: string, peerDeviceId: string, sessionId: string | null,
+    ) => {
+      const request = await firmada('POST', path, key, self, { peerDeviceId, sessionId });
+      return (await handleSignalingTicket(request, { ...deps, signalRooms: binding })).status;
+    };
+    expect((await handleRevokeDevice(await firmada('POST', revokePath, keyB, b.id), deps, { deviceId: a })).status).toBe(403);
+    expect(await ticket(movil, a, hostId, current)).toBe(200);
+    expect(await ticket(pc, hostId, a, current)).toBe(200);
+    expect((await handleRevokeDevice(await firmada('POST', revokePath, pc, hostId), deps, { deviceId: a })).status).toBe(200);
+    issue.mockClear();
+    for (const sessionId of [current, randomUUID(), null]) {
+      expect(await ticket(movil, a, hostId, sessionId)).toBe(401);
+      expect(await ticket(pc, hostId, a, sessionId)).toBe(403);
+    }
+    expect(issue).not.toHaveBeenCalled();
+    expect(await ticket(keyB, b.id, hostId, current)).toBe(200);
+    expect(await ticket(pc, hostId, b.id, current)).toBe(200);
+    expect(issue).toHaveBeenCalledTimes(2);
+  });
   it('no abre sin el binding, sin Upgrade ni con un ticket en la URL', async () => {
     const { hostId, deviceId } = await emparejar();
     const request = await firmada('POST', path, pc, hostId, { peerDeviceId: deviceId, sessionId: null });
     expect((await handleSignalingTicket(request, deps)).status).toBe(503);
     const { binding } = rooms();
     const wrong = new Request(BASE + '/?token=' + 'a'.repeat(43));
-    expect((await handleSignalingSocket(wrong, binding, '1'.repeat(64))).status).toBe(403);
+    expect((await handleSignalingSocket(wrong, { ...deps, signalRooms: binding }, '1'.repeat(64))).status).toBe(403);
     const headers = { Upgrade: 'websocket', 'Sec-WebSocket-Protocol': 'luxy-remote-v1, ' + 'a'.repeat(43) };
     const socket = new Request(BASE + '/?tracking=unexpected', { headers });
-    expect((await handleSignalingSocket(socket, binding, '1'.repeat(64))).status).toBe(403);
+    expect((await handleSignalingSocket(socket, { ...deps, signalRooms: binding }, '1'.repeat(64))).status).toBe(403);
+  });
+  it('antes del Upgrade verifica ambos dispositivos, su relación, sala y plazo del canje privado', async () => {
+    const { hostId, deviceId } = await emparejar();
+    const room = '1'.repeat(64);
+    const token = 'a'.repeat(43), proof = 'b'.repeat(43);
+    const lease = { self: deviceId, peerDeviceId: hostId, role: 'controller', sessionId: randomUUID(), expiresAt: Date.now() + 60000 };
+    const fetchRoom = vi.fn(async (url: string, options: RequestInit) => {
+      const headers = new Headers(options.headers);
+      if (new URL(url).pathname === '/redeem') {
+        expect(headers.get('X-Luxy-Room-Ticket')).toBe(token);
+        return Response.json({ lease, proof });
+      }
+      expect(new URL(url).pathname).toBe('/connect');
+      expect(headers.get('X-Luxy-Socket-Proof')).toBe(proof);
+      expect(headers.has('X-Luxy-Room-Ticket')).toBe(false);
+      return new Response(null, { status: 200 });
+    });
+    const binding = {
+      idFromString: (id: string) => id, idFromName: () => room, get: () => ({ fetch: fetchRoom }),
+    } as unknown as DurableObjectNamespace;
+    const request = new Request(BASE, { headers: {
+      Upgrade: 'websocket', 'Sec-WebSocket-Protocol': 'luxy-remote-v1, ' + token,
+      'X-Luxy-Socket-Proof': 'falso', 'X-Luxy-Room-Ticket': 'falso',
+    } });
+    const upgrade = (roomId = room) => handleSignalingSocket(request, { ...deps, signalRooms: binding }, roomId);
+    const directory = vi.spyOn(memoria, 'signalingPeers');
+    fetchRoom.mockResolvedValueOnce(new Response(null, { status: 403 }));
+    expect((await upgrade()).status).toBe(403);
+    fetchRoom.mockResolvedValueOnce(Response.json({ lease, proof, unexpected: true }));
+    expect((await upgrade()).status).toBe(403);
+    expect(directory).not.toHaveBeenCalled();
+    directory.mockRejectedValueOnce(new Error('almacén no disponible'));
+    expect((await upgrade()).status).toBe(403);
+    expect(fetchRoom.mock.calls.every(([url]) => new URL(url).pathname === '/redeem')).toBe(true);
+    expect((await upgrade()).status).toBe(200);
+    fetchRoom.mockClear();
+    expect((await upgrade('2'.repeat(64))).status).toBe(403);
+    const host = memoria.devices.get(hostId)!, viewer = memoria.devices.get(deviceId)!;
+    for (const row of [viewer, host]) {
+      row.revoked_at = new Date().toISOString();
+      expect((await upgrade()).status).toBe(403);
+      row.revoked_at = null;
+    }
+    lease.role = 'host';
+    expect((await upgrade()).status).toBe(403);
+    lease.role = 'controller';
+    viewer.peer_device_id = randomUUID();
+    expect((await upgrade()).status).toBe(403);
+    viewer.peer_device_id = hostId;
+    lease.expiresAt = Date.now();
+    expect((await upgrade()).status).toBe(403);
+    expect(fetchRoom.mock.calls.every(([url]) => new URL(url).pathname === '/redeem')).toBe(true);
   });
 });
 

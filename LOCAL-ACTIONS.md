@@ -25,6 +25,29 @@
 > cabecera `## LA-NNN` aquí o `## D-NNN` en `DECISIONS.md`. Un número nuevo
 > sigue al mayor número ya asignado.
 
+## LA-085 — comprobar el autenticador real en el portátil controlador
+
+Estado: pendiente. Responsable: Daniel. Tarea: `F8-REMOTE-001.6`. Independiente de LA-080 y LA-084.
+
+1. En el portátil, desde Windows PowerShell 5.1 en la carpeta del repositorio,
+   ejecutar `npm.cmd run diagnose:factor --workspace @luxy/remote-crypto`.
+   Basta con las dependencias del proyecto ya disponibles y una consola de usuario.
+2. Abrir en Edge o Chrome la dirección `http://localhost:...` que imprime esa
+   consola, incluido el puerto. Pulsar «Crear credencial de prueba» y usar el
+   autenticador elegido. Puede conservar una credencial llamada «Prueba local de Luxy».
+3. Pulsar «Verificar un intento» y cancelar en el autenticador. Repetir y
+   completar. Hacer un tercer intento y observar si vuelve a pedir PIN o
+   biometría. Cada reto es nuevo. Registrar por separado si Windows mostró una
+   interacción nueva y si el diagnóstico confirmó la firma.
+4. Pulsar «Borrar prueba local» y cerrar el comando con Ctrl+C. Si el
+   autenticador guardó la credencial de prueba, se puede retirar desde su gestor.
+
+Devolver sólo navegador y versión, resultado de cancelar/completar, y si el
+autenticador pidió presencia y PIN o biometría en cada intento. No enviar claves,
+PIN, respuestas WebAuthn ni capturas de inicio de sesión. Se prueba una credencial
+efímera del diagnóstico. El alta de un administrador y el servicio del host
+siguen pendientes.
+
 ## LA-084 — comprobar la edición y los estados del PC de casa
 
 Estado: pendiente. Responsable: Daniel. Tarea: `F8-REMOTE-001`.
@@ -33,14 +56,20 @@ Ahora, en PowerShell 5.1 del PC de casa:
 `Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,BuildNumber`.
 Devolver sólo esas tres columnas. Para suspensión ejecutar `powercfg /a` e
 indicar los estados disponibles. No enviar números de serie ni claves BitLocker.
-Sólo con el diseño aprobado y permiso para instalar: probar bloqueo y reinicio
-antes de iniciar sesión, UAC, suspensión y BitLocker.
+D-118 ya está aprobada. Cuando exista una versión comprobable, Daniel autoriza
+e instala el servicio expresamente. Entonces se prueba bloqueo y reinicio
+antes de iniciar sesión, UAC, suspensión y los estados previos al arranque.
 
 ## LA-083 — validar acceso desatendido y revocación
 
 Estado: pendiente. Responsable: Daniel. Tarea: `F8-REMOTE-001`.
 
-Sólo tras aprobar el diseño. Comprobar factor fresco, corte local y desde otro aparato, y revocación de móvil perdido durante una sesión.
+Diseño aprobado en D-118. Cuando el componente correspondiente esté disponible:
+
+1. En el PC de casa, emparejar el controlador y mantener sin habilitar su acceso desatendido. Comprobar que se rechaza el intento. Autorizarlo expresamente en el host. No desactivar UAC.
+2. En cada nuevo intento, probar cancelación y después un PIN o biometría del autenticador. Comprobar que una verificación previa no sirve para una segunda sesión. Tras reinicio debe seguir apareciendo la autenticación de Windows.
+3. Probar por separado el corte desde la consola bloqueada y desde otro aparato administrador con factor fresco. Revocar el móvil de prueba con una sesión abierta. Verificar corte, liberación de la entrada y rechazo al reconectar.
+4. Devolver sólo si hubo aviso, qué operaciones se aceptaron o rechazaron y si constan inicio, permisos y causa de cierre en el registro del PC. Omitir PIN, identificadores, contraseñas e imágenes.
 
 ## LA-082 — probar Android y Safari
 

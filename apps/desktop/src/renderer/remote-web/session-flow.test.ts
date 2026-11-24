@@ -50,6 +50,7 @@ class TestPeer {
   remoteDescription: RTCSessionDescriptionInit | null = null;
   localDescription: RTCSessionDescriptionInit | null = null;
   ondatachannel: ((event: { channel: unknown }) => void) | null = null;
+  onconnectionstatechange: (() => void) | null = null;
   close = vi.fn();
   addIceCandidate = vi.fn();
   constructor() {
@@ -67,6 +68,7 @@ class TestPeer {
 }
 let identity: ViewerIdentity;
 const ended = vi.fn();
+const status = vi.fn();
 let session: ViewerSession;
 beforeEach(async () => {
   vi.clearAllMocks();
@@ -93,7 +95,7 @@ afterEach(() => {
 async function start(control: boolean) {
   const pair = { deviceId, hostId, hostKey, name: 'Casa' };
   session = new ViewerSession(pair, identity, gateway, control, {
-    status: vi.fn(),
+    status,
     media: vi.fn(),
     monitors: vi.fn(),
     ended,
@@ -109,6 +111,43 @@ const deliver = (sid: string, kind: SignalingMessage['kind'], data: unknown, fro
 const offer = (sid: string) => signSdp(host.privateKey, 'offer', sid, sdp);
 
 describe('negociación atendida del visor', () => {
+  it.each([true, false])('sólo muestra transiciones válidas con permiso de control (%s)', async control => {
+    const sid = await start(true);
+    deliver(sid, 'session.accept', { granted: control ? ['view', 'control'] : ['view'] });
+    deliver(sid, 'sdp.offer', offer(sid));
+    await vi.waitFor(() => expect(wire.publish).toHaveBeenCalled());
+    const reliable = {
+      label: 'luxy-control', ordered: true, maxRetransmits: null, maxPacketLifeTime: null,
+      readyState: 'open', bufferedAmount: 0, send: vi.fn(),
+      onmessage: null as ((event: { data: string }) => void) | null,
+    };
+    const fast = { ...reliable, label: 'luxy-input', ordered: false, maxRetransmits: 0 };
+    TestPeer.current?.ondatachannel?.({ channel: reliable });
+    TestPeer.current?.ondatachannel?.({ channel: fast });
+    expect(fast.onmessage).toBeNull();
+    const notify = (paused: unknown, extra = {}) =>
+      reliable.onmessage?.({ data: JSON.stringify({ type: 'input.protection', paused, ...extra }) });
+    status.mockClear();
+    notify(false);
+    notify('true');
+    notify(true, { reason: 'título privado' });
+    notify(true, { type: 'inesperado' });
+    expect(status).not.toHaveBeenCalled();
+    notify(true);
+    if (control) TestPeer.current?.onconnectionstatechange?.();
+    notify(true);
+    notify(false);
+    notify(false);
+    expect(status.mock.calls).toEqual(control ? [
+      ['Windows ha pausado el control remoto del ratón y el teclado en el host.'],
+      ['El control remoto del ratón y el teclado se ha reanudado.'],
+    ] : []);
+    session.close('Fin de prueba');
+    status.mockClear();
+    notify(true);
+    expect(status).not.toHaveBeenCalled();
+  });
+
   it('solo negocia después de la aceptación y de autenticar al host', async () => {
     const sid = await start(false);
     expect(wire.request.mock.calls[0]?.[0].payload).toMatchObject({

@@ -84,6 +84,7 @@ let captureHost: CaptureHost | null = null;
 const remoteSessions = new SessionHostSlot();
 let remoteReceiver: AttendedReceiver | null = null;
 const stopRemoteOnLock = (): void => remoteReceiver?.lock();
+const stopRemoteOnSuspend = (): void => remoteReceiver?.lock('system_suspend');
 const allowAttendedRemote = (): void => remoteReceiver?.unlock();
 const onRemoteResume = (): void => {
   if (powerMonitor.getSystemIdleState(1) === 'active') allowAttendedRemote();
@@ -456,7 +457,7 @@ async function bootstrap(): Promise<void> {
         .catch(() => log('no se pudo mostrar el aviso local de Remote'));
     });
   powerMonitor.on('lock-screen', stopRemoteOnLock);
-  powerMonitor.on('suspend', stopRemoteOnLock);
+  powerMonitor.on('suspend', stopRemoteOnSuspend);
   powerMonitor.on('unlock-screen', allowAttendedRemote);
   // Tras una suspension con bloqueo, solo unlock-screen permite volver a aceptar.
   powerMonitor.on('resume', onRemoteResume);
@@ -533,10 +534,10 @@ async function quitCompletely(): Promise<void> {
     screen.off('display-removed', onDisplaysChanged);
     screen.off('display-metrics-changed', onDisplaysChanged);
     powerMonitor.off('lock-screen', stopRemoteOnLock);
-    powerMonitor.off('suspend', stopRemoteOnLock);
+    powerMonitor.off('suspend', stopRemoteOnSuspend);
     powerMonitor.off('unlock-screen', allowAttendedRemote);
     powerMonitor.off('resume', onRemoteResume);
-    await remoteReceiver?.stop();
+    await remoteReceiver?.stop('host_shutdown');
     await remoteSessions.end('host_shutdown');
     await captureHost?.dispose('host_shutdown');
     captureHost = null;

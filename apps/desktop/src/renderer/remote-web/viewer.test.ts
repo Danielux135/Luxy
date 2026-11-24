@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildQrPayload, generateIdentity, signSdp, toBase64Url } from '@luxy/remote-crypto';
 import { picturePoint, translateKey } from './input.js';
-import { readMonitors, trustedOffer } from './session.js';
+import { readHostNotice, trustedOffer } from './session.js';
 import { readInvitation } from './gateway.js';
 
 const sid = 'ac732599-56b0-4165-882f-38cc00c42001';
@@ -35,12 +35,12 @@ describe('visor web atendido', () => {
   it('solo ofrece monitores válidos y seleccionables', () => {
     const monitors = [{ id: '1', label: 'Principal' }];
     const data = { type: 'monitors', monitors, selectedId: '1' };
-    expect(readMonitors(JSON.stringify(data))).toEqual(data);
-    expect(readMonitors(JSON.stringify({ ...data, selectedId: '2' }))).toBeNull();
+    expect(readHostNotice(JSON.stringify(data))).toEqual(data);
+    expect(readHostNotice(JSON.stringify({ ...data, selectedId: '2' }))).toBeNull();
     expect(
-      readMonitors(JSON.stringify({ ...data, monitors: [...monitors, ...monitors] })),
+      readHostNotice(JSON.stringify({ ...data, monitors: [...monitors, ...monitors] })),
     ).toBeNull();
-    expect(readMonitors('x'.repeat(16400))).toBeNull();
+    expect(readHostNotice('x'.repeat(16400))).toBeNull();
   });
   it('normaliza el área real del vídeo y excluye las franjas', () => {
     expect(picturePoint(150, 150, box, 200, 100)).toEqual({ x: 0.5, y: 0.5 });

@@ -9,7 +9,8 @@
 // La clave privada NUNCA sale de este archivo sin cifrar, NUNCA se sube al
 // gateway y NUNCA se escribe en un log. Es la unica cosa que demuestra que este
 // ordenador es este ordenador.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import {
@@ -134,21 +135,20 @@ export class RemoteIdentityStore {
       .encryptString(toBase64Url(this.identity.privateKey))
       .toString('base64');
 
-    writeFileSync(
-      this.filePath,
-      JSON.stringify(
-        {
-          version: 1,
-          registration: this.registration,
-          encryptedPrivateKey: cifrada,
-          publicKey: this.publicKeyB64,
-          devices,
-        },
-        null,
-        2,
-      ),
-      'utf8',
-    );
+    const temporary = this.filePath + '.' + randomUUID() + '.tmp';
+    const contents = JSON.stringify({
+      version: 1,
+      registration: this.registration,
+      encryptedPrivateKey: cifrada,
+      publicKey: this.publicKeyB64,
+      devices,
+    }, null, 2);
+    try {
+      writeFileSync(temporary, contents, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+      renameSync(temporary, this.filePath);
+    } finally {
+      rmSync(temporary, { force: true });
+    }
   }
 
   registeredHost(origin: string): string | null {
@@ -223,10 +223,13 @@ export class RemoteIdentityStore {
     const device = this.devices.find((entry) => entry.id === id);
     if (device === undefined || device.revokedAt !== null) return false;
 
-    device.revokedAt = now.toISOString();
-    device.unattended = false;
-    device.permissions = [];
-    this.persist();
+    const devices = this.devices.map((entry) =>
+      entry.id === id
+        ? { ...entry, revokedAt: now.toISOString(), unattended: false, permissions: [] }
+        : entry,
+    );
+    this.persist(devices);
+    this.devices = devices;
     return true;
   }
 

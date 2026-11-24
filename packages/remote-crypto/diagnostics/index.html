@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Luxy · Diagnóstico del autenticador</title>
+  </head>
+  <body>
+    <main>
+      <h1>Comprobar el autenticador</h1>
+      <p>
+        Esta prueba local pide al navegador una credencial nueva. El autenticador puede conservarla.
+        El diagnóstico mantiene su clave pública en memoria hasta que borres la prueba o cierres el
+        proceso. Funciona por separado del emparejamiento y del acceso a otros equipos.
+      </p>
+      <p>
+        Elige un autenticador que puedas utilizar con PIN o biometría. Tras crear la credencial
+        podrás comprobar que responde a un reto nuevo.
+      </p>
+      <button id="register" type="button">Crear credencial de prueba</button>
+      <button id="verify" type="button" disabled>Verificar un intento</button>
+      <button id="clear" type="button" disabled>Borrar prueba local</button>
+      <p id="status" role="status"></p>
+      <p>
+        Si tu autenticador guardó la credencial y quieres retirarla, usa su gestor de credenciales.
+        El resultado comprueba la firma y las señales de presencia y verificación que comunica el
+        autenticador. Su marca, el método biométrico y la atestación quedan fuera del diagnóstico.
+      </p>
+    </main>
+    <script type="module" src="/diagnostic.js"></script>
+  </body>
+</html>

@@ -1,6 +1,6 @@
 # Threat model del control remoto de Luxy
 
-- **Fecha:** 2026-07-31
+- **Fecha:** 2026-07-31. Revisado el 2026-11-24 con D-118.
 - **Alcance:** emparejamiento, señalización, sesión remota, entrada, archivos
 - **Estado:** vivo. Se revisa al cerrar el protocolo y tras implementar.
 
@@ -79,20 +79,23 @@ controlaría la sesión por muy cifrado que fuera el transporte.
 **Mitigación:** el token **no basta**. La autenticación exige firmar un reto con
 la clave privada, que en Android vive en Keystore/StrongBox y en iOS en el Secure
 Enclave, **no exportables**. Un token copiado de una copia de seguridad no sirve
-sin el hardware. Ver [ADR 0001](adr/0001-identidad-de-dispositivo-p256.md).
+sin la clave. Ver [ADR 0001](adr/0001-identidad-de-dispositivo-p256.md).
+D-118 exige además habilitación local de ese par y un factor nuevo ligado al
+host y a la sesión. La custodia física de la clave depende del cliente. La
+firma de un reto nuevo y el bit de verificación de usuario (UV) acreditan la
+respuesta del autenticador. Por sí solos no acreditan que el sistema haya
+vuelto a mostrar el PIN o la biometría en esa ocasión. LA-085 registra la
+interacción real. Hasta verificar esa propiedad, el diagnóstico no habilita
+el acceso desatendido ni la administración de otros aparatos.
 
 ### 4. Teléfono perdido
 
-**Puede:** quien lo tenga desbloqueado, conectarse.
-
-**Mitigación:** revocación individual desde Desktop, efectiva en la siguiente
-petición de sesión; "cerrar todas las sesiones"; opción de exigir biometría para
-usar la clave; y el modo atendido, que sigue pidiendo confirmación en el
-ordenador.
-
-**Límite honesto:** si el atacante tiene el teléfono desbloqueado y el modo
-desatendido está activo, entra hasta que se revoque. Por eso el desatendido está
-**deshabilitado por defecto** y exige PIN local aparte.
+El móvil perdido puede conservar sus claves y una sesión ya abierta. El host
+atendido pide confirmación local. D-118 exige un factor verificado de nuevo
+para el desatendido. Revocar el aparato debe cortar cualquier sesión abierta,
+liberar la entrada e impedir la siguiente conexión. El administrador podrá
+hacerlo localmente o desde otro aparato administrador con verificación nueva.
+La prueba real de pérdida y corte consta en LA-083.
 
 ### 5. Sesión WebRTC interceptada
 
@@ -123,8 +126,9 @@ comprometido puede hacer todo lo que se le concedió.
 
 **Mitigación:** permisos por sesión, no permanentes; el modo atendido pide
 confirmación cada vez; vencimiento de permisos; timeout de inactividad; duración
-máxima configurable; indicador persistente en pantalla; y auditoría de cada
-acción.
+máxima configurable; indicador persistente y registro local de aparato, hora,
+permisos, resultado y cierre. No se registran imágenes, pulsaciones ni secretos.
+D-118 exige un factor nuevo incluso si el aparato ya estaba autorizado.
 
 **Lo que NO se pretende:** Luxy no puede distinguir a un usuario legítimo de un
 atacante que controla su móvil desbloqueado. Ningún producto de esta categoría
@@ -142,9 +146,13 @@ fallan 5 pruebas, sin anti-replay fallan 2.
 
 ### 11. Intento de control con el PC bloqueado
 
-**No es posible, y no se va a intentar.** La documentación de Microsoft es
-explícita: sólo un proceso `LOCAL_SYSTEM` accede al escritorio seguro. Luxy corre
-como proceso de usuario.
+El host atendido de usuario corta al bloquearse Windows. D-118 reabre este
+escenario para un servicio instalado y habilitado por un administrador. Un
+fallo del componente privilegiado podría exponer credenciales desde el inicio
+del equipo. El diseño limita sus operaciones y sus llamantes locales, dispone
+actualizaciones verificadas y conserva la autenticación de Windows. Aviso
+y corte visibles en la consola bloqueada son requisitos de aceptación.
+La suspensión y la protección previa al arranque se prueban en LA-084.
 
 **Peligro real y distinto:** `SendInput` **falla en silencio** contra aplicaciones
 elevadas — ni el valor de retorno ni `GetLastError` lo indican. El usuario hace
@@ -164,7 +172,7 @@ Con honestidad, porque no reconocerlo sería peor:
 
 - **Malware con privilegios en el equipo controlado.** Si ya está dentro, no
   necesita Luxy.
-- **Un atacante con el móvil desbloqueado y emparejado.**
+- **Control completo del autenticador y del cliente autorizado durante una sesión.** El riesgo persiste hasta el corte o la revocación.
 - **Compromiso del Secure Enclave o de StrongBox.**
 - **Análisis de tráfico**: quién habla con quién y cuándo es visible para el
   gateway y para el TURN. Se acepta.

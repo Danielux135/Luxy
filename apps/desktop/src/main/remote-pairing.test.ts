@@ -8,7 +8,13 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { generateIdentity, toBase64Url, fingerprint } from '@luxy/remote-crypto';
+import {
+  generateIdentity,
+  toBase64Url,
+  fingerprint,
+  verifySignedRequest,
+  hashBody,
+} from '@luxy/remote-crypto';
 import {
   RemoteIdentityStore,
   remoteIdentityPath,
@@ -18,11 +24,13 @@ import {
 import {
   PairingCoordinator,
   PairingError,
+  checkDeviceDirectory,
   compareWithLocal,
+  localDeviceLabels,
   describeDiscrepancy,
   type GatewayDeviceView,
 } from './remote-pairing.js';
-import type { RemoteClient } from './remote-client.js';
+import { RemoteClient } from './remote-client.js';
 
 function backendFalso(): EncryptionBackend {
   return {
@@ -290,6 +298,130 @@ describe('contraste con lo anclado en local', () => {
   it('un revocado que el gateway tampoco menciona no es discrepancia', () => {
     const discrepancias = compareWithLocal([], [local({ revokedAt: new Date().toISOString() })]);
     expect(discrepancias).toEqual([]);
+  });
+
+  const hostId = randomUUID();
+  const hostKey = toBase64Url(generateIdentity().publicKey);
+  const self = { id: hostId, name: 'Casa', publicKey: hostKey, revoked: false };
+
+  it('muestra la revocación remota pendiente con el nombre anclado y conserva la autoridad local', () => {
+    const trusted = local();
+    const before = structuredClone(trusted);
+    const row = remoto({ name: 'Nombre del gateway', revoked: true });
+    const result = checkDeviceDirectory({ self, devices: [row] }, hostId, hostKey, [trusted]);
+    expect(result).toEqual([
+      { kind: 'revoked_remotely', deviceId: trusted.id, name: trusted.name },
+    ]);
+    expect(describeDiscrepancy(result[0]!)).toContain('Cortar y dejar de recibir');
+    expect(trusted).toEqual(before);
+    expect(
+      checkDeviceDirectory({ self, devices: [row] }, hostId, hostKey, [
+        local({ revokedAt: 'hoy' }),
+      ]),
+    ).toEqual([]);
+  });
+
+  it('verifica la firma real del GET del host y contrasta una respuesta sin modificar el registro en disco', async () => {
+    const original = local();
+    store.addDevice(original);
+    const gatewayUrl = 'https://gateway.invalid';
+    const fetchImpl = vi.fn<typeof fetch>(async (url, init) => {
+      const request = new Request(url, init);
+      expect(request.url).toBe(gatewayUrl + '/api/remote/devices');
+      expect(request.method).toBe('GET');
+      expect(request.body).toBeNull();
+      const headers = request.headers;
+      const deviceId = headers.get('x-luxy-device');
+      expect(deviceId).toBe(hostId);
+      const signature = verifySignedRequest({
+        headers: {
+          deviceId,
+          nonce: headers.get('x-luxy-nonce'),
+          timestamp: Number(headers.get('x-luxy-timestamp')),
+          signature: headers.get('x-luxy-signature'),
+        },
+        method: request.method,
+        path: new URL(request.url).pathname,
+        bodyHash: await hashBody(await request.text()),
+        revoked: false,
+        publicKey: store.publicKey(),
+        nonceSeen: false,
+      });
+      expect(signature.ok).toBe(true);
+      return Response.json({
+        self: { ...self, publicKey: store.publicKeyBase64() },
+        devices: [remoto({ revoked: true })],
+      });
+    });
+    const client = new RemoteClient({
+      identity: store,
+      gatewayUrl,
+      machineName: 'Casa',
+      fetchImpl,
+    });
+    client.adoptHostDeviceId(hostId);
+    const result = checkDeviceDirectory(
+      await client.listDevices(),
+      hostId,
+      store.publicKeyBase64(),
+      store.listDevices(),
+    );
+    expect(fetchImpl).toHaveBeenCalledOnce();
+    expect(result.map((row) => row.kind)).toEqual(['revoked_remotely']);
+    const reloaded = new RemoteIdentityStore(remoteIdentityPath(raiz), backendFalso());
+    reloaded.load();
+    expect(reloaded.listDevices()).toEqual([original]);
+  });
+
+  it('no reasigna por nombre ni muestra el nombre publicado de un aparato sin ancla', () => {
+    const otro = remoto({
+      id: randomUUID(),
+      name: 'NO_PUBLICAR',
+      publicKey: toBase64Url(generateIdentity().publicKey),
+    });
+    const localConIgualNombre = local({ name: otro.name });
+    const result = checkDeviceDirectory({ self, devices: [otro] }, hostId, hostKey, [
+      localConIgualNombre,
+    ]);
+    expect(result.map((d) => d.kind)).toEqual(['unknown_device', 'missing_locally']);
+    expect(describeDiscrepancy(result[0]!)).not.toContain(otro.name);
+  });
+
+  it('desambigua las etiquetas locales después de limpiar saltos de línea y marcas bidireccionales', () => {
+    const a = { id: '11111111-1111-4111-8111-1111aaaaaaaa', name: 'Casa\u202e' };
+    const b = { id: '22222222-2222-4222-8222-2222aaaaaaaa', name: 'Casa\n' };
+    const c = { id: randomUUID(), name: 'Móvil' };
+    expect([...localDeviceLabels([a, b, c]).values()]).toEqual([
+      'Casa (1aaaaaaaa)',
+      'Casa (2aaaaaaaa)',
+      'Móvil',
+    ]);
+  });
+
+  it.each([
+    ['id de otro host', { self: { ...self, id: randomUUID() }, devices: [] }],
+    ['clave de otro host', { self: { ...self, publicKey: MOVIL_KEY }, devices: [] }],
+    ['host revocado', { self: { ...self, revoked: true }, devices: [] }],
+    ['lista ausente', { self }],
+    ['revocación sin tipo', { self, devices: [{ ...remoto(), revoked: 'false' }] }],
+    ['UUID inválido', { self, devices: [{ ...remoto(), id: 'nombre' }] }],
+    [
+      'clave inválida',
+      { self, devices: [{ ...remoto(), publicKey: Buffer.alloc(65).toString('base64url') }] },
+    ],
+    ['clave no canónica', { self, devices: [{ ...remoto(), publicKey: MOVIL_KEY + '=' }] }],
+    [
+      'UUID duplicado',
+      {
+        self,
+        devices: [remoto(), remoto({ publicKey: toBase64Url(generateIdentity().publicKey) })],
+      },
+    ],
+    ['clave repetida', { self, devices: [remoto(), remoto({ id: randomUUID() })] }],
+    ['UUID del propio host', { self, devices: [remoto({ id: hostId })] }],
+    ['clave del propio host', { self, devices: [remoto({ publicKey: hostKey })] }],
+  ])('descarta el listado completo ante %s', (_reason, response) => {
+    expect(() => checkDeviceDirectory(response, hostId, hostKey, [local()])).toThrow(PairingError);
   });
 
   it('cada discrepancia dice QUE HACER, no solo que pasa', () => {

@@ -45,7 +45,7 @@ export const USER_PROMPT_TIMEOUT_MS = 60 * 1000;
 export interface SessionPolicy {
   /** lo que el dispositivo tiene concedido de forma permanente */
   devicePermissions: readonly Capability[];
-  /** si puede entrar sin confirmacion local */
+  /** Campo histórico de los dispositivos. El host atendido pide una decisión por intento. */
   unattended: boolean;
   /** false en cuanto se revoca; se comprueba en cada paso, no solo al abrir */
   deviceActive: boolean;
@@ -72,7 +72,7 @@ export const REQUEST_REJECTIONS = [
 export type RequestRejection = (typeof REQUEST_REJECTIONS)[number];
 
 export type RequestOutcome =
-  | { ok: true; state: 'awaiting_user' | 'negotiating'; granted: Capability[] }
+  | { ok: true; state: 'awaiting_user'; granted: Capability[] }
   | { ok: false; code: RequestRejection; detail: string };
 
 /**
@@ -147,16 +147,15 @@ export class RemoteSession {
     this.inicio = now;
     this.ultimaActividad = now;
 
-    // ACCESO DESATENDIDO: es la unica diferencia, y esta aqui a proposito para
-    // que se vea de un vistazo. Si no esta activado, la sesion espera a que
-    // alguien pulse en el ordenador.
-    this.estado = this.policy.unattended ? 'negotiating' : 'awaiting_user';
+    this.estado = 'awaiting_user';
     return { ok: true, state: this.estado, granted: [...this.concedido] };
   }
 
   /** el usuario responde al dialogo del modo atendido */
   userDecision(accepted: boolean, granted: readonly Capability[], now: number): boolean {
     if (this.estado !== 'awaiting_user') return false;
+    // Windows puede entregar la respuesta antes de ejecutar un temporizador retrasado.
+    if (this.checkExpiry(now, this.policy.deviceActive) !== null) return false;
 
     if (!accepted) {
       this.end('user_rejected', now);
@@ -178,7 +177,7 @@ export class RemoteSession {
 
   /** se anotan las huellas DTLS de la negociacion inicial */
   beginNegotiation(fingerprints: readonly string[], now: number): boolean {
-    if (this.estado !== 'negotiating') return false;
+    if (this.estado !== 'negotiating' || fingerprints.length === 0) return false;
     this.huellasDtls = [...fingerprints];
     this.ultimaActividad = now;
     return true;
@@ -190,7 +189,7 @@ export class RemoteSession {
 
   /** la conexion se establecio */
   activate(now: number): boolean {
-    if (this.estado !== 'negotiating') return false;
+    if (this.estado !== 'negotiating' || this.huellasDtls.length === 0) return false;
     this.estado = 'active';
     this.ultimaActividad = now;
     return true;
@@ -222,7 +221,7 @@ export class RemoteSession {
       this.end('device_revoked', now);
       return 'device_revoked';
     }
-    if (this.estado === 'awaiting_user' && now - this.inicio > USER_PROMPT_TIMEOUT_MS) {
+    if (this.estado === 'awaiting_user' && now - this.inicio >= USER_PROMPT_TIMEOUT_MS) {
       this.end('user_rejected', now);
       return 'user_rejected';
     }

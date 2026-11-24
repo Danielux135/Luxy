@@ -103,7 +103,7 @@ Hallazgo que hay que implementar sí o sí: `SendInput` **no reinicia el estado 
 teclado**. Si el canal se cae con Ctrl pulsado, **la tecla se queda pegada en el
 ordenador**. Hace falta un *suelta todo* al desconectar. Se añade al protocolo.
 
-## Lo que no va a funcionar, y hay que decirlo
+## Límites del host atendido en la sesión de usuario
 
 | Situación | Ver | Controlar |
 |---|---|---|
@@ -126,14 +126,15 @@ situación por otra vía (ventana en primer plano elevada) y decirlo.
 sólo para el auxiliar —`.exe` firmado en Program Files—, y aun así **no da acceso
 al escritorio seguro**: la documentación es explícita.
 
-## Acceso desatendido: es otro proyecto
+## Acceso desatendido y D-118
 
 Un servicio de Windows **no puede interactuar con el escritorio**: vive en la
-sesión 0 y `NoInteractiveServices` vale 1 por defecto desde Vista. La arquitectura
-correcta es de tres capas —servicio LocalSystem + agente lanzado con
-`CreateProcessAsUser` en la sesión del usuario + IPC por named pipe con ACL—, y
-multiplica el alcance: instalador per-machine, gestión de privilegios y una
-superficie que cualquier antivirus tratará como troyano de acceso remoto.
+sesión 0. D-118 separa el servicio del componente mínimo de la consola.
+Su contrato debe acotar operaciones, identidad del llamante y ciclo de sesión.
+El proceso Electron y el gateway conservan sus privilegios de usuario.
 
-**Se aplaza.** Con un proceso de usuario se cubre el caso real —"ver y controlar
-mi PC desde el móvil mientras estoy conectado"— sin nada de eso.
+D-118, aprobada el 24/11/2026, sustituye el aplazamiento y define el servicio
+propio para bloqueo e inicio de Windows. Su instalación y activación requieren
+al administrador. La sesión de usuario conserva las restricciones anteriores.
+UAC pausa el control. Los criterios de aceptación, aviso y corte locales se
+recogen en [D-118](../../DECISIONS.md#d-118--acceso-con-el-pc-bloqueado-o-recién-reiniciado).

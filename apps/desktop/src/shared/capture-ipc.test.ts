@@ -146,6 +146,16 @@ describe('los dos canales de datos', () => {
 });
 
 describe('ordenes del main al renderer', () => {
+  it('sólo el main anuncia la protección, con un booleano y sin detalles adicionales', () => {
+    for (const paused of [true, false]) {
+      const notice = { type: 'input.protection', paused };
+      expect(toCaptureSchema.safeParse(notice).success).toBe(true);
+      expect(parseFromCapture(notice).ok).toBe(false);
+      expect(toCaptureSchema.safeParse({ ...notice, reason: 'ventana' }).success).toBe(false);
+    }
+    expect(toCaptureSchema.safeParse({ type: 'input.protection', paused: 'true' }).success).toBe(false);
+  });
+
   it('start exige una fuente concreta: no hay "captura lo que quieras"', () => {
     const orden = toCaptureSchema.parse({
       type: 'start',

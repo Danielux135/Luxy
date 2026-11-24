@@ -1,24 +1,10 @@
 // implementacion real de InputBackend: user32!SendInput a traves de koffi.
 //
-// ESTE ARCHIVO NO TIENE PRUEBAS AUTOMATICAS, Y ES DELIBERADO. Todo lo que se
-// puede comprobar sin una pantalla delante esta en input-plan.ts, que si las
-// tiene. Aqui solo queda copiar campos a memoria y llamar. Lo que hay que
-// verificar a mano es una unica cosa: que la llamada llegue.
-//
-// POR QUE KOFFI Y NO UN ADDON NATIVO:
-//
-// koffi es MIT, esta activo, y sobre todo usa N-API 8, que es ABI ESTABLE. Un
-// addon compilado contra los headers de Node tendria que recompilarse para el
-// ABI 148 de Electron 43 y otra vez en cada actualizacion de Electron. Con N-API
-// el mismo binario vale para las dos cosas.
-//
-// LO QUE ESTO NO PUEDE HACER, Y NO ES UN FALLO:
-//   - No llega a ventanas ELEVADAS (UIPI). Falla en silencio: ver la nota de
-//     abajo y describeElevatedBlock.
-//   - No llega al escritorio seguro (UAC, pantalla de bloqueo, Ctrl+Alt+Supr).
-//     Eso exige un servicio LOCAL_SYSTEM. Ver docs/adr/0005-host-windows.md.
+// El host de usuario comprueba el escritorio activo y la elevación antes de cada
+// lote. Windows conserva las barreras de escritorio y de integridad al entregarlo.
 import type { Modifier, MouseButton, SpecialKey } from '@luxy/remote-protocol';
-import type { InputBackend, ForegroundWindowInfo } from './input-dispatcher.js';
+import type { InputBackend } from './input-dispatcher.js';
+import { canSendWindowsInput, WindowsInputPaused, type InputDesktopApi } from './windows-input-guard.js';
 import type { AbsolutePoint } from './monitors.js';
 import {
   INPUT_KEYBOARD,
@@ -36,23 +22,14 @@ interface KoffiLike {
   struct(name: string, fields: Record<string, unknown>): unknown;
   union(name: string, fields: Record<string, unknown>): unknown;
   pointer(type: unknown): unknown;
+  out(type: unknown): unknown;
   sizeof(type: unknown): number;
   load(library: string): { func(...args: unknown[]): (...args: unknown[]) => unknown };
 }
 
-interface Union32 {
+interface Union32 extends InputDesktopApi {
   SendInput(count: number, inputs: unknown[], size: number): number;
-  GetForegroundWindow(): unknown;
-  GetWindowTextW(handle: unknown, buffer: Uint8Array, max: number): number;
-  GetWindowThreadProcessId(handle: unknown, pid: Uint32Array): number;
-  OpenProcess(access: number, inherit: number, pid: number): unknown;
-  OpenProcessToken(process: unknown, access: number, token: unknown[]): number;
-  CloseHandle(handle: unknown): number;
 }
-
-/** constantes de winnt.h que se usan para el sondeo de elevacion */
-const PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
-const TOKEN_QUERY = 0x0008;
 
 let cargado: { user32: Union32; inputSize: number } | null = null;
 let errorDeCarga: string | null = null;
@@ -117,21 +94,22 @@ async function cargar(): Promise<{ user32: Union32; inputSize: number }> {
         'int32',
       ]) as Union32['SendInput'],
       GetForegroundWindow: lib.func('GetForegroundWindow', 'void *', []) as never,
-      GetWindowTextW: lib.func('GetWindowTextW', 'int', [
-        'void *',
-        koffi.pointer('uint16'),
-        'int',
-      ]) as never,
+      GetCurrentThreadId: kernel.func('GetCurrentThreadId', 'uint32', []),
+      GetThreadDesktop: lib.func('GetThreadDesktop', 'void *', ['uint32']),
+      GetUserObjectInformationW: lib.func('GetUserObjectInformationW', 'int', [
+        'void *', 'int', 'void *', 'uint32', 'uint32 *',
+      ]),
       GetWindowThreadProcessId: lib.func('GetWindowThreadProcessId', 'uint32', [
-        'void *',
-        koffi.pointer('uint32'),
-      ]) as never,
-      OpenProcess: kernel.func('OpenProcess', 'void *', ['uint32', 'int', 'uint32']) as never,
+        'void *', 'uint32 *',
+      ]),
+      GetCurrentProcess: kernel.func('GetCurrentProcess', 'void *', []),
+      OpenProcess: kernel.func('OpenProcess', 'void *', ['uint32', 'int', 'uint32']),
       OpenProcessToken: advapi.func('OpenProcessToken', 'int', [
-        'void *',
-        'uint32',
-        koffi.pointer('void *'),
-      ]) as never,
+        'void *', 'uint32', koffi.out(koffi.pointer('void *')),
+      ]),
+      GetTokenInformation: advapi.func('GetTokenInformation', 'int', [
+        'void *', 'int', 'void *', 'uint32', 'uint32 *',
+      ]),
       CloseHandle: kernel.func('CloseHandle', 'int', ['void *']) as never,
     } as unknown as Union32;
 
@@ -187,13 +165,11 @@ class KoffiInputBackend implements InputBackend {
   private enviar(plan: InputPlan[]): void {
     if (plan.length === 0) return;
 
+    if (!this.inputAvailable()) throw new WindowsInputPaused();
     const estructuras = plan.map(aEstructura);
     const aceptados = this.user32.SendInput(estructuras.length, estructuras, this.inputSize);
 
-    // OJO CON LO QUE SIGNIFICA ESTE CERO. Que SendInput acepte los eventos NO
-    // quiere decir que lleguen: contra una ventana elevada devuelve exito y no
-    // pasa nada (UIPI). Un cero aqui es otra cosa: la cola de entrada rechazo el
-    // bloque, normalmente porque otro proceso la tiene bloqueada.
+    // UIPI continúa aplicándose si el foco cambia después de la comprobación.
     if (aceptados !== estructuras.length) {
       throw new Error(
         `SendInput solo acepto ${aceptados} de ${estructuras.length} eventos; ` +
@@ -228,59 +204,10 @@ class KoffiInputBackend implements InputBackend {
     for (const lote of planText(text)) this.enviar(lote);
   }
 
-  /**
-   * quien tiene el foco y si esta elevada.
-   *
-   * HEURISTICA, y hay que saberlo: se intenta abrir el TOKEN del proceso en
-   * primer plano. Un proceso de integridad media no puede abrir el token de uno
-   * elevado, asi que el fallo de OpenProcessToken es la senal. No es una
-   * comprobacion de elevacion de verdad -tambien falla con procesos protegidos
-   * del sistema- pero para lo unico que se usa es para decidir si mostrar un
-   * aviso, y en esos casos el aviso tambien es correcto: tampoco llegaria la
-   * entrada.
-   *
-   * Si Luxy corriera elevado, no fallaria nada y no habria aviso, que es justo
-   * lo que toca.
-   */
-  foregroundWindow(): ForegroundWindowInfo | null {
-    try {
-      const ventana = this.user32.GetForegroundWindow();
-      if (ventana === null || ventana === 0) return null;
-
-      const buffer = new Uint8Array(512);
-      const largo = this.user32.GetWindowTextW(ventana, buffer, 256);
-      const titulo =
-        largo > 0
-          ? String.fromCharCode(...new Uint16Array(buffer.buffer, 0, largo)).replace(/\0+$/, '')
-          : '';
-
-      const pid = new Uint32Array(1);
-      this.user32.GetWindowThreadProcessId(ventana, pid);
-      if (pid[0] === undefined || pid[0] === 0) return { title: titulo, elevated: false };
-
-      const proceso = this.user32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid[0]);
-      if (proceso === null || proceso === 0) return { title: titulo, elevated: true };
-
-      try {
-        const token: unknown[] = [null];
-        const abierto = this.user32.OpenProcessToken(proceso, TOKEN_QUERY, token);
-        if (abierto !== 0 && token[0] !== null && token[0] !== 0) {
-          this.user32.CloseHandle(token[0]);
-          return { title: titulo, elevated: false };
-        }
-        return { title: titulo, elevated: true };
-      } finally {
-        this.user32.CloseHandle(proceso);
-      }
-    } catch {
-      // el sondeo es informativo: si falla, no se avisa de nada en vez de
-      // inventarse que hay una ventana elevada
-      return null;
-    }
+  inputAvailable(): boolean {
+    return canSendWindowsInput(this.user32);
   }
 }
-
-export type KoffiBackend = InputBackend & { foregroundWindow(): ForegroundWindowInfo | null };
 
 /**
  * construye el backend real, o explica por que no se pudo.
@@ -290,7 +217,7 @@ export type KoffiBackend = InputBackend & { foregroundWindow(): ForegroundWindow
  * util, y es mejor que no poder conectar.
  */
 export async function createKoffiInputBackend(): Promise<
-  { ok: true; backend: KoffiBackend } | { ok: false; reason: string }
+  { ok: true; backend: InputBackend & { inputAvailable(): boolean } } | { ok: false; reason: string }
 > {
   if (process.platform !== 'win32') {
     return { ok: false, reason: 'el control de entrada solo esta implementado en Windows' };

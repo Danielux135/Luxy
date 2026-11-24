@@ -9,9 +9,19 @@ Abre una consola en esa carpeta. Con Node 20.19 o posterior, ejecuta
   node serve.mjs https://gateway-de-luxy
 
 Sustituye el último argumento por el origen HTTPS real que configuraste en el
-host. También puedes usar la ruta completa de un node.exe portable. Abre
-http://127.0.0.1:47831 en Edge o Chrome de ese mismo equipo. El servidor solo
-escucha en ese ordenador. Ctrl+C en la consola lo cierra.
+host. También puedes usar la ruta completa de un node.exe portable. Abre el
+visor en Edge o Chrome de ese mismo equipo. El servidor escucha en 127.0.0.1
+y, si el sistema ofrece IPv6, también en ::1. Ctrl+C en la consola lo cierra.
+
+Si ya lo emparejaste en http://127.0.0.1:47831, sigue usando esa dirección
+para conservar las claves y el emparejamiento de tu perfil. Para un primer
+emparejamiento puedes abrir http://localhost:47831. Ese nombre permitirá
+probar WebAuthn cuando Luxy incorpore el segundo factor.
+
+El navegador guarda las claves por origen. Si cambias de dirección debes
+emparejar el visor de nuevo como otro controlador; la identidad anterior
+sigue vinculada al origen donde la creaste. Usa siempre el mismo marcador
+para volver al emparejamiento elegido.
 
 En Luxy del host genera la invitación de emparejamiento. Introduce en el visor
 el código de ocho dígitos o el texto completo del QR. Compara las palabras que

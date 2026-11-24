@@ -2,7 +2,7 @@
 
 ## F8-REMOTE-001 — Luxy Remote en Windows (24/11/2026)
 
-Encargo directo de Daniel, D-116 y D-117. Este bloque tiene prioridad para
+Encargo directo de Daniel, D-116, D-117 y D-118. Este bloque tiene prioridad para
 Remote sobre el relevo anterior. Único escritor en main.
 
 | ID | Estado | Entrega comprobable |
@@ -13,12 +13,17 @@ Remote sobre el relevo anterior. Único escritor en main.
 | F8-REMOTE-001.4 | blocked | Implementación comprobada en el portátil. Falta aceptación en el PC de casa por LA-078, LA-079 y LA-081. |
 | F8-REMOTE-001.4.1 | done | Entrega local del visor y del host atendido. |
 | F8-REMOTE-001.4.2 | blocked | Aceptación entre los dos Windows en LA-081 y registro de monitores, entrada y corte. |
-| F8-REMOTE-001.5 | blocked | Relay propio por Internet; requiere elegir gateway WebSocket o PC de casa. |
-| F8-REMOTE-001.6 | blocked | Acceso desatendido en el PC de casa; falta el sí de Daniel. |
+| F8-REMOTE-001.5 | blocked | D-119 en espera de LA-080 y LA-084, según Daniel. |
+| F8-REMOTE-001.6 | blocked | D-118 aprobada. Barreras del modo usuario entregadas. La aceptación del factor físico queda en LA-085, la del host en LA-083 y LA-084. |
+| F8-REMOTE-001.6.1 | done | Barreras del host atendido, historial local, control de revocaciones, aviso de pausa y diagnóstico local del autenticador. |
+| F8-REMOTE-001.6.2 | blocked | Validar el factor fresco (LA-085). Quedan el alta explícita del administrador en el host, el buzón de órdenes y el corte o revocación de otro aparato con acuse del host. |
+| F8-REMOTE-001.6.3 | blocked | Servicio propio para la consola bloqueada o recién arrancada. Requiere la autoridad de .6.2, autorización de instalación y aceptación en LA-083 y LA-084. |
 | F8-REMOTE-001.7 | planned | Internet y acceso sin aceptación en la misma sesión, por aparato y estado de Windows. |
 
-Siguiente paso exacto: Daniel comprueba edición y red del PC de casa en LA-084 y LA-080, y completa LA-078, LA-079 y LA-081 para cerrar .4.2. Las LA-078 a LA-084
-distinguen las comprobaciones de Daniel de las pruebas locales.
+Siguiente paso exacto: Daniel puede probar su autenticador en el portátil (LA-085).
+Desde casa devuelve edición y red en LA-084 y LA-080. Sólo entonces se retoma
+D-119. Completadas LA-078 y LA-079, la prueba de ambos Windows está en LA-081.
+El corte desde un tercer aparato y el inicio de Windows siguen sin implementar.
 
 > **Por dónde entrar (2026-09-23).** Este archivo va de más nuevo a más viejo y
 > tiene varios «siguiente paso exacto» abiertos a la vez, con dueños distintos.

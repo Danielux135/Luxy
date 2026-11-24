@@ -85,7 +85,14 @@ const qualitySchema = z.object({
 // main -> renderer oculto
 // -----------------------------------------------------------------------------
 
+/** Aviso del host autenticado al visor. Sólo se comunica el estado de la entrada. */
+export const inputProtectionSchema = z.object({
+  type: z.literal('input.protection'),
+  paused: z.boolean(),
+}).strict();
+
 export const toCaptureSchema = z.discriminatedUnion('type', [
+  inputProtectionSchema,
   z.object({
     type: z.literal('start'),
     monitors: monitorListSchema.optional(),

@@ -1,5 +1,25 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-24 — Codex — F8-REMOTE-001.6.1 — done
+
+- Archivos modificados: registros de continuidad, D-118, ADR 0005, modelo de amenazas, guías Remote y Cloudflare, protocolo de sesión, verificador WebAuthn y su diagnóstico, bandeja, historial, entrada de Windows, señalización del gateway, visor y pruebas.
+- Comandos: `npm run check`, suites focalizadas de Vitest, comprobaciones de mutaciones en copias aisladas, ensayo en workerd, sonda de sólo lectura en Electron y solicitud HTTP al diagnóstico por loopback.
+- Resultado: `npm run check` terminó con código 0. Lint, tipos y compilación correctos. Vitest: 274 archivos aprobados y uno omitido, 6.050 pruebas aprobadas y 14 omitidas. El host atendido exige una decisión nueva aunque los datos antiguos marquen acceso desatendido. Se contrastaron ambas revocaciones, también el caso de ticket expedido antes de la baja. Se detectaron las 90 mutaciones definitivas. Desglose en TEST-RESULTS.md.
+- Decisiones y riesgos: D-118 aprobada, D-119 en espera. La base y el WebSocket no cambian de forma atómica. El registro local conserva 128 eventos y un apagado abrupto puede dejar una sesión sin cierre. El usuario de Windows puede borrar el historial. El diagnóstico verifica una credencial aislada y no acredita un nuevo PIN real por intento.
+- Siguiente paso exacto: LA-085 en el portátil y LA-080/LA-084 en el PC de casa. Quedan sin implementar el alta para administrar otros pares, el corte remoto por un tercero y el servicio para antes del inicio de sesión. La aceptación de .4.2 continúa en LA-081.
+
+### 2026-11-24 — Codex — F8-REMOTE-001.6.1 — comprobación del corte en curso
+
+- En el primer ensayo con workerd, la baja en el gateway impidió emitir más tickets y un ticket previo aún abrió un extremo aislado. El host atendido que seguía conectado liberó la entrada aproximadamente 78 segundos después, al fallar la renovación. La revocación desde la bandeja libera localmente antes de esperar al gateway.
+- Se incorpora la comprobación del par en el canje del WebSocket y la consulta firmada de aparatos desde la bandeja. La prueba conserva otro par para comprobar el aislamiento. D-119 sigue en espera.
+- Siguiente paso exacto: repetir el ensayo del ticket anterior, retirar las protecciones de una en una y ejecutar `npm run check` antes del commit local.
+
+### 2026-11-24 — Codex — F8-REMOTE-001.6.1 — in_progress
+
+- D-118 aprobada. Desde `9ff4556`, se actualizan decisiones, ADR 0005, modelo de amenazas y continuidad. Se comprueban las barreras del protocolo y del host de usuario y qué acredita el segundo factor en local. D-119 espera LA-080 y LA-084.
+- Comandos de partida: `git log -5 --oneline`, `git status --short` y lectura de D y LA. Árbol limpio, D-117 y LA-084 las últimas. La marca histórica `unattended` aún podía saltarse la decisión en la máquina de estados.
+- Siguiente paso exacto: verificar las barreras con pruebas y mutaciones, contrastar los resultados y registrar la aceptación pendiente en el PC de casa.
+
 ### 2026-11-24 — Codex — F8-REMOTE-001.4 y F8-REMOTE-001.4.2 — blocked
 
 - Estado registrado en `CURRENT-TASK.md`, `PROJECT-STATE.md` y `LOCAL-ACTIONS.md`. La prueba física necesita las migraciones de LA-078, el despliegue de LA-079 y ambos Windows en LA-081. El ensayo de laboratorio de .4.1 queda entregado.

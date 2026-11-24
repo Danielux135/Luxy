@@ -39,13 +39,14 @@ let stream: MediaStream | null = null;
 let sender: RTCRtpSender | null = null;
 let statsTimer: number | null = null;
 let alturaFuente = 1080;
-let monitorChannel: RTCDataChannel | null = null;
+let controlChannel: RTCDataChannel | null = null;
 let monitorState: string | null = null;
+let inputProtection: string | null = null;
 const earlyIce: RTCIceCandidateInit[] = [];
 
 function announceMonitors(order: Extract<ToCapture, { type: 'start' | 'switch-monitor' }>): void {
   monitorState = JSON.stringify({ type: 'monitors', monitors: order.monitors ?? [], selectedId: order.monitorId });
-  if (monitorChannel?.readyState === 'open') monitorChannel.send(monitorState);
+  if (controlChannel?.readyState === 'open') controlChannel.send(monitorState);
 }
 let calidad: Parameters<typeof encodingFor>[0] = { preset: 'balanced' };
 
@@ -168,10 +169,12 @@ async function iniciar(orden: Extract<ToCapture, { type: 'start' }>): Promise<vo
   await aplicarCalidad();
 
   abrirCanal(conexion, 'input');
-  monitorChannel = abrirCanal(conexion, 'control');
+  controlChannel = abrirCanal(conexion, 'control');
   announceMonitors(orden);
-  monitorChannel.onopen = () => {
-    if (monitorChannel?.readyState === 'open' && monitorState !== null) monitorChannel.send(monitorState);
+  controlChannel.onopen = () => {
+    if (controlChannel?.readyState !== 'open') return;
+    if (monitorState !== null) controlChannel.send(monitorState);
+    if (inputProtection !== null) controlChannel.send(inputProtection);
   };
 
   conexion.onicecandidate = (evento) => {
@@ -384,8 +387,9 @@ function arrancarEstadisticas(): void {
  * creeria que le siguen viendo la pantalla.
  */
 function parar(): void {
-  monitorChannel = null;
+  controlChannel = null;
   monitorState = null;
+  inputProtection = null;
   earlyIce.length = 0;
   if (statsTimer !== null) {
     window.clearInterval(statsTimer);
@@ -435,6 +439,11 @@ async function manejar(orden: ToCapture): Promise<void> {
     case 'quality':
       calidad = orden.quality;
       await aplicarCalidad();
+      return;
+
+    case 'input.protection':
+      inputProtection = JSON.stringify({ type: orden.type, paused: orden.paused });
+      if (controlChannel?.readyState === 'open') controlChannel.send(inputProtection);
       return;
 
     case 'stop':

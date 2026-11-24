@@ -12,6 +12,7 @@ import {
 } from '@luxy/remote-protocol';
 
 const leaseSchema = remoteEndpointSchema.extend({ expiresAt: z.number().int().positive() });
+export const socketRedemptionSchema = z.object({ lease: leaseSchema, proof: remoteTokenSchema }).strict();
 const attachmentSchema = leaseSchema.extend({
   lastRef: z.number().int(),
   interval: z.number(),
@@ -44,13 +45,16 @@ export class RemoteSignalRoom {
       const endpoint = remoteEndpointSchema.safeParse(await request.json());
       return endpoint.success ? this.issue(endpoint.data) : closed();
     }
+    if (path === '/redeem' && request.method === 'POST') {
+      return this.redeem(request.headers.get('X-Luxy-Room-Ticket'));
+    }
     if (
       path !== '/connect' ||
       request.method !== 'GET' ||
       request.headers.get('Upgrade') !== 'websocket'
     )
       return closed();
-    const lease = await this.consume(request.headers.get('X-Luxy-Room-Ticket'));
+    const lease = await this.consume(request.headers.get('X-Luxy-Socket-Proof'), 'upgrade:');
     if (!lease) return closed();
     const sockets = new WebSocketPair();
     const now = Date.now();
@@ -81,14 +85,31 @@ export class RemoteSignalRoom {
     return Response.json({ token, expiresAt }, { headers: { 'Cache-Control': 'no-store' } });
   }
 
-  private async consume(value: unknown): Promise<Lease | null> {
+  /** El Worker consulta la relación vigente antes de entregar la prueba privada a /connect. */
+  private async redeem(value: unknown): Promise<Response> {
+    const ticket = remoteTokenSchema.safeParse(value);
+    if (!ticket.success) return closed();
+    const proof = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+    const [original, replacement] = await Promise.all([digest(ticket.data), digest(proof)]);
+    // Mantiene la misma fila y su caducidad. Dos canjes o un refresh concurrente no pueden ganar ambos.
+    const rows = this.sql.exec<{ lease: string }>(
+      'UPDATE tickets SET hash=? WHERE hash=? AND expires>? RETURNING lease',
+      'upgrade:' + replacement, original, Date.now(),
+    ).toArray();
+    if (!rows[0]) return closed();
+    return Response.json({ lease: leaseSchema.parse(JSON.parse(rows[0].lease)), proof }, {
+      headers: { 'Cache-Control': 'no-store' },
+    });
+  }
+
+  private async consume(value: unknown, prefix = ''): Promise<Lease | null> {
     const token = remoteTokenSchema.safeParse(value);
     if (!token.success) return null;
     // DELETE RETURNING garantiza un uso aunque lleguen dos aperturas a la vez.
     const rows = this.sql
       .exec<{ lease: string }>(
         'DELETE FROM tickets WHERE hash=? AND expires>? RETURNING lease',
-        await digest(token.data),
+        prefix + await digest(token.data),
         Date.now(),
       )
       .toArray();

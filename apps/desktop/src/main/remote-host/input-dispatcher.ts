@@ -14,6 +14,7 @@
 // PEGADA en el ordenador y el usuario se encuentra la maquina haciendose cosas
 // raras sin saber por que. Hay que llevar la cuenta de lo que esta pulsado y
 // soltarlo.
+import { WindowsInputPaused } from './windows-input-guard.js';
 import type { ControlMessage, Modifier, MouseButton, SpecialKey } from '@luxy/remote-protocol';
 import {
   resolveMonitor,
@@ -40,6 +41,8 @@ export interface InputBackend {
 
 export interface DispatchResult {
   ok: boolean;
+  /** Windows ha impedido usar el escritorio de entrada ordinario. */
+  protectedInput?: boolean;
   /** por que no se ejecuto, para poder decirselo al usuario */
   reason?: string;
 }
@@ -55,6 +58,8 @@ export class InputDispatcher {
   private readonly botonesPulsados = new Set<MouseButton>();
   private readonly teclasPulsadas = new Set<SpecialKey | Modifier>();
   private monitorActual: string | null = null;
+  private releaseBeforeInput = false;
+  private releaseRetry: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private readonly backend: InputBackend,
@@ -89,10 +94,17 @@ export class InputDispatcher {
    */
   dispatch(message: ControlMessage): DispatchResult {
     try {
+      if (this.releaseBeforeInput && (message.type.startsWith('mouse.') || message.type.startsWith('key.'))) {
+        this.releaseAll();
+        if (this.pressedCount() > 0) throw new WindowsInputPaused();
+        this.releaseBeforeInput = false;
+      }
       return this.ejecutar(message);
     } catch (error) {
+      if (error instanceof WindowsInputPaused) this.releaseBeforeInput = true;
       return {
         ok: false,
+        ...(error instanceof WindowsInputPaused ? { protectedInput: true } : {}),
         reason: error instanceof Error ? error.message : 'la capa de entrada fallo',
       };
     }
@@ -114,10 +126,12 @@ export class InputDispatcher {
         // el estado se actualiza ANTES de llamar: si la llamada nativa lanza, el
         // boton queda registrado como pulsado y releaseAll lo soltara. Al reves
         // se quedaria pulsado sin que nadie lo supiera.
-        if (message.action === 'down') this.botonesPulsados.add(message.button);
-        else this.botonesPulsados.delete(message.button);
-
-        this.backend.mouseButton(message.button, message.action, punto);
+        if (message.action === 'down') {
+          this.press(this.botonesPulsados, message.button, () => this.backend.mouseButton(message.button, 'down', punto));
+        } else {
+          this.backend.mouseButton(message.button, 'up', punto);
+          this.botonesPulsados.delete(message.button);
+        }
         return { ok: true };
       }
 
@@ -158,12 +172,10 @@ export class InputDispatcher {
    */
   private pulsarCombinacion(key: SpecialKey, modifiers: readonly Modifier[]): DispatchResult {
     for (const modificador of modifiers) {
-      this.teclasPulsadas.add(modificador);
-      this.backend.keyDown(modificador);
+      this.press(this.teclasPulsadas, modificador, () => this.backend.keyDown(modificador));
     }
 
-    this.teclasPulsadas.add(key);
-    this.backend.keyDown(key);
+    this.press(this.teclasPulsadas, key, () => this.backend.keyDown(key));
     this.backend.keyUp(key);
     this.teclasPulsadas.delete(key);
 
@@ -173,6 +185,18 @@ export class InputDispatcher {
     }
 
     return { ok: true };
+  }
+
+  private press<T>(pressed: Set<T>, key: T, send: () => void): void {
+    const alreadyDown = pressed.has(key);
+    pressed.add(key);
+    try {
+      send();
+    } catch (error) {
+      // Esta negativa ocurre antes de SendInput. Otros fallos pueden ser parciales.
+      if (!alreadyDown && error instanceof WindowsInputPaused) pressed.delete(key);
+      throw error;
+    }
   }
 
   /**
@@ -190,20 +214,32 @@ export class InputDispatcher {
       try {
         // null, no {dx:0,dy:0}: soltar a ciegas no debe mover el cursor
         this.backend.mouseButton(boton, 'up', null);
-      } catch {
-        // se sigue con los demas
+      } catch (error) {
+        if (error instanceof WindowsInputPaused) { this.releaseBeforeInput = true; continue; }
       }
+      this.botonesPulsados.delete(boton);
     }
-    this.botonesPulsados.clear();
 
     for (const tecla of this.teclasPulsadas) {
       try {
         this.backend.keyUp(tecla);
-      } catch {
-        // se sigue con las demas
+      } catch (error) {
+        if (error instanceof WindowsInputPaused) { this.releaseBeforeInput = true; continue; }
       }
+      this.teclasPulsadas.delete(tecla);
     }
-    this.teclasPulsadas.clear();
+    // La sesión puede haberse cerrado durante UAC. Sólo se reintentan las
+    // liberaciones que Windows impidió, nunca pulsaciones, texto o movimientos.
+    if (this.pressedCount() && this.releaseRetry === null) {
+      this.releaseRetry = setTimeout(() => {
+        this.releaseRetry = null;
+        this.releaseAll();
+      }, 1_000);
+      this.releaseRetry.unref();
+    } else if (!this.pressedCount() && this.releaseRetry !== null) {
+      clearTimeout(this.releaseRetry);
+      this.releaseRetry = null;
+    }
   }
 
   private punto(x: number, y: number, monitor: DisplayInfo): AbsolutePoint {
@@ -239,6 +275,6 @@ export function describeElevatedBlock(info: ForegroundWindowInfo | null): string
   return (
     `${nombre} se ejecuta como administrador, asi que Windows bloquea el control remoto ` +
     'sobre ella. Tus clics y teclas no llegaran mientras esa ventana tenga el foco. ' +
-    'No es un fallo de Luxy y no se puede sortear sin elevar Luxy tambien.'
+    'No es un fallo de Luxy. Vuelve a una ventana de usuario para reanudar el control.'
   );
 }

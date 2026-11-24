@@ -3,7 +3,8 @@
 // LO QUE MAS IMPORTA: que no quede nada pulsado. SendInput no reinicia el
 // teclado, asi que un corte de red con Ctrl hundido deja la tecla pegada y el
 // ordenador haciendo cosas raras sin que el usuario sepa por que.
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { WindowsInputPaused } from './windows-input-guard.js';
 import { InputDispatcher, describeElevatedBlock, type InputBackend } from './input-dispatcher.js';
 import { SENDINPUT_MAX, type DisplayInfo } from './monitors.js';
 import type { ControlMessage } from '@luxy/remote-protocol';
@@ -167,6 +168,65 @@ describe('LO QUE NO PUEDE QUEDAR PULSADO', () => {
 
     expect(resultado.ok).toBe(false);
     expect(resultado.reason).toContain('SendInput');
+  });
+});
+
+describe('interrupción de Windows entre eventos', () => {
+  it('un botón que Windows impidió pulsar no se suelta a posteriori', () => {
+    backend.mouseButton = () => { throw new WindowsInputPaused(); };
+    expect(dispatcher.dispatch({ type: 'mouse.button', button: 'left', action: 'down', x: 0, y: 0 })).toMatchObject({ protectedInput: true });
+    expect(dispatcher.pressedCount()).toBe(0);
+  });
+
+  it('al volver al escritorio suelta la tecla realmente pulsada antes de continuar', () => {
+    let paused = false;
+    backend.keyDown = (key) => {
+      if (key === 'f4') { paused = true; throw new WindowsInputPaused(); }
+      backend.llamadas.push('down ' + key);
+    };
+    backend.keyUp = (key) => {
+      if (paused) throw new WindowsInputPaused();
+      backend.llamadas.push('up ' + key);
+    };
+    expect(dispatcher.dispatch({ type: 'key.press', key: 'f4', modifiers: ['alt'] }).protectedInput).toBe(true);
+    expect(dispatcher.pressedCount()).toBe(1);
+    dispatcher.dispatch({ type: 'input.release_all' });
+    expect(dispatcher.dispatch({ type: 'key.text', text: 'antiguo' }).protectedInput).toBe(true);
+    paused = false;
+    expect(dispatcher.dispatch({ type: 'key.text', text: 'nuevo' }).ok).toBe(true);
+    expect(backend.llamadas).toEqual(['down alt', 'up alt', 'text nuevo']);
+  });
+
+  it('tras cortar durante la elevación reintenta sólo la liberación al volver, una vez', () => {
+    vi.useFakeTimers();
+    try {
+      dispatcher.dispatch({ type: 'mouse.button', action: 'down', button: 'left', x: 0, y: 0 });
+      const original = backend.mouseButton;
+      backend.mouseButton = () => { throw new WindowsInputPaused(); };
+      dispatcher.releaseAll();
+      dispatcher.releaseAll();
+      expect(vi.getTimerCount()).toBe(1);
+      vi.advanceTimersByTime(1_000);
+      expect(dispatcher.pressedCount()).toBe(1);
+      backend.mouseButton = original;
+      vi.advanceTimersByTime(3_000);
+      expect(backend.llamadas).toEqual(['left down', 'left up']);
+      expect(dispatcher.pressedCount()).toBe(0);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('conserva un arrastre si Windows intercepta el evento de soltarlo', () => {
+    const down = { type: 'mouse.button', button: 'left', action: 'down', x: 0, y: 0 } as const;
+    dispatcher.dispatch(down);
+    const original = backend.mouseButton;
+    backend.mouseButton = () => { throw new WindowsInputPaused(); };
+    dispatcher.dispatch({ ...down, action: 'up' });
+    dispatcher.releaseAll();
+    expect(dispatcher.pressedCount()).toBe(1);
+    backend.mouseButton = original;
+    dispatcher.dispatch({ type: 'key.text', text: 'nuevo' });
+    expect(backend.llamadas).toEqual(['left down', 'left up', 'text nuevo']);
   });
 });
 

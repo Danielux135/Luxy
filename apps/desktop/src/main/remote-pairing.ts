@@ -1,5 +1,6 @@
 // Ancla en disco la clave cuyas palabras aceptó el usuario del host.
 import { fingerprint, fromBase64Url, canonicalPublicKey } from '@luxy/remote-crypto';
+import { z } from 'zod';
 import type { RemoteIdentityStore, PairedDevice } from './remote-identity.js';
 import type { RemoteClient, PairingProgress } from './remote-client.js';
 
@@ -170,13 +171,89 @@ export type DeviceDiscrepancy =
   | { kind: 'unknown_device'; deviceId: string; name: string }
   | { kind: 'key_mismatch'; deviceId: string; name: string }
   | { kind: 'missing_locally'; deviceId: string; name: string }
-  | { kind: 'revoked_locally'; deviceId: string; name: string };
+  | { kind: 'revoked_locally'; deviceId: string; name: string }
+  | { kind: 'revoked_remotely'; deviceId: string; name: string };
 
 export interface GatewayDeviceView {
   id: string;
   name: string;
   publicKey: string;
   revoked: boolean;
+}
+
+const directoryDevice = z.object({
+  id: z.string().uuid(),
+  name: z.string().min(1).max(64),
+  publicKey: z
+    .string()
+    .max(90)
+    .refine((key) => canonicalPublicKey(key) === key),
+  revoked: z.boolean(),
+});
+const directory = z.object({ self: directoryDevice, devices: z.array(directoryDevice) });
+
+/** El GET incluye datos descriptivos adicionales. Sólo entran en la comparación las identidades verificadas. */
+export function checkDeviceDirectory(
+  raw: unknown,
+  selfId: string,
+  selfKey: string,
+  local: readonly PairedDevice[],
+) {
+  const parsed = directory.safeParse(raw);
+  if (
+    !parsed.success ||
+    parsed.data.self.id !== selfId ||
+    parsed.data.self.publicKey !== selfKey ||
+    parsed.data.self.revoked
+  ) {
+    throw new PairingError(
+      'La lista no identifica a este host activo o contiene datos inválidos.',
+      'bad_directory',
+    );
+  }
+  const ids = new Set([selfId]);
+  const keys = new Set([selfKey]);
+  for (const peer of parsed.data.devices) {
+    if (ids.has(peer.id) || keys.has(peer.publicKey))
+      throw new PairingError('La lista contiene identidades repetidas.', 'bad_directory');
+    ids.add(peer.id);
+    keys.add(peer.publicKey);
+  }
+  return compareWithLocal(parsed.data.devices, local);
+}
+
+function cleanName(name: string): string {
+  return name.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ').trim() || 'Aparato';
+}
+
+/** Una etiqueta duplicada debe poder distinguirse en el informe y en la acción local. */
+export function localDeviceLabels(
+  devices: readonly Pick<PairedDevice, 'id' | 'name'>[],
+): Map<string, string> {
+  const groups = new Map<string, string[]>();
+  for (const { id, name } of devices) {
+    const label = cleanName(name);
+    const group = groups.get(label);
+    if (group) group.push(id);
+    else groups.set(label, [id]);
+  }
+  const labels = new Map<string, string>();
+  for (const [label, ids] of groups) {
+    for (const id of ids) {
+      if (ids.length === 1) {
+        labels.set(id, label);
+        continue;
+      }
+      let length = 8;
+      while (
+        length < id.length &&
+        ids.some((other) => other !== id && other.slice(-length) === id.slice(-length))
+      )
+        length++;
+      labels.set(id, label + ' (' + id.slice(-length) + ')');
+    }
+  }
+  return labels;
 }
 
 /**
@@ -197,25 +274,33 @@ export function compareWithLocal(
 ): DeviceDiscrepancy[] {
   const porId = new Map(locales.map((d) => [d.id, d]));
   const discrepancias: DeviceDiscrepancy[] = [];
+  const labels = localDeviceLabels(locales);
 
   for (const remoto of remotos) {
     const local = porId.get(remoto.id);
 
     if (local === undefined) {
       // el gateway anuncia un dispositivo que este ordenador nunca confirmo
-      discrepancias.push({ kind: 'unknown_device', deviceId: remoto.id, name: remoto.name });
+      discrepancias.push({
+        kind: 'unknown_device',
+        deviceId: remoto.id,
+        name: cleanName(remoto.name),
+      });
       continue;
     }
 
+    const name = labels.get(local.id) ?? cleanName(local.name);
     if (local.publicKey !== remoto.publicKey) {
       // la clave cambio: o el gateway miente, o alguien sustituyo la identidad
-      discrepancias.push({ kind: 'key_mismatch', deviceId: remoto.id, name: remoto.name });
+      discrepancias.push({ kind: 'key_mismatch', deviceId: local.id, name });
       continue;
     }
 
     if (local.revokedAt !== null && !remoto.revoked) {
       // se revoco aqui pero el gateway lo da por activo
-      discrepancias.push({ kind: 'revoked_locally', deviceId: remoto.id, name: remoto.name });
+      discrepancias.push({ kind: 'revoked_locally', deviceId: local.id, name });
+    } else if (local.revokedAt === null && remoto.revoked) {
+      discrepancias.push({ kind: 'revoked_remotely', deviceId: local.id, name });
     }
   }
 
@@ -223,7 +308,11 @@ export function compareWithLocal(
   const idsRemotos = new Set(remotos.map((r) => r.id));
   for (const local of locales) {
     if (local.revokedAt === null && !idsRemotos.has(local.id)) {
-      discrepancias.push({ kind: 'missing_locally', deviceId: local.id, name: local.name });
+      discrepancias.push({
+        kind: 'missing_locally',
+        deviceId: local.id,
+        name: labels.get(local.id) ?? cleanName(local.name),
+      });
     }
   }
 
@@ -234,12 +323,34 @@ export function compareWithLocal(
 export function describeDiscrepancy(d: DeviceDiscrepancy): string {
   switch (d.kind) {
     case 'unknown_device':
-      return `"${d.name}" aparece en el servidor pero este ordenador nunca lo confirmo. No podra conectarse. Si no lo reconoces, revocalo.`;
+      return (
+        'El gateway anuncia un aparato sin clave emparejada en este PC (ID ' +
+        d.deviceId +
+        '). Comprueba de quién es. Sólo si lo reconoces, vuelve a emparejar ese aparato desde este PC.'
+      );
     case 'key_mismatch':
-      return `la identidad de "${d.name}" NO coincide con la que se guardo al emparejar. No te conectes: vuelve a emparejarlo desde cero.`;
+      return (
+        'La clave publicada para «' +
+        d.name +
+        '» difiere de la que aceptaste. No te conectes. Elige «Cortar y dejar de recibir» y revisa el emparejamiento.'
+      );
     case 'revoked_locally':
-      return `"${d.name}" esta revocado en este ordenador pero el servidor lo da por activo. Revocalo de nuevo.`;
+      return (
+        '«' +
+        d.name +
+        '» está revocado en este PC y figura activo en el gateway. Elige «Revocar un aparato o reintentar» para repetir su revocación.'
+      );
+    case 'revoked_remotely':
+      return (
+        '«' +
+        d.name +
+        '» figura revocado en el gateway y activo en el registro local. Si está conectado, elige «Cortar y dejar de recibir». Para revocarlo aquí, elige «Revocar un aparato o reintentar».'
+      );
     case 'missing_locally':
-      return `"${d.name}" esta emparejado en este ordenador pero el servidor no lo conoce, asi que no podra conectarse. Vuelve a emparejarlo, o revocalo si ya no lo usas.`;
+      return (
+        '«' +
+        d.name +
+        '» sigue en el registro local y falta en el gateway. Revisa el gateway configurado. Si ya no lo usas, elige «Revocar un aparato o reintentar».'
+      );
   }
 }

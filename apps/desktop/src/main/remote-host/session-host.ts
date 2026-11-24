@@ -41,6 +41,7 @@ import type { CapturableDisplay } from './display-sources.js';
 import type { DispatchResult } from './input-dispatcher.js';
 import { toPhysical } from './monitors.js';
 import type { IndicatorState } from './session-indicator.js';
+import type { AuditEndCause, SessionAuditEvent } from './session-audit.js';
 
 const requestSchema = z.object({
   sessionId: z.string().uuid(),
@@ -120,6 +121,7 @@ export interface SessionHostOptions {
   iceServers?: Extract<ToCapture, { type: 'start' }>['iceServers'];
   audio?: boolean;
   onLog?: (message: string, fields?: Record<string, unknown>) => void;
+  onAudit?: (deviceId: string, sessionId: string, event: SessionAuditEvent) => void;
 }
 
 export type SessionStartResult =
@@ -141,6 +143,7 @@ export class SessionHost {
 
   isReleased(): boolean { return this.released; }
   private captureStarted = false;
+  private inputPaused = false;
   private displays: readonly CapturableDisplay[] = [];
   private nextIndicatorUpdate = 0;
   private signalingQueue: Promise<void> = Promise.resolve();
@@ -166,6 +169,10 @@ export class SessionHost {
     const request = parsed.data;
 
     this.session = new RemoteSession(request.sessionId, request.deviceId, this.options.policy);
+    if (!this.audit({ kind: 'requested' })) {
+      await this.end('protocol_error');
+      return { ok: false, reason: 'No se pudo guardar la solicitud en el historial local.' };
+    }
     try {
       this.channel = await this.options.signaling.open(request.sessionId, this.options.hostDeviceId);
     } catch (error) {
@@ -194,31 +201,34 @@ export class SessionHost {
     }
 
     this.startTicker();
-    if (requested.state === 'awaiting_user') {
-      let decision: SessionDecision;
-      try {
-        decision = await this.options.askUser(request, requested.granted);
-      } catch (error) {
-        this.log('no se pudo pedir la decision local', { error: String(error) });
-        await this.end('protocol_error');
-        return { ok: false, reason: 'no se pudo pedir la decision local' };
-      }
-      if (!this.options.isDeviceActive()) {
-        await this.end('device_revoked');
-        return { ok: false, reason: 'el dispositivo dejó de estar autorizado' };
-      }
-      if (!this.session.userDecision(decision.accepted, decision.granted, this.now())) {
-        await this.end('protocol_error');
-        return { ok: false, reason: 'la sesion dejo de esperar la decision local' };
-      }
-      if (this.session.snapshot().state === 'ended') {
-        await this.send('session.deny', { reason: 'user_rejected' });
-        await this.end('user_rejected');
-        return { ok: false, reason: 'el usuario rechazo la sesion' };
-      }
+    let decision: SessionDecision;
+    try {
+      decision = await this.options.askUser(request, requested.granted);
+    } catch (error) {
+      this.log('no se pudo pedir la decision local', { error: String(error) });
+      await this.end('protocol_error');
+      return { ok: false, reason: 'no se pudo pedir la decision local' };
+    }
+    if (!this.options.isDeviceActive()) {
+      await this.end('device_revoked');
+      return { ok: false, reason: 'el dispositivo dejó de estar autorizado' };
+    }
+    if (!this.session.userDecision(decision.accepted, decision.granted, this.now())) {
+      const cause = this.session.snapshot().endCause ?? 'protocol_error';
+      await this.end(cause);
+      return { ok: false, reason: 'La solicitud ya había terminado o había caducado.' };
+    }
+    if (this.session.snapshot().state === 'ended') {
+      await this.send('session.deny', { reason: 'user_rejected' });
+      await this.end('user_rejected');
+      return { ok: false, reason: 'el usuario rechazo la sesion' };
     }
 
     const granted = this.session.snapshot().granted;
+    if (!this.audit({ kind: 'allowed', permission: granted.includes('control') ? 'control' : 'view' })) {
+      await this.end('protocol_error');
+      return { ok: false, reason: 'No se pudo guardar la autorización en el historial local.' };
+    }
     if (!(await this.send('session.accept', { granted }))) {
       return { ok: false, reason: 'fallo el transporte de senalizacion' };
     }
@@ -305,10 +315,11 @@ export class SessionHost {
     if (cause !== null) await this.end(cause);
   }
 
-  async end(cause: SessionEndCause): Promise<void> {
+  async end(cause: SessionEndCause, auditCause: AuditEndCause = cause): Promise<void> {
     if (this.ending !== null) return this.ending;
     this.session?.end(cause, this.now());
     this.ending = this.cleanup(cause).finally(() => { this.released = true; });
+    this.audit({ kind: 'ended', cause: auditCause });
     return this.ending;
   }
 
@@ -415,9 +426,9 @@ export class SessionHost {
     const session = this.session;
     if (session === null) return;
 
-    const type = controlType(raw);
-    if (type !== null && !channelMatches(type, channel)) {
-      this.log('mensaje de control recibido por el canal equivocado', { type, channel });
+    const rawType = controlType(raw);
+    if (rawType !== null && !channelMatches(rawType, channel)) {
+      this.log('mensaje de control recibido por el canal equivocado', { channel });
       return;
     }
 
@@ -443,8 +454,17 @@ export class SessionHost {
     }
 
     const dispatched = this.options.dispatcher.dispatch(guarded.message);
+    const { type } = guarded.message;
+    if ((type.startsWith('mouse.') || type.startsWith('key.')) &&
+        (dispatched.ok || dispatched.protectedInput === true)) {
+      const paused = dispatched.protectedInput === true;
+      if (this.inputPaused !== paused) {
+        this.inputPaused = paused;
+        this.options.captureHost.send({ type: 'input.protection', paused });
+      }
+    }
     if (!dispatched.ok) {
-      this.log('la entrada autorizada no se pudo ejecutar', { reason: dispatched.reason });
+      if (!dispatched.protectedInput) this.log('la entrada autorizada no se pudo ejecutar', { type });
     } else if (guarded.message.type === 'monitor.select') {
       const source = this.options.captureHost.resolveSource(guarded.message.monitorId);
       if (source !== null && source.sourceId !== null) {
@@ -473,6 +493,10 @@ export class SessionHost {
     if (session === null) return;
     if (session.snapshot().state === 'active') return;
     if (!session.activate(this.now())) {
+      void this.end('protocol_error');
+      return;
+    }
+    if (!this.audit({ kind: 'connected' })) {
       void this.end('protocol_error');
       return;
     }
@@ -592,6 +616,16 @@ export class SessionHost {
     this.captureStarted = false;
   }
 
+  private audit(event: SessionAuditEvent): boolean {
+    if (!this.session) return false;
+    try {
+      this.options.onAudit?.(this.session.deviceId, this.session.sessionId, event);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   private log(message: string, fields: Record<string, unknown> = {}): void {
     this.options.onLog?.(message, fields);
   }
@@ -622,9 +656,9 @@ export class SessionHostSlot {
     await this.active?.displaysChanged();
   }
 
-  async end(cause: SessionEndCause): Promise<void> {
+  async end(cause: SessionEndCause, auditCause: AuditEndCause = cause): Promise<void> {
     const active = this.active;
-    await active?.end(cause);
+    await active?.end(cause, auditCause);
     if (this.active === active) this.active = null;
   }
 }

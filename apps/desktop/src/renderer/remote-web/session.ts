@@ -19,6 +19,7 @@ import { z } from 'zod';
 import {
   channelForMessage,
   DATA_CHANNEL_LABEL,
+  inputProtectionSchema,
   type DataChannelKind,
 } from '../../shared/capture-ipc.js';
 import { signedPost } from './gateway.js';
@@ -56,11 +57,12 @@ const monitorSchema = z
       m.monitors.some((item) => item.id === m.selectedId),
   );
 export type Monitors = z.infer<typeof monitorSchema>;
+const hostNoticeSchema = z.union([monitorSchema, inputProtectionSchema]);
 
-export function readMonitors(raw: unknown): Monitors | null {
+export function readHostNotice(raw: unknown): z.infer<typeof hostNoticeSchema> | null {
   if (typeof raw !== 'string' || raw.length > 16384) return null;
   try {
-    const result = monitorSchema.safeParse(JSON.parse(raw));
+    const result = hostNoticeSchema.safeParse(JSON.parse(raw));
     return result.success ? result.data : null;
   } catch {
     return null;
@@ -107,6 +109,7 @@ export class ViewerSession {
   private fingerprints: string[] = [];
   private granted: ('view' | 'control')[] = [];
   private answerSent = false;
+  private inputPaused = false;
   private closed = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -254,6 +257,7 @@ export class ViewerSession {
     peer.onconnectionstatechange = () => {
       if (peer.connectionState === 'connected') {
         clearTimeout(this.timer);
+        if (this.inputPaused) return;
         this.hooks.status(
           this.granted.includes('control')
             ? 'Conectado con control autorizado.'
@@ -285,8 +289,17 @@ export class ViewerSession {
       channel.onclose = () => this.close('Se ha cerrado un canal de la sesión.');
       if (kind === 'control')
         channel.onmessage = ({ data }) => {
-          const monitors = readMonitors(data);
-          if (!this.closed && monitors) this.hooks.monitors(monitors);
+          if (this.closed) return;
+          const notice = readHostNotice(data);
+          if (!notice) return;
+          if (notice.type === 'monitors') {
+            this.hooks.monitors(notice);
+          } else if (this.granted.includes('control') && this.inputPaused !== notice.paused) {
+            this.inputPaused = notice.paused;
+            this.hooks.status(notice.paused
+              ? 'Windows ha pausado el control remoto del ratón y el teclado en el host.'
+              : 'El control remoto del ratón y el teclado se ha reanudado.');
+          }
         };
     };
     return peer;

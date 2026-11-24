@@ -9,6 +9,15 @@ El gateway de Luxy emite un ticket opaco tras una petición POST firmada a
 `/api/remote/signaling/ticket`. La firma cubre el destinatario y el cuerpo.
 El gateway verifica la pareja y su estado en la base existente. El ticket
 caduca, tiene un solo uso y viaja en el subprotocolo de WebSocket sobre TLS.
+Al canjearlo para abrir el socket, el Worker vuelve a leer las dos identidades
+en una sola consulta. Sólo si el par y su rol siguen vigentes entrega a la sala
+una prueba interna de un uso. Una baja en la base impide aperturas nuevas;
+una sesión ya conectada pierde acceso al renovar o al vencer su permiso. El
+corte en el host libera la entrada y la captura sin esperar la renovación.
+Una apertura válida añade una consulta de cuatro campos de las dos filas y
+una llamada interna a la sala. El control no es una transacción entre la base
+y el WebSocket. Una baja concurrente después de la lectura puede coincidir con
+la apertura. Los sockets vigentes mantienen su límite de tiempo original.
 En la sala se verifica quién envía, a qué pareja y sesión, el rol y el tipo de
 mensaje. Las salas WebSocket sólo transportan señalización. Para el plan
 Workers Free el binding `REMOTE_SIGNAL_ROOMS` usa una clase SQLite.

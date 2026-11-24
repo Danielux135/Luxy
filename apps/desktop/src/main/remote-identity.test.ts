@@ -4,7 +4,7 @@
 // requisito central: escanear el QR una sola vez), que la clave privada nunca
 // se escriba en claro, y que revocar sea efectivo e irreversible.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, renameSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -170,6 +170,22 @@ describe('dispositivos', () => {
 });
 
 describe('revocacion', () => {
+  it('se puede reintentar una revocación si falla el reemplazo del archivo', () => {
+    const identity = new RemoteIdentityStore(ruta, backendFalso());
+    identity.load();
+    const device = dispositivo();
+    identity.addDevice(device);
+    renameSync(ruta, ruta + '.old');
+    mkdirSync(ruta);
+    expect(() => identity.revokeDevice(device.id)).toThrow();
+    expect(identity.findDevice(device.id)?.revokedAt).toBe(null);
+    rmSync(ruta, { recursive: true });
+    renameSync(ruta + '.old', ruta);
+    expect(identity.revokeDevice(device.id)).toBe(true);
+    const reopened = new RemoteIdentityStore(ruta, backendFalso());
+    reopened.load();
+    expect(reopened.findDevice(device.id)?.revokedAt).toBeTruthy();
+  });
   let store: RemoteIdentityStore;
 
   beforeEach(() => {

@@ -61,7 +61,7 @@ describe('modo atendido: pide permiso de verdad', () => {
     const s = sesion();
     s.request(['view'], T0);
     s.userDecision(true, ['view', 'control'], T0 + 1000);
-    s.beginNegotiation([], T0 + 1100);
+    s.beginNegotiation(['sha-256 AA'], T0 + 1100);
     s.activate(T0 + 2000);
 
     expect(s.activeCapabilities()).toEqual(['view']);
@@ -84,19 +84,33 @@ describe('modo atendido: pide permiso de verdad', () => {
   });
 });
 
-describe('acceso desatendido', () => {
-  it('entra sin confirmacion local', () => {
-    const s = sesion({ unattended: true });
+describe('autorización del intento en el host atendido', () => {
+  it.each([true, false])('espera una decisión local con unattended histórico %s', (unattended) => {
+    const s = sesion({ unattended });
     const resultado = s.request(['view', 'control'], T0);
-
-    expect(resultado.ok).toBe(true);
-    if (resultado.ok) expect(resultado.state).toBe('negotiating');
+    expect(resultado).toMatchObject({ ok: true, state: 'awaiting_user' });
+    expect(s.beginNegotiation(['sha-256 AA'], T0 + 100)).toBe(false);
+    expect(s.activate(T0 + 200)).toBe(false);
+    expect(s.activeCapabilities()).toEqual([]);
   });
 
-  it('un dispositivo SIN desatendido nunca salta el dialogo', () => {
-    const s = sesion({ unattended: false });
-    const resultado = s.request(['view'], T0);
-    if (resultado.ok) expect(resultado.state).toBe('awaiting_user');
+  it('una decisión caducada se rechaza aunque el temporizador siga pendiente', () => {
+    const s = sesion({ unattended: true });
+    s.request(['view'], T0);
+    expect(s.userDecision(true, ['view'], T0 + USER_PROMPT_TIMEOUT_MS)).toBe(false);
+    expect(s.snapshot()).toMatchObject({ state: 'ended', granted: [], endCause: 'user_rejected' });
+    expect(s.beginNegotiation(['sha-256 AA'], T0 + USER_PROMPT_TIMEOUT_MS)).toBe(false);
+  });
+
+  it('la aprobación anterior al vencimiento necesita las huellas autenticadas de este intento', () => {
+    const s = sesion({ unattended: true });
+    s.request(['view'], T0);
+    const decisionAt = T0 + USER_PROMPT_TIMEOUT_MS - 1;
+    expect(s.userDecision(true, ['view'], decisionAt)).toBe(true);
+    expect(s.activate(decisionAt)).toBe(false);
+    expect(s.beginNegotiation([], decisionAt)).toBe(false);
+    expect(s.beginNegotiation(['sha-256 AA'], decisionAt)).toBe(true);
+    expect(s.activate(decisionAt)).toBe(true);
   });
 });
 
@@ -149,6 +163,7 @@ describe('revocar durante una sesion activa', () => {
   function activa(): RemoteSession {
     const s = sesion({ unattended: true });
     s.request(['view', 'control'], T0);
+    s.userDecision(true, ['view', 'control'], T0 + 50);
     s.beginNegotiation(['sha-256 AA'], T0 + 100);
     s.activate(T0 + 200);
     return s;
@@ -187,7 +202,8 @@ describe('vencimientos', () => {
   function activa(policy: Partial<SessionPolicy> = {}): RemoteSession {
     const s = sesion({ unattended: true, ...policy });
     s.request(['view'], T0);
-    s.beginNegotiation([], T0 + 100);
+    s.userDecision(true, ['view'], T0 + 50);
+    s.beginNegotiation(['sha-256 AA'], T0 + 100);
     s.activate(T0 + 200);
     return s;
   }
@@ -233,6 +249,7 @@ describe('transiciones invalidas', () => {
   it('no se decide sobre una sesion que no espera al usuario', () => {
     const s = sesion({ unattended: true });
     s.request(['view'], T0);
+    s.end('user_ended_local', T0 + 50);
     expect(s.userDecision(true, ['view'], T0 + 100)).toBe(false);
   });
 

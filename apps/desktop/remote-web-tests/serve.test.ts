@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createViewerServer, gatewayOrigin } from '../remote-web/serve.mjs';
 
 const local = 'http://127.0.0.1:47831';
+const named = 'http://localhost:47831';
 const gateway = 'https://gateway.test';
 const host = new URL(local).host;
 const path = '/api/remote/signaling/ticket';
@@ -76,6 +77,64 @@ describe('arranque local y proxy de Luxy Remote', () => {
     ).toBe(403);
     expect(remote).not.toHaveBeenCalled();
   });
+  it.each([local, named])(
+    'sirve el visor en %s y acepta su POST del mismo origen',
+    async (origin) => {
+      const { request, remote } = setup();
+      const host = new URL(origin).host;
+      const config = await request('/config.json', 'GET', { host });
+      expect(config.status).toBe(200);
+      expect(JSON.parse(config.body)).toEqual({ gateway });
+      expect(config.headers.has('access-control-allow-origin')).toBe(false);
+      expect(config.headers.has('location')).toBe(false);
+      expect(config.headers.get('cross-origin-resource-policy')).toBe('same-origin');
+      expect(
+        (
+          await request(path, 'POST', {
+            host,
+            origin,
+            'content-type': 'application/json',
+          })
+        ).status,
+      ).toBe(200);
+      expect(remote).toHaveBeenCalledOnce();
+    },
+  );
+
+  it.each([
+    [local, named],
+    [named, local],
+  ])('separa el Host de %s y el Origin %s', async (target, origin) => {
+    const { request, remote } = setup();
+    const host = new URL(target).host;
+    expect(
+      (
+        await request(path, 'POST', {
+          host,
+          origin,
+          'content-type': 'application/json',
+        })
+      ).status,
+    ).toBe(403);
+    expect((await request('/config.json', 'GET', { host, origin })).status).toBe(403);
+    expect(remote).not.toHaveBeenCalled();
+  });
+
+  it('restringe nombres, puertos y orígenes incluso por la conexión IPv6', async () => {
+    const { request, remote } = setup();
+    for (const host of [
+      'localhost',
+      'localhost:47832',
+      'localhost.:47831',
+      '[::1]:47831',
+      '127.0.0.2:47831',
+    ]) {
+      expect((await request('/config.json', 'GET', { host })).status).toBe(403);
+    }
+    expect((await request('/config.json', 'GET', { host, origin: '' })).status).toBe(403);
+    expect(remote).not.toHaveBeenCalled();
+  });
+
   it('la lista de API restringe rutas y métodos y exige JSON', async () => {
     const { request, remote } = setup();
     expect(

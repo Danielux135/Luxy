@@ -22,6 +22,9 @@ export class MemoriaRemota {
   async listPeersOf(hostId: string) {
     return [...this.devices.values()].filter((d) => d.peer_device_id === hostId);
   }
+  async signalingPeers(self: string, peer: string) {
+    return [...this.devices.values()].filter(row => row.id === self || row.id === peer);
+  }
   async createDevice(input: Parameters<MemoriaRemota['insertDevice']>[0]) {
     return this.insertDevice(input);
   }

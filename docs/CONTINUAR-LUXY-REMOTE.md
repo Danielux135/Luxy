@@ -1,6 +1,6 @@
 # Continuar Luxy Remote — estado y siguientes pasos
 
-Remote está en desarrollo desde el 24/11/2026 (D-116 y D-117).
+Remote está en desarrollo desde el 24/11/2026 (D-116, D-117 y D-118).
 El bloque de trabajo es `F8-REMOTE-001` en CURRENT-TASK.md.
 
 ## 0. Objetivo y alcance
@@ -10,8 +10,9 @@ El primer controlador será web en Windows. Android y Safari en iPhone/iPad
 compartirán el cliente donde las pruebas lo permitan. El portátil controlador usa Windows 11 Home. La edición del PC de casa está por comprobar (LA-084).
 Ver la pantalla, cambiar de monitor y manejar teclado, ratón y Luxy debe funcionar
 también por Internet y sin nadie delante, incluso tras bloqueo o reinicio.
-La implementación autorizada ahora sólo cubre el tramo común atendido (.1–.4).
-El diseño privilegiado y el repetidor necesitan decisiones separadas de Daniel.
+Tras el tramo común (.1–.4), Daniel aprobó en D-118 el diseño del acceso
+desatendido. El servicio, la aceptación en pantalla bloqueada y el arranque
+antes de iniciar sesión siguen pendientes. D-119 espera LA-080 y LA-084.
 Controlar un Android queda para después.
 
 Coste cero, sin tarjeta, VPS ni tiendas de pago. Migraciones, instalaciones,
@@ -73,10 +74,13 @@ que releerlas:
 - Teclado: `KEYEVENTF_SCANCODE` para teclas y atajos, `KEYEVENTF_UNICODE` **sólo**
   para texto (exige `wVk=0` y no combina con modificadores; emoji fuera del BMP
   van como par de surrogates).
-- **`SendInput` falla EN SILENCIO contra apps elevadas.** Ni el retorno ni
-  `GetLastError` lo indican. Ya está el mensaje al usuario en
-  `describeElevatedBlock`.
-- **Bloqueo y reinicio del PC de casa:** objetivo pendiente de decisión de seguridad. El host atendido de usuario se limita al escritorio ordinario.
+- **Entrada ante UAC y ventanas elevadas.** El host comprueba el escritorio de
+  su hilo, su token y el proceso en primer plano antes de cada lote de entrada.
+  Si Windows impide verificar el contexto, se pausa la entrada. El visor recibe
+  el estado por su canal de control sin nombre de ventana ni datos escritos.
+- **Bloqueo y reinicio del PC de casa:** el diseño está aprobado en D-118. El
+  host atendido sólo funciona en el escritorio ordinario. Falta la prueba del
+  servicio antes del inicio de sesión y la del aviso y el corte en la consola.
 - **Internet:** la proporción de conexiones directas o retransmitidas del PC de
   casa está sin medir. LA-080 comprueba primero su conectividad.
 - Librerías: `react-native-webrtc` oficial está anclado a libwebrtc M124
@@ -348,12 +352,39 @@ consentimiento estaban simulados; falta medir el host de casa.
 
 Los dos canales de datos los crea el host. El controlador los recibe y usa
 secuencias independientes. Una sesión de prueba atendida no cierra el objetivo
-de acceso desatendido. Tras .4 quedan las decisiones sobre repetidor y acceso
-desatendido, pruebas entre redes y prueba conjunta en los dispositivos reales.
+de acceso desatendido. El registro local se consulta en la bandeja de Luxy.
+El diagnóstico WebAuthn de LA-085 funciona por separado y no concede permisos.
+D-118 ya fija el diseño. Quedan el repetidor, las pruebas
+entre redes y la comprobación en los dispositivos reales.
+
+### Corte y revocación desde otro aparato según D-118
+
+En el host abierto la bandeja ya corta sesiones y revoca pares. «Comprobar
+aparatos con el gateway…» contrasta la respuesta a una consulta firmada con
+los anclajes locales y permite detectar una revocación pendiente en un lado.
+El visor puede terminar su propia sesión. Para administrar otra sesión queda este recorrido:
+
+1. Daniel habilita expresamente el rol de administrador en el host para un
+   par ya confirmado. El alta debe vincular la clave de identidad del par con
+   la credencial pública del autenticador que se verificó en esa ceremonia.
+   El resultado de LA-085 pertenece al diagnóstico y no se importa como alta.
+2. El host emite un reto temporal de un solo uso ligado al PC, al administrador,
+   al aparato afectado, a la operación y, para un corte, a la sesión concreta.
+   Exige tanto la firma del par como el factor con verificación del usuario.
+   El gateway sólo transporta la petición.
+3. Antes de ejecutar, el host vuelve a comprobar rol, claves y estado de ambos
+   aparatos. Una petición caducada, duplicada o destinada a una sesión anterior
+   no cambia el estado de la sesión actual. Revocar se puede reintentar.
+4. Mostrar el resultado después del acuse del host. Sin conexión, el estado es
+   pendiente. Para revocar, registrar por separado el veto local, el cierre y
+   la confirmación del gateway. Probar dos pares y revocar A mientras B sigue
+   conectado. Probar también una revocación del administrador entre el reto y
+   la respuesta. Las pruebas finales de aviso y corte en el escritorio bloqueado
+   requieren la consola de Windows, según LA-083 y LA-084.
 
 ## 6. Acciones de Daniel
 
-Consultar LA-078 a LA-084 en LOCAL-ACTIONS.md antes de probar con infraestructura
+Consultar LA-078 a LA-085 en LOCAL-ACTIONS.md antes de probar con infraestructura
 o equipos reales. No aplicar SQL basándose en este documento.
 
 ## 7. Comandos del proyecto
@@ -415,5 +446,4 @@ pruebas y tener pruebas que sirven.
 
 Leer el bloque F8-REMOTE-001 de CURRENT-TASK.md, el último resultado real de
 TEST-RESULTS.md y la entrada del subpaso en CHANGELOG-WORK.md. Contrastar con
-la rama activa. Las decisiones de acceso desatendido y repetidor siguen
-pendientes del sí específico de Daniel.
+la rama activa. D-118 está aprobada. D-119 sigue pendiente de LA-080 y LA-084.

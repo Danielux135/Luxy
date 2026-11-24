@@ -184,7 +184,7 @@ const router = new Router<Deps>()
     handleSignalingTicket(request, deps),
   )
   .get('/api/remote/signaling/socket/:room', (request, deps, params) =>
-    handleSignalingSocket(request, deps.signalRooms, params.room ?? ''),
+    handleSignalingSocket(request, deps, params.room ?? ''),
   )
   .post('/api/remote/pair/claim', (request, deps) => handlePairClaim(request, deps))
   .post('/api/remote/pair/confirm', (request, deps) => handlePairConfirm(request, deps))

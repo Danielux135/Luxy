@@ -4,7 +4,7 @@
 // vida, y mezclarlas con las de trabajos de IA haria de Repository una clase de
 // mil lineas donde nadie encuentra nada.
 import type { DeviceKind } from '@luxy/remote-protocol';
-import { eq, type SupabaseClient } from './supabase.js';
+import { eq, inList, type SupabaseClient } from './supabase.js';
 
 export interface PairDecision {
   code: string;
@@ -64,6 +64,13 @@ export class RemoteRepository {
       columns: DEVICE_COLUMNS,
       filters: { id: eq(id) },
     });
+  }
+
+  /** Lee ambos lados de la relación en la misma consulta al abrir el WebSocket. */
+  async signalingPeers(self: string, peer: string) {
+    return this.db.select<Pick<RemoteDeviceRow, 'id' | 'kind' | 'peer_device_id' | 'revoked_at'>>(
+      'remote_devices', { columns: 'id,kind,peer_device_id,revoked_at', filters: { id: inList([self, peer]) } },
+    );
   }
 
   async getDeviceByPublicKey(publicKey: string): Promise<RemoteDeviceRow | null> {

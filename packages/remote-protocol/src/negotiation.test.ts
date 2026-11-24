@@ -64,8 +64,8 @@ function esperar(canal: SignalingChannel, kind: string, self: string): Promise<u
 }
 
 describe('negociacion completa', () => {
-  it('de la peticion al primer clic, con acceso desatendido', async () => {
-    // ---- 1. el host tiene al movil emparejado y con desatendido activo ----
+  it('del permiso local al primer clic con un dispositivo histórico marcado como desatendido', async () => {
+    // ---- 1. el host conserva la configuración histórica del dispositivo ----
     const sesion = new RemoteSession(SESION, MOVIL_ID, {
       devicePermissions: ['view', 'control'] as Capability[],
       unattended: true,
@@ -76,8 +76,8 @@ describe('negociacion completa', () => {
     const peticion = sesion.request(['view', 'control'], T0);
     expect(peticion.ok).toBe(true);
     if (!peticion.ok) return;
-    // desatendido: no espera a nadie
-    expect(peticion.state).toBe('negotiating');
+    expect(peticion.state).toBe('awaiting_user');
+    expect(sesion.userDecision(true, ['view', 'control'], T0 + 100)).toBe(true);
 
     // ---- 3. el host manda la oferta FIRMADA ----
     const ofertaEsperada = esperar(canalMovil, 'sdp.offer', MOVIL_ID);
@@ -309,8 +309,9 @@ describe('cierre de sesion', () => {
       deviceActive: true,
     });
     sesion.request(['view', 'control'], T0);
-    sesion.beginNegotiation([], T0 + 100);
-    sesion.activate(T0 + 200);
+    expect(sesion.userDecision(true, ['view', 'control'], T0 + 50)).toBe(true);
+    expect(sesion.beginNegotiation(['sha-256 AA'], T0 + 100)).toBe(true);
+    expect(sesion.activate(T0 + 200)).toBe(true);
     sesion.end('user_ended_local', T0 + 1000);
 
     const clic = JSON.stringify({
@@ -325,7 +326,7 @@ describe('cierre de sesion', () => {
       sessionId: SESION,
       granted: sesion.activeCapabilities(),
       window: newReplayWindow(),
-      active: false,
+      active: sesion.snapshot().state === 'active',
       now: T0 + 1100,
     });
 
