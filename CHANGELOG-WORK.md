@@ -1,5 +1,12 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-24 — Codex — F8-REMOTE-001.6.2.1 — done
+
+- Archivos: receptor atendido, despachador de entrada, host e historial local con sus pruebas. En remote-crypto se incorporó el diagnóstico ejecutable de órdenes administrativas y se reutilizó la verificación de WebAuthn. Se actualizaron los documentos de continuidad y el modelo de amenazas.
+- Comandos: `npm run check`, `npm.cmd run diagnose:admin-intent --workspace @luxy/remote-crypto`, repetición con workerd y prueba del paquete x64 con Electron local. Las cifras y límites están en TEST-RESULTS.md.
+- Resultado: una orden local de una sesión anterior conserva la actual. El historial distingue veto, estado de captura, reintento de liberación y confirmación en el registro del gateway. En el ensayo de firmas se rechazaron la reutilización, el cambio de objetivo y la pérdida del rol. Las pruebas detectaron 33 mutaciones (20 de órdenes, 12 de historial y una del botón). El factor del diagnóstico se simuló en memoria.
+- Siguiente paso exacto: Daniel completa LA-085 en el portátil y LA-080 y LA-084 en el PC de casa. La aceptación atendida entre Windows se recoge en .4.2. Quedan el alta con el factor real, el buzón administrativo y el servicio para consola bloqueada o recién arrancada. D-119 sigue en espera.
+
 ### 2026-11-24 — Codex — F8-REMOTE-001.6.1.1 — done
 
 - Archivos: D-118 y documentos de continuidad, modelo de amenazas, transporte de señalización, Worker y sala, host atendido, capturador de Electron y backend de entrada de Windows con sus pruebas.

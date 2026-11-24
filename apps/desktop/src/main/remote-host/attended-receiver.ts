@@ -415,7 +415,7 @@ export class AttendedReceiver {
         this.dispatcher = new InputDispatcher(input.backend, []);
       }
       const dispatcher = this.dispatcher;
-      const host = new SessionHost({
+      const host: SessionHost = new SessionHost({
         hostDeviceId: self,
         deviceName: peer.name,
         policy: { deviceActive: true, devicePermissions: ceiling, unattended: false },
@@ -424,7 +424,7 @@ export class AttendedReceiver {
         signaling,
         captureHost: this.capture,
         dispatcher,
-        indicator: new SessionIndicator(() => this.run(() => this.slot.end('user_ended_local'))),
+        indicator: new SessionIndicator(() => this.run(() => host.end('user_ended_local'))),
         isDeviceActive: active,
         onAudit: (deviceId, sessionId, event) => this.record({ deviceId, sessionId, ...event }),
         askUser: async (_, available) => {
@@ -467,36 +467,42 @@ export class AttendedReceiver {
       cancelId: 0,
     });
     if (answer.response !== 1) return;
+    const affectedSession = this.slot.activeIdFor(peer.id);
     this.denied.add(peer.id);
     const stopping =
       this.listeningDeviceId !== null && this.listeningDeviceId !== peer.id
         ? Promise.resolve()
         : this.stop('device_revoked');
+    const cutOutcome = stopping.then(() => true, () => false);
     let local = false;
     let gateway = false;
+    try { this.record({ kind: 'revocation_veto', deviceId: peer.id, sessionId: affectedSession }); }
+    catch { /* La revocación sigue aunque el historial no se pueda escribir. */ }
     try {
       local = this.identity.revokeDevice(peer.id) || !!this.identity.findDevice(peer.id)?.revokedAt;
     } catch {
       /* El veto sigue en memoria y la revocación del gateway se intenta igualmente. */
     }
-    const [cut, remote] = await Promise.allSettled([stopping, client.revokeDevice(peer.id)]);
-    if (remote.status === 'fulfilled' && remote.value && typeof remote.value === 'object') {
-      gateway =
-        ('revoked' in remote.value && remote.value.revoked === true) ||
-        ('alreadyRevoked' in remote.value && remote.value.alreadyRevoked === true);
-    }
     try {
-      this.record({ kind: 'revocation', deviceId: peer.id, local, gateway });
+      const response = await client.revokeDevice(peer.id);
+      if (response && typeof response === 'object') {
+        gateway = ('revoked' in response && response.revoked === true) ||
+          ('alreadyRevoked' in response && response.alreadyRevoked === true);
+      }
+    } catch { /* El registro del gateway sigue pendiente. El veto local ya está aplicado. */ }
+    try {
+      this.record({ kind: 'revocation', deviceId: peer.id, sessionId: affectedSession, local, gateway });
     } catch {
       /* La indisponibilidad del historial ya se mostró localmente. */
     }
-    if (!local || !gateway || cut.status === 'rejected') {
+    const cutCompleted = await cutOutcome;
+    if (!local || !gateway || !cutCompleted) {
       this.report(
         'Revocación: ' +
           (local ? 'guardada en este PC' : 'pendiente de guardar en este PC') +
           ', ' +
           (gateway ? 'confirmada por el gateway' : 'pendiente en el gateway') +
-          (cut.status === 'rejected' ? '. El corte local informó de un error' : '') +
+          (!cutCompleted ? '. El corte local informó de un error' : '') +
           '. Vuelve a elegir el aparato en «Revocar un aparato o reintentar».',
       );
     }

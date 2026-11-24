@@ -56,6 +56,7 @@ export interface DispatchResult {
  * traducirlo bien.
  */
 export class InputDispatcher {
+  private releaseObserver: (() => void) | undefined;
   private readonly botonesPulsados = new Set<MouseButton>();
   private readonly teclasPulsadas = new Set<SpecialKey | Modifier>();
   private monitorActual: string | null = null;
@@ -84,6 +85,12 @@ export class InputDispatcher {
   /** cuantas teclas y botones quedan pulsados; util para el diagnostico */
   pressedCount(): number {
     return this.botonesPulsados.size + this.teclasPulsadas.size;
+  }
+
+  /** Sólo una sesión puede tener control. La siguiente debe drenar primero estas liberaciones. */
+  whenReleased(notify: () => void): void {
+    if (this.pressedCount()) this.releaseObserver = notify;
+    else notify();
   }
 
   /**
@@ -235,7 +242,12 @@ export class InputDispatcher {
       this.teclasPulsadas.delete(tecla);
     }
     this.scheduleRelease();
-    if (this.pressedCount() === 0) return { ok: true };
+    if (this.pressedCount() === 0) {
+      const notify = this.releaseObserver;
+      this.releaseObserver = undefined;
+      notify?.();
+      return { ok: true };
+    }
     this.releaseBeforeInput = true;
     return { ok: false, reason: 'Windows no confirmó la liberación de toda la entrada.',
       ...(protectedInput ? { protectedInput: true } : {}) };

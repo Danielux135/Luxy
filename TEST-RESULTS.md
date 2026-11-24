@@ -1,5 +1,17 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-24 — F8-REMOTE-001.6.2.1 — destinatario del corte e historial del host
+
+En el repositorio principal, `npm run check` aprobó lint, tipos, pruebas y compilación. Vitest aprobó 275 archivos y omitió uno, con 6.112 pruebas aprobadas y 14 omitidas. Se empaquetó desde esa compilación en Windows x64 con Electron local mediante `electron-builder --win --x64 --dir --publish never`. La sonda cargó el protocolo del propio `app.asar`, leyó `REALTIME_TICKET_TTL_MS === 45000`, resolvió las importaciones del proceso principal y cargó Koffi x64. El paquete se verificó en el portátil sin instalarlo.
+
+Repetición de los cuatro escenarios de workerd con el código final de este subpaso. Coincidieron los hashes de las 60 fuentes antes y después del ensayo. Desde el inicio del caso hasta el cierre de captura se midieron 28,940 s al revocar sólo en el gateway, 44,537 s al retener la respuesta HTTP, 44,537 s al perder el acuse WebSocket y 44,828 s al perder también el aviso al host. En este último escenario A seguía cerrada a los 60,006 s y el cierre ocurrió 44,974 s después de la última concesión recibida por el host. A emitió un único resultado de limpieza por caso, con la captura cerrada y la entrada de prueba liberada. B recibió sólo sus mensajes y pudo iniciar sesión en los cuatro. El proceso de vídeo tenía el mismo código que en el ensayo con Electron de .6.1.1.
+
+En las cuatro suites de cierre e historial pasaron 103 pruebas. Se comprobó que se registra el veto aunque la respuesta del gateway siga pendiente y que se puede registrar esa respuesta aunque el cierre de captura no haya terminado. Un fallo al consultar o liberar la entrada quedó sin confirmar. Una liberación reintentada se atribuyó a la sesión de A mientras B conservaba sólo vista. Pasaron las pruebas de lectura del historial antiguo. Las 12 mutaciones del historial y la mutación independiente del botón fallaron por aserción y sus pruebas volvieron a pasar al restaurar las protecciones.
+
+El botón «Cortar» actuó sobre la sesión que lo creó. En la prueba con dos sesiones sucesivas del mismo par, un clic tardío del indicador anterior conservó la segunda sesión. El botón actual la terminó una sola vez. Al volver a dirigir el botón a la sesión activa en ese instante, la prueba falló porque encontró terminada la segunda.
+
+`npm.cmd run diagnose:admin-intent --workspace @luxy/remote-crypto` compiló y ejecutó el verificador local con la clave de identidad del administrador y una clave ES256 independiente para el factor. Aceptó el corte de la sesión concreta y la revocación del aparato indicado. Rechazó la reutilización del reto, el cambio del aparato afectado y la pérdida de autoridad mientras se comprobaban las firmas. Es un ensayo en memoria. No genera un alta administrativa ni constituye la prueba física de LA-085. En el paquete de criptografía pasaron 143 pruebas. Las pruebas fallaron al retirar cada una de las 20 protecciones sometidas a mutación y volvieron a pasar al restaurarlas.
+
 ### 2026-11-24 — F8-REMOTE-001.6.1.1 — caducidad de la autorización de D-118
 
 En una copia limpia de los archivos del índice, `npm run check` terminó con código 0 (lint, tipos, pruebas y compilación). Vitest aprobó 275 archivos y omitió uno, con 6.077 pruebas aprobadas y 19 omitidas. Cinco de las 19 dependen del bundle, que se genera al final del comando. Después de compilar, `vitest run apps/desktop/src/main/packaging.test.ts` aprobó 7/7 en esa misma copia, incluidas las cinco. Quedaron las 14 omisiones habituales.

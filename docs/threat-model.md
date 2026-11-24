@@ -98,7 +98,10 @@ liberar la entrada e impedir la siguiente conexión. D-118 exige cortar antes de
 atendido, el permiso de 45 s cubre también la captura y cada envío de entrada.
 El administrador podrá
 hacerlo localmente o desde otro aparato administrador con verificación nueva.
-La prueba real de pérdida y corte consta en LA-083.
+El botón de corte del host conserva la sesión que lo originó. El diagnóstico
+de órdenes verifica la vinculación al host, al administrador, al objetivo y a
+la sesión del corte con dos claves independientes. La prueba real de pérdida
+y corte consta en LA-083.
 
 ### 5. Sesión WebRTC interceptada
 

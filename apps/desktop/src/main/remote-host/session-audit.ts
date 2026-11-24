@@ -21,18 +21,42 @@ const eventSchema = z.discriminatedUnion('kind', [
     .object({ ...ids, kind: z.literal('allowed'), permission: z.enum(['view', 'control']) })
     .strict(),
   z.object({ ...ids, kind: z.literal('connected') }).strict(),
-  z.object({ ...ids, kind: z.literal('ended'), cause: z.enum(causes) }).strict(),
+  z
+    .object({
+      ...ids,
+      kind: z.literal('ended'),
+      cause: z.enum(causes),
+      cleanup: z.literal('pending').optional(),
+    })
+    .strict(),
+  z
+    .object({
+      ...ids,
+      kind: z.literal('cleanup'),
+      input: z.enum(['no_control', 'clear', 'pending', 'unknown']),
+      capture: z.enum(['closed', 'unknown']),
+    })
+    .strict(),
+  z.object({ ...ids, kind: z.literal('input_released') }).strict(),
+  z
+    .object({
+      deviceId: ids.deviceId,
+      sessionId: ids.sessionId.nullable(),
+      kind: z.literal('revocation_veto'),
+    })
+    .strict(),
   z
     .object({
       deviceId: ids.deviceId,
       kind: z.literal('revocation'),
+      sessionId: ids.sessionId.nullable().optional(),
       local: z.boolean(),
       gateway: z.boolean(),
     })
     .strict(),
 ]);
 export type AuditEvent = z.infer<typeof eventSchema>;
-type SessionEvent = Exclude<AuditEvent, { kind: 'revocation' }>;
+type SessionEvent = Exclude<AuditEvent, { kind: 'revocation' | 'revocation_veto' }>;
 type WithoutIds<T> = T extends unknown ? Omit<T, 'deviceId' | 'sessionId'> : never;
 export type SessionAuditEvent = WithoutIds<SessionEvent>;
 const entrySchema = z
@@ -71,17 +95,50 @@ export function describeAuditEntry({ at, event }: AuditEntry): string {
       summary = 'Sesión conectada';
       break;
     case 'ended':
-      summary = 'Sesión terminada por ' + causeLabels[event.cause];
+      summary = 'Veto de sesión aplicado por ' + causeLabels[event.cause];
+      if (event.cleanup) summary += ' · comprobación de limpieza pendiente en ese instante';
+      break;
+    case 'cleanup': {
+      const input = {
+        no_control: 'esta sesión no tenía control',
+        clear: 'sin liberaciones pendientes',
+        pending: 'liberación de entrada pendiente',
+        unknown: 'liberación de entrada sin confirmar',
+      }[event.input];
+      summary =
+        'Limpieza local · ' +
+        input +
+        ' · cierre local de captura ' +
+        (event.capture === 'closed' ? 'completado' : 'sin confirmar');
+      break;
+    }
+    case 'input_released':
+      summary = 'Reintento local · Windows aceptó los eventos de liberación pendientes';
+      break;
+    case 'revocation_veto':
+      summary = 'Veto aplicado al aparato en esta ejecución de Luxy';
       break;
     case 'revocation':
       summary =
-        'Revocación · local ' +
-        (event.local ? 'confirmada' : 'pendiente') +
-        ' · gateway ' +
-        (event.gateway ? 'confirmada' : 'pendiente');
+        'Revocación del aparato · guardado local ' +
+        (event.local ? 'confirmado' : 'pendiente') +
+        ' · registro del gateway ' +
+        (event.gateway ? 'confirmado' : 'pendiente');
       break;
   }
-  return new Date(at).toLocaleString('es-ES') + ' · ' + summary + ' · aparato ' + event.deviceId;
+  const session = event.sessionId
+    ? ' · sesión ' + event.sessionId
+    : event.sessionId === null
+      ? ' · sin sesión activa de este aparato'
+      : '';
+  return (
+    new Date(at).toLocaleString('es-ES') +
+    ' · ' +
+    summary +
+    ' · aparato ' +
+    event.deviceId +
+    session
+  );
 }
 
 /** El proceso principal tiene una sola instancia. Leer, actualizar y reemplazar sin await

@@ -54,20 +54,22 @@ function hash(bytes: Uint8Array<ArrayBuffer>) {
 }
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 
+export function requireLocalDiagnosticOrigin(origin: string): void {
+  const url = new URL(origin);
+  if (url.origin !== origin || url.hostname !== 'localhost' || url.protocol !== 'http:') {
+    throw new Error('El diagnóstico requiere un origen HTTP local con nombre localhost.');
+  }
+}
+
 /** Sólo para un diagnóstico local, sin emisión de tickets ni permisos de acceso. */
 export class WebAuthnDiagnostic {
   private current: Attempt | null = null;
   private generation = 0;
-  private readonly rpId: string;
   constructor(
     private readonly origin: string,
     private readonly now: () => number = Date.now,
   ) {
-    const url = new URL(origin);
-    if (url.origin !== origin || url.hostname !== 'localhost' || url.protocol !== 'http:') {
-      throw new Error('El diagnóstico requiere un origen HTTP local con nombre localhost.');
-    }
-    this.rpId = url.hostname;
+    requireLocalDiagnosticOrigin(origin);
   }
 
   cancel(): void {
@@ -103,54 +105,76 @@ export class WebAuthnDiagnostic {
       bound.data.action !== attempt.scope.action
     )
       return false;
-    const parsed = assertionSchema.safeParse(input);
-    if (!parsed.success || parsed.data.credentialId !== attempt.pin.credentialId) return false;
-    try {
-      const data = parsed.data;
-      const clientBytes = decode(data.clientDataJSON);
-      const client = clientSchema.parse(JSON.parse(utf8.decode(clientBytes)));
-      if (
-        client.type !== 'webauthn.get' ||
-        client.challenge !== attempt.challenge ||
-        client.origin !== this.origin ||
-        client.crossOrigin === true ||
-        client.topOrigin !== undefined
-      )
-        return false;
-      const auth = decode(data.authenticatorData);
-      // No se han pedido extensiones. El diagnóstico admite la aserción básica de 37 bytes.
-      if (auth.length !== 37) return false;
-      const flags = auth[32]!;
-      if (
-        (flags & 0x05) !== 0x05 ||
-        (flags & 0xc0) !== 0 ||
-        ((flags & 0x10) !== 0 && (flags & 0x08) === 0)
-      )
-        return false;
-      if (
-        !timingSafeEqualBytes(auth.subarray(0, 32), await hash(new TextEncoder().encode(this.rpId)))
-      )
-        return false;
-      const signature = Uint8Array.from(signatureForWire(decode(data.signature), 'der'));
-      const key = await crypto.subtle.importKey(
-        'spki',
-        decode(attempt.pin.spki),
-        { name: 'ECDSA', namedCurve: 'P-256' },
-        false,
-        ['verify'],
-      );
-      const material = new Uint8Array(69);
-      material.set(auth);
-      material.set(await hash(clientBytes), 37);
-      const verified = await crypto.subtle.verify(
-        { name: 'ECDSA', hash: 'SHA-256' },
-        key,
-        signature,
-        material,
-      );
-      return verified && this.generation === generation && this.now() < attempt.expires;
-    } catch {
+    const verified = await verifyDiagnosticFactor(
+      this.origin,
+      attempt.challenge,
+      attempt.pin,
+      input,
+    );
+    return verified && this.generation === generation && this.now() < attempt.expires;
+  }
+}
+
+/** Verifica una aserción de diagnóstico usando la credencial pública fijada antes del intento. */
+export async function verifyDiagnosticFactor(
+  origin: string,
+  challenge: string,
+  pin: DiagnosticFactorPin,
+  input: unknown,
+  distinctFrom?: string,
+): Promise<boolean> {
+  const parsed = assertionSchema.safeParse(input);
+  if (!parsed.success || parsed.data.credentialId !== pin.credentialId) return false;
+  try {
+    requireLocalDiagnosticOrigin(origin);
+    const data = parsed.data;
+    const clientBytes = decode(data.clientDataJSON);
+    const client = clientSchema.parse(JSON.parse(utf8.decode(clientBytes)));
+    if (
+      client.type !== 'webauthn.get' ||
+      client.challenge !== challenge ||
+      client.origin !== origin ||
+      client.crossOrigin === true ||
+      client.topOrigin !== undefined
+    )
       return false;
+    const auth = decode(data.authenticatorData);
+    // No se han pedido extensiones. El diagnóstico admite la aserción básica de 37 bytes.
+    if (auth.length !== 37) return false;
+    const flags = auth[32]!;
+    if (
+      (flags & 0x05) !== 0x05 ||
+      (flags & 0xc0) !== 0 ||
+      ((flags & 0x10) !== 0 && (flags & 0x08) === 0)
+    )
+      return false;
+    if (
+      !timingSafeEqualBytes(auth.subarray(0, 32), await hash(new TextEncoder().encode('localhost')))
+    )
+      return false;
+    const signature = Uint8Array.from(signatureForWire(decode(data.signature), 'der'));
+    const key = await crypto.subtle.importKey(
+      'spki',
+      decode(pin.spki),
+      { name: 'ECDSA', namedCurve: 'P-256' },
+      distinctFrom !== undefined,
+      ['verify'],
+    );
+    if (distinctFrom !== undefined) {
+      const raw = new Uint8Array(await crypto.subtle.exportKey('raw', key));
+      if (toBase64Url(raw) === distinctFrom) return false;
     }
+    const material = new Uint8Array(69);
+    material.set(auth);
+    material.set(await hash(clientBytes), 37);
+    const verified = await crypto.subtle.verify(
+      { name: 'ECDSA', hash: 'SHA-256' },
+      key,
+      signature,
+      material,
+    );
+    return verified;
+  } catch {
+    return false;
   }
 }

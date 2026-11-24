@@ -12,6 +12,7 @@ import {
 import { generateIdentity, signSdp, verifySdp } from '@luxy/remote-crypto';
 import type { ToCapture } from '../../shared/capture-ipc.js';
 import type { CapturableDisplay } from './display-sources.js';
+import { InputDispatcher } from './input-dispatcher.js';
 import {
   SessionHost,
   SessionHostSlot,
@@ -77,6 +78,7 @@ class FakeCapture implements CaptureHostPort {
 }
 
 class FakeDispatcher implements InputDispatcherPort {
+  pressedCount() { return 0; }
   readonly dispatched: ControlMessage[] = [];
   readonly calls: string[] = [];
   displays: readonly CapturableDisplay[] = [];
@@ -328,8 +330,71 @@ describe('historial del host atendido', () => {
     await Promise.all([h.host.end('user_ended_local', 'system_lock'), h.host.end('user_ended_local')]);
     expect(onAudit.mock.calls).toEqual([
       [MOBILE_ID, SESSION_ID, { kind: 'requested' }], [MOBILE_ID, SESSION_ID, { kind: 'allowed', permission: 'view' }],
-      [MOBILE_ID, SESSION_ID, { kind: 'connected' }], [MOBILE_ID, SESSION_ID, { kind: 'ended', cause: 'system_lock' }],
+      [MOBILE_ID, SESSION_ID, { kind: 'connected' }], [MOBILE_ID, SESSION_ID, { kind: 'ended', cause: 'system_lock', cleanup: 'pending' }],
+      [MOBILE_ID, SESSION_ID, { kind: 'cleanup', input: 'no_control', capture: 'closed' }],
     ]);
+  });
+  it('deja constancia inmediata del veto si la ventana tarda en responder al cierre', async () => {
+    const onAudit = vi.fn();
+    const h = await harness(['view'], { onAudit });
+    await activate(h);
+    let finish!: () => void;
+    vi.spyOn(h.capture, 'dispose').mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+    const stopped = h.host.end('device_revoked');
+    expect(h.host.activeIdFor(MOBILE_ID)).toBeNull();
+    expect(onAudit).toHaveBeenLastCalledWith(MOBILE_ID, SESSION_ID, { kind: 'ended', cause: 'device_revoked', cleanup: 'pending' });
+    finish(); await stopped;
+    expect(onAudit).toHaveBeenLastCalledWith(MOBILE_ID, SESSION_ID, { kind: 'cleanup', input: 'no_control', capture: 'closed' });
+  });
+  it('atribuye al aparato A el error de captura y la liberación posterior aunque B use el teclado en sólo vista', async () => {
+    let windowsAcceptsUp = false;
+    const dispatcher = new InputDispatcher({
+      moveTo() {}, scroll() {}, keyDown() {}, keyUp() {}, typeText() {},
+      mouseButton(_button, action) { if (action === 'up' && !windowsAcceptsUp) throw new Error('marcador-nativo'); },
+    }, []);
+    const onAudit = vi.fn();
+    const a = await harness(['view','control'], { dispatcher, onAudit });
+    await activate(a);
+    await a.host.handleCaptureMessage({ type: 'control', channel: 'control',
+      raw: controlRaw({ type: 'mouse.button', button: 'left', action: 'down', x: 0.2, y: 0.2 }, { seq: 0 }, a.now.value) });
+    expect(dispatcher.pressedCount()).toBe(1);
+    vi.spyOn(a.capture, 'dispose').mockRejectedValue(new Error('marcador-captura'));
+    expect(a.host.activeIdFor(MOBILE_ID)).toBe(SESSION_ID);
+    const stopA = a.host.end('device_revoked');
+    expect(a.host.activeIdFor(MOBILE_ID)).toBeNull();
+    await stopA;
+    expect(onAudit).toHaveBeenCalledWith(MOBILE_ID, SESSION_ID, { kind: 'cleanup', input: 'pending', capture: 'unknown' });
+    const sidB = '44444444-4444-4444-8444-444444444444';
+    const peerB = '55555555-5555-4555-8555-555555555555';
+    const b = await harness(['view'], { dispatcher, onAudit });
+    const slot = new SessionHostSlot();
+    expect(slot.adopt(b.host)).toBe(true);
+    expect((await b.host.start({ deviceId: peerB, sessionId: sidB, requested: ['view'] })).ok).toBe(true);
+    expect(slot.activeIdFor(MOBILE_ID)).toBeNull();
+    expect(slot.activeIdFor(peerB)).toBe(sidB);
+    await slot.end('user_ended_local');
+    expect(onAudit).toHaveBeenCalledWith(peerB, sidB, { kind: 'cleanup', input: 'no_control', capture: 'closed' });
+    windowsAcceptsUp = true;
+    dispatcher.releaseAll();
+    dispatcher.releaseAll();
+    expect(onAudit.mock.calls.filter(([, , event]) => event.kind === 'input_released')).toEqual([
+      [MOBILE_ID, SESSION_ID, { kind: 'input_released' }],
+    ]);
+    expect(JSON.stringify(onAudit.mock.calls)).not.toContain('marcador');
+  });
+
+  it.each(['correcto', 'fallo al liberar', 'fallo al consultar'] as const)('muestra la confirmación real al cerrar con resultado %s', async (outcome) => {
+    const onAudit = vi.fn();
+    const h = await harness(['view','control'], { onAudit });
+    await activate(h);
+    if (outcome === 'fallo al liberar')
+      vi.spyOn(h.dispatcher, 'releaseAll').mockImplementation(() => { throw new Error('fallo nativo'); });
+    if (outcome === 'fallo al consultar')
+      vi.spyOn(h.dispatcher, 'pressedCount').mockImplementation(() => { throw new Error('estado no disponible'); });
+    await h.host.end('user_ended_local');
+    expect(onAudit).toHaveBeenCalledWith(MOBILE_ID, SESSION_ID, {
+      kind: 'cleanup', input: outcome === 'correcto' ? 'clear' : 'unknown', capture: 'closed',
+    });
   });
   it('el rechazo local deja una solicitud y un cierre, sin acceso ni captura', async () => {
     const onAudit = vi.fn();

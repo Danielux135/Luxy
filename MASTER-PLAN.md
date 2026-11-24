@@ -352,7 +352,7 @@ Estado global: `in_progress` (D-116, D-117 y D-118, 24/11/2026).
 `F8-REMOTE-001` retoma el host Windows para controladores Windows, Android y
 navegadores, incluido iOS/iPadOS si funciona a coste cero. Los objetivos de
 Internet y acceso tras bloqueo o reinicio se comprobarán en equipos reales.
-El tramo atendido (.1 a .4) tiene ensayo local. La aceptación física de .4 está en LA-081. D-118 fija autorización por aparato y factor fresco, límites de privilegio, aviso, corte y registro en el host. El repetidor (D-119) espera LA-080 y LA-084. El historial del host, el control ante UAC y el diagnóstico de factor se entregan en .6.1. El host atendido usa un permiso de 45 s para respetar los 60 s de D-118 incluso si se pierde la renovación. La administración desde otro aparato y el servicio de arranque siguen pendientes.
+El tramo atendido (.1 a .4) tiene ensayo local. La aceptación física de .4 está en LA-081. D-118 fija autorización por aparato y factor fresco, límites de privilegio, aviso, corte y registro en el host. El repetidor (D-119) espera LA-080 y LA-084. El historial del host, el control ante UAC y el diagnóstico de factor se entregan en .6.1. El host atendido usa un permiso de 45 s para respetar los 60 s de D-118 incluso si se pierde la renovación. El botón local de corte y su historial están ligados al aparato y a la sesión. Las dos firmas de las órdenes administrativas se comprobaron con claves de prueba en .6.2.1. El alta con la credencial real, la administración entre aparatos y el servicio de arranque siguen pendientes.
 
 ## Fase 9 — Espacio privado cifrado y sincronizado
 

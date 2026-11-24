@@ -45,8 +45,9 @@ Estado: pendiente. Responsable: Daniel. Tarea: `F8-REMOTE-001.6`. Independiente 
 Devolver sólo navegador y versión, resultado de cancelar/completar, y si el
 autenticador pidió presencia y PIN o biometría en cada intento. No enviar claves,
 PIN, respuestas WebAuthn ni capturas de inicio de sesión. Se prueba una credencial
-efímera del diagnóstico. El alta de un administrador y el servicio del host
-siguen pendientes.
+efímera del diagnóstico. El ensayo automático de .6.2.1 ya comprobó las firmas
+con claves de prueba. Aquí hace falta observar si tu autenticador exige el PIN o
+la biometría de nuevo. El alta de un administrador y el servicio del host siguen pendientes.
 
 ## LA-084 — comprobar la edición y los estados del PC de casa
 

@@ -76,9 +76,25 @@ describe('historial local de sesiones', () => {
         at: 0,
         event: { kind: 'revocation', deviceId, local: true, gateway: false },
       }),
-    ).toContain('local confirmada · gateway pendiente');
+    ).toContain('guardado local confirmado · registro del gateway pendiente');
     expect(
       describeAuditEntry({ at: 0, event: { ...event, kind: 'ended', cause: 'system_lock' } }),
     ).toContain('bloqueo de Windows');
+  });
+  it('conserva los eventos históricos y muestra la limpieza únicamente cuando se ha observado', () => {
+    const old = [
+      { at: 0, event: { ...event, kind: 'ended', cause: 'device_revoked' } },
+      { at: 1, event: { deviceId, kind: 'revocation', local: true, gateway: true } },
+    ];
+    writeFileSync(file, JSON.stringify(old));
+    store.record({ ...event, kind: 'cleanup', input: 'pending', capture: 'unknown' }, 2);
+    const [ended, revoked, cleanup] = store.read();
+    expect([ended, revoked]).toEqual(old);
+    expect(describeAuditEntry(ended!)).toContain('Veto de sesión aplicado');
+    expect(describeAuditEntry(revoked!)).not.toContain('captura');
+    expect(describeAuditEntry(cleanup!)).toContain(
+      'liberación de entrada pendiente · cierre local de captura sin confirmar',
+    );
+    expect(describeAuditEntry(cleanup!)).toContain(sessionId);
   });
 });

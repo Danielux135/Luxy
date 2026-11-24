@@ -8,6 +8,7 @@ import { SessionHostSlot, type CaptureHostPort } from './session-host.js';
 
 const mock = vi.hoisted(() => ({
   menu: vi.fn(),
+  indicator: vi.fn<(cut: () => void) => void>(),
   listGateway: vi.fn(),
   ask: vi.fn(),
   access: vi.fn(),
@@ -87,7 +88,12 @@ vi.mock('@luxy/remote-protocol', async (original) => ({
     open = mock.open;
   },
 }));
-vi.mock('./session-indicator.js', () => ({ SessionIndicator: class {} }));
+vi.mock('./session-indicator.js', () => ({
+  SessionIndicator: class {
+    constructor(cut: () => void) { mock.indicator(cut); }
+    hide() {}
+  },
+}));
 vi.mock('./input-backend-koffi.js', () => ({ createKoffiInputBackend: mock.backend }));
 
 import { AttendedReceiver } from './attended-receiver.js';
@@ -194,6 +200,44 @@ describe('cortes y consentimiento del receptor atendido', () => {
       resets.mockRestore();
     }
   });
+  it('un corte atrasado del indicador de A conserva B y el botón de B puede cortarla', async () => {
+    const { menu, audit, slot } = setup(async () => {});
+    vi.mocked(slot.end).mockRestore();
+    const adopted = vi.spyOn(slot, 'adopt');
+    const peer = peers[0]!;
+    mock.ask.mockResolvedValue({ response: 1 });
+    mock.listen.mockResolvedValue({ close: vi.fn() });
+    mock.backend.mockResolvedValue({ ok: true, backend: {} });
+    let finishOpen!: () => void;
+    mock.open.mockRejectedValueOnce(Error('fin de la primera sesión')).mockImplementationOnce(
+      () => new Promise((_, reject) => { finishOpen = () => reject(Error('canal cerrado')); }),
+    );
+    menu[1].submenu[0].click();
+    await vi.waitFor(() => expect(mock.listen).toHaveBeenCalledOnce());
+    const receive = mock.listen.mock.calls[0]![0];
+    const open = (sessionId: string) => receive({
+      kind: 'session.request', from: peer.id, ts: Date.now(), sessionId,
+      payload: { type: 'session.request', deviceId: peer.id, requested: ['view'], mode: 'attended' },
+    });
+    const first = crypto.randomUUID(), second = crypto.randomUUID();
+    open(first);
+    await vi.waitFor(() => expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ kind: 'ended', sessionId: first })));
+    open(second);
+    await vi.waitFor(() => expect(mock.open).toHaveBeenCalledTimes(2));
+    try {
+      const host = adopted.mock.calls[1]![0];
+      const [oldButton, currentButton] = mock.indicator.mock.calls;
+      oldButton![0]();
+      expect(host.snapshot()?.state).not.toBe('ended');
+      currentButton![0]();
+      expect(host.snapshot()).toMatchObject({ state: 'ended', endCause: 'user_ended_local' });
+      currentButton![0]();
+      const ends = vi.mocked(audit.record).mock.calls.filter(([event]) => event.kind === 'ended' && event.sessionId === second);
+      expect(ends).toHaveLength(1);
+    } finally {
+      finishOpen();
+    }
+  });
   it('el historial funciona sin cliente ni conexión', async () => {
     const { menu, audit } = setup(async () => {}, false);
     mock.ask.mockResolvedValue({ response: 0 });
@@ -223,6 +267,7 @@ describe('cortes y consentimiento del receptor atendido', () => {
       expect(audit.record).toHaveBeenCalledWith({
         kind: 'revocation',
         deviceId: peers[0]!.id,
+        sessionId: null,
         local: failure !== 'local',
         gateway: failure !== 'gateway',
       });
@@ -236,6 +281,7 @@ describe('cortes y consentimiento del receptor atendido', () => {
         expect(audit.record).toHaveBeenLastCalledWith({
           kind: 'revocation',
           deviceId: peers[0]!.id,
+          sessionId: null,
           local: true,
           gateway: true,
         }),
@@ -266,13 +312,48 @@ describe('cortes y consentimiento del receptor atendido', () => {
     expect(slot.end).toHaveBeenCalledOnce();
     mock.ask.mockResolvedValue({ response: 1 });
     menu[3].submenu[0].click();
-    await vi.waitFor(() => expect(audit.record).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(audit.record).toHaveBeenCalledTimes(2));
     expect(slot.end).toHaveBeenCalledOnce();
     confirmListen({ response: 1 });
     await vi.waitFor(() => expect(mock.listen).toHaveBeenCalledOnce());
     menu[3].submenu[1].click();
-    await vi.waitFor(() => expect(audit.record).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(audit.record).toHaveBeenCalledTimes(4));
     expect(slot.end).toHaveBeenLastCalledWith('device_revoked', 'device_revoked');
+  });
+
+  it('registra el veto de la sesión afectada antes de recibir respuesta del gateway', async () => {
+    const { menu, audit, slot } = setup(async () => {});
+    const id = peers[0]!.id;
+    const sessionId = '44444444-4444-4444-8444-444444444444';
+    let active: string | null = sessionId;
+    vi.spyOn(slot, 'activeIdFor').mockImplementation((deviceId) => deviceId === id ? active : null);
+    mock.ask.mockResolvedValue({ response: 1 });
+    mock.revokeLocal.mockReturnValue(true);
+    let finish!: (v: unknown) => void;
+    mock.revokeGateway.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    menu[3].submenu[0].click();
+    await vi.waitFor(() => expect(audit.record).toHaveBeenCalledWith({ kind: 'revocation_veto', deviceId: id, sessionId }));
+    expect(slot.end).toHaveBeenCalledWith('device_revoked', 'device_revoked');
+    expect(audit.record).toHaveBeenCalledOnce();
+    active = null;
+    finish({ revoked: true });
+    await vi.waitFor(() => expect(audit.record).toHaveBeenLastCalledWith({
+      kind: 'revocation', deviceId: id, sessionId, local: true, gateway: true,
+    }));
+  });
+
+  it('el registro confirmado en el gateway aparece aunque siga en curso la limpieza de la sesión', async () => {
+    let finish!: () => void;
+    const { menu, audit } = setup(() => new Promise(resolve => { finish = resolve; }));
+    mock.ask.mockResolvedValue({ response: 1 });
+    mock.revokeLocal.mockReturnValue(true);
+    mock.revokeGateway.mockResolvedValue({ revoked: true });
+    menu[3].submenu[0].click();
+    await vi.waitFor(() => expect(audit.record).toHaveBeenLastCalledWith({
+      kind: 'revocation', deviceId: peers[0]!.id, sessionId: null, local: true, gateway: true,
+    }));
+    expect(audit.record).not.toHaveBeenCalledWith(expect.objectContaining({ kind: 'cleanup' }));
+    finish();
   });
   it('sólo escucha la última selección si dos cortes de la bandeja están en vuelo', async () => {
     let release!: () => void;

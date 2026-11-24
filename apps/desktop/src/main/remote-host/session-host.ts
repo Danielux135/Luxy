@@ -85,6 +85,8 @@ export interface CaptureHostPort {
 }
 
 export interface InputDispatcherPort {
+  pressedCount?(): number;
+  whenReleased?(notify: () => void): void;
   updateDisplays(displays: readonly CapturableDisplay[]): void;
   currentMonitorId(): string | null;
   dispatch(message: ControlMessage, authorized: () => boolean): DispatchResult;
@@ -146,6 +148,7 @@ export class SessionHost {
 
   isReleased(): boolean { return this.released; }
   private captureStarted = false;
+  private acceptedPermission: 'view' | 'control' | null = null;
   private inputPaused = false;
   private displays: readonly CapturableDisplay[] = [];
   private nextIndicatorUpdate = 0;
@@ -163,6 +166,11 @@ export class SessionHost {
   constructor(private readonly options: SessionHostOptions) {
     this.now = options.now ?? Date.now;
     this.scheduler = options.scheduler ?? defaultScheduler;
+  }
+
+  activeIdFor(deviceId: string): string | null {
+    return this.session?.deviceId === deviceId && this.session.snapshot().state !== 'ended'
+      ? this.session.sessionId : null;
   }
 
   async start(rawRequest: unknown): Promise<SessionStartResult> {
@@ -234,6 +242,7 @@ export class SessionHost {
       await this.end('protocol_error');
       return { ok: false, reason: 'No se pudo guardar la autorización en el historial local.' };
     }
+    this.acceptedPermission = granted.includes('control') ? 'control' : 'view';
     if (!(await this.send('session.accept', { granted }))) {
       return { ok: false, reason: 'fallo el transporte de senalizacion' };
     }
@@ -356,7 +365,7 @@ export class SessionHost {
     if (this.ending !== null) return this.ending;
     this.session?.end(cause, this.now());
     this.ending = this.cleanup(cause).finally(() => { this.released = true; });
-    this.audit({ kind: 'ended', cause: auditCause });
+    this.audit({ kind: 'ended', cause: auditCause, ...(this.acceptedPermission ? { cleanup: 'pending' as const } : {}) });
     return this.ending;
   }
 
@@ -615,8 +624,10 @@ export class SessionHost {
 
     // ESTE ORDEN ES UNA PROTECCION: SendInput no reinicia el teclado. Ni una red
     // colgada ni un dispose que falle pueden retrasar que Ctrl vuelva a subir.
+    let releaseReturned = false;
     try {
       this.options.dispatcher.releaseAll();
+      releaseReturned = true;
     } catch (error) {
       this.log('no se pudo liberar toda la entrada', { error: String(error) });
     }
@@ -625,10 +636,27 @@ export class SessionHost {
     } catch (error) {
       this.log('no se pudo ocultar el indicador remoto', { error: String(error) });
     }
-    try {
-      await this.options.captureHost.dispose(cause);
-    } catch (error) {
-      this.log('no se pudo disponer la captura remota', { error: String(error) });
+    const capture = await this.disposeCapture(cause);
+
+    if (this.acceptedPermission && this.session) {
+      let input: Extract<SessionAuditEvent, { kind: 'cleanup' }>['input'] = 'no_control';
+      if (this.acceptedPermission === 'control') {
+        input = 'unknown';
+        try {
+          const pending = this.options.dispatcher.pressedCount?.();
+          if (pending !== undefined && pending > 0) input = 'pending';
+          else if (releaseReturned && pending === 0) input = 'clear';
+        } catch { /* Fallar al consultar el estado no interrumpe el cierre. */ }
+      }
+      this.audit({ kind: 'cleanup', input, capture });
+      if (input === 'pending') {
+        const { deviceId, sessionId } = this.session;
+        const record = this.options.onAudit;
+        this.options.dispatcher.whenReleased?.(() => {
+          try { record?.(deviceId, sessionId, { kind: 'input_released' }); }
+          catch { /* El escritor de la bandeja ya ha informado del fallo de disco. */ }
+        });
+      }
     }
 
     if (
@@ -664,6 +692,16 @@ export class SessionHost {
     this.captureStarted = false;
   }
 
+  private async disposeCapture(cause: SessionEndCause): Promise<'closed' | 'unknown'> {
+    try {
+      await this.options.captureHost.dispose(cause);
+      return 'closed';
+    } catch (error) {
+      this.log('no se pudo disponer la captura remota', { error: String(error) });
+      return 'unknown';
+    }
+  }
+
   private audit(event: SessionAuditEvent): boolean {
     if (!this.session) return false;
     try {
@@ -689,6 +727,10 @@ export class SessionHost {
  */
 export class SessionHostSlot {
   private active: SessionHost | null = null;
+
+  activeIdFor(deviceId: string): string | null {
+    return this.active?.activeIdFor(deviceId) ?? null;
+  }
 
   adopt(host: SessionHost): boolean {
     if (this.active && !this.active.isReleased()) return false;

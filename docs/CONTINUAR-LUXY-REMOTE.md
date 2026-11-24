@@ -369,7 +369,20 @@ El máximo aprobado por Daniel en D-118 es de 60 s. Si Windows impide soltar
 una tecla o botón, el host veta nuevas órdenes y reintenta sólo la liberación.
 La confirmación física requiere que Windows acepte ese envío.
 
-Para administrar otra sesión queda este recorrido:
+El botón «Cortar» queda ligado a la sesión que lo mostró, incluso si el evento
+llega después de comenzar otra. En el historial, el veto de sesión, la limpieza
+de la captura, las liberaciones y la confirmación del gateway quedan por separado.
+Si Windows rechaza una liberación de A y B entra con permiso de vista, la
+confirmación del reintento posterior sigue atribuida a A.
+
+Para reproducir la comprobación de órdenes administrativas, ejecutar
+`npm.cmd run diagnose:admin-intent --workspace @luxy/remote-crypto`. El ensayo
+usa dos claves de prueba distintas para la identidad y el factor y conserva
+sólo retos efímeros en memoria. Comprueba el destino y la sesión de un corte,
+la revocación de un aparato, la retirada del rol en vuelo y la repetición.
+No otorga permisos ni cambia sesiones. LA-085 comprueba el factor de Daniel.
+
+Para administrar otra sesión en Luxy queda este recorrido:
 
 1. Daniel habilita expresamente el rol de administrador en el host para un
    par ya confirmado. El alta debe vincular la clave de identidad del par con

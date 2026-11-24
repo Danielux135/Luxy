@@ -110,6 +110,7 @@ export const SIGNING_CONTEXTS = [
   'luxy.sdp.offer.v1',
   'luxy.sdp.answer.v1',
   'luxy.auth.challenge.v1',
+  'luxy.diagnostic.admin-intent.v1',
 ] as const;
 export type SigningContext = (typeof SIGNING_CONTEXTS)[number];
 

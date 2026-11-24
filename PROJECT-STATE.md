@@ -12,11 +12,15 @@ entrada se pausa ante un escritorio protegido o una consulta incierta. En el
 ensayo de workerd, los tickets de un par revocado devolvieron 403 al abrir el
 socket y el otro par siguió operativo. El límite aprobado sin renovación es de 60 s. La medición inicial de casi
 78 s incumplía D-118. La corrección usa permisos de 45 s y exige un acuse
-para ampliarlos. Con workerd local la revocación cortó a los 28,636 s y el
-peor corte por pérdida de renovación tardó 44,131 s. En Electron la pista
+para ampliarlos. Con workerd local la revocación cortó a los 28,940 s y el
+peor corte por pérdida de renovación tardó 44,828 s. En Electron la pista
 sintética y su conexión WebRTC se cerraron a los 45,028 s. En
-LA-085 se comprueba físicamente el factor del controlador. Falta integrar el
-alta y las órdenes del administrador en el host y validar el servicio de arranque.
+LA-085 se comprueba físicamente el factor del controlador. El historial ya
+distingue veto, captura, liberaciones pendientes y confirmación del gateway.
+El botón «Cortar» actúa sobre la sesión que lo mostró. El diagnóstico local
+de corte y revocación comprueba dos firmas con claves de prueba. Falta
+integrar el alta y las órdenes del administrador en el host y validar el
+servicio de arranque.
 
 Última actualización: **2026-10-06 — el trabajo de fondo de la bóveda estaba
 parado desde el 28/09: el `claude` de la consola perdió la sesión y Luxy
