@@ -1,10 +1,20 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-25 — LA-078 — migraciones, permisos y emparejamiento en la base de ensayo
+
+Daniel autorizó a Codex a ejecutar los pasos 1 a 3 en el proyecto independiente de ensayo. El catálogo inicial devolvió cero coincidencias y el historial estaba vacío. Antes de 0004 pasaba 1 de los 37 controles de `remote_permissions.sql`. Después de aplicar 0004 y 0009 pasaban 13. Con 0010 pasaron los 37. El historial recogió las tres migraciones.
+
+`remote_pairing_orders.sql` ejercitó la función de confirmación con el rol `service_role`. Pasaron los dos órdenes, primero el host y primero el controlador. La transacción terminó con `rollback`. Los recuentos de dispositivos y códigos fueron cero antes y después. En otra transacción se concedió temporalmente `SELECT` a `anon` sobre `remote_devices`. Falló exclusivamente la comprobación de ese privilegio. Tras `rollback` pasaron otra vez los 37 controles.
+
+El destino de producción sólo recibió las dos consultas de catálogo del inventario previo. La aplicación de migraciones y la verificación de permisos allí siguen pendientes del paso 4 de Daniel. La sesión física entre ambos Windows sigue pendiente en LA-081.
+
+`npm.cmd run check` terminó con código 0. Pasaron 291 archivos y 6.384 pruebas. Se omitieron un archivo y 14 pruebas.
+
 ### 2026-11-25 — LA-078 — catálogo del proyecto real
 
 Daniel ejecutó dos consultas de sólo lectura en `luxy-studio-test` (main, producción). La búsqueda de `public.remote_devices` y de la firma de confirmación devolvió `NULL` en ambas columnas. La búsqueda en `pg_class` de relaciones `remote_*` y en `pg_proc` de las tres funciones previstas devolvió «Success. No rows returned» en el esquema `public`. Los resultados corresponden al estado observable del catálogo. El historial de ejecución de migraciones, los permisos efectivos y el emparejamiento quedan fuera de esas consultas.
 
-Daniel creó el proyecto independiente `luxy-remote-ensayo`. El panel mostraba `Healthy` y «No migrations». Falta ejecutar las comprobaciones de LA-078 en esta base.
+Daniel creó el proyecto independiente `luxy-remote-ensayo`. El panel mostraba `Healthy` y «No migrations». Las comprobaciones posteriores de esta base constan en la entrada de ensayo del mismo día.
 
 `npm.cmd run check` terminó con código 0. Pasaron 291 archivos y 6.384 pruebas. Se omitieron un archivo y 14 pruebas.
 

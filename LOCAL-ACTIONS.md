@@ -206,36 +206,25 @@ Si falla, devolver el paso y el mensaje sin incluir la configuración privada.
 
 ## LA-078 — comprobar y aplicar el esquema Remote
 
-Estado: pendiente. Responsable: Daniel. Tarea: `F8-REMOTE-001`.
+Estado: pasos 1 a 3 completos en ensayo el 25/11/2026. Paso 4 pendiente en producción. Responsable del paso 4: Daniel. Tarea: `F8-REMOTE-001`.
 
-D-110 y el registro de los trabajos y conversaciones identifican `luxy-studio-test` como el proyecto real. Daniel completó las dos consultas de catálogo en ese destino (paso 4) el 25/11. El SELECT siguiente devolvió `NULL` en ambas columnas. La segunda consulta buscó en `public` las relaciones que empiezan por `remote_` y las tres funciones `luxy_confirm_remote_pair`, `luxy_expire_pairing_codes` y `luxy_purge_auth_nonces`. El resultado fue «Success. No rows returned». Daniel creó el proyecto independiente `luxy-remote-ensayo` para los pasos 1 a 3. El siguiente paso es repetir allí la consulta.
+D-110 y el registro de los trabajos y conversaciones identifican `luxy-studio-test` como el proyecto real. Daniel completó el inventario previo del paso 4 con dos consultas de sólo lectura en ese destino el 25/11. El SELECT siguiente devolvió `NULL` en ambas columnas. La segunda consulta buscó en `public` las relaciones que empiezan por `remote_` y las tres funciones `luxy_confirm_remote_pair`, `luxy_expire_pairing_codes` y `luxy_purge_auth_nonces`. El resultado fue «Success. No rows returned». Daniel creó el proyecto independiente `luxy-remote-ensayo` y autorizó a Codex a ejecutar allí los pasos 1 a 3.
 
 ```sql
 select to_regclass('public.remote_devices') as dispositivos,
        to_regprocedure('public.luxy_confirm_remote_pair(text,uuid,text,text,boolean,text)') as confirmacion;
 ```
 
-En la captura del proyecto de ensayo aparece la organización Free, estado `Healthy`, tamaño Nano y «No migrations». En el formulario, la Data API estaba marcada y la concesión automática de permisos y la activación automática de RLS estaban desmarcadas. El gateway usa la Data API. Las migraciones habilitan RLS en las cinco tablas y conceden expresamente los permisos necesarios.
+Antes del ensayo, el panel del proyecto mostraba organización Free, estado `Healthy`, tamaño Nano y «No migrations». En el formulario, la Data API estaba marcada y la concesión automática de permisos y la activación automática de RLS estaban desmarcadas. El gateway usa la Data API. Las migraciones habilitan RLS en las cinco tablas y conceden expresamente los permisos necesarios.
 
-En la base de ensayo, para este primer paso basta devolver «presente» o `NULL` en cada columna. Aunque ambos objetos aparezcan, falta comprobar los permisos. Si los resultados son distintos, revisar el historial antes de decidir qué migración falta. Dos `NULL` tampoco bastan para descartar un esquema parcial.
+El 25/11, el catálogo inicial de ensayo devolvió cero coincidencias y el historial de migraciones estaba vacío. Codex aplicó las tres migraciones en orden y comprobó su presencia en el historial. El control de catálogo y permisos pasó de 1/37 antes de 0004 a 13/37 tras 0004 y 0009, y a 37/37 tras 0010. Un permiso de lectura temporal para `anon` sobre `remote_devices` hizo fallar sólo su control. Tras `rollback` volvieron a pasar los 37.
 
-1. En la base de pruebas identificada, contrastar el resultado con las migraciones ya aplicadas. En una instalación
-   de Luxy que aún no tenga Remote, aplicar en orden `0004_luxy_remote.sql`,
-   `0009_luxy_remote_pairing.sql` y `0010_luxy_remote_grants.sql`. Si 0004 o
-   0009 ya están aplicadas completas, continuar por la pendiente. En un esquema
-   parcial, detenerse y devolver qué objeto falta. La 0010 se puede repetir.
-2. Ejecutar entero `supabase/checks/remote_permissions.sql`. Sólo lee los
-   catálogos. Devolver «todos true» o el nombre de las comprobaciones falsas.
-   Comprueba las cinco tablas con RLS, los permisos efectivos de los roles del
-   cliente, los del gateway, su secuencia y las tres funciones.
-3. **Sólo en pruebas**, ejecutar entero `supabase/checks/remote_pairing_orders.sql`
-   como administrador del proyecto. Dentro usa `service_role`, dos pares ficticios
-   y una transacción que termina en `rollback`. Devolver «ambos órdenes correctos»
-   si todo el bloque termina sin error, o el primer error (sin datos de acceso).
-   Si el editor deja una transacción abortada, ejecutar `rollback;` antes de continuar.
-4. Si el gateway de LA-079 usa otra base, comprobar primero qué tiene ese destino,
-   aplicar allí las migraciones Remote pendientes y repetir sólo la consulta de
-   permisos de lectura del paso 2. Las migraciones y el despliegue los ejecuta Daniel.
+1. **Completado en ensayo.** Se aplicaron `0004_luxy_remote.sql`, `0009_luxy_remote_pairing.sql` y `0010_luxy_remote_grants.sql`.
+2. **Completado en ensayo.** `supabase/checks/remote_permissions.sql` verificó las cinco tablas con RLS, los privilegios de los roles del cliente y del gateway, la secuencia y las tres funciones.
+3. **Completado en ensayo.** `supabase/checks/remote_pairing_orders.sql` ejercitó la función con `service_role` y pares ficticios. Pasaron ambos órdenes, primero el host y primero el controlador. La transacción terminó con `rollback`. Había cero dispositivos y cero códigos tanto antes como después.
+4. **Pendiente en producción, reservado a Daniel.** Contrastar el inventario previo con las migraciones aplicadas. Si el esquema es parcial, identificar qué falta antes de continuar. Aplicar en orden las migraciones Remote pendientes y ejecutar `supabase/checks/remote_permissions.sql` para verificar los 37 controles en ese destino. Las dos consultas previas sólo leyeron el catálogo. La prueba de confirmación con datos ficticios se completó en ensayo.
+
+Tras el paso 4, LA-079 comprueba el gateway y LA-081 verifica en una sesión atendida entre dos Windows los permisos de vista y control, los monitores y el corte.
 
 ## LA-077 — iniciar sesión en Claude Code desde Luxy (`CLI-SESION-001`)
 

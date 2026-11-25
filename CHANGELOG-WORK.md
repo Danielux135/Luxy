@@ -1,5 +1,12 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-25 — Codex — LA-078 — pasos 1 a 3 completados en ensayo
+
+- Con autorización de Daniel, Codex aplicó 0004, 0009 y 0010 en la base de ensayo. Quedaron registradas las tres migraciones. Pasaron los 37 controles de catálogo y permisos y ambos órdenes de confirmación como `service_role`.
+- Un permiso temporal de lectura a `anon` sobre `remote_devices` hizo fallar exactamente su control. Tras `rollback` volvieron a pasar los 37. La prueba de emparejamiento dejó cero dispositivos y cero códigos. Detalle en `TEST-RESULTS.md`.
+- El paso 4 en producción corresponde a Daniel. A continuación quedan la comprobación del gateway en LA-079 y la aceptación en los dos Windows en LA-081. F8-REMOTE-001.4.2 sigue bloqueada.
+- `npm.cmd run check` terminó con código 0. Pasaron 291 archivos y 6.384 pruebas. Se omitieron un archivo y 14 pruebas.
+
 ### 2026-11-25 — Codex — LA-078 — inventario previo a la prueba atendida
 
 - Daniel comprobó con dos SELECT que los objetos de Remote buscados en el esquema público del destino real están ausentes. Se actualizaron la guía Remote, LA-078 y los documentos de continuidad. Daniel creó `luxy-remote-ensayo`. Sigue la consulta de catálogo en esa base, después las migraciones de ensayo, los permisos y ambos órdenes de emparejamiento. Las migraciones corresponden a Daniel.

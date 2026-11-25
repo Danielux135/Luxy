@@ -203,7 +203,7 @@ escrito no valen lo mismo.
 
 ### `supabase/migrations/0004_luxy_remote.sql`
 
-**Preparada.** El 25/11, la consulta de LA-078 en `luxy-studio-test` devolvió cero relaciones y funciones de Remote en `public` con los nombres buscados. Daniel creó `luxy-remote-ensayo` para probar allí las migraciones y los permisos. La migración define las tablas `remote_devices`, `remote_pairing_codes`,
+**Comprobada en ensayo, pendiente de aplicar en producción.** El 25/11, la consulta de LA-078 en `luxy-studio-test` devolvió cero relaciones y funciones de Remote en `public` con los nombres buscados. En la base independiente de ensayo, con autorización de Daniel, Codex aplicó 0004, 0009 y 0010 y comprobó las tres entradas del historial. La migración define las tablas `remote_devices`, `remote_pairing_codes`,
 `remote_sessions`, `remote_auth_nonces` (PK compuesta `(device_id, nonce)`),
 `remote_audit`. RLS habilitada en las cinco. La comprobación de permisos incluye tablas, secuencia y funciones. PostgreSQL concede EXECUTE a PUBLIC por defecto al crear funciones. 0010 lo retira en las dos funciones de mantenimiento y explicita los permisos del gateway. [Privilegios de PostgreSQL](https://www.postgresql.org/docs/current/ddl-priv.html) · [Permisos de la API de Supabase](https://supabase.com/docs/guides/api/securing-your-api)
 
@@ -213,7 +213,7 @@ Desde F8-REMOTE-001.2, `web` identifica al controlador de navegador y se
 conservan los pares `desktop` y `android`. El host ancla la clave cotejada
 en ambos órdenes de confirmación. El adaptador WebCrypto firma sin extraer la
 clave. La migración aditiva 0009 serializa las dos confirmaciones en la base
-de datos. La 0010 declara los permisos de los objetos Remote y la comprobación de LA-078 verifica la configuración efectiva del proyecto de pruebas.
+de datos. La 0010 declara los permisos de los objetos Remote. En el ensayo pasaron los 37 controles y la confirmación SQL con ambos órdenes como `service_role`. El paso 4 queda reservado a Daniel para aplicar las migraciones pendientes en producción y verificar allí los permisos efectivos. Tras la comprobación del gateway en LA-079, la sesión física atendida de LA-081 verifica vista, control y corte entre los dos Windows.
 
 ## 4. Fallos ya encontrados y corregidos — NO reintroducir
 
