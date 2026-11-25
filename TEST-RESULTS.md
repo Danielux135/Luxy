@@ -1,5 +1,15 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-25 — F8-REMOTE-001.5 — inventario remoto de LA-087
+
+La consulta de la placa identificó la ASUS Z170 PRO GAMING. La Intel I219-V estaba activa y figuraba en `powercfg /devicequery wake_programmable` y `powercfg /devicequery wake_armed`. Tanto la consulta de energía de Windows como la propiedad avanzada indicaron paquete mágico deshabilitado. La ficha del equipo y el menú LAN del router no mostraron una orden de encendido. Siguen pendientes la confirmación de Vodafone y la prueba presencial desde S5.
+
+En los dos ZIP de LA-081 del portátil se comprobaron todas las entradas por CRC y ambas huellas SHA-256 coincidieron con `SHA256.txt`. El ZIP del host contiene `Luxy.exe` AMD64 en su raíz y el del visor contiene `serve.mjs` en la raíz. Quedan por probar los paquetes entre los dos equipos con el host atendido.
+
+Se arrancó el visor distribuido desde una carpeta temporal extraída, con Node 24.22.1 y un origen HTTPS ficticio. El HTML, el JavaScript, el CSS y `/config.json` dieron HTTP 200 en loopback. El JS y el CSS recibidos coincidieron byte por byte con el ZIP. La configuración y la política de seguridad contenían los orígenes esperados. Al cerrar el proceso se comprobó que el puerto quedó libre. Este ensayo no cursa una petición a Supabase ni al gateway.
+
+`npm.cmd run check` terminó con código 0. Pasaron 291 archivos y 6.384 pruebas. Se omitieron un archivo y 14 pruebas.
+
 ### 2026-11-25 — F8-REMOTE-001.5 — alcance de la investigación de D-119
 
 Se contrastó el inventario de LA-080 y LA-084 con documentación de Microsoft, Vodafone, IETF, W3C y Cloudflare. El encendido físico desde S5, la aplicación del router, la selección real de un repetidor y las rutas con datos móviles siguen sin probarse. LA-087 recoge el inventario y el ensayo local y externo de encendido.

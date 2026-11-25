@@ -27,7 +27,9 @@
 
 ## LA-087 — comprobar si el PC de casa puede encenderse por red desde apagado completo
 
-**Pendiente.** Daniel realiza esta prueba delante del PC de casa para `F8-REMOTE-001`. LA-084 ya comprobó que el inicio rápido y la hibernación están deshabilitados. Aquí se prueba el arranque desde el apagado completo (S5), con alimentación eléctrica y cable Ethernet conectados.
+**Inventario remoto realizado. Prueba física pendiente.** La placa es una ASUS Z170 PRO GAMING y la tarjeta Ethernet activa, una Intel I219-V. Windows la incluye en `wake_programmable` y `wake_armed`. El controlador muestra PME habilitado y activación por paquete mágico deshabilitada. En el manual de la placa figuran `Power On By PCI-E/PCI`, `ErP Ready` y `Power On By RTC`. Sus valores actuales quedan por comprobar presencialmente. [Manual de la placa, sección 2.6.8](https://dlcdnets.asus.com/pub/ASUS/mb/LGA1151/Z170-PRO-GAMING/E10719_Z170_PRO_GAMING_UM_V2_WEB.pdf)
+
+Cuando el PC se apaga, sólo queda encendida la Vodafone Station. Daniel confirmó la ficha Ethernet del PC y revisó el menú LAN. La función WoL no aparece en esas dos vistas. El router indica firmware `19.3B01-7.2.7` y revisión de hardware `3.2.5`. El modelo comercial, la capacidad de enviar el aviso desde la LAN y su posible activación desde fuera están sin confirmar. Daniel consulta a Vodafone. El siguiente paso presencial es comprobar la UEFI y, si hay un emisor, probar S5 con el botón físico accesible. LA-078, LA-079 y la preparación de LA-081 pueden avanzar con el PC encendido.
 
 **1. Identificar el PC, la placa y la tarjeta Ethernet.** En el PC de casa, abre Windows PowerShell 5.1 en cualquier carpeta. Copia un bloque cada vez y pulsa Intro. La conexión se llamaba `Ethernet` en LA-080. Si ha cambiado de nombre, usa el que figure en la tercera consulta.
 
@@ -139,8 +141,7 @@ de Luxy que contiene este tramo en el PC de casa. Para los Windows x64 se prepar
 Si es la primera vez que se abre Luxy en ese PC, configurar el nombre de máquina y el mismo origen HTTPS del gateway que usará el visor. Se puede usar el asistente de Luxy. Para un perfil de prueba nuevo el fichero `%APPDATA%\Luxy\config.json` admite `machineName` y `gatewayUrl` como únicas propiedades. Conservar el perfil si ya existe. En el portátil, extraer `Luxy-Visor.zip` a una carpeta y lanzar su `serve.mjs` como sigue.
 En la bandeja de Luxy elegir «Luxy Remote» y «Emparejar un aparato…».
 
-En el portátil controlador, abrir PowerShell 5.1 en la carpeta de distribución
-`apps\desktop\out\remote-web`. Con Node ya disponible ejecutar
+En el portátil controlador, abrir PowerShell 5.1 en la carpeta extraída de `Luxy-Visor.zip` que contiene `serve.mjs`. Si se usa la copia de desarrollo compilada, su carpeta es `apps\desktop\out\remote-web`. Con Node 20.19 o posterior ejecutar
 `$gateway = Read-Host 'Origen HTTPS del gateway de Luxy'`, después
 `node.exe .\serve.mjs $gateway`. Para un emparejamiento nuevo, abrir en Edge `http://localhost:47831`. Si ya se emparejó en `http://127.0.0.1:47831`, ese perfil conserva su clave en esa dirección.
 Comparar las palabras en los dos equipos. No enviar invitaciones ni tickets
@@ -207,14 +208,16 @@ Si falla, devolver el paso y el mensaje sin incluir la configuración privada.
 
 Estado: pendiente. Responsable: Daniel. Tarea: `F8-REMOTE-001`.
 
-En el editor SQL del **proyecto de pruebas**, empezar por esta consulta:
+D-110 y el registro de los trabajos y conversaciones identifican `luxy-studio-test` como el proyecto real. Desde su editor SQL, Daniel puede adelantar la consulta de catálogo del destino (paso 4) con el siguiente SELECT de sólo lectura. Para el ensayo de los pasos 1 a 3 hace falta identificar una base de pruebas independiente y repetir allí la consulta.
 
 ```sql
 select to_regclass('public.remote_devices') as dispositivos,
        to_regprocedure('public.luxy_confirm_remote_pair(text,uuid,text,text,boolean,text)') as confirmacion;
 ```
 
-1. Contrastar el resultado con las migraciones ya aplicadas. En una instalación
+Para este primer paso basta devolver «presente» o `NULL` en cada columna. Aunque ambos objetos aparezcan, falta comprobar los permisos. Si los resultados son distintos, revisar el historial antes de decidir qué migración falta. Dos `NULL` tampoco bastan para descartar un esquema parcial.
+
+1. En la base de pruebas identificada, contrastar el resultado con las migraciones ya aplicadas. En una instalación
    de Luxy que aún no tenga Remote, aplicar en orden `0004_luxy_remote.sql`,
    `0009_luxy_remote_pairing.sql` y `0010_luxy_remote_grants.sql`. Si 0004 o
    0009 ya están aplicadas completas, continuar por la pendiente. En un esquema

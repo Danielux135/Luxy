@@ -1,5 +1,11 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-25 — Codex — F8-REMOTE-001.4.2 y .5 — prueba atendida e inventario de LA-087
+
+- Registrados en `LOCAL-ACTIONS.md` los datos que Daniel comprobó en Windows y en las pantallas del router. El manual de la placa identifica los ajustes de encendido que faltan por verificar. La prueba de arranque requiere que Daniel esté en casa y disponga de un emisor. En LA-078 se distingue la consulta de catálogo del proyecto real `luxy-studio-test`, identificado en D-110, del ensayo en una base de pruebas independiente. Se aclaró en LA-081 dónde ejecutar el visor extraído del ZIP. D-119 sigue pendiente.
+- Los dos ZIP pasaron CRC y SHA-256. El visor distribuido arrancó desde la carpeta extraída y sirvió los cuatro recursos comprobados en loopback. Evidencia en `TEST-RESULTS.md`.
+- `npm.cmd run check` terminó con código 0. Pasaron 291 archivos y 6.384 pruebas. Se omitieron un archivo y 14 pruebas.
+
 ### 2026-11-25 — Codex — F8-REMOTE-001.5 — investigación previa a D-119
 
 - Se documentan el encendido previo del PC, las rutas IPv6 e IPv4, el anuncio de dirección y la elección de un repetidor propio disponible. La propuesta descarta el vídeo en el gateway gratuito por falta de autorización contractual confirmada. Fuentes y criterios de aceptación en `docs/CONTINUAR-LUXY-REMOTE.md`. El siguiente paso físico de Daniel está en LA-087. D-119 permanece pendiente de aprobación.
