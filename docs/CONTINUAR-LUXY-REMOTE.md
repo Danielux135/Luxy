@@ -213,7 +213,7 @@ Desde F8-REMOTE-001.2, `web` identifica al controlador de navegador y se
 conservan los pares `desktop` y `android`. El host ancla la clave cotejada
 en ambos órdenes de confirmación. El adaptador WebCrypto firma sin extraer la
 clave. La migración aditiva 0009 serializa las dos confirmaciones en la base
-de datos. La 0010 declara los permisos de los objetos Remote. En el ensayo pasaron los 37 controles y la confirmación SQL con ambos órdenes como `service_role`. Con autorización expresa de Daniel, el paso 4 aplicó 0004, 0009 y 0010 en una transacción en producción. Se verificaron los 37 controles antes de confirmar y en una segunda llamada posterior. El historial registra las tres migraciones bajo `luxy_remote_0004_0009_0010`, versión `20261125122433`. Tras la comprobación del gateway en LA-079, la sesión física atendida de LA-081 verifica vista, control y corte entre los dos Windows.
+de datos. La 0010 declara los permisos de los objetos Remote. En el ensayo pasaron los 37 controles y la confirmación SQL con ambos órdenes como `service_role`. Con autorización expresa de Daniel, el paso 4 aplicó 0004, 0009 y 0010 en una transacción en producción. Se verificaron los 37 controles antes de confirmar y en una segunda llamada posterior. El historial registra las tres migraciones bajo `luxy_remote_0004_0009_0010`, versión `20261125122433`. LA-079 también está completada. Falta probar vista, control y corte en la sesión física de LA-081, con los dos Windows en la misma red.
 
 ## 4. Fallos ya encontrados y corregidos — NO reintroducir
 
@@ -294,7 +294,7 @@ El adaptador de señalización privada de Luxy vive en `gateway-signaling.ts`.
 El host abre el buzón desde «Luxy Remote» en la bandeja. Elige un par, su
 permiso máximo y, por separado, aprueba o rechaza cada sesión entrante.
 El SDP sigue firmado contra la clave anclada del otro equipo. La migración
-0009 y los permisos de 0010 se verificaron en producción en LA-078. LA-079 está en curso con autorización de Daniel. Se añadieron los dos bindings y sus tags SQLite a la configuración local. Wrangler empaquetó las dos clases y la exportación por defecto. La confirmación del plan Workers Free, la publicación y la comprobación posterior siguen pendientes. El detalle
+0009 y los permisos de 0010 se verificaron en producción en LA-078. LA-079 se completó el 25/11/2026 en Workers Free. La versión `0c463644-9986-4a0d-a337-dea60b40d313` recibió el 100 % del tráfico. `/health` devolvió 200, confirmó la configuración y los dos bindings. Las rutas de ticket, buzón y solicitudes devolvieron 400 (`malformed`) a los POST sin firma. LA-079 conserva los datos del despliegue. El detalle
 de 4c/4d que sigue describe la base anterior al tramo común.
 
 ### Fase 4 — Base del host de Windows en el momento de la integración de 4d
@@ -316,7 +316,7 @@ de 4c/4d que sigue describe la base anterior al tramo común.
 
 - [x] **Orquestador implementado y probado sin Electron.** Ver el estado de la
       Fase 4d más abajo.
-- [x] En .3 se conecta el adaptador WebSocket de Luxy a la ranura `SessionHost`. Queda la prueba tras desplegar el gateway (LA-079).
+- [x] En .3 se conecta el adaptador WebSocket de Luxy a la ranura `SessionHost`. El gateway está desplegado y comprobado en LA-079. La aceptación con dos Windows sigue pendiente en LA-081.
 
 #### Verificado empíricamente en este equipo (Electron 43, Windows 11)
 Sonda ejecutada dentro de Electron, no deducido:
@@ -374,7 +374,7 @@ El valor del tope queda por decidir y probar.
 
 Visor local: `npm.cmd run desktop:build` genera la distribución en
 `apps/desktop/out/remote-web`. Las instrucciones de puesta en marcha están
-en `apps/desktop/remote-web/LEEME.txt` y los pasos físicos en LA-081.
+en `apps/desktop/remote-web/LEEME.txt` y los pasos físicos en LA-081. El 25/11 se cotejaron las huellas SHA-256 de los ZIP locales del host y del visor con `SHA256.txt`. El siguiente ensayo usa ambos en la misma red.
 Dos ensayos con el renderer de captura real y el visor mostraron cuatro y tres
 fotogramas de dos pantallas sintéticas, cambiaron de monitor y despacharon clic y liberación
 al backend de prueba. El WebRTC eligió loopback. El puente de captura y el
@@ -416,7 +416,7 @@ En LA-085 Daniel probó por separado Windows Hello en su portátil con Windows 1
 
 Para administrar otra sesión en Luxy queda este recorrido:
 
-1. La bandeja del host ya emite un reto firmado para un par confirmado y el visor requiere una credencial de WebAuthn y una firma de su propia identidad. Daniel confirma de nuevo en la bandeja para guardar la credencial pública cifrada. Puede consultarla y retirarla allí. La ceremonia caduca a los dos minutos y sólo admite un canje. Tras LA-078, LA-079 y el emparejamiento de LA-081, falta comprobar el alta y la retirada de la credencial operativa en LA-086.
+1. La bandeja del host ya emite un reto firmado para un par confirmado y el visor requiere una credencial de WebAuthn y una firma de su propia identidad. Daniel confirma de nuevo en la bandeja para guardar la credencial pública cifrada. Puede consultarla y retirarla allí. La ceremonia caduca a los dos minutos y sólo admite un canje. Con LA-078 y LA-079 completadas, falta emparejar los equipos en LA-081 y comprobar el alta y la retirada de la credencial operativa en LA-086.
    El alta también dispone de un buzón por par en el gateway. En la bandeja se puede publicar el reto y en el visor recogerlo con un clic. La clave efímera de la oferta está firmada por el host. El visor cifra su respuesta y conserva el mismo sobre si necesita reintentar. El host la recoge, la descifra y pide confirmación. Un 200 al publicar sólo acredita recepción por el buzón. Una oferta caducada deja de estar disponible aunque se retrase la alarma de limpieza.
 2. `npm.cmd run test:remote-admin` reproduce el canje, el efecto y el recibo sobre el host atendido con equipos de prueba en proceso. El canje operativo desde otro equipo sigue pendiente. Para probarlo con el controlador de Daniel falta registrar su credencial en LA-086. El host emite un reto temporal de un solo uso ligado al PC, al administrador,
    al aparato afectado, a la operación y, para un corte, a la sesión concreta.

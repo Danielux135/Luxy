@@ -1,5 +1,12 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-25 — Codex — LA-079 completada en producción
+
+- Daniel confirmó el plan Workers Free y autorizó el despliegue. Había dos cuentas con un Worker llamado `luxy-gateway`. Se identificó la de producción mediante el subdominio `danielux135` y la versión activa de Studio antes de publicar.
+- `wrangler deploy --keep-vars` publicó la versión `0c463644-9986-4a0d-a337-dea60b40d313`. Cloudflare le asignó el 100 % del tráfico. El comprobador público confirmó la salud, ambos bindings de Remote y el rechazo de los tres POST sin firma. `TEST-RESULTS.md` recoge las respuestas.
+- Se actualizaron `LOCAL-ACTIONS.md`, `CURRENT-TASK.md`, `PROJECT-STATE.md`, `MASTER-PLAN.md` y `docs/CONTINUAR-LUXY-REMOTE.md`. El siguiente paso es LA-081 con el portátil y el PC de casa encendido en la misma red. El emparejamiento, la imagen, el control y el corte quedan por probar entre ambos equipos. D-119 sigue pendiente de Daniel.
+- El comando `npm.cmd run check` terminó con código 0. Pasaron 291 archivos y 6.384 pruebas. Se omitieron un archivo y 14 pruebas.
+
 ### 2026-11-25 — Codex — LA-079 en curso, empaquetado del gateway
 
 - Daniel autorizó el despliegue. Se incorporaron al TOML privado los dos bindings y los dos tags SQLite del ejemplo. La comparación confirmó que se conservó la configuración previa.

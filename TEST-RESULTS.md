@@ -1,5 +1,15 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-25 — LA-079 — gateway publicado y verificado en producción
+
+Daniel confirmó que la cuenta de producción usa Workers Free. La API de Cloudflare confirmó el subdominio `danielux135`, el servicio `luxy-gateway` y la versión anterior `bc69f4e0-c988-4c3c-a176-38d242729f37`. Con Wrangler 4.114.0, `wrangler deploy --keep-vars` publicó los dos Durable Objects y mantuvo el cron `*/1 * * * *`. Una consulta posterior al historial de despliegues confirmó que la versión `0c463644-9986-4a0d-a337-dea60b40d313` recibía el 100 % del tráfico.
+
+`node scripts/check-remote-gateway.mjs https://luxy-gateway.danielux135.workers.dev` terminó con código 0. `GET /health` devolvió HTTP 200 con `service=luxy-gateway`, `status=ok`, `configured=true`, `remote.signaling=true` y `remote.enrollment=true`. Los tres POST con `{}` sin firma a `/api/remote/signaling/ticket`, `/api/remote/enrollment/mailbox` y `/api/remote/admin/requests` devolvieron HTTP 400 con `error.code=malformed`.
+
+Las huellas SHA-256 del host Windows x64 y del visor coincidieron con `SHA256.txt` en el portátil. La comprobación de una sesión con un par real corresponde a LA-081.
+
+El comando `npm.cmd run check` terminó con código 0. Pasaron 291 archivos y 6.384 pruebas. Se omitieron un archivo y 14 pruebas.
+
 ### 2026-11-25 — LA-079 — preparación local del despliegue autorizado
 
 Daniel autorizó el despliegue. La comparación del TOML privado antes y después confirmó que sólo se añadieron los dos bindings de Durable Objects y sus dos tags de migración SQLite. Con Wrangler 4.114.0, `wrangler deploy --dry-run --keep-vars` terminó correctamente. El paquete ocupó 649,32 KiB (152,65 KiB gzip) y exportó `RemoteSignalRoom`, `RemoteEnrollmentMailbox` y `default`.

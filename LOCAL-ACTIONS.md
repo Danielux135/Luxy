@@ -29,7 +29,7 @@
 
 **Inventario remoto realizado. Prueba física pendiente.** La placa es una ASUS Z170 PRO GAMING y la tarjeta Ethernet activa, una Intel I219-V. Windows la incluye en `wake_programmable` y `wake_armed`. El controlador muestra PME habilitado y activación por paquete mágico deshabilitada. En el manual de la placa figuran `Power On By PCI-E/PCI`, `ErP Ready` y `Power On By RTC`. Sus valores actuales quedan por comprobar presencialmente. [Manual de la placa, sección 2.6.8](https://dlcdnets.asus.com/pub/ASUS/mb/LGA1151/Z170-PRO-GAMING/E10719_Z170_PRO_GAMING_UM_V2_WEB.pdf)
 
-Cuando el PC se apaga, sólo queda encendida la Vodafone Station. Daniel confirmó la ficha Ethernet del PC y revisó el menú LAN. La función WoL no aparece en esas dos vistas. El router indica firmware `19.3B01-7.2.7` y revisión de hardware `3.2.5`. El modelo comercial, la capacidad de enviar el aviso desde la LAN y su posible activación desde fuera están sin confirmar. Daniel consulta a Vodafone. El siguiente paso presencial es comprobar la UEFI y, si hay un emisor, probar S5 con el botón físico accesible. LA-078, LA-079 y la preparación de LA-081 pueden avanzar con el PC encendido.
+Cuando el PC se apaga, sólo queda encendida la Vodafone Station. Daniel confirmó la ficha Ethernet del PC y revisó el menú LAN. La función WoL no aparece en esas dos vistas. El router indica firmware `19.3B01-7.2.7` y revisión de hardware `3.2.5`. El modelo comercial, la capacidad de enviar el aviso desde la LAN y su posible activación desde fuera están sin confirmar. Daniel consulta a Vodafone. El siguiente paso presencial es comprobar la UEFI y, si hay un emisor, probar S5 con el botón físico accesible. LA-078 y LA-079 están completadas. La prueba atendida de LA-081 puede hacerse con el PC encendido.
 
 **1. Identificar el PC, la placa y la tarjeta Ethernet.** En el PC de casa, abre Windows PowerShell 5.1 en cualquier carpeta. Copia un bloque cada vez y pulsa Intro. La conexión se llamaba `Ethernet` en LA-080. Si ha cambiado de nombre, usa el que figure en la tercera consulta.
 
@@ -125,7 +125,7 @@ Diseño aprobado en D-118. El ensayo local de las órdenes se reproduce con `npm
 
 Estado: pendiente. Responsable: Daniel. Tarea: `F8-REMOTE-001`.
 
-Con LA-078 completada, tras verificar el gateway en LA-079, usar Chrome en el Android y en el portátil con ambos equipos en la misma red que el host. Seguir «Prueba con Chrome de Android por USB» en `apps/desktop/remote-web/LEEME.txt`. El reenvío USB sirve la página del controlador; el Android debe alcanzar por su propia red el gateway y el host. Emparejar ese navegador como aparato nuevo y comparar las palabras.
+Con el esquema y el gateway comprobados en LA-078 y LA-079, usar Chrome en el Android y en el portátil con ambos equipos en la misma red que el host. Seguir «Prueba con Chrome de Android por USB» en `apps/desktop/remote-web/LEEME.txt`. El reenvío USB sirve la página del controlador; el Android debe alcanzar por su propia red el gateway y el host. Emparejar ese navegador como aparato nuevo y comparar las palabras.
 
 Probar primero sólo vista y luego control concedido por el host. En «Texto para el host» escribir `pingüino €` con el teclado virtual. Comprobar que sólo llega una copia al documento de prueba después de pulsar Enviar. Anotar modelo, versión del sistema y de Chrome, primer fotograma, control y resultado del texto. Al terminar, cerrar el visor y devolver la depuración USB a su estado anterior.
 
@@ -135,8 +135,7 @@ La guía cubre la instalación de prueba para Chrome en Android. La validación 
 
 Estado: pendiente. Responsable: Daniel. Tarea: `F8-REMOTE-001`.
 
-Para el tramo atendido, verificar el gateway en LA-079. LA-078 está completa. Usar la versión
-de Luxy que contiene este tramo en el PC de casa. Para los Windows x64 se preparan en el portátil `apps/desktop/release/Luxy-Remote-LA081-20261124/Luxy-Host-Windows-x64.zip`, `Luxy-Visor.zip` y `SHA256.txt`. Copiar el ZIP del host y el listado de huellas al PC de casa por un medio propio. Allí, desde la carpeta que los contiene, ejecutar `certutil.exe -hashfile .\Luxy-Host-Windows-x64.zip SHA256`, cotejarlo con la huella del portátil, extraer **todo** el ZIP a una carpeta nueva y abrir `Luxy.exe`. Es la aplicación x64 atendida. Se puede usar con la configuración existente del usuario. La copia de desarrollo sigue disponible mediante `npm.cmd run desktop:build` y `npm.cmd run desktop:dev`.
+LA-078 y LA-079 están completadas. El siguiente paso es probar la sesión atendida con el host del PC de casa y el visor del portátil en la misma red. Los dos ZIP están en `apps/desktop/release/Luxy-Remote-LA081-20261124/`. El 25/11/2026 se cotejaron las huellas SHA-256 de `Luxy-Host-Windows-x64.zip` y `Luxy-Visor.zip` en el portátil con `SHA256.txt`. Ambas coincidieron. Copiar el ZIP del host y el listado de huellas al PC de casa por un medio propio. Allí, desde la carpeta que los contiene, ejecutar `certutil.exe -hashfile .\Luxy-Host-Windows-x64.zip SHA256`, cotejarlo con la huella del portátil, extraer **todo** el ZIP a una carpeta nueva y abrir `Luxy.exe`. Es la aplicación x64 atendida. Se puede usar con la configuración existente del usuario. La copia de desarrollo sigue disponible mediante `npm.cmd run desktop:build` y `npm.cmd run desktop:dev`.
 
 Si es la primera vez que se abre Luxy en ese PC, configurar el nombre de máquina y el mismo origen HTTPS del gateway que usará el visor. Se puede usar el asistente de Luxy. Para un perfil de prueba nuevo el fichero `%APPDATA%\Luxy\config.json` admite `machineName` y `gatewayUrl` como únicas propiedades. Conservar el perfil si ya existe. En el portátil, extraer `Luxy-Visor.zip` a una carpeta y lanzar su `serve.mjs` como sigue.
 En la bandeja de Luxy elegir «Luxy Remote» y «Emparejar un aparato…».
@@ -184,23 +183,24 @@ pública aparente aún requiere una prueba desde fuera para acreditar el puerto.
 
 ## LA-079 — desplegar y comprobar la señalización
 
-Estado: **en curso**. Daniel autorizó el despliegue el 25/11/2026. Tarea: `F8-REMOTE-001`.
+**Completada el 25/11/2026.** Daniel autorizó el despliegue y confirmó el plan Workers Free. Tarea `F8-REMOTE-001`.
 
-El 25/11, desde el portátil, `GET /health` respondió HTTP 200 con `service=luxy-gateway`, `status=ok` y `configured=true`. La respuesta omitió `remote.signaling` y `remote.enrollment`. El comprobador terminó con código 1 antes de probar las tres rutas. Una versión anterior del endpoint también podría omitir esos campos. El estado de los bindings en Cloudflare sigue por verificar.
+Antes del despliegue, `GET /health` respondió HTTP 200 con `service=luxy-gateway`, `status=ok` y `configured=true`. La respuesta omitió `remote.signaling` y `remote.enrollment`. En esa primera comprobación, el script terminó con código 1 antes de probar las tres rutas.
 
 Se añadieron al `wrangler.toml` privado los dos bindings `REMOTE_SIGNAL_ROOMS` y `REMOTE_ENROLLMENT_MAILBOXES` y los tags SQLite `remote-signal-room-v1` y `remote-enrollment-mailbox-v1` del ejemplo. La comparación del TOML confirmó que eran las únicas adiciones. `wrangler deploy --dry-run --keep-vars` terminó correctamente y se comprobaron las exportaciones de las dos clases y del manejador por defecto.
 
-La sesión OAuth anterior había caducado y se inició una nueva autenticación. Queda por confirmar el plan efectivo Workers Free. Después, desde `apps\gateway`, publicar con `npx.cmd --no-install wrangler deploy --keep-vars` y anotar la versión. Para verificarla desde la misma carpeta, ejecutar en PowerShell 5.1 el siguiente comando.
+Tras renovar la autenticación, se corroboró por API el destino `luxy-gateway.danielux135.workers.dev`. La versión anterior era `bc69f4e0-c988-4c3c-a176-38d242729f37`. Wrangler 4.114.0 publicó con `--keep-vars` la versión `0c463644-9986-4a0d-a337-dea60b40d313`, que recibió el 100 % del tráfico. Se conservó el cron `*/1 * * * *`.
+
+Después del despliegue, `GET /health` devolvió HTTP 200 con `service=luxy-gateway`, `status=ok`, `configured=true`, `remote.signaling=true` y `remote.enrollment=true`. Los tres POST con cuerpo `{}` y sin firma a `/api/remote/signaling/ticket`, `/api/remote/enrollment/mailbox` y `/api/remote/admin/requests` devolvieron HTTP 400 con `error.code=malformed`.
+
+La comprobación puede repetirse en Windows PowerShell 5.1 desde `apps\gateway`.
 
 ```powershell
 $gatewayLuxy = (Read-Host 'Origen HTTPS de tu gateway Luxy').TrimEnd('/')
 node.exe ..\..\scripts\check-remote-gateway.mjs $gatewayLuxy
 ```
 
-Devolver la versión desplegada y la línea de resultado con salud 200, configurado
-sí, dos bindings presentes y las tres rutas sin firma (ticket, buzón y solicitud) con 400 (`malformed`). La prueba distingue una ruta ausente
-y una configuración incompleta. La autorización positiva se comprueba en LA-081.
-Si falla, devolver el paso y el mensaje sin incluir la configuración privada.
+La autorización de un par real, la imagen y el control se comprueban físicamente en LA-081.
 
 ## LA-078 — comprobar y aplicar el esquema Remote
 
@@ -222,7 +222,7 @@ El 25/11, el catálogo inicial de ensayo devolvió cero coincidencias y el histo
 3. **Completado en ensayo.** `supabase/checks/remote_pairing_orders.sql` ejercitó la función con `service_role` y pares ficticios. Pasaron ambos órdenes, primero el host y primero el controlador. La transacción terminó con `rollback`. Había cero dispositivos y cero códigos tanto antes como después.
 4. **Completado en producción con autorización expresa de Daniel.** Se confirmó el destino `luxy-studio-test` en estado `ACTIVE_HEALTHY`, el historial vacío y la presencia de los roles, la función de UUID y la tabla de Studio. Con el catálogo Remote inicialmente vacío, se aplicaron 0004, 0009 y 0010 en una sola sentencia y transacción, con una comprobación previa de colisiones. Pasaron los 37 controles antes de confirmar. Una consulta independiente tras la confirmación volvió a dar 37/37. El historial registra `luxy_remote_0004_0009_0010`, versión `20261125122433`. Las pruebas con pares ficticios y con el permiso temporal para `anon` se limitaron al ensayo.
 
-Tras el cierre de LA-078, quedan la comprobación del gateway en LA-079 y la de LA-081, que verifica en una sesión atendida entre dos Windows los permisos de vista y control, los monitores y el corte.
+Con LA-078 y LA-079 completadas, queda la prueba de LA-081. En una sesión atendida entre los dos Windows se comprobarán los permisos de vista y control, los monitores y el corte.
 
 ## LA-077 — iniciar sesión en Claude Code desde Luxy (`CLI-SESION-001`)
 
