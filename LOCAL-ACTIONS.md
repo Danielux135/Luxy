@@ -184,18 +184,13 @@ pública aparente aún requiere una prueba desde fuera para acreditar el puerto.
 
 ## LA-079 — desplegar y comprobar la señalización
 
-Estado: pendiente. Responsable: Daniel. Tarea: `F8-REMOTE-001`.
+Estado: **en curso**. Daniel autorizó el despliegue el 25/11/2026. Tarea: `F8-REMOTE-001`.
 
 El 25/11, desde el portátil, `GET /health` respondió HTTP 200 con `service=luxy-gateway`, `status=ok` y `configured=true`. La respuesta omitió `remote.signaling` y `remote.enrollment`. El comprobador terminó con código 1 antes de probar las tres rutas. Una versión anterior del endpoint también podría omitir esos campos. El estado de los bindings en Cloudflare sigue por verificar.
 
-Por separado, la lectura del `wrangler.toml` local confirmó que en el nivel empleado por `wrangler deploy` faltan los bindings `REMOTE_SIGNAL_ROOMS` y `REMOTE_ENROLLMENT_MAILBOXES` y los tags de migración SQLite `remote-signal-room-v1` y `remote-enrollment-mailbox-v1`. Las cuatro entradas figuran en `wrangler.toml.example`. Ambas comprobaciones fueron de sólo lectura.
+Se añadieron al `wrangler.toml` privado los dos bindings `REMOTE_SIGNAL_ROOMS` y `REMOTE_ENROLLMENT_MAILBOXES` y los tags SQLite `remote-signal-room-v1` y `remote-enrollment-mailbox-v1` del ejemplo. La comparación del TOML confirmó que eran las únicas adiciones. `wrangler deploy --dry-run --keep-vars` terminó correctamente y se comprobaron las exportaciones de las dos clases y del manejador por defecto.
 
-LA-078 está completa. El siguiente paso es identificar la versión desplegada y cotejar la configuración de los dos bindings. En PowerShell 5.1 del equipo de administración abrir
-la carpeta `apps\gateway` del repositorio. Comparar `wrangler.toml` local con
-los bindings `REMOTE_SIGNAL_ROOMS` y `REMOTE_ENROLLMENT_MAILBOXES` y las dos migraciones de clase SQLite de
-`wrangler.toml.example`. Conservar los bindings y migraciones previos del
-proyecto. Confirmar en la cuenta que Workers sigue en Free. Si hace falta desplegar, Daniel decide si lo autoriza y ejecuta `npx.cmd --no-install wrangler deploy`. Anotar la versión que muestra.
-Desde la misma carpeta y PowerShell 5.1, ejecutar:
+La sesión OAuth anterior había caducado y se inició una nueva autenticación. Queda por confirmar el plan efectivo Workers Free. Después, desde `apps\gateway`, publicar con `npx.cmd --no-install wrangler deploy --keep-vars` y anotar la versión. Para verificarla desde la misma carpeta, ejecutar en PowerShell 5.1 el siguiente comando.
 
 ```powershell
 $gatewayLuxy = (Read-Host 'Origen HTTPS de tu gateway Luxy').TrimEnd('/')

@@ -294,7 +294,7 @@ El adaptador de señalización privada de Luxy vive en `gateway-signaling.ts`.
 El host abre el buzón desde «Luxy Remote» en la bandeja. Elige un par, su
 permiso máximo y, por separado, aprueba o rechaza cada sesión entrante.
 El SDP sigue firmado contra la clave anclada del otro equipo. La migración
-0009 y los permisos de 0010 se verificaron en producción en LA-078. El despliegue y la comprobación del gateway corresponden a LA-079. El detalle
+0009 y los permisos de 0010 se verificaron en producción en LA-078. LA-079 está en curso con autorización de Daniel. Se añadieron los dos bindings y sus tags SQLite a la configuración local. Wrangler empaquetó las dos clases y la exportación por defecto. La confirmación del plan Workers Free, la publicación y la comprobación posterior siguen pendientes. El detalle
 de 4c/4d que sigue describe la base anterior al tramo común.
 
 ### Fase 4 — Base del host de Windows en el momento de la integración de 4d

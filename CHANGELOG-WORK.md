@@ -1,5 +1,12 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-25 — Codex — LA-079 en curso, empaquetado del gateway
+
+- Daniel autorizó el despliegue. Se incorporaron al TOML privado los dos bindings y los dos tags SQLite del ejemplo. La comparación confirmó que se conservó la configuración previa.
+- El ensayo local de Wrangler 4.114.0 empaquetó las dos clases Remote y la exportación por defecto. La sesión OAuth caducó y los dos intentos de renovación agotaron la espera del consentimiento en el navegador. Pendientes de verificación el plan Workers Free, la versión publicada y sus respuestas. Los tamaños y las exportaciones figuran en `TEST-RESULTS.md`.
+
+- `npm.cmd run check` terminó con código 0. Pasaron 291 archivos y 6.384 pruebas. Se omitieron un archivo y 14 pruebas.
+
 ### 2026-11-25 — Codex — LA-078 completada en producción
 
 - Con autorización expresa de Daniel se aplicaron las migraciones 0004, 0009 y 0010 al destino de producción confirmado. La transacción comprobó las colisiones y los 37 controles antes de confirmar. Una segunda llamada verificó los 37 controles después de la confirmación.

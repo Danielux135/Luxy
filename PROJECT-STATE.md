@@ -5,7 +5,7 @@ controladores. El portátil controlador usa Windows 11 Home. Daniel completó LA
 El campo «Texto para el host» permite confirmar texto compuesto y la combinación AltGr en sesiones atendidas de control. Se probó el visor en Chromium con una sesión simulada. El teclado de Android queda para LA-082.
 La señalización propia y el visor atendido funcionan en el ensayo local con
 workerd, dos contextos Chromium, vídeo sintético, selección de monitor y entrada
-de prueba. LA-078 está completa en ensayo y en producción. En LA-079, `/health` respondió 200 sin los indicadores Remote. El comprobador se detuvo antes de probar las tres rutas. Quedan por verificar la versión del gateway y sus dos bindings. La aceptación entre los dos Windows sigue pendiente en LA-081. Véase F8-REMOTE-001 en CURRENT-TASK.md. El acceso por Internet y tras bloqueo o
+de prueba. LA-078 está completa en ensayo y en producción. En LA-079, `/health` respondió 200 sin los indicadores Remote. El comprobador se detuvo antes de probar las tres rutas. Daniel autorizó el despliegue. El empaquetado local pasó con ambos bindings, sus migraciones SQLite y las exportaciones previstas. Se inició la renovación de OAuth y siguen pendientes la confirmación del plan Free, la publicación y la comprobación del gateway. La aceptación entre los dos Windows sigue pendiente en LA-081. Véase F8-REMOTE-001 en CURRENT-TASK.md. El acceso por Internet y tras bloqueo o
 reinicio son objetivos de aceptación. Daniel aprobó D-118 para el acceso desatendido. La prueba física de bloqueo, reinicio y UAC queda en LA-083.
 El host atendido registra el ciclo de sesión y la revocación en el PC. La
 entrada se pausa ante un escritorio protegido o una consulta incierta. En el

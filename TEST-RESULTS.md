@@ -1,5 +1,13 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-25 — LA-079 — preparación local del despliegue autorizado
+
+Daniel autorizó el despliegue. La comparación del TOML privado antes y después confirmó que sólo se añadieron los dos bindings de Durable Objects y sus dos tags de migración SQLite. Con Wrangler 4.114.0, `wrangler deploy --dry-run --keep-vars` terminó correctamente. El paquete ocupó 649,32 KiB (152,65 KiB gzip) y exportó `RemoteSignalRoom`, `RemoteEnrollmentMailbox` y `default`.
+
+La sesión OAuth previa había caducado. Dos intentos de `wrangler login` abrieron el consentimiento de Cloudflare y agotaron la espera del código de autorización del navegador. Quedan pendientes la confirmación del plan Workers Free en la cuenta, la publicación y la verificación de la versión pública con el comprobador de LA-079.
+
+`npm.cmd run check` terminó con código 0. Pasaron 291 archivos y 6.384 pruebas. Se omitieron un archivo y 14 pruebas.
+
 ### 2026-11-25 — LA-078 — esquema y permisos verificados en producción
 
 Daniel autorizó expresamente la operación sobre `luxy-studio-test`. El destino estaba `ACTIVE_HEALTHY`. El inventario previo encontró cero relaciones y funciones de Remote, el historial de migraciones vacío y los requisitos presentes (roles, función de UUID y tabla de Studio).
