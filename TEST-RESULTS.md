@@ -1,5 +1,13 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-25 — LA-078 — catálogo del proyecto real
+
+Daniel ejecutó dos consultas de sólo lectura en `luxy-studio-test` (main, producción). La búsqueda de `public.remote_devices` y de la firma de confirmación devolvió `NULL` en ambas columnas. La búsqueda en `pg_class` de relaciones `remote_*` y en `pg_proc` de las tres funciones previstas devolvió «Success. No rows returned» en el esquema `public`. Los resultados corresponden al estado observable del catálogo. El historial de ejecución de migraciones, los permisos efectivos y el emparejamiento quedan fuera de esas consultas.
+
+Daniel creó el proyecto independiente `luxy-remote-ensayo`. El panel mostraba `Healthy` y «No migrations». Falta ejecutar las comprobaciones de LA-078 en esta base.
+
+`npm.cmd run check` terminó con código 0. Pasaron 291 archivos y 6.384 pruebas. Se omitieron un archivo y 14 pruebas.
+
 ### 2026-11-25 — F8-REMOTE-001.5 — inventario remoto de LA-087
 
 La consulta de la placa identificó la ASUS Z170 PRO GAMING. La Intel I219-V estaba activa y figuraba en `powercfg /devicequery wake_programmable` y `powercfg /devicequery wake_armed`. Tanto la consulta de energía de Windows como la propiedad avanzada indicaron paquete mágico deshabilitado. La ficha del equipo y el menú LAN del router no mostraron una orden de encendido. Siguen pendientes la confirmación de Vodafone y la prueba presencial desde S5.

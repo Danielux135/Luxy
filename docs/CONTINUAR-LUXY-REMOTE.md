@@ -203,7 +203,7 @@ escrito no valen lo mismo.
 
 ### `supabase/migrations/0004_luxy_remote.sql`
 
-**Preparada. Estado en el proyecto remoto sin comprobar (LA-078).** Tablas: `remote_devices`, `remote_pairing_codes`,
+**Preparada.** El 25/11, la consulta de LA-078 en `luxy-studio-test` devolvió cero relaciones y funciones de Remote en `public` con los nombres buscados. Daniel creó `luxy-remote-ensayo` para probar allí las migraciones y los permisos. La migración define las tablas `remote_devices`, `remote_pairing_codes`,
 `remote_sessions`, `remote_auth_nonces` (PK compuesta `(device_id, nonce)`),
 `remote_audit`. RLS habilitada en las cinco. La comprobación de permisos incluye tablas, secuencia y funciones. PostgreSQL concede EXECUTE a PUBLIC por defecto al crear funciones. 0010 lo retira en las dos funciones de mantenimiento y explicita los permisos del gateway. [Privilegios de PostgreSQL](https://www.postgresql.org/docs/current/ddl-priv.html) · [Permisos de la API de Supabase](https://supabase.com/docs/guides/api/securing-your-api)
 

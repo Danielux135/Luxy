@@ -208,14 +208,16 @@ Si falla, devolver el paso y el mensaje sin incluir la configuración privada.
 
 Estado: pendiente. Responsable: Daniel. Tarea: `F8-REMOTE-001`.
 
-D-110 y el registro de los trabajos y conversaciones identifican `luxy-studio-test` como el proyecto real. Desde su editor SQL, Daniel puede adelantar la consulta de catálogo del destino (paso 4) con el siguiente SELECT de sólo lectura. Para el ensayo de los pasos 1 a 3 hace falta identificar una base de pruebas independiente y repetir allí la consulta.
+D-110 y el registro de los trabajos y conversaciones identifican `luxy-studio-test` como el proyecto real. Daniel completó las dos consultas de catálogo en ese destino (paso 4) el 25/11. El SELECT siguiente devolvió `NULL` en ambas columnas. La segunda consulta buscó en `public` las relaciones que empiezan por `remote_` y las tres funciones `luxy_confirm_remote_pair`, `luxy_expire_pairing_codes` y `luxy_purge_auth_nonces`. El resultado fue «Success. No rows returned». Daniel creó el proyecto independiente `luxy-remote-ensayo` para los pasos 1 a 3. El siguiente paso es repetir allí la consulta.
 
 ```sql
 select to_regclass('public.remote_devices') as dispositivos,
        to_regprocedure('public.luxy_confirm_remote_pair(text,uuid,text,text,boolean,text)') as confirmacion;
 ```
 
-Para este primer paso basta devolver «presente» o `NULL` en cada columna. Aunque ambos objetos aparezcan, falta comprobar los permisos. Si los resultados son distintos, revisar el historial antes de decidir qué migración falta. Dos `NULL` tampoco bastan para descartar un esquema parcial.
+En la captura del proyecto de ensayo aparece la organización Free, estado `Healthy`, tamaño Nano y «No migrations». En el formulario, la Data API estaba marcada y la concesión automática de permisos y la activación automática de RLS estaban desmarcadas. El gateway usa la Data API. Las migraciones habilitan RLS en las cinco tablas y conceden expresamente los permisos necesarios.
+
+En la base de ensayo, para este primer paso basta devolver «presente» o `NULL` en cada columna. Aunque ambos objetos aparezcan, falta comprobar los permisos. Si los resultados son distintos, revisar el historial antes de decidir qué migración falta. Dos `NULL` tampoco bastan para descartar un esquema parcial.
 
 1. En la base de pruebas identificada, contrastar el resultado con las migraciones ya aplicadas. En una instalación
    de Luxy que aún no tenga Remote, aplicar en orden `0004_luxy_remote.sql`,

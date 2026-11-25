@@ -1,5 +1,10 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-25 — Codex — LA-078 — inventario previo a la prueba atendida
+
+- Daniel comprobó con dos SELECT que los objetos de Remote buscados en el esquema público del destino real están ausentes. Se actualizaron la guía Remote, LA-078 y los documentos de continuidad. Daniel creó `luxy-remote-ensayo`. Sigue la consulta de catálogo en esa base, después las migraciones de ensayo, los permisos y ambos órdenes de emparejamiento. Las migraciones corresponden a Daniel.
+- `npm.cmd run check` terminó con código 0. Pasaron 6.384 pruebas y se omitieron 14. Detalle en `TEST-RESULTS.md`.
+
 ### 2026-11-25 — Codex — F8-REMOTE-001.4.2 y .5 — prueba atendida e inventario de LA-087
 
 - Registrados en `LOCAL-ACTIONS.md` los datos que Daniel comprobó en Windows y en las pantallas del router. El manual de la placa identifica los ajustes de encendido que faltan por verificar. La prueba de arranque requiere que Daniel esté en casa y disponga de un emisor. En LA-078 se distingue la consulta de catálogo del proyecto real `luxy-studio-test`, identificado en D-110, del ensayo en una base de pruebas independiente. Se aclaró en LA-081 dónde ejecutar el visor extraído del ZIP. D-119 sigue pendiente.
