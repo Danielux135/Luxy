@@ -109,7 +109,7 @@ asistencia externa para preparar los equipos, cerrarla antes de medir Luxy.
 
 ## LA-080 — comprobar si el PC de casa puede alojar el repetidor
 
-Estado: en curso. El 25/11/2026 Daniel obtuvo `0` al contar en Ethernet las direcciones IPv6 globales en estado `Preferred` en el PC de casa. Daniel carece de acceso al panel del router. La categoría IPv4 WAN y la comparación con la IPv4 de salida quedan como no comprobadas. Para aclarar la IPv4, consultar a la operadora si la línea tiene IPv4 pública propia (también puede ser dinámica) o usa CGNAT. Queda pendiente la decisión D-119.
+Estado: completada por Daniel el 25/11/2026. En el panel del router, la IPv4 de Internet está en la categoría pública «otra». Los cuatro octetos coincidieron con la IPv4 de salida devuelta por el gateway de Luxy desde el PC de casa mediante `curl.exe -4`. Ethernet tenía `0` direcciones IPv6 globales en estado `Preferred`. La comparación acredita la situación observada en ese momento. La recepción de tráfico entrante desde una red externa y la estabilidad de la IPv4 con el tiempo quedan sin comprobar. D-119 está pendiente de la aprobación de Daniel.
 
 Para reproducir las comprobaciones, usar la red habitual de casa, sin VPN. No abrir puertos ni tocar el firewall.
 

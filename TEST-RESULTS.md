@@ -1,5 +1,11 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-25 — LA-080 — comparación de la IPv4 en el PC de casa
+
+El panel del router mostró una IPv4 de Internet en la categoría pública «otra». Daniel consultó desde el PC de casa la ruta `/cdn-cgi/trace` del gateway de Luxy con `curl.exe -4`. Los cuatro octetos del resultado coincidieron con los del panel. Ethernet había devuelto cero direcciones IPv6 globales en estado `Preferred`. LA-080 queda completada. La estabilidad de la dirección y el funcionamiento de una sesión entrante desde otra red siguen sin comprobar.
+
+El repositorio pasó `npm.cmd run check` con código 0. Pasaron lint, tipos y compilación. Vitest aprobó 6.384 pruebas en 291 archivos y omitió 14 en un archivo.
+
 ### 2026-11-25 — LA-080 — IPv6 en el PC de casa
 
 Daniel ejecutó la consulta de PowerShell del paso 4 de LA-080 en el PC de casa. El primer intento falló porque PowerShell no reconoció una expresión del filtro y su recuento se descartó. La repetición con el filtro por propiedades terminó sin error y devolvió `0` direcciones IPv6 de `2000::/3` en estado `Preferred` en Ethernet. Siguen sin comprobarse la IPv4 WAN del router y su coincidencia con la IPv4 de salida.

@@ -12,7 +12,7 @@ Ver la pantalla, cambiar de monitor y manejar teclado, ratón y Luxy debe funcio
 también por Internet y sin nadie delante, incluso tras bloqueo o reinicio.
 Tras el tramo común (.1–.4), Daniel aprobó en D-118 el diseño del acceso
 desatendido. El servicio, la aceptación en pantalla bloqueada y el arranque
-antes de iniciar sesión siguen pendientes. Para decidir D-119, Daniel necesita los datos de red de LA-080.
+antes de iniciar sesión siguen pendientes. Daniel completó LA-080 y LA-084. La elección del repetidor en D-119 requiere su aprobación.
 Controlar un Android queda para después.
 
 Coste cero, sin tarjeta, VPS ni tiendas de pago. Migraciones, instalaciones,
@@ -82,7 +82,7 @@ que releerlas:
   host atendido sólo funciona en el escritorio ordinario. Falta la prueba del
   servicio antes del inicio de sesión y la del aviso y el corte en la consola.
 - **Internet:** la proporción de conexiones directas o retransmitidas del PC de
-  casa está sin medir. LA-080 comprueba primero su conectividad.
+  casa está sin medir. Daniel completó LA-080. La IPv4 del campo Internet/WAN del router era pública (categoría «otra») y sus cuatro octetos coincidieron con la salida que mostró el gateway propio al consultarlo con `curl -4` desde el PC de casa. Ethernet tenía cero direcciones IPv6 globales en estado `Preferred`. Queda por probar una conexión entrante desde otra red.
 - Librerías: `react-native-webrtc` oficial está anclado a libwebrtc M124
   (jun-2024). Usar **`@stream-io/react-native-webrtc`** (M145, MIT) y aislar
   WebRTC tras interfaz propia.
@@ -471,4 +471,4 @@ pruebas y tener pruebas que sirven.
 
 Leer el bloque F8-REMOTE-001 de CURRENT-TASK.md, el último resultado real de
 TEST-RESULTS.md y la entrada del subpaso en CHANGELOG-WORK.md. Contrastar con
-la rama activa. D-118 está aprobada. Con el inventario de LA-084 entregado, D-119 sigue pendiente de LA-080 y de la decisión de Daniel.
+la rama activa. D-118 está aprobada. Con los resultados de red de LA-080 y el inventario de LA-084 entregados, D-119 está pendiente de aprobación por Daniel.
