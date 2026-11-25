@@ -109,7 +109,9 @@ asistencia externa para preparar los equipos, cerrarla antes de medir Luxy.
 
 ## LA-080 — comprobar si el PC de casa puede alojar el repetidor
 
-Estado: en curso. Daniel localizó la puerta de enlace del PC de casa por Ethernet. Faltan la categoría IPv4 WAN del router, su comparación con la IPv4 de salida y la comprobación de IPv6 global. Usar la red habitual de casa, sin VPN. No abrir puertos ni tocar el firewall.
+Estado: en curso. El 25/11/2026 Daniel obtuvo `0` al contar en Ethernet las direcciones IPv6 globales en estado `Preferred` en el PC de casa. Daniel carece de acceso al panel del router. La categoría IPv4 WAN y la comparación con la IPv4 de salida quedan como no comprobadas. Para aclarar la IPv4, consultar a la operadora si la línea tiene IPv4 pública propia (también puede ser dinámica) o usa CGNAT. Queda pendiente la decisión D-119.
+
+Para reproducir las comprobaciones, usar la red habitual de casa, sin VPN. No abrir puertos ni tocar el firewall.
 
 1. En Windows PowerShell 5.1, mostrar la puerta de enlace con
    `Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway } | Select-Object InterfaceAlias,IPv4DefaultGateway`.
@@ -124,8 +126,8 @@ Estado: en curso. Daniel localizó la puerta de enlace del PC de casa por Ethern
    Si sigue sin haber IPv4, indicar «sin comparación IPv4». Si da IPv4,
    comparar localmente con la WAN. Una WAN privada o compartida apunta a NAT
    aguas arriba; un segundo router doméstico también puede explicarlo.
-4. Para IPv6 usar
-   `Get-NetIPAddress -AddressFamily IPv6 | Where-Object { $_.AddressState -eq 'Preferred' -and $_.IPAddress -match '^[23]' } | Measure-Object | Select-Object Count`.
+4. En la conexión Ethernet del PC de casa, el comando que devolvió el recuento sin errores fue
+   `@(Get-NetIPAddress -InterfaceAlias 'Ethernet' -ErrorAction Stop | Where-Object AddressFamily -eq IPv6 | Where-Object AddressState -eq Preferred | Where-Object IPAddress -match '^[23]').Count`.
 
 Devolver sólo categoría WAN, si las IPv4 coinciden y si hay IPv6 global.
 Nunca enviar IP completa, configuración del router ni credenciales. Una IPv4

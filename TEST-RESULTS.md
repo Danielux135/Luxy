@@ -1,5 +1,11 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-25 — LA-080 — IPv6 en el PC de casa
+
+Daniel ejecutó la consulta de PowerShell del paso 4 de LA-080 en el PC de casa. El primer intento falló porque PowerShell no reconoció una expresión del filtro y su recuento se descartó. La repetición con el filtro por propiedades terminó sin error y devolvió `0` direcciones IPv6 de `2000::/3` en estado `Preferred` en Ethernet. Siguen sin comprobarse la IPv4 WAN del router y su coincidencia con la IPv4 de salida.
+
+La comprobación del repositorio con `npm.cmd run check` terminó con código 0. Pasaron lint, tipos, compilación y 6.384 pruebas en 291 archivos. Se omitieron 14 pruebas en un archivo.
+
 ### 2026-11-24 — LA-084 — inventario del PC de casa
 
 Daniel ejecutó las consultas en el host de casa. `Win32_OperatingSystem` devolvió Windows 11 Pro, versión `10.0.22631`, compilación `22631`. `Win32_ComputerSystem.SystemType` devolvió `x64-based PC`. `powercfg /a` indicó que S1, S2, S3, el modo de espera S0 de bajo consumo, hibernación, suspensión híbrida e inicio rápido no estaban disponibles en la configuración probada. Quedan para LA-083 las pruebas operativas con bloqueo y reinicio.

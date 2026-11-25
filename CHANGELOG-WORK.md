@@ -1,5 +1,10 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-25 — Codex — F8-REMOTE-001.5 — IPv6 comprobada en LA-080
+
+- Daniel obtuvo `0` direcciones IPv6 globales en estado `Preferred` en Ethernet en el PC de casa. El comando reproducible y su resultado constan en `LOCAL-ACTIONS.md` y `TEST-RESULTS.md`. `CURRENT-TASK.md` deja pendiente para D-119 la consulta a la operadora sobre IPv4.
+- `npm.cmd run check` pasó con 6.384 pruebas aprobadas y 14 omitidas.
+
 ### 2026-11-24 — Codex — F8-REMOTE-001 — inventario de LA-084 completado
 
 - Daniel comprobó Windows 11 Pro x64, compilación 22631, y los estados de suspensión del PC de casa. Los resultados y comandos figuran en `LOCAL-ACTIONS.md` y `TEST-RESULTS.md`. Los documentos de continuidad identifican el paquete x64 para el host. D-119 sigue pendiente de los resultados de red en LA-080 y de la decisión de Daniel.
