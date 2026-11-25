@@ -1,5 +1,13 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-25 — Codex — LA-078 completada en producción
+
+- Con autorización expresa de Daniel se aplicaron las migraciones 0004, 0009 y 0010 al destino de producción confirmado. La transacción comprobó las colisiones y los 37 controles antes de confirmar. Una segunda llamada verificó los 37 controles después de la confirmación.
+- El historial contiene la entrada `luxy_remote_0004_0009_0010`, versión `20261125122433`. El inventario y la verificación de las cinco tablas con RLS, tres funciones y la secuencia constan en `TEST-RESULTS.md`.
+- En la comprobación previa de LA-079, `/health` respondió 200 y `configured=true`, pero omitió ambos indicadores Remote. El script terminó con código 1 antes de probar las tres rutas. La comprobación local de TOML encontró los dos bindings y los dos tags SQLite sólo en el ejemplo. Quedan por verificar la versión del endpoint y la configuración desplegada.
+- F8-REMOTE-001.4.2 sigue bloqueada hasta comprobar el gateway (LA-079) y la sesión atendida entre los dos Windows (LA-081). Daniel tiene pendiente D-119.
+- `npm.cmd run check` terminó con código 0. Pasaron 291 archivos y 6.384 pruebas. Se omitieron un archivo y 14 pruebas.
+
 ### 2026-11-25 — Codex — LA-078 — pasos 1 a 3 completados en ensayo
 
 - Con autorización de Daniel, Codex aplicó 0004, 0009 y 0010 en la base de ensayo. Quedaron registradas las tres migraciones. Pasaron los 37 controles de catálogo y permisos y ambos órdenes de confirmación como `service_role`.

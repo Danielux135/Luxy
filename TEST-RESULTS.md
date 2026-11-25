@@ -1,5 +1,21 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-25 — LA-078 — esquema y permisos verificados en producción
+
+Daniel autorizó expresamente la operación sobre `luxy-studio-test`. El destino estaba `ACTIVE_HEALTHY`. El inventario previo encontró cero relaciones y funciones de Remote, el historial de migraciones vacío y los requisitos presentes (roles, función de UUID y tabla de Studio).
+
+Las migraciones 0004, 0009 y 0010 se aplicaron en una única sentencia, dentro de una sola transacción. La sentencia comprobó posibles colisiones antes de crear los objetos y exigió que pasaran los 37 controles antes de confirmar. Una segunda llamada, posterior a la confirmación, devolvió 37/37. Se verificaron cinco tablas con RLS, tres funciones y la secuencia. El historial registró una entrada, `luxy_remote_0004_0009_0010`, versión `20261125122433`.
+
+Las pruebas con datos de emparejamiento y la retirada temporal de una protección se realizaron únicamente en la base de ensayo. LA-078 quedó completa. La verificación del gateway y la sesión atendida entre dos Windows corresponden a LA-079 y LA-081.
+
+`npm.cmd run check` terminó con código 0. Pasaron 291 archivos y 6.384 pruebas. Se omitieron un archivo y 14 pruebas.
+
+### 2026-11-25 — LA-079 — comprobación previa del gateway
+
+Desde el portátil, `GET /health` respondió HTTP 200 con `service=luxy-gateway`, `status=ok` y `configured=true`. La respuesta omitió los dos campos `remote.signaling` y `remote.enrollment`. `node scripts/check-remote-gateway.mjs` terminó con código 1 y mostró «Comprobación fallida. Falta el binding de señalización o del buzón de alta en el gateway.». El script se detuvo antes de consultar las rutas de ticket, buzón de alta y solicitud administrativa.
+
+La respuesta es compatible con un endpoint de una versión anterior. Para conocer el estado de los dos bindings hace falta comprobar en Cloudflare la versión y la configuración desplegadas. Un analizador TOML comprobó en modo de sólo lectura las cuatro entradas conocidas en el nivel que usa `wrangler deploy`. La configuración local carecía de `REMOTE_SIGNAL_ROOMS`, `REMOTE_ENROLLMENT_MAILBOXES`, `remote-signal-room-v1` y `remote-enrollment-mailbox-v1`. Las cuatro estaban en la configuración de ejemplo. La configuración y el despliegue siguieron intactos. Cualquier despliegue queda sujeto a la autorización de Daniel.
+
 ### 2026-11-25 — LA-078 — migraciones, permisos y emparejamiento en la base de ensayo
 
 Daniel autorizó a Codex a ejecutar los pasos 1 a 3 en el proyecto independiente de ensayo. El catálogo inicial devolvió cero coincidencias y el historial estaba vacío. Antes de 0004 pasaba 1 de los 37 controles de `remote_permissions.sql`. Después de aplicar 0004 y 0009 pasaban 13. Con 0010 pasaron los 37. El historial recogió las tres migraciones.

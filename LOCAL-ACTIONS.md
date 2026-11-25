@@ -125,7 +125,7 @@ Diseño aprobado en D-118. El ensayo local de las órdenes se reproduce con `npm
 
 Estado: pendiente. Responsable: Daniel. Tarea: `F8-REMOTE-001`.
 
-Tras LA-078 y LA-079, usar Chrome en el Android y en el portátil con ambos equipos en la misma red que el host. Seguir «Prueba con Chrome de Android por USB» en `apps/desktop/remote-web/LEEME.txt`. El reenvío USB sirve la página del controlador; el Android debe alcanzar por su propia red el gateway y el host. Emparejar ese navegador como aparato nuevo y comparar las palabras.
+Con LA-078 completada, tras verificar el gateway en LA-079, usar Chrome en el Android y en el portátil con ambos equipos en la misma red que el host. Seguir «Prueba con Chrome de Android por USB» en `apps/desktop/remote-web/LEEME.txt`. El reenvío USB sirve la página del controlador; el Android debe alcanzar por su propia red el gateway y el host. Emparejar ese navegador como aparato nuevo y comparar las palabras.
 
 Probar primero sólo vista y luego control concedido por el host. En «Texto para el host» escribir `pingüino €` con el teclado virtual. Comprobar que sólo llega una copia al documento de prueba después de pulsar Enviar. Anotar modelo, versión del sistema y de Chrome, primer fotograma, control y resultado del texto. Al terminar, cerrar el visor y devolver la depuración USB a su estado anterior.
 
@@ -135,7 +135,7 @@ La guía cubre la instalación de prueba para Chrome en Android. La validación 
 
 Estado: pendiente. Responsable: Daniel. Tarea: `F8-REMOTE-001`.
 
-Para el tramo atendido, completar LA-078 y LA-079 primero. Usar la versión
+Para el tramo atendido, verificar el gateway en LA-079. LA-078 está completa. Usar la versión
 de Luxy que contiene este tramo en el PC de casa. Para los Windows x64 se preparan en el portátil `apps/desktop/release/Luxy-Remote-LA081-20261124/Luxy-Host-Windows-x64.zip`, `Luxy-Visor.zip` y `SHA256.txt`. Copiar el ZIP del host y el listado de huellas al PC de casa por un medio propio. Allí, desde la carpeta que los contiene, ejecutar `certutil.exe -hashfile .\Luxy-Host-Windows-x64.zip SHA256`, cotejarlo con la huella del portátil, extraer **todo** el ZIP a una carpeta nueva y abrir `Luxy.exe`. Es la aplicación x64 atendida. Se puede usar con la configuración existente del usuario. La copia de desarrollo sigue disponible mediante `npm.cmd run desktop:build` y `npm.cmd run desktop:dev`.
 
 Si es la primera vez que se abre Luxy en ese PC, configurar el nombre de máquina y el mismo origen HTTPS del gateway que usará el visor. Se puede usar el asistente de Luxy. Para un perfil de prueba nuevo el fichero `%APPDATA%\Luxy\config.json` admite `machineName` y `gatewayUrl` como únicas propiedades. Conservar el perfil si ya existe. En el portátil, extraer `Luxy-Visor.zip` a una carpeta y lanzar su `serve.mjs` como sigue.
@@ -186,12 +186,15 @@ pública aparente aún requiere una prueba desde fuera para acreditar el puerto.
 
 Estado: pendiente. Responsable: Daniel. Tarea: `F8-REMOTE-001`.
 
-Tras completar LA-078, en PowerShell 5.1 del equipo de administración abrir
+El 25/11, desde el portátil, `GET /health` respondió HTTP 200 con `service=luxy-gateway`, `status=ok` y `configured=true`. La respuesta omitió `remote.signaling` y `remote.enrollment`. El comprobador terminó con código 1 antes de probar las tres rutas. Una versión anterior del endpoint también podría omitir esos campos. El estado de los bindings en Cloudflare sigue por verificar.
+
+Por separado, la lectura del `wrangler.toml` local confirmó que en el nivel empleado por `wrangler deploy` faltan los bindings `REMOTE_SIGNAL_ROOMS` y `REMOTE_ENROLLMENT_MAILBOXES` y los tags de migración SQLite `remote-signal-room-v1` y `remote-enrollment-mailbox-v1`. Las cuatro entradas figuran en `wrangler.toml.example`. Ambas comprobaciones fueron de sólo lectura.
+
+LA-078 está completa. El siguiente paso es identificar la versión desplegada y cotejar la configuración de los dos bindings. En PowerShell 5.1 del equipo de administración abrir
 la carpeta `apps\gateway` del repositorio. Comparar `wrangler.toml` local con
 los bindings `REMOTE_SIGNAL_ROOMS` y `REMOTE_ENROLLMENT_MAILBOXES` y las dos migraciones de clase SQLite de
 `wrangler.toml.example`. Conservar los bindings y migraciones previos del
-proyecto. Confirmar en la cuenta que Workers sigue en Free. Sólo Daniel
-ejecuta `npx.cmd --no-install wrangler deploy`. Anotar la versión que muestra.
+proyecto. Confirmar en la cuenta que Workers sigue en Free. Si hace falta desplegar, Daniel decide si lo autoriza y ejecuta `npx.cmd --no-install wrangler deploy`. Anotar la versión que muestra.
 Desde la misma carpeta y PowerShell 5.1, ejecutar:
 
 ```powershell
@@ -206,7 +209,7 @@ Si falla, devolver el paso y el mensaje sin incluir la configuración privada.
 
 ## LA-078 — comprobar y aplicar el esquema Remote
 
-Estado: pasos 1 a 3 completos en ensayo el 25/11/2026. Paso 4 pendiente en producción. Responsable del paso 4: Daniel. Tarea: `F8-REMOTE-001`.
+Estado: **`done` — 25/11/2026.** Pasos 1 a 3 completados en ensayo y paso 4 completado en producción con autorización expresa de Daniel. Tarea: `F8-REMOTE-001`.
 
 D-110 y el registro de los trabajos y conversaciones identifican `luxy-studio-test` como el proyecto real. Daniel completó el inventario previo del paso 4 con dos consultas de sólo lectura en ese destino el 25/11. El SELECT siguiente devolvió `NULL` en ambas columnas. La segunda consulta buscó en `public` las relaciones que empiezan por `remote_` y las tres funciones `luxy_confirm_remote_pair`, `luxy_expire_pairing_codes` y `luxy_purge_auth_nonces`. El resultado fue «Success. No rows returned». Daniel creó el proyecto independiente `luxy-remote-ensayo` y autorizó a Codex a ejecutar allí los pasos 1 a 3.
 
@@ -222,9 +225,9 @@ El 25/11, el catálogo inicial de ensayo devolvió cero coincidencias y el histo
 1. **Completado en ensayo.** Se aplicaron `0004_luxy_remote.sql`, `0009_luxy_remote_pairing.sql` y `0010_luxy_remote_grants.sql`.
 2. **Completado en ensayo.** `supabase/checks/remote_permissions.sql` verificó las cinco tablas con RLS, los privilegios de los roles del cliente y del gateway, la secuencia y las tres funciones.
 3. **Completado en ensayo.** `supabase/checks/remote_pairing_orders.sql` ejercitó la función con `service_role` y pares ficticios. Pasaron ambos órdenes, primero el host y primero el controlador. La transacción terminó con `rollback`. Había cero dispositivos y cero códigos tanto antes como después.
-4. **Pendiente en producción, reservado a Daniel.** Contrastar el inventario previo con las migraciones aplicadas. Si el esquema es parcial, identificar qué falta antes de continuar. Aplicar en orden las migraciones Remote pendientes y ejecutar `supabase/checks/remote_permissions.sql` para verificar los 37 controles en ese destino. Las dos consultas previas sólo leyeron el catálogo. La prueba de confirmación con datos ficticios se completó en ensayo.
+4. **Completado en producción con autorización expresa de Daniel.** Se confirmó el destino `luxy-studio-test` en estado `ACTIVE_HEALTHY`, el historial vacío y la presencia de los roles, la función de UUID y la tabla de Studio. Con el catálogo Remote inicialmente vacío, se aplicaron 0004, 0009 y 0010 en una sola sentencia y transacción, con una comprobación previa de colisiones. Pasaron los 37 controles antes de confirmar. Una consulta independiente tras la confirmación volvió a dar 37/37. El historial registra `luxy_remote_0004_0009_0010`, versión `20261125122433`. Las pruebas con pares ficticios y con el permiso temporal para `anon` se limitaron al ensayo.
 
-Tras el paso 4, LA-079 comprueba el gateway y LA-081 verifica en una sesión atendida entre dos Windows los permisos de vista y control, los monitores y el corte.
+Tras el cierre de LA-078, quedan la comprobación del gateway en LA-079 y la de LA-081, que verifica en una sesión atendida entre dos Windows los permisos de vista y control, los monitores y el corte.
 
 ## LA-077 — iniciar sesión en Claude Code desde Luxy (`CLI-SESION-001`)
 
