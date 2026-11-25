@@ -1,5 +1,10 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-25 — Codex — F8-REMOTE-001.5 — investigación previa a D-119
+
+- Se documentan el encendido previo del PC, las rutas IPv6 e IPv4, el anuncio de dirección y la elección de un repetidor propio disponible. La propuesta descarta el vídeo en el gateway gratuito por falta de autorización contractual confirmada. Fuentes y criterios de aceptación en `docs/CONTINUAR-LUXY-REMOTE.md`. El siguiente paso físico de Daniel está en LA-087. D-119 permanece pendiente de aprobación.
+- `npm.cmd run check` pasó con 6.384 pruebas aprobadas y 14 omitidas. Se comprobó la sintaxis de los siete comandos del inventario con Windows PowerShell 5.1.
+
 ### 2026-11-25 — Codex — F8-REMOTE-001.5 — LA-080 completada
 
 - Daniel comprobó desde el PC de casa que la IPv4 pública del router coincide con la IPv4 de salida observada por el gateway propio. El resultado figura por categoría en `LOCAL-ACTIONS.md` y `TEST-RESULTS.md`. Con LA-084 y LA-080 entregadas, la ubicación y el transporte del repetidor se proponen a Daniel en D-119. La aprobación y la prueba de entrada desde otra red siguen pendientes.

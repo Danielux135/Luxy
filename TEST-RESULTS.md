@@ -1,5 +1,11 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-25 — F8-REMOTE-001.5 — alcance de la investigación de D-119
+
+Se contrastó el inventario de LA-080 y LA-084 con documentación de Microsoft, Vodafone, IETF, W3C y Cloudflare. El encendido físico desde S5, la aplicación del router, la selección real de un repetidor y las rutas con datos móviles siguen sin probarse. LA-087 recoge el inventario y el ensayo local y externo de encendido.
+
+Windows PowerShell 5.1 analizó los siete bloques de consulta de LA-087 sin errores de sintaxis. El repositorio pasó `npm.cmd run check` con código 0. Pasaron lint, tipos y compilación. Vitest aprobó 6.384 pruebas en 291 archivos y omitió 14 en un archivo.
+
 ### 2026-11-25 — LA-080 — comparación de la IPv4 en el PC de casa
 
 El panel del router mostró una IPv4 de Internet en la categoría pública «otra». Daniel consultó desde el PC de casa la ruta `/cdn-cgi/trace` del gateway de Luxy con `curl.exe -4`. Los cuatro octetos del resultado coincidieron con los del panel. Ethernet había devuelto cero direcciones IPv6 globales en estado `Preferred`. LA-080 queda completada. La estabilidad de la dirección y el funcionamiento de una sesión entrante desde otra red siguen sin comprobar.

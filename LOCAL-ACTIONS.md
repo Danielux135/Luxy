@@ -25,6 +25,54 @@
 > cabecera `## LA-NNN` aquí o `## D-NNN` en `DECISIONS.md`. Un número nuevo
 > sigue al mayor número ya asignado.
 
+## LA-087 — comprobar si el PC de casa puede encenderse por red desde apagado completo
+
+**Pendiente.** Daniel realiza esta prueba delante del PC de casa para `F8-REMOTE-001`. LA-084 ya comprobó que el inicio rápido y la hibernación están deshabilitados. Aquí se prueba el arranque desde el apagado completo (S5), con alimentación eléctrica y cable Ethernet conectados.
+
+**1. Identificar el PC, la placa y la tarjeta Ethernet.** En el PC de casa, abre Windows PowerShell 5.1 en cualquier carpeta. Copia un bloque cada vez y pulsa Intro. La conexión se llamaba `Ethernet` en LA-080. Si ha cambiado de nombre, usa el que figure en la tercera consulta.
+
+```powershell
+Get-CimInstance Win32_ComputerSystem | Select-Object Manufacturer, Model
+```
+
+```powershell
+Get-CimInstance Win32_BaseBoard | Select-Object Manufacturer, Product
+```
+
+```powershell
+Get-NetAdapter -Physical | Select-Object Name, InterfaceDescription, MediaType, Status
+```
+
+```powershell
+Get-NetAdapterPowerManagement -Name 'Ethernet' | Format-List WakeOnMagicPacket, WakeOnPattern
+```
+
+```powershell
+Get-NetAdapterAdvancedProperty -Name 'Ethernet' -AllProperties | Where-Object RegistryKeyword -match 'Wake|WoL|Magic|PME|S5|Shutdown' | Select-Object DisplayName, DisplayValue, RegistryKeyword
+```
+
+```powershell
+powercfg.exe /devicequery wake_programmable
+```
+
+```powershell
+powercfg.exe /devicequery wake_armed
+```
+
+Anota si aparece la tarjeta Ethernet en cada lista. La primera muestra los dispositivos configurables para reactivar desde suspensión y la segunda los configurados actualmente. Un campo vacío, una opción ausente o un error de permisos se registra como «sin dato». El encendido desde S5 depende también de la placa, el firmware y la alimentación de la tarjeta. [Consultas de energía de Windows](https://learn.microsoft.com/en-us/windows-hardware/design/device-experiences/powercfg-command-line-options) · [Estados de energía y Wake-on-LAN](https://learn.microsoft.com/en-us/windows/win32/power/system-power-states)
+
+**2. Consultar los ajustes existentes.** En Administrador de dispositivos → Adaptadores de red → tarjeta Ethernet → Propiedades, mira «Opciones avanzadas» y «Administración de energía». Anota los valores visibles para `Wake on Magic Packet` y `Shutdown Wake-On-LAN` o equivalentes. Si puedes consultar la BIOS/UEFI durante un reinicio atendido, busca en Energía/APM las opciones `Wake on LAN`, `Power On by PCI-E/PME` y `ErP/Deep Sleep` para S5. Para S5, el firmware debe permitir el despertar por la tarjeta y ésta debe conservar alimentación en espera. ErP o Deep Sleep pueden cortarla. Los nombres y el efecto dependen del modelo. Si no tienes otro equipo encendido en casa, anota también si aparece `Power On by RTC` o «Encendido programado», para valorar un arranque a una hora fija. Sal sin guardar cambios. [Propiedades de energía de la tarjeta](https://learn.microsoft.com/en-us/windows/win32/fwp/wmi/netadaptercimprov/msft-netadapterpowermanagementsettingdata)
+
+**3. Identificar quién puede enviar el aviso.** Lee el modelo exacto de Vodafone Station en la etiqueta y la versión de firmware en «Estado» o «Información del dispositivo» del panel local. Consulta en el panel y, si ya la usas, en la app oficial, si existe una acción explícita «Wake-on-LAN», «Despertar» o «Encender» para el PC. Apunta por separado si está disponible desde la LAN y si hay una vía autenticada ya habilitada desde fuera. Busca también un emisor que ya esté encendido en la misma LAN, por ejemplo otro PC o un NAS con una herramienta WoL existente, e indica si seguirá disponible cuando el PC de casa esté apagado. Si sólo aparece la gestión del Wi-Fi, anota «función WoL no localizada». Usa lo que ya tienes, sin compras, instalaciones ni servicios nuevos. Cualquier cambio en la BIOS, la tarjeta, el router, el cortafuegos o las redirecciones requiere una acción separada y aprobada. [Guías de routers Vodafone](https://ayudacliente.vodafone.es/particulares/internet-y-fijo/wifi-y-router/configuracion-de-routers/)
+
+**4. Hacer la prueba sólo con Daniel presente y el botón físico accesible.** Guarda el trabajo y prepara en el emisor autorizado la acción WoL para el PC correcto. Si no hay un emisor preparado, deja la prueba como «sin comprobar» y conserva el PC encendido. Si la herramienta necesita la MAC Ethernet, úsala únicamente en casa.
+
+1. En Windows elige Inicio → Encendido → **Apagar**. Deja la fuente conectada y encendida y conserva el cable Ethernet. Espera a que el PC termine de apagarse. Desde la LAN pulsa una vez la función WoL ya disponible en el router o en el otro emisor. Observa en el PC si arranca y llega a la pantalla de inicio de sesión de Windows.
+2. Si arranca, repite el apagado, espera al menos cinco minutos y repite el envío. Anota el tiempo de espera y el resultado de ambos intentos. Si no arranca, recupéralo con el botón físico.
+3. Si ya existe una vía autorizada de acceso desde fuera, repite desde apagado completo con el móvil en datos y la Wi-Fi desactivada. Usa la función remota autenticada del router/app o, por esa vía existente, el emisor de la LAN. Observa el arranque en la pantalla del PC. Si falta un emisor o esa vía, marca el ensayo correspondiente «sin comprobar». Un aviso de «enviado» sólo describe el envío.
+
+**Devolver** fabricante/modelo del PC o placa y de la tarjeta, estado de WoL y de las dos listas, modelo/firmware del router, función local/remota disponible y tipo de emisor. Para cada intento indica «arrancó hasta inicio de sesión», «no arrancó» o «sin comprobar», junto con el tiempo de espera. El acceso autenticado de Luxy al host tras el arranque corresponde a LA-083. Omite series, IP, MAC, nombres de red, credenciales y capturas del panel.
+
 ## LA-086 — confirmar y retirar una credencial de corte en los equipos de Daniel
 
 Estado: pendiente. Tarea `F8-REMOTE-001.6.2`. Responsable: Daniel. Usar el controlador emparejado desde `http://localhost:47831` y el host abierto. El comportamiento del autenticador del portátil quedó comprobado en LA-085. Para realizar el alta falta el emparejamiento con los equipos de LA-081. El PIN o la biometría sólo se introducen en el autenticador.
