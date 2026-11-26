@@ -100,6 +100,15 @@ vi.mock('./input-backend-koffi.js', () => ({ createKoffiInputBackend: mock.backe
 
 import { AttendedReceiver } from './attended-receiver.js';
 
+type TestMenuItem = { label?: string; click?: () => void; submenu?: TestMenuItem[] };
+
+function clickMenu(menu: TestMenuItem[], label: string, child?: number) {
+  const parent = menu.find((item) => item.label === label);
+  const item = child === undefined ? parent : parent?.submenu?.[child];
+  if (!item?.click) throw new Error('Falta la acción de menú: ' + label);
+  item.click();
+}
+
 function setup(
   end: () => Promise<void>,
   configured = true,
@@ -122,8 +131,9 @@ function setup(
     report,
     audit,
   );
-  receiver.showMenu();
-  return { receiver, menu: mock.menu.mock.lastCall![0], audit, slot, report };
+  const menu = receiver.menuItems() as TestMenuItem[];
+  expect(mock.menu).not.toHaveBeenCalled();
+  return { receiver, menu, audit, slot, report };
 }
 
 describe('cortes y consentimiento del receptor atendido', () => {
@@ -161,7 +171,7 @@ describe('cortes y consentimiento del receptor atendido', () => {
     });
     const resets = vi.spyOn(InputDispatcher.prototype, 'updateDisplays');
     try {
-      menu[1].submenu[0].click();
+      clickMenu(menu, 'Recibir solicitudes de', 0);
       await vi.waitFor(() => expect(mock.listen).toHaveBeenCalledOnce());
       const receive = mock.listen.mock.calls[0]![0];
       for (let i = 1; i <= 3; i++) {
@@ -218,7 +228,7 @@ describe('cortes y consentimiento del receptor atendido', () => {
     mock.backend.mockResolvedValue({ ok: true, backend: {} });
     mock.ask.mockResolvedValue({ response: 1 });
     mock.listen.mockResolvedValue({ close: vi.fn() });
-    menu[1].submenu[0].click();
+    clickMenu(menu, 'Recibir solicitudes de', 0);
     await vi.waitFor(() => expect(mock.listen).toHaveBeenCalledOnce());
     mock.listen.mock.calls[0]![0]({ kind: 'session.request', from: peerId, ts: Date.now(), sessionId,
       payload: { type: 'session.request', deviceId: peerId, requested: ['view'], mode: 'attended' } });
@@ -244,7 +254,7 @@ describe('cortes y consentimiento del receptor atendido', () => {
     mock.open.mockRejectedValueOnce(Error('fin de la primera sesión')).mockImplementationOnce(
       () => new Promise((_, reject) => { finishOpen = () => reject(Error('canal cerrado')); }),
     );
-    menu[1].submenu[0].click();
+    clickMenu(menu, 'Recibir solicitudes de', 0);
     await vi.waitFor(() => expect(mock.listen).toHaveBeenCalledOnce());
     const receive = mock.listen.mock.calls[0]![0];
     const open = (sessionId: string) => receive({
@@ -275,7 +285,7 @@ describe('cortes y consentimiento del receptor atendido', () => {
     const { menu, audit, slot } = setup(async () => {}, true, () => origin);
     let answer!: (result: { response: number }) => void;
     mock.ask.mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }));
-    menu[3].submenu[0].click();
+    clickMenu(menu, 'Revocar un aparato o reintentar', 0);
     const previous = peers[0]!;
     const initialHost = mock.hostId;
     try {
@@ -298,7 +308,7 @@ describe('cortes y consentimiento del receptor atendido', () => {
     const { menu } = setup(async () => {}, true, () => origin);
     let answer!: (result: { response: number }) => void;
     mock.ask.mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }));
-    menu[1].submenu[0].click();
+    clickMenu(menu, 'Recibir solicitudes de', 0);
     await vi.waitFor(() => expect(mock.ask).toHaveBeenCalled());
     origin = 'https://b.invalid';
     answer({ response: 2 });
@@ -318,8 +328,8 @@ describe('cortes y consentimiento del receptor atendido', () => {
       } })),
     ]);
     mock.ask.mockResolvedValue({ response: 1 });
-    menu.find((item: { label: string }) => item.label.startsWith('Historial')).click();
-    await vi.waitFor(() => expect(mock.menu).toHaveBeenCalledTimes(2));
+    clickMenu(menu, 'Historial local de Remote…');
+    await vi.waitFor(() => expect(mock.menu).toHaveBeenCalledOnce());
     const choices = mock.menu.mock.lastCall![0];
     expect(choices).toHaveLength(2);
     expect(mock.clipboard).not.toHaveBeenCalled();
@@ -328,9 +338,12 @@ describe('cortes y consentimiento del receptor atendido', () => {
     expect(mock.listen).not.toHaveBeenCalled();
   });
   it('el historial funciona sin cliente ni conexión', async () => {
-    const { menu, audit } = setup(async () => {}, false);
+    const { menu, audit, report } = setup(async () => {}, false);
+    expect(menu.map((item) => item.label)).toEqual(['Historial local de Remote…', 'Estado de Remote…']);
+    clickMenu(menu, 'Estado de Remote…');
+    expect(report).toHaveBeenCalledWith('Configura el gateway de Luxy antes de abrir Remote.');
     mock.ask.mockResolvedValue({ response: 0 });
-    menu.find((item: { label: string }) => item.label.startsWith('Historial')).click();
+    clickMenu(menu, 'Historial local de Remote…');
     await vi.waitFor(() => expect(mock.ask).toHaveBeenCalledTimes(1));
     expect(audit.read).toHaveBeenCalledOnce();
     expect(mock.listen).not.toHaveBeenCalled();
@@ -348,7 +361,7 @@ describe('cortes y consentimiento del receptor atendido', () => {
           throw Error('disco');
         });
       else mock.revokeGateway.mockRejectedValueOnce(Error('gateway'));
-      menu[3].submenu[0].click();
+      clickMenu(menu, 'Revocar un aparato o reintentar', 0);
       await vi.waitFor(() => expect(report).toHaveBeenCalledOnce());
       expect(slot.end).toHaveBeenCalledWith('device_revoked', 'device_revoked');
       expect(mock.revokeLocal).toHaveBeenCalledWith(peers[0]!.id);
@@ -360,12 +373,12 @@ describe('cortes y consentimiento del receptor atendido', () => {
         local: failure !== 'local',
         gateway: failure !== 'gateway',
       });
-      receiver.showMenu();
-      const refreshed = mock.menu.mock.lastCall![0];
-      expect(refreshed[1].submenu.map((x: { label: string }) => x.label)).not.toContain(
+      const refreshed = receiver.menuItems() as TestMenuItem[];
+      const receive = refreshed.find((item) => item.label === 'Recibir solicitudes de');
+      expect(receive!.submenu!.map((item) => item.label)).not.toContain(
         peers[0]!.name,
       );
-      refreshed[3].submenu[0].click();
+      clickMenu(refreshed, 'Revocar un aparato o reintentar', 0);
       await vi.waitFor(() =>
         expect(audit.record).toHaveBeenLastCalledWith({
           kind: 'revocation',
@@ -396,16 +409,16 @@ describe('cortes y consentimiento del receptor atendido', () => {
     mock.listen.mockResolvedValue({ close: vi.fn() });
     mock.revokeLocal.mockReturnValue(true);
     mock.revokeGateway.mockResolvedValue({ revoked: true });
-    menu[1].submenu[1].click();
+    clickMenu(menu, 'Recibir solicitudes de', 1);
     await vi.waitFor(() => expect(mock.ask).toHaveBeenCalledOnce());
     expect(slot.end).toHaveBeenCalledOnce();
     mock.ask.mockResolvedValue({ response: 1 });
-    menu[3].submenu[0].click();
+    clickMenu(menu, 'Revocar un aparato o reintentar', 0);
     await vi.waitFor(() => expect(audit.record).toHaveBeenCalledTimes(2));
     expect(slot.end).toHaveBeenCalledOnce();
     confirmListen({ response: 1 });
     await vi.waitFor(() => expect(mock.listen).toHaveBeenCalledOnce());
-    menu[3].submenu[1].click();
+    clickMenu(menu, 'Revocar un aparato o reintentar', 1);
     await vi.waitFor(() => expect(audit.record).toHaveBeenCalledTimes(4));
     expect(slot.end).toHaveBeenLastCalledWith('device_revoked', 'device_revoked');
   });
@@ -420,7 +433,7 @@ describe('cortes y consentimiento del receptor atendido', () => {
     mock.revokeLocal.mockReturnValue(true);
     let finish!: (v: unknown) => void;
     mock.revokeGateway.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
-    menu[3].submenu[0].click();
+    clickMenu(menu, 'Revocar un aparato o reintentar', 0);
     await vi.waitFor(() => expect(audit.record).toHaveBeenCalledWith({ kind: 'revocation_veto', deviceId: id, sessionId }));
     expect(slot.end).toHaveBeenCalledWith('device_revoked', 'device_revoked');
     expect(audit.record).toHaveBeenCalledOnce();
@@ -437,7 +450,7 @@ describe('cortes y consentimiento del receptor atendido', () => {
     mock.ask.mockResolvedValue({ response: 1 });
     mock.revokeLocal.mockReturnValue(true);
     mock.revokeGateway.mockResolvedValue({ revoked: true });
-    menu[3].submenu[0].click();
+    clickMenu(menu, 'Revocar un aparato o reintentar', 0);
     await vi.waitFor(() => expect(audit.record).toHaveBeenLastCalledWith({
       kind: 'revocation', deviceId: peers[0]!.id, sessionId: null, local: true, gateway: true,
     }));
@@ -452,8 +465,8 @@ describe('cortes y consentimiento del receptor atendido', () => {
     const { menu } = setup(() => blocker);
     mock.ask.mockResolvedValue({ response: 1 });
     mock.listen.mockResolvedValue({ close: vi.fn() });
-    menu[1].submenu[0].click();
-    menu[1].submenu[1].click();
+    clickMenu(menu, 'Recibir solicitudes de', 0);
+    clickMenu(menu, 'Recibir solicitudes de', 1);
     release();
     await vi.waitFor(() => expect(mock.listen).toHaveBeenCalled());
     expect(mock.ask).toHaveBeenCalledTimes(1);
@@ -476,7 +489,7 @@ describe('cortes y consentimiento del receptor atendido', () => {
           release = resolve;
         }),
     );
-    menu[0].click();
+    clickMenu(menu, 'Emparejar un aparato…');
     await vi.waitFor(() => expect(mock.poll).toHaveBeenCalled());
     await receiver.stop();
     expect(mock.cancel).toHaveBeenCalledTimes(1);
@@ -579,8 +592,7 @@ describe('comprobación voluntaria de aparatos desde la bandeja', () => {
     );
     origin = 'https://nuevo.invalid';
     await receiver.changedConfig();
-    receiver.showMenu();
-    const newMenu = mock.menu.mock.lastCall![0];
+    const newMenu = receiver.menuItems() as TestMenuItem[];
     let finish!: (v: unknown) => void;
     mock.listGateway.mockImplementationOnce(
       () =>

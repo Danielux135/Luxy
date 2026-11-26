@@ -35,7 +35,6 @@ import { RemoteIdentityStore, remoteIdentityPath } from '../remote-identity.js';
 import { SessionHostSlot, type CaptureHostPort } from './session-host.js';
 
 const electron = vi.hoisted(() => ({
-  build: vi.fn(),
   ask: vi.fn(),
   copy: vi.fn(),
   paste: vi.fn(),
@@ -47,7 +46,6 @@ const electron = vi.hoisted(() => ({
 }));
 vi.mock('electron', () => ({
   safeStorage: electron.safe,
-  Menu: { buildFromTemplate: electron.build },
   dialog: { showMessageBox: electron.ask },
   clipboard: { readText: electron.paste, writeText: electron.copy },
 }));
@@ -62,7 +60,6 @@ let wall: number, mono: number;
 
 beforeEach(() => {
   vi.clearAllMocks();
-  electron.build.mockReturnValue({ popup: vi.fn() });
   directory = mkdtempSync(join(tmpdir(), 'luxy-cut-credential-'));
   identity = new RemoteIdentityStore(remoteIdentityPath(directory, gateway), electron.safe);
   identity.load();
@@ -508,11 +505,8 @@ describe('alta real desde la bandeja con autenticador de prueba', () => {
       {} as CaptureHostPort,
       report,
     );
-    const menu = () => {
-      receiver.showMenu();
-      return pick(electron.build.mock.lastCall![0], 'Acreditación para cortes y revocaciones')
-        .submenu!;
-    };
+    const menu = () =>
+      pick(receiver.menuItems() as Menu[], 'Acreditación para cortes y revocaciones').submenu!;
     const before = readFileSync(remoteIdentityPath(directory, gateway));
     const fetch = vi.fn();
     vi.stubGlobal('fetch', fetch);

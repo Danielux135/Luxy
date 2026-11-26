@@ -1,5 +1,12 @@
 // icono de bandeja: es la forma normal de tener Luxy funcionando todo el dia.
-import { Menu, Tray, nativeImage, type NativeImage } from 'electron';
+import {
+  Menu,
+  Tray,
+  nativeImage,
+  type MenuItemConstructorOptions,
+  type NativeImage,
+  type Rectangle,
+} from 'electron';
 import type { AgentHostStatus } from '@luxy/shared';
 
 export interface TrayActions {
@@ -8,7 +15,7 @@ export interface TrayActions {
   onStop: () => void;
   onRestart: () => void;
   onOpenLogs: () => void;
-  onRemote: () => void;
+  remoteMenuItems: () => MenuItemConstructorOptions[];
   onQuit: () => void;
 }
 
@@ -61,6 +68,7 @@ function describeActiveJob(status: AgentHostStatus): string {
 
 export class LuxyTray {
   private tray: Tray | null = null;
+  private shownMenu: Menu | null = null;
   private status: AgentHostStatus = { runState: 'stopped', agent: null, lastError: null };
 
   constructor(private readonly actions: TrayActions) {}
@@ -69,48 +77,64 @@ export class LuxyTray {
     // se guarda en la instancia: si el recolector se lleva el Tray, el icono
     // desaparece de la bandeja sin mas explicacion
     this.tray = new Tray(buildTrayIcon(false));
-    this.tray.setToolTip('Luxy');
     this.tray.on('double-click', () => this.actions.onOpen());
-    this.render();
+    // En Windows Electron entrega también WM_CONTEXTMENU del teclado como right-click.
+    this.tray.on('right-click', (_event, bounds) => this.showMenu(bounds));
+    this.update(this.status);
   }
 
   update(status: AgentHostStatus): void {
     this.status = status;
-    this.render();
-  }
-
-  private render(): void {
     const tray = this.tray;
     if (tray === null) return;
 
+    const connected = status.runState === 'running' && status.agent?.gatewayConnected === true;
+    tray.setImage(buildTrayIcon(connected));
+    tray.setToolTip(`Luxy - ${describeStatus(status)}`);
+  }
+
+  private showMenu(bounds: Rectangle): void {
+    const tray = this.tray;
+    if (tray === null) return;
     const running = this.status.runState === 'running';
     const busy = this.status.runState === 'starting' || this.status.runState === 'stopping';
-    const connected = this.status.agent?.gatewayConnected ?? false;
-
-    tray.setImage(buildTrayIcon(running && connected));
-    tray.setToolTip(`Luxy - ${describeStatus(this.status)}`);
-
-    tray.setContextMenu(
-      Menu.buildFromTemplate([
-        { label: 'Abrir Luxy', click: () => this.actions.onOpen() },
-        { type: 'separator' },
-        { label: describeStatus(this.status), enabled: false },
-        { label: describeActiveJob(this.status), enabled: false },
-        { type: 'separator' },
-        { label: 'Iniciar agente', enabled: !running && !busy, click: () => this.actions.onStart() },
-        { label: 'Detener agente', enabled: running && !busy, click: () => this.actions.onStop() },
-        { label: 'Reiniciar agente', enabled: running && !busy, click: () => this.actions.onRestart() },
-        { type: 'separator' },
-        { label: 'Luxy Remote…', click: () => this.actions.onRemote() },
-        { label: 'Abrir carpeta de registros', click: () => this.actions.onOpenLogs() },
-        { type: 'separator' },
-        { label: 'Salir completamente', click: () => this.actions.onQuit() },
-      ]),
-    );
+    const menu = Menu.buildFromTemplate([
+      { label: 'Abrir Luxy', click: () => this.actions.onOpen() },
+      { type: 'separator' },
+      { label: describeStatus(this.status), enabled: false },
+      { label: describeActiveJob(this.status), enabled: false },
+      { type: 'separator' },
+      { label: 'Iniciar agente', enabled: !running && !busy, click: () => this.actions.onStart() },
+      { label: 'Detener agente', enabled: running && !busy, click: () => this.actions.onStop() },
+      {
+        label: 'Reiniciar agente',
+        enabled: running && !busy,
+        click: () => this.actions.onRestart(),
+      },
+      { type: 'separator' },
+      { label: 'Luxy Remote', submenu: this.actions.remoteMenuItems() },
+      { label: 'Abrir carpeta de registros', click: () => this.actions.onOpenLogs() },
+      { type: 'separator' },
+      { label: 'Salir completamente', click: () => this.actions.onQuit() },
+    ]);
+    // La bandeja sólo recibe una referencia nativa débil al menú que se pasa por gesto.
+    this.shownMenu = menu;
+    menu.once('menu-will-close', () => {
+      if (this.shownMenu === menu) this.shownMenu = null;
+    });
+    if (bounds.width > 0 && bounds.height > 0) {
+      tray.popUpContextMenu(menu, {
+        x: Math.round(bounds.x + bounds.width / 2),
+        y: Math.round(bounds.y + bounds.height / 2),
+      });
+    } else {
+      tray.popUpContextMenu(menu);
+    }
   }
 
   destroy(): void {
     this.tray?.destroy();
     this.tray = null;
+    this.shownMenu = null;
   }
 }

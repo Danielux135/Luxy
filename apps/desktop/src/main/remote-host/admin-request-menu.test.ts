@@ -23,7 +23,6 @@ import { AttendedReceiver } from './attended-receiver.js';
 import { SessionHostSlot, type CaptureHostPort } from './session-host.js';
 
 const mock = vi.hoisted(() => ({
-  menu: vi.fn(),
   ask: vi.fn(),
   copy: vi.fn(),
   safe: {
@@ -34,7 +33,6 @@ const mock = vi.hoisted(() => ({
 }));
 vi.mock('electron', () => ({
   safeStorage: mock.safe,
-  Menu: { buildFromTemplate: mock.menu },
   dialog: { showMessageBox: mock.ask },
   clipboard: { writeText: mock.copy },
 }));
@@ -43,7 +41,6 @@ let dir: string;
 beforeEach(() => {
   vi.clearAllMocks();
   dir = mkdtempSync(join(tmpdir(), 'luxy-admin-request-'));
-  mock.menu.mockReturnValue({ popup: vi.fn() });
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -128,10 +125,7 @@ async function setup() {
     {} as CaptureHostPort,
     report,
   );
-  const menu = () => {
-    host.showMenu();
-    return pick(mock.menu.mock.lastCall![0], 'Peticiones de administración').submenu!;
-  };
+  const menu = () => pick(host.menuItems() as Item[], 'Peticiones de administración').submenu!;
   const open = () => pick(pick(menu(), 'Revisar petición de').submenu!, 'Administrador').click!();
   return {
     identity,

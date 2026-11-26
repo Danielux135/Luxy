@@ -1,4 +1,4 @@
-import { dialog, Menu, clipboard, safeStorage } from 'electron';
+import { dialog, Menu, clipboard, safeStorage, type MenuItemConstructorOptions } from 'electron';
 import { setTimeout as delay } from 'node:timers/promises';
 import { ADMIN_ENROLLMENT_ORIGIN, fromBase64Url, sameAdminEnrollmentPins, type AdminOrderIntent, type AdminOrderAuthority, type AdminOrderResult } from '@luxy/remote-crypto';
 import {
@@ -71,7 +71,7 @@ export class AttendedReceiver {
     this.adminRequests = new AdminRequestMenu(this.cutStore, report);
   }
 
-  showMenu(): void {
+  menuItems(): MenuItemConstructorOptions[] {
     const history = {
       label: 'Historial local de Remote…',
       click: () => this.run(() => this.showHistory()),
@@ -114,7 +114,7 @@ export class AttendedReceiver {
           };
         },
       }));
-      Menu.buildFromTemplate([
+      return [
         {
           label: 'Emparejar un aparato…',
           enabled: !this.pairing,
@@ -156,13 +156,13 @@ export class AttendedReceiver {
           client,
           (action) => this.run(action),
         ),
-      ]).popup();
+      ];
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Remote no disponible';
-      Menu.buildFromTemplate([
+      return [
         history,
         { label: 'Estado de Remote…', click: () => this.report(message) },
-      ]).popup();
+      ];
     }
   }
 

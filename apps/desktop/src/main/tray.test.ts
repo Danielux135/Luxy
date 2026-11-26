@@ -1,0 +1,114 @@
+import type { MenuItemConstructorOptions, Rectangle } from 'electron';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { LuxyTray } from './tray.js';
+
+const electron = vi.hoisted(() => ({
+  listeners: new Map<string, (event: object, bounds: Rectangle) => void>(),
+  setImage: vi.fn(),
+  setToolTip: vi.fn(),
+  setContextMenu: vi.fn(),
+  popUpContextMenu: vi.fn(),
+  destroy: vi.fn(),
+  build: vi.fn((items: MenuItemConstructorOptions[]) => ({ items, once: vi.fn() })),
+}));
+vi.mock('electron', () => ({
+  Tray: class {
+    on(event: string, listener: (event: object, bounds: Rectangle) => void) {
+      electron.listeners.set(event, listener);
+    }
+    setImage = electron.setImage;
+    setToolTip = electron.setToolTip;
+    setContextMenu = electron.setContextMenu;
+    popUpContextMenu = electron.popUpContextMenu;
+    destroy = electron.destroy;
+  },
+  Menu: { buildFromTemplate: electron.build },
+  nativeImage: { createFromBuffer: vi.fn() },
+}));
+
+const bounds = { x: -227, y: 911, width: 17, height: 18 };
+const actions = () => ({
+  onOpen: vi.fn(),
+  onStart: vi.fn(),
+  onStop: vi.fn(),
+  onRestart: vi.fn(),
+  onOpenLogs: vi.fn(),
+  onQuit: vi.fn(),
+  remoteMenuItems: vi.fn<() => MenuItemConstructorOptions[]>(() => []),
+});
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  electron.listeners.clear();
+});
+
+describe('bandeja de Windows', () => {
+  it('los cambios de estado sólo actualizan icono y tooltip, sin preparar el menú de Remote', () => {
+    const a = actions();
+    const tray = new LuxyTray(a);
+    tray.create();
+    tray.update({ runState: 'starting', agent: null, lastError: null });
+    tray.update({ runState: 'running', agent: null, lastError: null });
+    expect(electron.setImage).toHaveBeenCalledTimes(3);
+    expect(electron.setToolTip).toHaveBeenLastCalledWith('Luxy - Agente en marcha, sin gateway');
+    expect(electron.build).not.toHaveBeenCalled();
+    expect(electron.setContextMenu).not.toHaveBeenCalled();
+    expect(electron.popUpContextMenu).not.toHaveBeenCalled();
+    expect(a.remoteMenuItems).not.toHaveBeenCalled();
+  });
+
+  it('abre una sola raíz en el icono con los pares y el estado vigentes en cada gesto', () => {
+    const a = actions();
+    const recibir = vi.fn();
+    a.remoteMenuItems
+      .mockReturnValueOnce([{ label: 'Emparejar un aparato…' }])
+      .mockReturnValueOnce([{ label: 'Portátil de prueba', click: recibir }]);
+    const tray = new LuxyTray(a);
+    tray.create();
+    const rightClick = electron.listeners.get('right-click')!;
+    rightClick({}, bounds);
+    const first: ReturnType<typeof electron.build> = electron.build.mock.results[0]!.value;
+    expect(first.items.find((item) => item.label === 'Luxy Remote')).toMatchObject({
+      submenu: [{ label: 'Emparejar un aparato…' }],
+    });
+    expect(first.items.find((item) => item.label === 'Iniciar agente')?.enabled).toBe(true);
+    expect(electron.popUpContextMenu).toHaveBeenCalledTimes(1);
+    expect(electron.popUpContextMenu).toHaveBeenLastCalledWith(first, { x: -218, y: 920 });
+
+    tray.update({ runState: 'stopping', agent: null, lastError: null });
+    expect(electron.popUpContextMenu).toHaveBeenCalledTimes(1);
+    rightClick({}, bounds);
+    const second: ReturnType<typeof electron.build> = electron.build.mock.results[1]!.value;
+    expect(second.items.find((item) => item.label === 'Luxy Remote')).toEqual({
+      label: 'Luxy Remote',
+      submenu: [{ label: 'Portátil de prueba', click: recibir }],
+    });
+    expect(second.items.find((item) => item.label === 'Iniciar agente')?.enabled).toBe(false);
+    expect(electron.popUpContextMenu).toHaveBeenCalledTimes(2);
+    expect(electron.popUpContextMenu).toHaveBeenLastCalledWith(second, { x: -218, y: 920 });
+    expect(a.remoteMenuItems).toHaveBeenCalledTimes(2);
+    expect(recibir).not.toHaveBeenCalled();
+  });
+
+  it('sin rectángulo de Windows deja la posición al shell', () => {
+    new LuxyTray(actions()).create();
+    electron.listeners.get('right-click')!({}, { x: 0, y: 0, width: 0, height: 0 });
+    expect(electron.popUpContextMenu.mock.lastCall).toEqual([
+      electron.build.mock.results[0]!.value,
+    ]);
+  });
+
+  it('el doble clic abre Studio y destruir la bandeja impide una apertura tardía', () => {
+    const a = actions();
+    const tray = new LuxyTray(a);
+    tray.create();
+    electron.listeners.get('double-click')!({}, bounds);
+    expect(a.onOpen).toHaveBeenCalledOnce();
+    expect(electron.build).not.toHaveBeenCalled();
+    tray.destroy();
+    electron.listeners.get('right-click')!({}, bounds);
+    expect(electron.destroy).toHaveBeenCalledOnce();
+    expect(a.remoteMenuItems).not.toHaveBeenCalled();
+    expect(electron.popUpContextMenu).not.toHaveBeenCalled();
+  });
+});

@@ -471,7 +471,7 @@ async function bootstrap(): Promise<void> {
   // Tras una suspension con bloqueo, solo unlock-screen permite volver a aceptar.
   powerMonitor.on('resume', onRemoteResume);
   tray = new LuxyTray({
-    onRemote: () => remoteReceiver?.showMenu(),
+    remoteMenuItems: () => remoteReceiver?.menuItems() ?? [],
     onOpen: () => {
       if (mainWindow === null || mainWindow.isDestroyed()) openMainWindow();
       else revealWindow(mainWindow);

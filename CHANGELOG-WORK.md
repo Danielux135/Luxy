@@ -1,5 +1,17 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-26 — Codex — F8-REMOTE-001.4.1.3 — opciones del anfitrión en la bandeja
+
+- En casa se reprodujo dos veces el cierre del menú sin mostrar opciones. La revisión exacta del proceso antiguo sigue sin identificar. La bandeja ahora abre un solo menú y el receptor atendido entrega sus acciones como submenú. Los latidos del agente actualizan el icono y su descripción.
+- Cambiaron la bandeja, su conexión con el receptor, las pruebas de ambos y los documentos de continuidad. Se mantiene la aceptación del anfitrión.
+- `npm.cmd run check` pasó con 6.419 pruebas correctas y 14 omitidas. Las pruebas detectaron ocho mutaciones. `TEST-RESULTS.md` recoge el ensayo del menú nativo en Electron y la comprobación del instalador.
+- Daniel autorizó la actualización de Luxy en casa. Chrome bloqueó la selección automática del archivo. El siguiente paso en LA-081 es seleccionar el instalador en la sesión de Google, instalarlo y comprobar que aparece **Luxy Remote → Emparejar un aparato…**. La conexión atendida entre los dos Windows sigue pendiente.
+
+### 2026-11-26 — Codex — F8-REMOTE-001.4.1.3 en curso
+
+- En el PC de casa se reprodujo dos veces la desaparición del menú al elegir «Luxy Remote…». La bandeja mostraba el agente conectado y sin trabajo activo. También se repitió con la ventana principal en primer plano. La revisión exacta del binario que estaba en memoria no está acreditada.
+- Partida en `dab0578`. El código abre un segundo menú flotante al seleccionar el elemento del primero. Se corrige la entrada del host con un submenú de la propia bandeja y se comprueba la visibilidad de las acciones en Windows.
+
 ### 2026-11-26 — Codex — F8-REMOTE-001.4.1.2 — abrir el visor desde Luxy para Windows
 
 - Inicio ofrece **Controlar otro PC**. El proceso principal lee el gateway guardado al pulsar, inicia el servidor en las interfaces de loopback y abre la dirección local en el navegador. Si el puerto está ocupado, avisa. Un doble clic comparte el arranque. Se conserva el origen anterior para los pares que lo usen.

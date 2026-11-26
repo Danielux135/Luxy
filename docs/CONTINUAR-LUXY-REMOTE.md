@@ -372,11 +372,13 @@ transporte de archivos ni un tamaño máximo implementado o probado. La sección
 12 de `threat-model.md` exige un tope por archivo y verificación de su hash.
 El valor del tope queda por decidir y probar.
 
-En Windows, la versión de .4.1.2 abre el visor desde **Inicio → Escritorio remoto → Controlar otro PC**. Luxy usa el gateway configurado y el navegador predeterminado. La opción para el origen anterior preserva el emparejamiento de ese perfil. LA-081 comprueba la conexión entre equipos.
+En Windows, la versión de .4.1.2 abre el visor desde **Inicio → Escritorio remoto → Controlar otro PC**. Luxy usa el gateway configurado y el navegador predeterminado. La opción para el origen anterior preserva el emparejamiento de ese perfil.
+
+En .4.1.3, **Luxy Remote** aparece dentro del menú contextual del icono del anfitrión y muestra los pares vigentes al abrirlo. El instalador para casa es `Luxy-Remote-Host-20261126.exe`. LA-081 indica dónde encontrarlo y cómo comprobar el emparejamiento, los permisos y el corte en los dos Windows.
 
 Visor local: `npm.cmd run desktop:build` genera la distribución en
 `apps/desktop/out/remote-web`. Las instrucciones de puesta en marcha están
-en `apps/desktop/remote-web/LEEME.txt` y los pasos físicos en LA-081. El 25/11 se cotejaron las huellas SHA-256 de los ZIP locales del host y del visor con `SHA256.txt`. El siguiente ensayo usa ambos en la misma red.
+en `apps/desktop/remote-web/LEEME.txt` y los pasos físicos en LA-081. El 25/11 se cotejaron las huellas SHA-256 de los ZIP locales del host y del visor con `SHA256.txt`. Los instaladores para la prueba actual en la misma red figuran en LA-081.
 Dos ensayos con el renderer de captura real y el visor mostraron cuatro y tres
 fotogramas de dos pantallas sintéticas, cambiaron de monitor y despacharon clic y liberación
 al backend de prueba. El WebRTC eligió loopback. El puente de captura y el

@@ -137,7 +137,7 @@ Estado: pendiente. Responsable: Daniel. Tarea: `F8-REMOTE-001`.
 
 LA-078 y LA-079 están completadas. Conecta el portátil y el PC de casa encendido a la misma red. El instalador para el portátil está en `apps/desktop/release/Luxy-Remote-20261126/Luxy Setup 0.1.0.exe`. Una vez actualizado Luxy, pulsa **Inicio → Escritorio remoto → Controlar otro PC**. Luxy abre el visor en el navegador predeterminado con el gateway guardado. Si ya hay un perfil de Luxy configurado, consérvalo.
 
-En el PC de casa sirve el host atendido usado en .4.1. En su bandeja, elige **Luxy Remote → Emparejar un aparato… → Copiar invitación**. Pégala en el visor del portátil y pulsa **Comparar palabras**. Para recuperar un par existente, usa el mismo navegador y perfil. Si se emparejó con `127.0.0.1`, elige en Inicio «Ya usaba el visor en 127.0.0.1».
+Para el PC de casa, el instalador de .4.1.3 es `apps/desktop/release/Luxy-Remote-Host-20261126/Luxy-Remote-Host-20261126.exe`. Copia ese EXE al PC de casa e instálalo allí. Abre Luxy, haz clic derecho en su icono de la bandeja y comprueba que aparece **Luxy Remote → Emparejar un aparato…**. Elige esa acción y pulsa **Copiar invitación** en el diálogo. Pégala en el visor del portátil y pulsa **Comparar palabras**. Para recuperar un par existente, usa el mismo navegador y perfil. Si se emparejó con `127.0.0.1`, elige en Inicio «Ya usaba el visor en 127.0.0.1».
 
 La entrega previa de ensayo por ZIP se conserva en `apps/desktop/release/Luxy-Remote-LA081-20261124/`. Sus dos huellas coincidieron con `SHA256.txt` el 25/11/2026. El arranque manual del visor separado está documentado en `apps/desktop/remote-web/LEEME.txt`.
 

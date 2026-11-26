@@ -1,5 +1,15 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-26 — F8-REMOTE-001.4.1.3 — submenú nativo de Luxy Remote en Windows
+
+En el PC de casa se reprodujo el fallo dos veces. Un clic en «Luxy Remote…» cerró el menú sin mostrar opciones, incluso con Studio en primer plano. El código anterior abría un segundo menú flotante desde el primero. La revisión exacta del binario en ejecución quedó sin confirmar.
+
+`npm.cmd run check` terminó con código 0 tras completar ESLint, tipos, Vitest y compilación. Pasaron 295 archivos y 6.419 pruebas. Se omitieron un archivo y 14 pruebas. Las cuatro pruebas de bandeja detectaron seis mutaciones en el gesto, la actualización de pares, los latidos, el doble clic y las dos rutas de posicionamiento. Las 76 pruebas focalizadas del receptor, alta y peticiones administrativas pasaron. Se detectaron por separado la reintroducción del segundo menú flotante y la retirada del diagnóstico cuando falta la configuración.
+
+En Electron 43.2.0 para Windows se construyeron cuatro menús con el código real de la bandeja y el receptor, datos sintéticos y una bandeja de Electron simulada. Cada raíz nativa tuvo 13 elementos y «Luxy Remote» tuvo tipo submenú. Sin configuración aparecieron Historial y Estado. Con configuración aparecieron ocho acciones, incluida «Emparejar un aparato…». Con dos pares, sólo el activo figuró en «Recibir solicitudes de». El ensayo abrió cero ventanas y no mostró un menú en Explorer. La comprobación visual del nuevo paquete corresponde a LA-081.
+
+El instalador NSIS x64 por usuario, `Luxy-Remote-Host-20261126.exe`, se generó con `electron-builder --win nsis --x64 --publish never` y ocupó 102.887.348 bytes. Su SHA-256 es `d1b9f1446241db717502e66d9838afeffa550c51dc6012973958d05ff940fd5a`. El `resources/app.asar` extraído del instalador coincide byte a byte con el de `win-unpacked` (SHA-256 `e9988223be8f5f01f1413f4a7430163547540c98dfc085d01071639ba746198e`). Sus 16 ficheros de `out/` coinciden con la compilación final.
+
 ### 2026-11-26 — F8-REMOTE-001.4.1.2 — abrir el visor desde Inicio
 
 El primer `npm.cmd run check` se detuvo en ESLint por un `import()` usado como tipo en `remote-viewer.test.ts`. Se pasó a `import type`. El segundo `npm.cmd run check` terminó con código 0 y completó lint, tipos, pruebas y compilación. Vitest pasó 294 archivos y 6.415 pruebas. Se omitieron un archivo y 14 pruebas.
