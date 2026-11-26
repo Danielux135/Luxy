@@ -12,6 +12,7 @@ import type { LuxyBridge } from '../shared/ipc.js';
 
 const bridge: LuxyBridge = {
   getAppInfo: () => ipcRenderer.invoke(IPC_INVOKE.appInfo),
+  openRemoteViewer: (origin) => ipcRenderer.invoke(IPC_INVOKE.remoteViewerOpen, { origin }),
   getAgentStatus: () => ipcRenderer.invoke(IPC_INVOKE.agentStatus),
   startAgent: () => ipcRenderer.invoke(IPC_INVOKE.agentStart),
   stopAgent: (reason?: string) => ipcRenderer.invoke(IPC_INVOKE.agentStop, { reason }),

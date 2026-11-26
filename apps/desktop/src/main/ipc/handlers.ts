@@ -89,6 +89,7 @@ import {
   type RecapTurnRef,
   type RelationNote,
 } from '@luxy/shared';
+import type { RemoteViewerLauncher } from '../remote-viewer-launcher.js';
 import { detectEnvironment } from '@luxy/agent/dist/detect.js';
 import { readCliAccountStatus, startCliLogin } from '@luxy/agent/dist/cli-account.js';
 import { GatewayClient } from '@luxy/agent/dist/gateway-client.js';
@@ -116,6 +117,7 @@ import {
   studioJobIdArgsSchema,
   studioJobsListArgsSchema,
   gatewayCheckArgsSchema,
+  remoteViewerOpenArgsSchema,
   cliAccountsStatusArgsSchema,
   cliLoginCodeArgsSchema,
   cliLoginStartArgsSchema,
@@ -368,6 +370,7 @@ function settledAttemptMessage(state: VaultImageAttemptState): {
 // aqui no se pueden probar, y no probarlas fue justo el fallo
 
 export interface HandlerContext {
+  remoteViewer: Pick<RemoteViewerLauncher, 'open'>;
   controller: AgentController;
   configStore: ConfigStore;
   secretStore: SecretStore;
@@ -638,6 +641,10 @@ export function registerIpcHandlers(context: HandlerContext): void {
     logsDirectory: context.logsDirectory,
     encryptionAvailable: safeStorage.isEncryptionAvailable(),
     agentBuild: context.controller.getAgentBuild(),
+  }));
+
+  handle(IPC_INVOKE.remoteViewerOpen, remoteViewerOpenArgsSchema, async ({ origin }) => ({
+    url: await context.remoteViewer.open(origin),
   }));
 
   handle(IPC_INVOKE.agentStatus, emptyArgsSchema, () => context.controller.getStatus());

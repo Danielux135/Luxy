@@ -109,6 +109,7 @@ export async function fixture(bind = true) {
     if (!nodes.has(id)) nodes.set(id, node());
     return nodes.get(id)!;
   }
+  vi.stubGlobal('document', { querySelector: () => ({ content: pins.gatewayOrigin }) });
   vi.stubGlobal('navigator', { credentials: { create, get } });
   vi.stubGlobal('window', { isSecureContext: true, addEventListener: vi.fn() });
   vi.stubGlobal('location', new URL(ADMIN_ENROLLMENT_ORIGIN));
@@ -153,6 +154,7 @@ export async function openViewer(
   const ids = new Set([...html.matchAll(/ id="([^"]+)"/g)].map((match) => match[1]));
   vi.stubGlobal('document', {
     getElementById: (id: string) => (ids.has(id) ? f.element(id) : null),
+    querySelector: () => ({ content: f.pins.gatewayOrigin }),
     addEventListener: () => {},
   });
   vi.doMock('./store.js', async (original) => ({

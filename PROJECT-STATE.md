@@ -1,5 +1,7 @@
 # Luxy — estado canónico del proyecto
 
+**26/11/2026 — Visor en Windows.** En un Luxy configurado, **Inicio → Escritorio remoto → Controlar otro PC** abre el visor con el gateway del perfil. El instalador incluye la interfaz y el servidor local. La primera vinculación muestra las palabras en ambos aparatos y las sesiones atendidas requieren aceptación en el PC de casa. La prueba física de LA-081 sigue pendiente.
+
 **25/11/2026 — Luxy Remote.** D-116 reanuda la fase 8 y D-117 amplía los
 controladores. El portátil controlador usa Windows 11 Home. Daniel completó LA-084 en el PC de casa. Usa Microsoft Windows 11 Pro 10.0.22631, compilación 22631. `Win32_ComputerSystem.SystemType` devolvió `x64-based PC`. `powercfg /a` indicó que ninguno de los estados enumerados estaba disponible y que la hibernación estaba deshabilitada.
 El campo «Texto para el host» permite confirmar texto compuesto y la combinación AltGr en sesiones atendidas de control. Se probó el visor en Chromium con una sesión simulada. El teclado de Android queda para LA-082.

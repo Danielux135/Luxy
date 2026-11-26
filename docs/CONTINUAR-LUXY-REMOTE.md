@@ -372,6 +372,8 @@ transporte de archivos ni un tamaño máximo implementado o probado. La sección
 12 de `threat-model.md` exige un tope por archivo y verificación de su hash.
 El valor del tope queda por decidir y probar.
 
+En Windows, la versión de .4.1.2 abre el visor desde **Inicio → Escritorio remoto → Controlar otro PC**. Luxy usa el gateway configurado y el navegador predeterminado. La opción para el origen anterior preserva el emparejamiento de ese perfil. LA-081 comprueba la conexión entre equipos.
+
 Visor local: `npm.cmd run desktop:build` genera la distribución en
 `apps/desktop/out/remote-web`. Las instrucciones de puesta en marcha están
 en `apps/desktop/remote-web/LEEME.txt` y los pasos físicos en LA-081. El 25/11 se cotejaron las huellas SHA-256 de los ZIP locales del host y del visor con `SHA256.txt`. El siguiente ensayo usa ambos en la misma red.

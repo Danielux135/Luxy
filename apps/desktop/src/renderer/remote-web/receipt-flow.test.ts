@@ -56,6 +56,7 @@ it('el visor abierto desde main conserva la sesión tras terminar y verifica el 
   const get = (id: string) => nodes.get(id)!;
   vi.stubGlobal('document', {
     getElementById: (id: string) => nodes.get(id),
+    querySelector: () => ({ content: 'https://gateway.test' }),
     addEventListener: () => {},
   });
   vi.stubGlobal('window', { addEventListener: () => {} });

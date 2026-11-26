@@ -14,6 +14,7 @@ Remote sobre el relevo anterior. Único escritor en main.
 | F8-REMOTE-001.4 | blocked | Implementación comprobada en el portátil. LA-079 completada. Queda la aceptación en el PC de casa (LA-081). |
 | F8-REMOTE-001.4.1 | done | Entrega local del visor y del host atendido. |
 | F8-REMOTE-001.4.1.1 | done | Texto confirmado, AltGr y composición comprobados en Chromium. El teclado físico de los aparatos se comprueba en LA-081 y LA-082. |
+| F8-REMOTE-001.4.1.2 | done | Inicio abre el visor con el gateway guardado. Instalador x64 generado y recorrido del botón comprobado en Electron con apertura externa simulada. |
 | F8-REMOTE-001.4.2 | blocked | LA-078 y LA-079 completadas. Pendiente de la sesión física entre ambos Windows en LA-081 para comprobar monitores, entrada y corte. |
 | F8-REMOTE-001.5 | blocked | LA-080 y LA-084 completadas. Inventario remoto de LA-087 registrado. Quedan la función WoL del router y el ensayo presencial desde apagado. D-119 sigue pendiente de Daniel. |
 | F8-REMOTE-001.6 | blocked | D-118 aprobada. Barreras del modo usuario entregadas. Daniel completó LA-085 con Windows Hello en el portátil. El inventario del host está completo en LA-084. Quedan las pruebas físicas de bloqueo, reinicio y UAC en LA-083. |

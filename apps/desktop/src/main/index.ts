@@ -51,6 +51,7 @@ import { registerIpcHandlers, unregisterIpcHandlers } from './ipc/handlers.js';
 import { LuxyTray } from './tray.js';
 import { applyContentSecurityPolicy, createMainWindow, revealWindow } from './windows.js';
 import { IPC_EVENT } from '../shared/ipc.js';
+import { RemoteViewerLauncher } from './remote-viewer-launcher.js';
 import { AttendedReceiver } from './remote-host/attended-receiver.js';
 import { CaptureHost } from './remote-host/capture-window.js';
 import { SessionHostSlot } from './remote-host/session-host.js';
@@ -83,6 +84,7 @@ let vaultLocks: VaultLockCoordinator | null = null;
 let captureHost: CaptureHost | null = null;
 const remoteSessions = new SessionHostSlot();
 let remoteReceiver: AttendedReceiver | null = null;
+let remoteViewer: RemoteViewerLauncher | null = null;
 const stopRemoteOnLock = (): void => remoteReceiver?.lock();
 const stopRemoteOnSuspend = (): void => remoteReceiver?.lock('system_suspend');
 const allowAttendedRemote = (): void => remoteReceiver?.unlock();
@@ -162,6 +164,7 @@ function migrationCandidateFiles(): string[] {
  * controlador nunca tendria configuracion que darle.
  */
 async function reconfigureAgent(): Promise<void> {
+  await remoteViewer?.configChanged();
   await remoteReceiver?.changedConfig();
   if (controller === null || configStore === null || secretStore === null) return;
 
@@ -413,8 +416,14 @@ async function bootstrap(): Promise<void> {
     onLog: log,
   });
 
+  remoteViewer = new RemoteViewerLauncher({
+    gatewayUrl: () => configStore?.load()?.gatewayUrl ?? null,
+    assetsRoot: join(app.getAppPath(), 'out', 'remote-web'),
+    openExternal: (url) => shell.openExternal(url),
+  });
   registerIpcHandlers({
     controller,
+    remoteViewer,
     configStore,
     secretStore,
     vault,
@@ -537,6 +546,7 @@ async function quitCompletely(): Promise<void> {
     powerMonitor.off('suspend', stopRemoteOnSuspend);
     powerMonitor.off('unlock-screen', allowAttendedRemote);
     powerMonitor.off('resume', onRemoteResume);
+    await remoteViewer?.dispose();
     await remoteReceiver?.stop('host_shutdown');
     await remoteSessions.end('host_shutdown');
     await captureHost?.dispose('host_shutdown');

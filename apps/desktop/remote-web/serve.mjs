@@ -6,12 +6,12 @@ import { URL } from 'node:url';
 /* global fetch, AbortSignal */
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 
 const loopback = '127.0.0.1';
 const port = 47831;
 const localHosts = new Set([loopback + ':' + port, 'localhost:' + port]);
-const root = fileURLToPath(new URL('.', import.meta.url));
+const root = dirname(fileURLToPath(import.meta.url));
 const apiRoutes = {
   GET: [/^\/api\/remote\/pair\/\d{8}\/state$/],
   POST: [/^\/api\/remote\/pair\/(claim|confirm)$/, /^\/api\/remote\/signaling\/ticket$/, /^\/api\/remote\/enrollment\/mailbox$/, /^\/api\/remote\/admin\/requests$/],
@@ -21,6 +21,7 @@ export function gatewayOrigin(value) {
   const url = new URL(value);
   if (
     url.protocol !== 'https:' ||
+    !/^(?:[\w.-]+|\[[\da-f:]+\])$/i.test(url.hostname) ||
     url.username ||
     url.password ||
     url.search ||
@@ -43,7 +44,7 @@ async function limitedBytes(stream, limit) {
   return Buffer.concat(chunks);
 }
 
-export function createViewerServer(gateway, fetchRemote = fetch) {
+export function createViewerServer(gateway, fetchRemote = fetch, assetsRoot = root) {
   const origin = gatewayOrigin(gateway);
   const server = createServer(async (req, res) => {
     res.setHeader(
@@ -75,11 +76,19 @@ export function createViewerServer(gateway, fetchRemote = fetch) {
       return;
     }
     try {
-      if (path === '/config.json' && method === 'GET') {
+      const config = path === '/config.json' && method === 'GET';
+      const proxy = apiRoutes[method]?.some((rule) => rule.test(path));
+      const pageGateway = req.headers['x-luxy-viewer-gateway'];
+      if ((proxy || (config && pageGateway !== undefined)) && pageGateway !== origin) {
+        res.setHeader('X-Luxy-Viewer-Stale', '1');
+        reply(409, 'text/plain', 'Vuelve a abrir el visor desde Luxy.');
+        return;
+      }
+      if (config) {
         reply(200, 'application/json', JSON.stringify({ gateway: origin }));
         return;
       }
-      if (apiRoutes[method]?.some((rule) => rule.test(path))) {
+      if (proxy) {
         if (method === 'POST' && req.headers['content-type'] !== 'application/json') {
           reply(415, 'text/plain', 'Se requiere JSON.');
           return;
@@ -117,8 +126,12 @@ export function createViewerServer(gateway, fetchRemote = fetch) {
         : name.endsWith('.css')
           ? 'text/css'
           : 'text/html';
-      const asset = await readFile(resolve(root, name));
-      reply(200, mime + '; charset=utf-8', asset);
+      const asset = await readFile(resolve(assetsRoot, name));
+      // El documento fija su gateway antes de cualquier petición de JavaScript.
+      const content = path === '/'
+        ? asset.toString('utf8').replace('<head>', '<head><meta name="luxy-viewer-gateway" content="' + origin + '">')
+        : asset;
+      reply(200, mime + '; charset=utf-8', content);
     } catch {
       reply(502, 'text/plain', 'No se pudo obtener la respuesta solicitada.');
     }
@@ -127,8 +140,8 @@ export function createViewerServer(gateway, fetchRemote = fetch) {
   return server;
 }
 
-async function listenOnLoopback(gateway, address) {
-  const server = createViewerServer(gateway);
+async function listenOnLoopback(gateway, address, assetsRoot) {
+  const server = createViewerServer(gateway, undefined, assetsRoot);
   return new Promise((ready, reject) => {
     server.once('error', reject);
     server.listen({ port, host: address, ipv6Only: address === '::1' }, () => {
@@ -138,24 +151,30 @@ async function listenOnLoopback(gateway, address) {
   });
 }
 
-if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
-  let ipv4;
+export async function stopViewerServers(servers) {
+  await Promise.all(servers.map(server => new Promise((done, reject) => {
+    server.close(error => error ? reject(error) : done());
+    server.closeAllConnections();
+  })));
+}
+
+export async function startViewerServers(gateway, assetsRoot = root) {
+  const ipv4 = await listenOnLoopback(gateway, loopback, assetsRoot);
   try {
-    const gateway = gatewayOrigin(process.argv[2]);
-    ipv4 = await listenOnLoopback(gateway, loopback);
-    try {
-      await listenOnLoopback(gateway, '::1');
-    } catch (error) {
-      // En equipos sin IPv6, localhost aún puede resolverse al loopback IPv4.
-      if (!['EAFNOSUPPORT', 'EADDRNOTAVAIL', 'EPROTONOSUPPORT'].includes(error.code)) throw error;
-    }
+    return [ipv4, await listenOnLoopback(gateway, '::1', assetsRoot)];
+  } catch (error) {
+    if (['EAFNOSUPPORT', 'EADDRNOTAVAIL', 'EPROTONOSUPPORT'].includes(error.code)) return [ipv4];
+    // Si otro proceso ocupa ::1, no anunciar localhost ni dejar una apertura parcial.
+    await stopViewerServers([ipv4]);
+    throw error;
+  }
+}
+
+async function runCli() {
+  try {
+    await startViewerServers(process.argv[2]);
     console.log('Visor de Luxy en http://localhost:' + port + ' y http://' + loopback + ':' + port);
   } catch (error) {
-    // Si otro proceso ocupa ::1, no anunciar localhost ni dejar una apertura parcial.
-    if (ipv4) {
-      ipv4.close();
-      ipv4.closeAllConnections();
-    }
     console.error(
       error.code === 'EADDRINUSE'
         ? 'El puerto del visor ya está en uso en este equipo.'
@@ -163,4 +182,8 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
     );
     process.exitCode = 1;
   }
+}
+
+if (!process.versions.electron && process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+  void runCli();
 }

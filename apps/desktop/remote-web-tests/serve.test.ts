@@ -1,9 +1,14 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { Server, request as httpRequest } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createViewerServer, gatewayOrigin } from '../remote-web/serve.mjs';
+import { createViewerServer, gatewayOrigin, startViewerServers, stopViewerServers } from '../remote-web/serve.mjs';
 
 const local = 'http://127.0.0.1:47831';
 const named = 'http://localhost:47831';
 const gateway = 'https://gateway.test';
+const bound = { 'x-luxy-viewer-gateway': gateway };
 const host = new URL(local).host;
 const path = '/api/remote/signaling/ticket';
 const servers = new Set<ReturnType<typeof createViewerServer>>();
@@ -45,7 +50,106 @@ function setup() {
   return { request, remote };
 }
 
+async function openHttp(server: Server, port: number) {
+  await new Promise<void>((ready, reject) => {
+    server.once('error', reject);
+    server.listen(port, '127.0.0.1', ready);
+  });
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Falta el puerto de prueba.');
+  return address.port;
+}
+
+function localHttp(port: number, path: string, method = 'GET', binding?: string) {
+  return new Promise<{ status: number; body: string; stale?: string }>((done, reject) => {
+    const req = httpRequest({
+      hostname: '127.0.0.1', port, path, method, agent: false,
+      headers: {
+        host, origin: local,
+        ...(method === 'POST' ? { 'content-type': 'application/json' } : {}),
+        ...(binding === undefined ? {} : { 'x-luxy-viewer-gateway': binding }),
+      },
+    }, res => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', chunk => { body += chunk; });
+      res.on('error', reject);
+      res.on('end', () => done({ status: res.statusCode!, body, stale: String(res.headers['x-luxy-viewer-stale'] ?? '') }));
+    });
+    req.on('error', reject);
+    req.end(method === 'POST' ? '{}' : undefined);
+  });
+}
+
 describe('arranque local y proxy de Luxy Remote', () => {
+  it('una pestaña de A nunca reenvía a B tras reiniciar el servidor en el mismo puerto', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'luxy-visor-'));
+    const remote = vi.fn<typeof fetch>().mockImplementation(async () => Response.json({ ok: true }));
+    const nextGateway = 'https://otro.test';
+    let server = createViewerServer(gateway, remote, root);
+    try {
+      await writeFile(join(root, 'index.html'), '<!doctype html><head></head><body>Visor empaquetado</body>');
+      const port = await openHttp(server, 0);
+      const page = await localHttp(port, '/');
+      expect(page.status).toBe(200);
+      expect(page.body).toContain('Visor empaquetado');
+      const bindingOf = (html: string) => /<meta name="luxy-viewer-gateway" content="([^"]+)">/.exec(html)?.[1];
+      const tabA = bindingOf(page.body);
+      expect(tabA).toBe(gateway);
+      await stopViewerServers([server]);
+      server = createViewerServer(nextGateway, remote, root);
+      await openHttp(server, port);
+      for (const [url, method] of [['/config.json', 'GET'], ['/api/remote/pair/12345678/state', 'GET'], [path, 'POST']] as const) {
+        expect(await localHttp(port, url, method, tabA)).toMatchObject({ status: 409, stale: '1' });
+      }
+      expect((await localHttp(port, path, 'POST')).status).toBe(409);
+      expect(remote).not.toHaveBeenCalled();
+      const tabB = bindingOf((await localHttp(port, '/')).body);
+      expect(tabB).toBe(nextGateway);
+      expect((await localHttp(port, path, 'POST', tabB)).status).toBe(200);
+      expect(remote).toHaveBeenCalledTimes(1);
+      expect(remote).toHaveBeenCalledWith(nextGateway + path, expect.objectContaining({
+        headers: { 'content-type': 'application/json' },
+      }));
+    } finally {
+      if (server.listening) await stopViewerServers([server]);
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it.each(['EADDRINUSE', 'EAFNOSUPPORT'])('gestiona %s en IPv6 sin dejar una apertura parcial', async code => {
+    const listeners: Server[] = [];
+    const addresses: unknown[] = [];
+    const listen = Server.prototype.listen;
+    const spy = vi.spyOn(Server.prototype, 'listen').mockImplementation(function (this: Server, ...args: unknown[]) {
+      const options = args[0] as { host: string; port: number; ipv6Only: boolean };
+      addresses.push(options);
+      if (options.host === '127.0.0.1') {
+        listeners.push(this);
+        return listen.call(this, { host: options.host, port: 0 }, args[1] as () => void);
+      }
+      queueMicrotask(() => this.emit('error', Object.assign(new Error(code), { code })));
+      return this;
+    });
+    try {
+      const result = startViewerServers(gateway);
+      if (code === 'EADDRINUSE') {
+        await expect(result).rejects.toMatchObject({ code });
+        expect(listeners[0]?.listening).toBe(false);
+      } else {
+        expect(await result).toEqual(listeners);
+        expect(listeners[0]?.listening).toBe(true);
+      }
+      expect(addresses).toEqual([
+        { host: '127.0.0.1', port: 47831, ipv6Only: false },
+        { host: '::1', port: 47831, ipv6Only: true },
+      ]);
+    } finally {
+      spy.mockRestore();
+      await stopViewerServers(listeners.filter(s => s.listening));
+    }
+  });
+
   it('fija el destino HTTPS elegido por el operador', () => {
     expect(gatewayOrigin(gateway + '/')).toBe(gateway);
     for (const address of [
@@ -53,6 +157,8 @@ describe('arranque local y proxy de Luxy Remote', () => {
       'https://gateway.test/subruta',
       'https://user@gateway.test',
       'https://gateway.test/?next=otro',
+      'https://*.test',
+      'https://gateway.test;otro',
     ]) {
       expect(() => gatewayOrigin(address)).toThrow();
     }
@@ -91,6 +197,7 @@ describe('arranque local y proxy de Luxy Remote', () => {
       expect(
         (
           await request(path, 'POST', {
+            ...bound,
             host,
             origin,
             'content-type': 'application/json',
@@ -138,7 +245,7 @@ describe('arranque local y proxy de Luxy Remote', () => {
   it('reenvía sólo el POST firmado a la ruta exacta del buzón de acreditación', async () => {
     const { request, remote } = setup();
     const endpoint = '/api/remote/enrollment/mailbox';
-    const headers = { host, origin: local, 'content-type': 'application/json', 'x-luxy-signature': 'firma' };
+    const headers = { ...bound, host, origin: local, 'content-type': 'application/json', 'x-luxy-signature': 'firma' };
     expect((await request(endpoint, 'GET', { host })).status).toBe(404);
     expect((await request(endpoint + '/otro', 'POST', headers)).status).toBe(404);
     expect((await request(endpoint, 'POST', { ...headers, origin: 'https://otro.test' })).status).toBe(403);
@@ -152,7 +259,7 @@ describe('arranque local y proxy de Luxy Remote', () => {
   it('permite el aviso firmado sólo por POST a la ruta exacta de peticiones administrativas', async () => {
     const { request, remote } = setup();
     const endpoint = '/api/remote/admin/requests';
-    const headers = { host, origin: local, 'content-type': 'application/json', 'x-luxy-signature': 'firma' };
+    const headers = { ...bound, host, origin: local, 'content-type': 'application/json', 'x-luxy-signature': 'firma' };
     expect((await request(endpoint, 'GET', { host })).status).toBe(404);
     expect((await request(endpoint + '/execute', 'POST', headers)).status).toBe(404);
     expect((await request(endpoint, 'POST', { ...headers, origin: 'https://otro.test' })).status).toBe(403);
@@ -174,7 +281,7 @@ describe('arranque local y proxy de Luxy Remote', () => {
     ).toBe(404);
     expect((await request(path, 'GET', { host })).status).toBe(404);
     expect(
-      (await request(path, 'POST', { host, origin: local, 'content-type': 'text/plain' })).status,
+      (await request(path, 'POST', { ...bound, host, origin: local, 'content-type': 'text/plain' })).status,
     ).toBe(415);
     expect((await request('/serve.mjs')).status).toBe(404);
     expect(remote).not.toHaveBeenCalled();
@@ -193,6 +300,7 @@ describe('arranque local y proxy de Luxy Remote', () => {
   it('envía solo el cuerpo y cabeceras previstos con redirecciones desactivadas', async () => {
     const { request, remote } = setup();
     const result = await request(path, 'POST', {
+      ...bound,
       host,
       origin: local,
       'content-type': 'application/json',

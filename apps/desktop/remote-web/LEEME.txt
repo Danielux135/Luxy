@@ -1,5 +1,13 @@
 Luxy Remote · Visor atendido para Windows
 
+Con Luxy instalado en Windows, abre Inicio y pulsa «Controlar otro PC» en
+«Escritorio remoto». Luxy toma el gateway del perfil y abre el visor en tu
+navegador. Conserva el mismo perfil de navegador para recuperar tus pares.
+Si ya usabas la dirección 127.0.0.1, en Inicio puedes elegir «Ya usaba el
+visor en 127.0.0.1». El primer emparejamiento se confirma en ambos aparatos.
+
+Visor separado para desarrollo y pruebas
+
 En PowerShell 5.1, desde el repositorio de Luxy, ejecuta npm.cmd run desktop:build. Copia toda la carpeta
 apps/desktop/out/remote-web al ordenador desde el que vas a controlar el host.
 Utiliza una copia obtenida de la persona que administra la instalación.

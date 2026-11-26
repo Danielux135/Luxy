@@ -1,6 +1,8 @@
 // Inicio y Trabajos.
 import { useState, type JSX } from 'react';
 import type { AgentHostStatus } from '@luxy/shared';
+import type { IpcResult, RemoteViewerOpenResult, RemoteViewerOrigin } from '../../shared/ipc.js';
+import { callBridge } from '../bridge-call.js';
 import { Empty, Notice, Panel, Readout, Tag } from '../ui/primitives.js';
 import { RUN_STATE_LABEL } from '../ui/StatusRail.js';
 import { CliAccountsPanel } from '../ui/CliAccountsPanel.js';
@@ -32,6 +34,95 @@ const TONO_EVENTO: Record<string, 'ok' | 'fault' | 'busy' | undefined> = {
   'job.tool.requested': 'busy',
 };
 
+type ViewerAttempt = {
+  origin: RemoteViewerOrigin;
+  result: IpcResult<RemoteViewerOpenResult> | null;
+};
+
+export function RemoteViewerPanel({
+  hasGateway,
+  onOpenSetup,
+}: {
+  hasGateway: boolean;
+  onOpenSetup: () => void;
+}): JSX.Element {
+  const [attempt, setAttempt] = useState<ViewerAttempt | null>(null);
+  const busy = attempt?.result === null;
+  const result = attempt?.result;
+
+  async function open(origin: RemoteViewerOrigin): Promise<void> {
+    if (!hasGateway || busy) return;
+    setAttempt({ origin, result: null });
+    const response = await callBridge(() => window.luxy.openRemoteViewer(origin));
+    if (response.ok && response.value?.url !== `http://${origin}:47831`) {
+      setAttempt({
+        origin,
+        result: {
+          ok: false,
+          error: 'Luxy no pudo confirmar la dirección local del visor.',
+          hint: null,
+        },
+      });
+      return;
+    }
+    setAttempt({ origin, result: response });
+  }
+
+  if (!hasGateway) {
+    return (
+      <Panel title="Escritorio remoto">
+        <div className="stack">
+          <p>Configura el gateway de Luxy para abrir el visor en este equipo.</p>
+          <div className="row">
+            <button className="btn" onClick={onOpenSetup}>
+              Abrir el asistente
+            </button>
+          </div>
+        </div>
+      </Panel>
+    );
+  }
+
+  return (
+    <Panel
+      title="Escritorio remoto"
+      actions={
+        <button className="btn btn--primary" disabled={busy} onClick={() => void open('localhost')}>
+          {result?.ok === false && attempt?.origin === 'localhost'
+            ? 'Reintentar'
+            : 'Controlar otro PC'}
+        </button>
+      }
+    >
+      <div className="stack">
+        <p>El visor se abre en tu navegador. Al conectar, el otro PC te pedirá permiso.</p>
+        {busy && <p role="status">Abriendo el visor…</p>}
+        {result?.ok === false && (
+          <Notice tone="fault">
+            {result.error}
+            {result.hint && ` ${result.hint}`}
+          </Notice>
+        )}
+        {result?.ok && (
+          <p role="status">
+            Visor abierto. Si ya emparejaste este equipo, abre <code>{result.value.url}</code> en el
+            navegador y el perfil que usaste entonces.
+          </p>
+        )}
+        <details>
+          <summary>Ya usaba el visor en 127.0.0.1</summary>
+          <p>Abre esa dirección para conservar el emparejamiento de tu navegador.</p>
+          <button className="btn" disabled={busy} onClick={() => void open('127.0.0.1')}>
+            {result?.ok === false && attempt?.origin === '127.0.0.1'
+              ? 'Reintentar con 127.0.0.1'
+              : 'Abrir con 127.0.0.1'}
+          </button>
+        </details>
+      </div>
+    </Panel>
+  );
+}
+
 export function HomePage({
   status,
   activity,
@@ -41,6 +132,8 @@ export function HomePage({
   onStop,
   onRestart,
   configured,
+  gatewayUrl,
+  onOpenSetup,
   pending,
   onApprove,
   agentHint,
@@ -59,6 +152,8 @@ export function HomePage({
   onStop: () => void;
   onRestart: () => void;
   configured: boolean;
+  gatewayUrl: string | null;
+  onOpenSetup: () => void;
   /** pista accionable cuando el agente no arranca */
   agentHint: string | null;
 }): JSX.Element {
@@ -81,6 +176,12 @@ export function HomePage({
           Esta maquina todavia no esta registrada. Ve a Ajustes para completar la configuracion.
         </Notice>
       )}
+
+      <RemoteViewerPanel
+        key={gatewayUrl}
+        hasGateway={Boolean(gatewayUrl)}
+        onOpenSetup={onOpenSetup}
+      />
 
       <Panel
         title="Maquina"

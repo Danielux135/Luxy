@@ -1,5 +1,15 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-26 — F8-REMOTE-001.4.1.2 — abrir el visor desde Inicio
+
+El primer `npm.cmd run check` se detuvo en ESLint por un `import()` usado como tipo en `remote-viewer.test.ts`. Se pasó a `import type`. El segundo `npm.cmd run check` terminó con código 0 y completó lint, tipos, pruebas y compilación. Vitest pasó 294 archivos y 6.415 pruebas. Se omitieron un archivo y 14 pruebas.
+
+Las pruebas del visor y del servidor pasaron 87/87. Al cambiar de gateway en el mismo puerto, la pestaña previa recibió 409 y el segundo gateway recibió cero peticiones destinadas al primero. Pasaron 30/30 pruebas del lanzador y el servidor, y 102/102 de interfaz y contrato (los grupos incluyen pruebas compartidas). Al retirar protecciones por separado se detectaron las 8 mutaciones del visor/servidor, las 9 del lanzador y las 8 de interfaz y contrato. Se comprobaron, entre otros casos, doble clic, puerto ocupado, cambio de gateway durante la apertura y cierre de Luxy.
+
+Se generó el instalador NSIS x64 con `electron-builder --win nsis --x64 --publish never` y Electron local 43.2.0. Se extrajo del instalador `resources/app.asar` y se cotejó con el de `win-unpacked`. Sus 16 archivos de `out/` coincidieron byte a byte con la compilación de la matriz. SHA-256 del instalador: `b0fa6515e190b6342a901a118083390b9b443f036770c5801583553cf430fd97`.
+
+En Electron 43.2.0, con un perfil aislado, se invocó el botón «Controlar otro PC» del paquete desde un árbol React de prueba. El preload, el canal IPC y el servidor fueron los empaquetados. La llamada de apertura al sistema, simulada, recibió una vez `http://localhost:47831`. Inicio indicó «Visor abierto». Por HTTP se obtuvieron el formulario y los recursos JS (148.592 bytes) y CSS (1.994 bytes), ambos idénticos a los del ASAR. Se repitió sobre el ASAR definitivo de SHA-256 `14b765afa8d4c2007841508b1a6e46f041bafdec25ff0bebc8b7cb4766800e54`. La instalación en el perfil de Daniel, el navegador real y la conexión con el PC de casa se comprueban en LA-081.
+
 ### 2026-11-25 — LA-079 — gateway publicado y verificado en producción
 
 Daniel confirmó que la cuenta de producción usa Workers Free. La API de Cloudflare confirmó el subdominio `danielux135`, el servicio `luxy-gateway` y la versión anterior `bc69f4e0-c988-4c3c-a176-38d242729f37`. Con Wrangler 4.114.0, `wrangler deploy --keep-vars` publicó los dos Durable Objects y mantuvo el cron `*/1 * * * *`. Una consulta posterior al historial de despliegues confirmó que la versión `0c463644-9986-4a0d-a337-dea60b40d313` recibía el 100 % del tráfico.

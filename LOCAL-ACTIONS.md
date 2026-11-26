@@ -135,14 +135,12 @@ La guía cubre la instalación de prueba para Chrome en Android. La validación 
 
 Estado: pendiente. Responsable: Daniel. Tarea: `F8-REMOTE-001`.
 
-LA-078 y LA-079 están completadas. El siguiente paso es probar la sesión atendida con el host del PC de casa y el visor del portátil en la misma red. Los dos ZIP están en `apps/desktop/release/Luxy-Remote-LA081-20261124/`. El 25/11/2026 se cotejaron las huellas SHA-256 de `Luxy-Host-Windows-x64.zip` y `Luxy-Visor.zip` en el portátil con `SHA256.txt`. Ambas coincidieron. Copiar el ZIP del host y el listado de huellas al PC de casa por un medio propio. Allí, desde la carpeta que los contiene, ejecutar `certutil.exe -hashfile .\Luxy-Host-Windows-x64.zip SHA256`, cotejarlo con la huella del portátil, extraer **todo** el ZIP a una carpeta nueva y abrir `Luxy.exe`. Es la aplicación x64 atendida. Se puede usar con la configuración existente del usuario. La copia de desarrollo sigue disponible mediante `npm.cmd run desktop:build` y `npm.cmd run desktop:dev`.
+LA-078 y LA-079 están completadas. Conecta el portátil y el PC de casa encendido a la misma red. El instalador para el portátil está en `apps/desktop/release/Luxy-Remote-20261126/Luxy Setup 0.1.0.exe`. Una vez actualizado Luxy, pulsa **Inicio → Escritorio remoto → Controlar otro PC**. Luxy abre el visor en el navegador predeterminado con el gateway guardado. Si ya hay un perfil de Luxy configurado, consérvalo.
 
-Si es la primera vez que se abre Luxy en ese PC, configurar el nombre de máquina y el mismo origen HTTPS del gateway que usará el visor. Se puede usar el asistente de Luxy. Para un perfil de prueba nuevo el fichero `%APPDATA%\Luxy\config.json` admite `machineName` y `gatewayUrl` como únicas propiedades. Conservar el perfil si ya existe. En el portátil, extraer `Luxy-Visor.zip` a una carpeta y lanzar su `serve.mjs` como sigue.
-En la bandeja de Luxy elegir «Luxy Remote» y «Emparejar un aparato…».
+En el PC de casa sirve el host atendido usado en .4.1. En su bandeja, elige **Luxy Remote → Emparejar un aparato… → Copiar invitación**. Pégala en el visor del portátil y pulsa **Comparar palabras**. Para recuperar un par existente, usa el mismo navegador y perfil. Si se emparejó con `127.0.0.1`, elige en Inicio «Ya usaba el visor en 127.0.0.1».
 
-En el portátil controlador, abrir PowerShell 5.1 en la carpeta extraída de `Luxy-Visor.zip` que contiene `serve.mjs`. Si se usa la copia de desarrollo compilada, su carpeta es `apps\desktop\out\remote-web`. Con Node 20.19 o posterior ejecutar
-`$gateway = Read-Host 'Origen HTTPS del gateway de Luxy'`, después
-`node.exe .\serve.mjs $gateway`. Para un emparejamiento nuevo, abrir en Edge `http://localhost:47831`. Si ya se emparejó en `http://127.0.0.1:47831`, ese perfil conserva su clave en esa dirección.
+La entrega previa de ensayo por ZIP se conserva en `apps/desktop/release/Luxy-Remote-LA081-20261124/`. Sus dos huellas coincidieron con `SHA256.txt` el 25/11/2026. El arranque manual del visor separado está documentado en `apps/desktop/remote-web/LEEME.txt`.
+
 Comparar las palabras en los dos equipos. No enviar invitaciones ni tickets
 en el acta. En la bandeja del host elegir «Recibir solicitudes de» y el par.
 Desde el visor pedir sólo vista y comprobar que no mueve el cursor; repetir

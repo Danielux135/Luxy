@@ -130,6 +130,8 @@ export function App(): JSX.Element {
               onStop={() => void stop()}
               onRestart={() => void restart()}
               configured={summary.configured}
+              gatewayUrl={summary.config?.gatewayUrl ?? null}
+              onOpenSetup={() => setSetupAbierto(true)}
               pending={pending}
               onApprove={(job, action, confirmedTwice) => void approve(job, action, confirmedTwice)}
               agentHint={hint}

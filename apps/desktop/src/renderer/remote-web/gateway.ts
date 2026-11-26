@@ -13,6 +13,20 @@ import {
 import { z } from 'zod';
 import type { Pairing, ViewerIdentity } from './store.js';
 
+export class ViewerGatewayChanged extends Error {
+  constructor() {
+    super('El gateway del visor ha cambiado. Cierra esta pestaña y vuelve a abrir el visor desde Luxy.');
+  }
+}
+
+function pageGateway(): string {
+  const gateway = document.querySelector<HTMLMetaElement>('meta[name="luxy-viewer-gateway"]')?.content;
+  if (!gateway || !gateway.startsWith('https://') || new URL(gateway).origin !== gateway) {
+    throw new ViewerGatewayChanged();
+  }
+  return gateway;
+}
+
 export async function api(
   path: string,
   body?: unknown,
@@ -22,12 +36,25 @@ export async function api(
     method: body === undefined ? 'GET' : 'POST',
     cache: 'no-store',
     credentials: 'omit',
-    headers: { ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers },
+    headers: {
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      ...headers,
+      'x-luxy-viewer-gateway': pageGateway(),
+    },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     signal: AbortSignal.timeout(18000),
   });
+  if (response.status === 409 && response.headers.get('x-luxy-viewer-stale') === '1') {
+    throw new ViewerGatewayChanged();
+  }
   if (!response.ok) throw new Error('El gateway ha respondido con HTTP ' + response.status + '.');
   return response.json();
+}
+
+export async function loadViewerGateway(): Promise<string> {
+  const gateway = pageGateway();
+  z.object({ gateway: z.literal(gateway) }).parse(await api('/config.json'));
+  return gateway;
 }
 
 export async function signedPost(

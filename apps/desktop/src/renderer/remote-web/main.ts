@@ -1,8 +1,8 @@
-import { z } from 'zod';
+
 import { bindAdminEnrollment } from './admin-enrollment.js';
 import { bindAdminRequest } from './admin-request.js';
 import { bindEnrollmentMailbox } from './enrollment-mailbox.js';
-import { api, claimInvitation, finishPairing, type Pending } from './gateway.js';
+import { claimInvitation, finishPairing, loadViewerGateway, ViewerGatewayChanged, type Pending } from './gateway.js';
 import { bindInput } from './input.js';
 import { bindReceiptCheck } from './receipt.js';
 import { bindTextComposer } from './text-composer.js';
@@ -27,7 +27,7 @@ const forget = element<HTMLButtonElement>('forget');
 const monitor = element<HTMLSelectElement>('monitor');
 
 async function run() {
-  const { gateway } = z.object({ gateway: z.string().url() }).parse(await api('/config.json'));
+  const gateway = await loadViewerGateway();
   const identity = await viewerIdentity(gateway);
   let pair = await loadPairing(gateway);
   const expectReceiptFor = bindReceiptCheck(
@@ -197,7 +197,7 @@ async function run() {
   render(pair);
 }
 
-void run().catch(() => {
-  status.textContent =
+void run().catch((error: unknown) => {
+  status.textContent = error instanceof ViewerGatewayChanged ? error.message :
     'No se pudo abrir el visor. Comprueba el servidor local y el acceso al almacenamiento del navegador.';
 });

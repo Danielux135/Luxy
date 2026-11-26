@@ -64,6 +64,16 @@ export * from './channels.js';
 
 export const emptyArgsSchema = z.undefined().or(z.null()).or(z.object({}).strict());
 
+export const remoteViewerOpenArgsSchema = z
+  .object({ origin: z.enum(['localhost', '127.0.0.1']) })
+  .strict();
+export type RemoteViewerOrigin = z.infer<typeof remoteViewerOpenArgsSchema>['origin'];
+
+export const remoteViewerOpenResultSchema = z
+  .object({ url: z.enum(['http://localhost:47831', 'http://127.0.0.1:47831']) })
+  .strict();
+export type RemoteViewerOpenResult = z.infer<typeof remoteViewerOpenResultSchema>;
+
 export const stopAgentArgsSchema = z.object({
   reason: z.string().min(1).max(200).default('peticion desde la interfaz'),
 });
@@ -2727,6 +2737,7 @@ export type IpcResult<T> =
 
 export interface LuxyBridge {
   getAppInfo(): Promise<IpcResult<AppInfo>>;
+  openRemoteViewer(origin: RemoteViewerOrigin): Promise<IpcResult<RemoteViewerOpenResult>>;
   getAgentStatus(): Promise<IpcResult<z.infer<typeof agentStatusResultSchema>>>;
   startAgent(): Promise<IpcResult<z.infer<typeof agentStatusResultSchema>>>;
   stopAgent(reason?: string): Promise<IpcResult<z.infer<typeof agentStatusResultSchema>>>;

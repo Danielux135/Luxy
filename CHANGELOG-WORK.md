@@ -1,5 +1,17 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-26 — Codex — F8-REMOTE-001.4.1.2 — abrir el visor desde Luxy para Windows
+
+- Inicio ofrece **Controlar otro PC**. El proceso principal lee el gateway guardado al pulsar, inicia el servidor en las interfaces de loopback y abre la dirección local en el navegador. Si el puerto está ocupado, avisa. Un doble clic comparte el arranque. Se conserva el origen anterior para los pares que lo usen.
+- Cambiaron Inicio, el contrato IPC, el preload, el proceso principal y el servidor y cliente del visor. Se actualizaron la guía de la distribución, el plan, la tarea y LA-081. El instalador NSIS x64 se generó en el portátil.
+- La primera matriz falló en el lint de una prueba. Tras corregir el tipo, `npm.cmd run check` pasó con 6.415 pruebas correctas y 14 omitidas. `TEST-RESULTS.md` registra el ensayo de apertura en Electron, la comprobación del instalador y las mutaciones.
+- Siguiente paso exacto para Daniel: actualizar Luxy en el portátil, abrir **Inicio → Controlar otro PC** y comparar las palabras de emparejamiento con el PC de casa. La prueba de imagen, control y corte entre ambos equipos sigue pendiente en LA-081.
+
+### 2026-11-26 — Codex — F8-REMOTE-001.4.1.2 en curso
+
+- Daniel pide que Luxy instalado se encargue de abrir el visor con un botón. La entrega de .4.1 incluye los archivos del visor en el paquete de Windows. Arrancarlo exigía Node y una consola aparte.
+- Partida en main en `676b807`, sin cambios iniciales. El subpaso conecta Inicio con el visor distribuido, el gateway ya configurado y el navegador del portátil. LA-081 conserva la prueba en los dos equipos.
+
 ### 2026-11-25 — Codex — LA-079 completada en producción
 
 - Daniel confirmó el plan Workers Free y autorizó el despliegue. Había dos cuentas con un Worker llamado `luxy-gateway`. Se identificó la de producción mediante el subdominio `danielux135` y la versión activa de Studio antes de publicar.

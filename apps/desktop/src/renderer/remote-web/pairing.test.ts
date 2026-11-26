@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   buildQrPayload,
   fromBase64Url,
@@ -7,7 +7,7 @@ import {
   toBase64Url,
   verify,
 } from '@luxy/remote-crypto';
-import { claimInvitation, finishPairing, signedPost } from './gateway.js';
+import { api, claimInvitation, finishPairing, loadViewerGateway, signedPost } from './gateway.js';
 import type { ViewerIdentity } from './store.js';
 
 const host = generateIdentity();
@@ -42,11 +42,40 @@ beforeAll(async () => {
     publicKey: toBase64Url(new Uint8Array(await crypto.subtle.exportKey('raw', key.publicKey))),
   };
 });
+beforeEach(() => {
+  vi.stubGlobal('document', { querySelector: () => ({ content: gateway }) });
+});
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
 describe('emparejamiento del navegador', () => {
+  it('el documento fija el destino en configuración, consulta y POST incluso ante una cabecera distinta', async () => {
+    const remote = vi.fn<typeof fetch>().mockImplementation(async () => json({ gateway }));
+    vi.stubGlobal('fetch', remote);
+    expect(await loadViewerGateway()).toBe(gateway);
+    await api('/api/remote/pair/12345678/state');
+    await api('/api/remote/pair/claim', {}, { 'x-luxy-viewer-gateway': 'https://otro.test' });
+    expect(remote).toHaveBeenCalledTimes(3);
+    for (const [, options] of remote.mock.calls) {
+      expect(new Headers(options?.headers).get('x-luxy-viewer-gateway')).toBe(gateway);
+    }
+    remote.mockResolvedValueOnce(json({ gateway: 'https://otro.test' }));
+    await expect(loadViewerGateway()).rejects.toThrow();
+  });
+
+  it('falla antes del envío sin gateway en la página y distingue un cambio local de un conflicto de API', async () => {
+    const remote = vi.fn<typeof fetch>();
+    vi.stubGlobal('fetch', remote);
+    remote.mockResolvedValueOnce(new Response(null, { status: 409, headers: { 'x-luxy-viewer-stale': '1' } }));
+    await expect(loadViewerGateway()).rejects.toThrow('vuelve a abrir');
+    remote.mockResolvedValueOnce(new Response(null, { status: 409 }));
+    await expect(api('/api/remote/pair/claim', {})).rejects.toThrow('HTTP 409');
+    vi.stubGlobal('document', { querySelector: () => null });
+    await expect(api('/api/remote/pair/claim', {})).rejects.toThrow('vuelve a abrir');
+    expect(remote).toHaveBeenCalledTimes(2);
+  });
+
   it('firma el claim de tipo web y la confirmación con la identidad no extraíble', async () => {
     const fetcher = vi
       .fn<typeof fetch>()

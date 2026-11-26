@@ -349,6 +349,8 @@ Mobile reutiliza gateway y cola, no duplica la lógica del agente.
 
 Estado global: `in_progress` (D-116, D-117 y D-118, 24/11/2026).
 
+En .4.1.2, Luxy para Windows incluye el botón **Controlar otro PC** en Inicio. Abre el visor en el navegador con el gateway de la máquina. El arranque manual queda disponible para desarrollo. LA-081 conserva la aceptación entre portátil y PC de casa.
+
 `F8-REMOTE-001` retoma el host Windows para controladores Windows, Android y
 navegadores, incluido iOS/iPadOS si funciona a coste cero. Los objetivos de
 Internet y acceso tras bloqueo o reinicio se comprobarán en equipos reales.

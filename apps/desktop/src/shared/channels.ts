@@ -11,6 +11,7 @@
 /** canales de peticion/respuesta (renderer -> main) */
 export const IPC_INVOKE = {
   appInfo: 'luxy:app:info',
+  remoteViewerOpen: 'luxy:remote:viewer:open',
   agentStatus: 'luxy:agent:status',
   agentStart: 'luxy:agent:start',
   agentStop: 'luxy:agent:stop',
