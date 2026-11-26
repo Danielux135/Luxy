@@ -55,7 +55,7 @@ que releerlas:
 | **Gateway de Luxy** para señalización propia por WebSocket | Se harán salas de señalización por pareja y sesión en el Worker existente. El vídeo no circula por estas salas.                                                                                                            |
 | **Repetidor de Internet** | Propuesta D-119 pendiente. WebRTC directo con IPv6 o IPv4 y, si hace falta, TURN propio en un equipo Luxy compatible, autorizado y alcanzable. El encendido previo se investiga en LA-087. |
 | **React Native + Expo**, no Flutter                         | Permite compartir `packages/remote-protocol` (Zod) literalmente. Flutter obligaría a duplicar el protocolo en Dart, y ahí es donde se desincroniza en silencio. Y EAS Build compila iOS desde Windows. |
-| **Renderer oculto** de Electron para captura/WebRTC         | `utilityProcess` no tiene pila de medios. La captura y el encoder van en el proceso GPU, no bloquean.                                                                                                  |
+| **Captura Windows y vídeo WebRTC** | Windows Graphics Capture fija el monitor en casa. El renderer oculto codifica la pista que reciben los visores. |
 | **Proceso auxiliar** para la entrada, no addon              | El DPI awareness **no se puede cambiar** una vez creadas las ventanas. Un addon hereda el de Electron y no puede corregirlo.                                                                           |
 
 ### Encendido y rutas de Internet en estudio para D-119 (25/11/2026)
@@ -89,6 +89,8 @@ El visor mostraría por etapa lo intentado, lo omitido y el resultado observado.
 Se mantienen el coste de 0 €, los equipos existentes y la exclusión de cuotas, tarjetas y VPS. Antes de depender de un emisor o repetidor encendido hay que comprobar si añade gasto eléctrico o de datos. **Cualquier cambio del router, de puertos o del firewall requiere una LA previa** con alcance, autorización y reversión.
 
 ### Datos técnicos de la implementación original (julio de 2026)
+
+La adquisición de pantalla descrita en esta sección se sustituyó en .4.2.2. El anfitrión actual y las condiciones de la prueba figuran en ADR 0005 y LA-089.
 
 - **Electron 43 = Chromium 150 + Node 24.17**, ABI de módulo nativo **148**.
 - Chromium ya elige WGC (Win11 24H2+) o DXGI, ya suprime el borde amarillo y ya
@@ -196,8 +198,7 @@ escrito no valen lo mismo.
 
 ### Escrito y verificado a mano, SIN prueba automática
 - `remote-host/input-backend-koffi.ts` — `user32!SendInput` con koffi.
-- `remote-host/capture-window.ts` — renderer oculto, sesión propia,
-  `setDisplayMediaRequestHandler`.
+- `remote-host/capture-window.ts` y `native-frame-reader.ts` — validación de la sesión y recepción del monitor concedido desde el auxiliar de `native/windows-capture/`.
 - `src/renderer/capture/main.ts` + `src/preload/capture.ts` — motor WebRTC.
 
 ### `supabase/migrations/0004_luxy_remote.sql`
@@ -298,11 +299,7 @@ de 4c/4d que sigue describe la base anterior al tramo común.
 
 ### Fase 4 — Base del host de Windows en el momento de la integración de 4d
 
-- [x] Renderer oculto dedicado (`BrowserWindow` con `show:false`) para captura y
-      `RTCPeerConnection`. Sesión propia (`partition: luxy-capture`) para no
-      relajar los permisos de la interfaz.
-- [x] `setDisplayMediaRequestHandler` + `desktopCapturer.getSources({types:['screen']})`
-      con `thumbnailSize:{width:0,height:0}`.
+- [x] El auxiliar Windows captura el monitor que main autoriza. El renderer de WebRTC recibe fotogramas por IPC y tiene denegada la captura directa.
 - [x] Correlacionar `display_id` con `screen.getAllDisplays()`.
 - [x] `RTCPeerConnection` con `contentHint='text'` y
       `degradationPreference='maintain-resolution'`. AV1 → VP9 → H.264 → VP8.
@@ -373,7 +370,7 @@ El valor del tope queda por decidir y probar.
 
 En Windows, la versión de .4.1.2 abre el visor desde **Inicio → Escritorio remoto → Controlar otro PC**. Luxy usa el gateway configurado y el navegador predeterminado. La opción para el origen anterior preserva el emparejamiento de ese perfil.
 
-En .4.1.3, **Luxy Remote** aparece dentro del menú contextual del icono del anfitrión y muestra los pares vigentes al abrirlo. El instalador para casa es `Luxy-Remote-Host-20261126.exe`. En los tres intentos de LA-081 el anfitrión aceptó solo vista y la conexión terminó antes del primer fotograma. Para repetir la prueba de LA-081, LA-088 indica cómo abrir la copia diagnóstica de .4.2.1 en una carpeta separada. En la bandeja, **Luxy Remote → Diagnóstico del último arranque…** muestra las etapas de aceptación, captura y oferta con tiempos relativos y el primer fallo. El acuse del gateway indica que terminó su parte del envío. La recepción por el visor se comprueba en el otro extremo.
+En .4.1.3, **Luxy Remote** aparece dentro del menú contextual del icono del anfitrión y muestra los pares vigentes al abrirlo. El instalador de .4.1.3 era `Luxy-Remote-Host-20261126.exe`. La prueba actual en casa usa el ZIP r2 de LA-089. En los tres intentos de LA-081 el anfitrión aceptó solo vista y la conexión terminó antes del primer fotograma. LA-088 confirmó la denegación en el host antes de crear la oferta. En LA-089 la revisión r2 usa Windows Graphics Capture para el monitor seleccionado y conserva el visor y el transporte existentes. En la bandeja, **Luxy Remote → Diagnóstico del último arranque…** muestra las etapas de aceptación, captura y oferta con tiempos relativos y el primer fallo. El acuse del gateway indica que terminó su parte del envío. La recepción por el visor se comprueba en el otro extremo.
 
 Visor local: `npm.cmd run desktop:build` genera la distribución en
 `apps/desktop/out/remote-web`. Las instrucciones de puesta en marcha están

@@ -1,0 +1,43 @@
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory=$true)][string]$OutputPath,
+    [switch]$SelfTest
+)
+$ErrorActionPreference = 'Stop'
+if (-not [Environment]::Is64BitOperatingSystem) { throw 'El capturador requiere Windows x64.' }
+$fx = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
+$meta = Join-Path $env:WINDIR 'System32\WinMetadata'
+$csc = Join-Path $fx 'csc.exe'
+$destination = [IO.Path]::GetFullPath($OutputPath)
+$parent = [IO.Path]::GetDirectoryName($destination)
+[void][IO.Directory]::CreateDirectory($parent)
+$temp = Join-Path $parent ('windows-capture-' + [Guid]::NewGuid().ToString('N') + '.exe')
+try {
+    $flags = @('/nologo','/target:exe','/platform:x64','/optimize+','/debug-','/warnaserror+',('/out:' + $temp))
+    foreach ($name in @('System.Runtime','System.Runtime.InteropServices.WindowsRuntime','System.Runtime.WindowsRuntime')) {
+        $flags += '/reference:' + (Join-Path $fx ($name + '.dll'))
+    }
+    foreach ($name in @('Foundation','Graphics')) {
+        $flags += '/reference:' + (Join-Path $meta ('Windows.' + $name + '.winmd'))
+    }
+    $flags += '/reference:System.Windows.Forms.dll'
+    $sources = @('Program.cs','MonitorBinding.cs','DesktopEvents.cs','FrameSource.cs')
+    if ($SelfTest) {
+        $flags += @('/define:CAPTURE_TEST','/reference:System.Drawing.dll')
+        $sources += 'SyntheticTest.cs'
+    }
+    foreach ($name in $sources) { $flags += Join-Path $PSScriptRoot $name }
+    & $csc @flags
+    if ($LASTEXITCODE -ne 0 -or -not [IO.File]::Exists($temp)) { throw 'Fallo la compilacion del capturador Windows.' }
+    if ([IO.File]::Exists($destination)) {
+        [IO.File]::Replace($temp, $destination, [System.Management.Automation.Language.NullString]::Value)
+    } else {
+        try { [IO.File]::Move($temp, $destination) }
+        catch [IO.IOException] {
+            if (-not [IO.File]::Exists($destination)) { throw }
+            [IO.File]::Replace($temp, $destination, [System.Management.Automation.Language.NullString]::Value)
+        }
+    }
+} finally {
+    if ([IO.File]::Exists($temp)) { [IO.File]::Delete($temp) }
+}

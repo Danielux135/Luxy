@@ -178,7 +178,7 @@ function capture() {
   return {
     refreshDisplays: async () => [display],
     resolveSource: () => display,
-    installDisplayMediaHandler: () => {},
+    bindCaptureSession: () => {},
     ensureWindow: async () => {},
     send: vi.fn<(message: ToCapture) => void>(),
     dispose: vi.fn(async () => {}),

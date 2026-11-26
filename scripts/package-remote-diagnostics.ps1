@@ -3,11 +3,15 @@
     Construye el ZIP de diagnostico de Luxy para Windows x64.
 .EXAMPLE
     .\scripts\package-remote-diagnostics.ps1 -DateStamp 20261126
+.EXAMPLE
+    .\scripts\package-remote-diagnostics.ps1 -DateStamp 20261126 -Revision 2
 #>
 [CmdletBinding()]
 param(
     [ValidatePattern('^[0-9]{8}$')]
-    [string]$DateStamp = (Get-Date -Format 'yyyyMMdd')
+    [string]$DateStamp = (Get-Date -Format 'yyyyMMdd'),
+    [ValidateRange(1, 99)]
+    [int]$Revision = 1
 )
 $ErrorActionPreference = 'Stop'
 
@@ -36,8 +40,10 @@ $builder = Join-Path $repo 'node_modules\.bin\electron-builder.cmd'
 $asarCli = Join-Path $repo 'node_modules\@electron\asar\bin\asar.js'
 $marker = 'luxy-remote-diagnostics-v1'
 $markerName = "$marker.flag"
-$release = Join-Path $desktop "release\Luxy-Remote-Diagnostico-$DateStamp"
-$destination = Join-Path $release "Luxy-Remote-Diagnostico-Windows-x64-$DateStamp.zip"
+$revisionSuffix = if ($Revision -gt 1) { "-r$Revision" } else { '' }
+$edition = "$DateStamp$revisionSuffix"
+$release = Join-Path $desktop "release\Luxy-Remote-Diagnostico-$edition"
+$destination = Join-Path $release "Luxy-Remote-Diagnostico-Windows-x64-$edition.zip"
 $token = [Guid]::NewGuid().ToString('N')
 $tempBase = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\')
 $stage = Join-Path $tempBase "luxy-diagnostic-$token"
@@ -61,6 +67,12 @@ try {
     $native = Join-Path $resources 'app.asar.unpacked\node_modules\@koromix\koffi-win32-x64\win32_x64\koffi.node'
     Assert-Win64 (Join-Path $unpacked 'Luxy.exe')
     Assert-Win64 $native
+    $capture = Join-Path $resources 'native\windows-capture.exe'
+    $compiledCapture = Join-Path $desktop 'out\native\windows-capture.exe'
+    Assert-Win64 $capture
+    if ((Get-StreamDigest ([IO.File]::OpenRead($capture))) -ne (Get-StreamDigest ([IO.File]::OpenRead($compiledCapture)))) {
+        throw 'El capturador nativo empaquetado difiere de la compilacion.'
+    }
 
     Set-Location -LiteralPath $stage
     & node $asarCli extract-file $asar 'out\main\index.js'
@@ -84,7 +96,7 @@ try {
     [void][IO.Directory]::CreateDirectory($release)
     $files = [IO.Directory]::GetFiles($unpacked, '*', [IO.SearchOption]::AllDirectories)
     [Array]::Sort($files, [StringComparer]::Ordinal)
-    $prefix = 'Luxy-Remote-Diagnostico/'
+    $prefix = "Luxy-Remote-Diagnostico$revisionSuffix/"
     $fixedTime = [DateTimeOffset]::new(2000, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
     $zip = [IO.Compression.ZipFile]::Open($partial, [IO.Compression.ZipArchiveMode]::Create)
     try {

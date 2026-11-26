@@ -8,6 +8,7 @@
 // Como el de la interfaz, corre con sandbox:true: solo contextBridge e
 // ipcRenderer. Nada de zod aqui (ver shared/channels.ts).
 import { contextBridge, ipcRenderer } from 'electron';
+import type { NativeCaptureFrame } from '../shared/capture-ipc.js';
 import { CAPTURE_CHANNEL } from '../shared/channels.js';
 
 /** lo unico que la ventana oculta puede hacer con el main */
@@ -16,6 +17,7 @@ export interface CaptureBridge {
   onCommand(handler: (message: unknown) => void): () => void;
   /** manda un mensaje al main; el main lo valida antes de mirarlo */
   send(message: unknown): void;
+  readNativeFrame(): Promise<NativeCaptureFrame | null>;
 }
 
 const bridge: CaptureBridge = {
@@ -28,6 +30,7 @@ const bridge: CaptureBridge = {
     return () => ipcRenderer.removeListener(CAPTURE_CHANNEL.toCapture, escucha);
   },
   send: (message) => ipcRenderer.send(CAPTURE_CHANNEL.fromCapture, message),
+  readNativeFrame: () => ipcRenderer.invoke(CAPTURE_CHANNEL.readNativeFrame),
 };
 
 contextBridge.exposeInMainWorld('luxyCapture', bridge);

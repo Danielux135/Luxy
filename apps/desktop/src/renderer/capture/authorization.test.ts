@@ -1,3 +1,4 @@
+import { installCanvas, testFrame } from './native-video-fixture.js';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { CaptureDeadline, ToCapture } from '../../shared/capture-ipc.js';
 
@@ -28,19 +29,20 @@ async function fixture(delayed = false) {
         command = fn;
       },
       send: sent,
+      readNativeFrame: () => readFrame(),
     },
     addEventListener: vi.fn(),
   });
   const first = media();
-  let resolve!: (value: ReturnType<typeof media>) => void;
-  const getMedia = vi.fn(() =>
+  const { context, canvas } = installCanvas(first);
+  let resolve!: (value: ReturnType<typeof testFrame>) => void;
+  const readFrame = vi.fn(() =>
     delayed
-      ? new Promise<ReturnType<typeof media>>((done) => {
+      ? new Promise<ReturnType<typeof testFrame>>((done) => {
           resolve = done;
         })
-      : Promise.resolve(first),
+      : Promise.resolve(testFrame()),
   );
-  vi.stubGlobal('navigator', { mediaDevices: { getDisplayMedia: getMedia } });
   vi.stubGlobal('RTCRtpSender', { getCapabilities: () => null });
   const close = vi.fn();
   const replace = vi.fn();
@@ -92,8 +94,8 @@ async function fixture(delayed = false) {
     close,
     replace,
     deadline,
-    getMedia,
-    finish: () => resolve(first),
+    readFrame, context, canvas,
+    finish: () => resolve(testFrame()),
   };
 }
 
@@ -144,32 +146,28 @@ it('un IPC tardío no revive el permiso aunque el temporizador siga pendiente', 
   expect(f.close).toHaveBeenCalledOnce();
 });
 
-it('descarta una pista que Windows entrega después de caducar, antes de crear la conexión', async () => {
+it('descarta un fotograma que Windows entrega después de caducar, antes de crear pista o conexión', async () => {
   const f = await fixture(true);
-  expect(f.getMedia).toHaveBeenCalledOnce();
+  expect(f.readFrame).toHaveBeenCalledOnce();
   f.clock.wall += 100;
   f.finish();
   await settle();
-  expect(f.first.track.stop).toHaveBeenCalledOnce();
+  expect(f.canvas.captureStream).not.toHaveBeenCalled();
+  expect(f.context.putImageData).not.toHaveBeenCalled();
   expect(f.sent).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'offer' }));
 });
 
-it('detiene también una nueva pista obtenida después de caducar un cambio de monitor', async () => {
+it('descarta un fotograma tardío al cambiar de monitor y vencer, sin reactivar la pista', async () => {
   const f = await fixture();
-  const other = media();
-  let finish!: (s: typeof other) => void;
-  f.getMedia.mockImplementationOnce(
-    () =>
-      new Promise<typeof other>((done) => {
-        finish = done;
-      }),
-  );
+  let finish!: (frame: ReturnType<typeof testFrame>) => void;
+  f.readFrame.mockImplementationOnce(() => new Promise(done => { finish = done; }));
+  await vi.advanceTimersByTimeAsync(67);
   f.command({ type: 'switch-monitor', sourceId: 'other', monitorId: '2', sourceHeight: 800 });
   f.clock.wall += 100;
   await vi.advanceTimersByTimeAsync(100);
-  finish(other);
+  finish(testFrame(4, 4));
   await settle();
   expect(f.first.track.stop).toHaveBeenCalledOnce();
-  expect(other.track.stop).toHaveBeenCalledOnce();
+  expect(f.context.putImageData).toHaveBeenCalledTimes(1);
   expect(f.replace).not.toHaveBeenCalled();
 });

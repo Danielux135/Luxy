@@ -19,6 +19,13 @@ import { QUALITY_PRESETS, statsSchema } from '@luxy/remote-protocol';
 // preload de la ventana oculta, que corre en sandbox y no puede importar zod
 export { CAPTURE_CHANNEL } from './channels.js';
 
+/** Fotograma local del monitor que eligió el host. Nunca viaja por la señalización. */
+export interface NativeCaptureFrame {
+  width: number;
+  height: number;
+  rgba: Uint8Array;
+}
+
 /**
  * limite del mensaje de control que cruza el IPC.
  *
@@ -106,7 +113,7 @@ export const toCaptureSchema = z.discriminatedUnion('type', [
     deadline: captureDeadlineSchema,
     monitors: monitorListSchema.optional(),
     sessionId: z.string().min(1).max(128),
-    /** id de desktopCapturer; lo resuelve el main, NUNCA lo elige el renderer */
+    /** Referencia del inventario de monitores del main. El IPC de lectura no admite una fuente. */
     sourceId: z.string().min(1).max(128),
     monitorId: z.string().min(1).max(64),
     sourceHeight: z.number().int().min(1).max(8192),

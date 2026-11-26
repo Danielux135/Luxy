@@ -98,6 +98,7 @@ para el desatendido. Revocar el aparato debe cortar cualquier sesión abierta,
 liberar la entrada e impedir la siguiente conexión. D-118 exige cortar antes de
 60 s desde la última autorización si el gateway no confirma otra. En el host
 atendido, el permiso de 45 s cubre también la captura y cada envío de entrada.
+Desde .4.2.2 el renderer no puede solicitar fuentes de vídeo o audio al navegador. El proceso principal valida el remitente, la autorización y el monitor al recibir cada petición y antes de entregar el fotograma. El auxiliar Windows funciona en la sesión de usuario y consulta el escritorio interactivo. LA-089 comprobará la ruta del PC de casa.
 El administrador podrá
 hacerlo localmente o desde otro aparato administrador con verificación nueva.
 El botón de corte del host conserva la sesión que lo originó. El diagnóstico

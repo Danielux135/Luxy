@@ -25,9 +25,19 @@
 > cabecera `## LA-NNN` aquí o `## D-NNN` en `DECISIONS.md`. Un número nuevo
 > sigue al mayor número ya asignado.
 
+## LA-089 — comprobar el primer fotograma de la revisión nativa en casa
+
+**Pendiente de Daniel.** Subpaso `F8-REMOTE-001.4.2.2`, dentro de LA-081. El portátil conserva su visor y el emparejamiento existente. El SHA-256 del ZIP r2 es `8d5066b938f05f57ba58c92cebd0496c79155c7bef404bea4a9e494a6fe2c89c`.
+
+1. Copia por tu medio privado `apps/desktop/release/Luxy-Remote-Diagnostico-20261126-r2/Luxy-Remote-Diagnostico-Windows-x64-20261126-r2.zip` al PC de casa y elige **Extraer todo** en una carpeta nueva.
+2. Cuando Luxy esté libre de trabajos en casa, pulsa **Salir completamente** en su icono de la bandeja. Desde la carpeta extraída abre **Luxy-Remote-Diagnostico-r2 → Luxy.exe** y conserva tu perfil. Sólo se abre esta copia de prueba.
+3. En casa elige **Luxy Remote → Recibir solicitudes de → portátil** y permite **Solo ver**. En el visor habitual del portátil deja desmarcado **Solicitar ratón y teclado** y pulsa **Solicitar sesión atendida**. Acepta **Solo ver** en la nueva solicitud que aparece en casa.
+4. Di si llegó la imagen y si viste moverse una ventana de prueba del PC de casa. Si hay dos monitores disponibles, cambia de monitor en el visor y confirma que la imagen corresponde al elegido. Corta desde casa y confirma que dejó de actualizarse. Si falla, abre **Luxy Remote → Diagnóstico del último arranque…** en el anfitrión y devuelve sólo las etapas y el primer fallo.
+5. Sal completamente de la copia r2 y vuelve a abrir el Luxy habitual. LA-081 conserva la prueba separada con control, el teclado y el corte físico.
+
 ## LA-088 — obtener la primera causa del fallo de arranque atendido en el PC de casa
 
-**Pendiente de Daniel.** Tarea `F8-REMOTE-001.4.2.1`, dentro de la prueba entre los dos Windows de LA-081.
+**Completada por Daniel el 26/11/2026.** Tarea `F8-REMOTE-001.4.2.1`, dentro de LA-081. A las 18:16:48 se aceptó solo vista. El envío de aceptación terminó a +38 ms, la ventana estaba lista a +319 ms y el intento pasó de `display_requested` a `display_denied` entre +320 y +322 ms. El visor indicó pérdida de señalización.
 
 1. En el portátil, copia por tu medio privado el archivo `apps/desktop/release/Luxy-Remote-Diagnostico-20261126/Luxy-Remote-Diagnostico-Windows-x64-20261126.zip` al PC de casa. En el Explorador del PC de casa elige **Extraer todo** en una carpeta nueva.
 2. Comprueba en el Luxy habitual del PC de casa que no hay un trabajo activo. Cuando esté libre, haz clic derecho en su icono de la bandeja y elige **Salir completamente**. Abre **Luxy-Remote-Diagnostico → Luxy.exe** desde la carpeta extraída. Usa el perfil y el emparejamiento existentes. La entrada **Luxy Remote → Diagnóstico del último arranque…** identifica la copia de ensayo.
@@ -147,7 +157,7 @@ Estado: en prueba. Responsable: Daniel. Tarea: `F8-REMOTE-001`.
 
 El 26/11/2026 hubo tres aceptaciones de solo vista en casa y ninguna sesión alcanzó el estado conectado. La última se aceptó a las 16:31:49 y terminó 355 ms después con `transport_failed`. El visor mostró «Se ha perdido la señalización». Daniel buscó el puerto del visor en WebRTC Internals del mismo perfil y obtuvo 0/0. La primera etapa fallida se comprobará con la copia de diagnóstico.
 
-La repetición diagnóstica con solo vista y la devolución de la traza se detallan en LA-088.
+LA-088 localizó el fallo en la adquisición de pantalla. La prueba de solo vista con la revisión nativa r2 se detalla en LA-089.
 
 LA-078 y LA-079 están completadas. Conecta el portátil y el PC de casa encendido a la misma red. El instalador para el portátil está en `apps/desktop/release/Luxy-Remote-20261126/Luxy Setup 0.1.0.exe`. Una vez actualizado Luxy, pulsa **Inicio → Escritorio remoto → Controlar otro PC**. Luxy abre el visor en el navegador predeterminado con el gateway guardado. Si ya hay un perfil de Luxy configurado, consérvalo.
 

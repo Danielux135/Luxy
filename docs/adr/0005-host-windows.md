@@ -1,4 +1,4 @@
-# ADR 0005 — Host de Windows: captura con Electron, entrada con proceso auxiliar
+# ADR 0005 — Anfitrión Windows, captura del monitor y entrada remota
 
 - **Estado:** aceptada
 - **Fecha:** 2026-07-31
@@ -11,31 +11,15 @@ Node 20, como asumía la propuesta inicial. Importa porque un `.node` compilado
 contra Node 24 oficial **no carga en Electron**: Chromium usa BoringSSL en vez de
 OpenSSL y el ABI difiere.
 
-## Captura: no se implementa nada
+## Captura del monitor en Windows y entrega al visor
 
-**Decisión: `desktopCapturer.getSources()` + `setDisplayMediaRequestHandler`.**
+**Revisión del 26/11/2026, F8-REMOTE-001.4.2.2.** Daniel prioriza la compatibilidad entre controladores y las funciones futuras. Luxy adquiere los píxeles con Windows Graphics Capture en el PC anfitrión. Electron convierte esos píxeles en una pista de vídeo de la sesión WebRTC existente. El visor recibe la pista del mismo modo en cualquier plataforma que implemente los códecs y el protocolo de Luxy. [WebRTC del W3C](https://www.w3.org/TR/webrtc/)
 
-Chromium ya hace, y mejor, todo lo que uno se plantearía escribir:
+La primera implementación elegía el monitor con `setDisplayMediaRequestHandler`. LA-088 localizó una denegación en Electron 43.2.0 antes de que se ejecutase ese selector. Admitir su petición genérica `media` también habría concedido acceso a una segunda API cuya selección de fuente queda fuera del manejador. La partición del renderer de WebRTC deniega los permisos de captura directa, cámara y micrófono. [Permisos en Electron 43.2.0](https://github.com/electron/electron/blob/v43.2.0/shell/browser/web_contents_permission_helper.cc)
 
-- elige **WGC** en Windows 11 24H2+ y cae a **DXGI Desktop Duplication** en
-  Windows 10, sin que haya que decidirlo;
-- ya suprime el **borde amarillo** (`kWebRtcWgcRequireBorder` está desactivado);
-- ya activa **0 Hz** (no manda frames si nada cambia);
-- ya prefiere el cursor embebido.
+El proceso principal escoge el monitor desde la sesión atendida y convierte sus límites a píxeles físicos. Un auxiliar x64 sin elevación verifica la identidad del monitor y abre un `GraphicsCaptureItem` para su `HMONITOR`. Main revalida la ventana solicitante, el permiso y el monitor antes y después de cada lectura. La revocación, el cambio de monitor y el cierre invalidan las lecturas pendientes. El intercambio local admite un fotograma en vuelo, RGBA, hasta 1280 × 720 y 15 solicitudes por segundo. La tasa efectiva se mide en cada equipo. [API de captura por monitor de Windows](https://learn.microsoft.com/en-us/windows/win32/api/windows.graphics.capture.interop/nf-windows-graphics-capture-interop-igraphicscaptureiteminterop-createformonitor)
 
-Para elegir monitor: `getDisplayMedia` **no acepta `deviceId`** por limitación del
-estándar; se resuelve en el proceso principal correlacionando el `display_id` de
-`DesktopCapturerSource` con `screen.getAllDisplays()`, que además da los
-`bounds` y el `scaleFactor` de cada monitor.
-
-**El rendimiento no es un problema**: la captura corre en un hilo dedicado del
-proceso browser, y la **codificación por hardware ocurre en el proceso GPU**. No
-bloquea el hilo principal. El único riesgo real de tirones es llamar a
-`getSources()` con `thumbnailSize` grande; se usará `{width:0,height:0}` cuando no
-haga falta miniatura.
-
-**Audio del sistema:** `audio: 'loopback'` funciona y está documentado, **sólo en
-Windows**. Se marca como capacidad de plataforma, no universal.
+Esta revisión entrega vídeo de pantalla. El audio de sistema queda pendiente de un camino autorizado explícitamente. Chat y archivos podrán usar canales de datos con permisos propios, fragmentación y control de flujo. Su implementación y las pruebas con Android y Safari siguen pendientes. La elección del motor del visor definitivo de PC sigue abierta.
 
 ## Entrada: proceso auxiliar, no addon nativo
 

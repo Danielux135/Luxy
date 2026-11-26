@@ -1,3 +1,4 @@
+import { installCanvas, testFrame } from './native-video-fixture.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FromCapture, ToCapture } from '../../shared/capture-ipc.js';
 
@@ -31,6 +32,11 @@ async function setup(options: Options = {}) {
     addEventListener: vi.fn(),
     luxyCapture: {
       onCommand: (fn: typeof command) => { command = fn; },
+      async readNativeFrame() {
+        check('display');
+        if (options.holdDisplay) await new Promise<void>((done) => { release = done; });
+        return testFrame();
+      },
       send: (message: FromCapture) => {
         if (message.type === 'offer') check('ipc');
         messages.push(message);
@@ -41,14 +47,7 @@ async function setup(options: Options = {}) {
       },
     },
   });
-  vi.stubGlobal('navigator', { mediaDevices: {
-    async getDisplayMedia(constraints: { audio?: unknown }) {
-      check('display');
-      if (constraints.audio && options.audioFallback) throw mediaError();
-      if (options.holdDisplay) await new Promise<void>((done) => { release = done; });
-      return stream;
-    },
-  } });
+  installCanvas(stream);
   vi.stubGlobal('RTCRtpSender', { getCapabilities: () => null });
   vi.stubGlobal('RTCPeerConnection', class {
     localDescription: RTCSessionDescriptionInit | null = null;
@@ -141,7 +140,9 @@ describe('diagnóstico local de creación de la oferta', () => {
   it('no declara fallo terminal si la captura sin audio permite continuar', async () => {
     const f = await setup({ audioFallback: true, errorName: 'NotAllowedError' });
     await f.start();
-    expect(f.order.filter(x => x === 'display')).toHaveLength(2);
+    expect(f.order.filter(x => x === 'display')).toHaveLength(1);
+    expect(f.messages).toContainEqual({ type: 'state', state: 'starting', detail: 'La captura nativa sólo entrega vídeo.' });
+    expect(f.messages.some(m => m.type === 'error')).toBe(false);
     expect(f.diagnostic().map(x => x.stage)).toEqual([
       'display_requested', 'display_acquired', 'peer_created', 'offer_created', 'local_description_set',
     ]);
@@ -169,14 +170,14 @@ describe('diagnóstico local de creación de la oferta', () => {
     expect(f.messages.some(m => m.type === 'state' && m.state === 'failed')).toBe(false);
   });
 
-  it('una pista entregada tras el corte no añade hitos ni revive la captura', async () => {
+  it('un fotograma entregado tras el corte no crea pista ni añade hitos', async () => {
     const f = await setup({ holdDisplay: true });
     await f.start();
     f.command({ type: 'stop', reason: 'fin' });
     f.release();
     await f.settled();
     expect(f.diagnostic()).toEqual([{ type: 'diagnostic', stage: 'display_requested' }]);
-    expect(f.track.stop).toHaveBeenCalledOnce();
+    expect(f.track.stop).not.toHaveBeenCalled();
     expect(f.order).not.toContain('peer');
   });
 });

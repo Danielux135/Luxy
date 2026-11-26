@@ -213,6 +213,7 @@ export const CAPTURE_CHANNEL = {
   toCapture: 'luxy:capture:to',
   /** renderer oculto -> main */
   fromCapture: 'luxy:capture:from',
+  readNativeFrame: 'luxy:capture:read-native-frame',
 } as const;
 
 /**

@@ -351,7 +351,7 @@ Estado global: `in_progress` (D-116, D-117 y D-118, 24/11/2026).
 
 En .4.1.2, Luxy para Windows incluye el botón **Controlar otro PC** en Inicio. Abre el visor en el navegador con el gateway de la máquina. El arranque manual queda disponible para desarrollo.
 
-En .4.1.3, **Luxy Remote** es un submenú de la bandeja del anfitrión. Al abrirlo, muestra las acciones de emparejamiento y los aparatos disponibles. En LA-081 llegaron tres aceptaciones de solo vista en casa. El ZIP x64 de .4.2.1 registra la aceptación, la captura, el envío de oferta y el primer fallo. LA-088 describe la repetición en casa para identificar la etapa alcanzada. El visor web sirve para el ensayo. Daniel pide una ventana propia de Luxy para el controlador final de PC, utilizable sin navegador instalado. El motor está por decidir.
+En .4.1.3, **Luxy Remote** es un submenú de la bandeja del anfitrión. Al abrirlo, muestra las acciones de emparejamiento y los aparatos disponibles. En LA-081 llegaron tres aceptaciones de solo vista en casa. El ZIP x64 de .4.2.1 registra la aceptación, la captura, el envío de oferta y el primer fallo. LA-088 registró `display_denied` antes de crear la oferta. En .4.2.2 el host pasa a Windows Graphics Capture y conserva vídeo y canales de datos WebRTC para los visores. LA-089 comprueba el primer fotograma físico. El visor web sirve para el ensayo. Daniel pide una ventana propia de Luxy para el controlador final de PC, utilizable sin navegador instalado. El motor está por decidir.
 
 `F8-REMOTE-001` retoma el host Windows para controladores Windows, Android y
 navegadores, incluido iOS/iPadOS si funciona a coste cero. Los objetivos de

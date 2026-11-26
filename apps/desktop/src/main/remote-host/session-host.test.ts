@@ -58,7 +58,7 @@ class FakeCapture implements CaptureHostPort {
     return found?.sourceId === null ? null : found ?? null;
   }
 
-  installDisplayMediaHandler(selected: () => string | null): void {
+  bindCaptureSession(selected: () => string | null): void {
     this.calls.push('install');
     this.selected = selected;
   }

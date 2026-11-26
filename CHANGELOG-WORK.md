@@ -1,5 +1,16 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-26 — Codex — F8-REMOTE-001.4.2.2 — captura del monitor Windows y ZIP r2
+
+- La traza devuelta por Daniel cerró LA-088. El anfitrión adquiere el monitor concedido mediante Windows Graphics Capture. Main valida la ventana, el permiso y el monitor antes y después de leer. El renderer recibe píxeles mediante un canal local y codifica la pista WebRTC. Se puso al día ADR 0005.
+- Cambiaron el auxiliar propio de Windows, la compilación de escritorio y su empaquetado, el IPC, el receptor de fotogramas y el renderer, sus pruebas y los documentos de continuidad. El visor, el protocolo entre dispositivos y el gateway conservan su implementación. Chat y archivos son futuras funciones con permisos específicos.
+- La primera pasada de la suite detectó una prueba del cambio de altura mientras se completaba ese ajuste. En el árbol estable `npm.cmd run check` pasó con 6.510 pruebas correctas y 14 omitidas. Las pruebas detectaron 30 mutaciones. Windows capturó tres fotogramas de una ventana sintética. Otro ensayo verificó vídeo decodificado y datos en dos peers del mismo portátil, con cambio de monitor y corte. TEST-RESULTS.md recoge el alcance y la huella del ZIP r2.
+- Siguiente paso exacto: Daniel extrae el ZIP r2 en una carpeta nueva del PC de casa y prueba **Solo ver** con el mismo visor del portátil (LA-089). Quedan la imagen y la fluidez reales, la segunda pantalla y el corte físico de LA-081.
+
+### 2026-11-26 — Codex — F8-REMOTE-001.4.2.2 en curso
+
+Daniel aprueba corregir el permiso de captura en el anfitrión, desde `1dd844f`. En casa el intento de las 18:16:48 alcanzó la petición de pantalla y terminó con `display_denied` a los 322 ms. Se comprobarán la entrega de vídeo de una ventana propia de prueba y la denegación de las peticiones de cámara, micrófono o sesión sin permiso. El ZIP de esta revisión tendrá un nombre distinto. Tras comparar las opciones, Daniel prioriza compatibilidad entre aparatos y futuras funciones como chat y archivos. El anfitrión Windows adquirirá el monitor con su API nativa y entregará vídeo al mismo WebRTC. El visor y sus canales de datos conservan su contrato.
+
 ### 2026-11-26 — Codex — F8-REMOTE-001.4.2.1 — diagnóstico del arranque atendido
 
 - El anfitrión registra la aceptación, la preparación y adquisición de pantalla, la creación y el envío de la oferta y el primer fallo. La copia de ensayo se identifica por su marcador y muestra el informe desde la bandeja. El registro guarda tiempos y valores de un catálogo cerrado. Una salida ordenada espera la última escritura.

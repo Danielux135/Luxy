@@ -167,7 +167,7 @@ describe('acceso local al diagnóstico', () => {
       };
       const capture = {
         refreshDisplays: async () => [display], resolveSource: () => display,
-        installDisplayMediaHandler: vi.fn(), ensureWindow: async () => {}, send: vi.fn(), dispose: async () => {},
+        bindCaptureSession: vi.fn(), ensureWindow: async () => {}, send: vi.fn(), dispose: async () => {},
       };
       const { receiver, menu, report, slot } = setup(async () => {}, true, undefined, capture, diagnostics);
       let decide: ((result: { response: number }) => void) | undefined;
@@ -305,7 +305,7 @@ describe('cortes y consentimiento del receptor atendido', () => {
     const display = { id: '1', label: '', sourceId: 'test', primary: true, rotation: 0,
       scaleFactor: 1, bounds: { x: 0, y: 0, width: 10, height: 10 }, physical: { x: 0, y: 0, width: 10, height: 10 } };
     const capture = { refreshDisplays: async () => [display], resolveSource: () => display,
-      installDisplayMediaHandler: vi.fn(), ensureWindow: async () => {}, send: vi.fn(), dispose: async () => {} };
+      bindCaptureSession: vi.fn(), ensureWindow: async () => {}, send: vi.fn(), dispose: async () => {} };
     const { menu, audit } = setup(async () => {}, true, undefined, capture);
     const sessionId = crypto.randomUUID(), peerId = peers[0]!.id;
     let resume!: () => void;

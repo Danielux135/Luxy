@@ -1,7 +1,7 @@
 // motor de captura y WebRTC. Corre en el renderer OCULTO.
 //
-// Este archivo hace lo que ningun otro proceso puede hacer: getDisplayMedia y
-// RTCPeerConnection solo existen donde vive Chromium.
+// El proceso principal entrega fotogramas del monitor autorizado. Chromium
+// convierte el canvas de esos fotogramas en una pista para RTCPeerConnection.
 //
 // LO QUE NO HACE, Y ES LO IMPORTANTE:
 //
@@ -11,8 +11,8 @@
 // estuviera comprometido: lo unico que puede pedirle al main es "me ha llegado
 // esta cadena", y el main la pasa por guardControlMessage.
 //
-// Tampoco elige que pantalla se captura: eso lo resuelve
-// setDisplayMediaRequestHandler en el proceso principal.
+// Sólo el proceso principal elige el monitor y comprueba el permiso de cada lectura.
+import { NativeVideo } from './native-video.js';
 import {
   CONTENT_HINT,
   DEGRADATION_PREFERENCE,
@@ -25,13 +25,14 @@ import {
   type CaptureDeadline,
   type CaptureDiagnosticStage,
   type FromCapture,
+  type NativeCaptureFrame,
   type ToCapture,
 } from '../../shared/capture-ipc.js';
 
-/** lo que expone el preload de esta ventana */
 interface CaptureBridge {
   onCommand(handler: (message: unknown) => void): () => void;
   send(message: unknown): void;
+  readNativeFrame(): Promise<NativeCaptureFrame | null>;
 }
 
 const puente = (window as unknown as { luxyCapture?: CaptureBridge }).luxyCapture;
@@ -49,10 +50,10 @@ type CapturePermit = {
   sessionId: string;
   deadline: CaptureDeadline;
   diagnostic?: { failure: StartupFailure | null };
+  video?: NativeVideo;
 };
 let permit: CapturePermit | null = null;
 let expiryTimer: ReturnType<typeof setTimeout> | undefined;
-const ownedTracks = new Set<MediaStreamTrack>();
 const earlyIce: RTCIceCandidateInit[] = [];
 
 function announceMonitors(order: Extract<ToCapture, { type: 'start' | 'switch-monitor' }>): void {
@@ -115,54 +116,8 @@ function arm(owner: CapturePermit): void {
   if (current(owner)) expiryTimer = setTimeout(() => arm(owner), Math.ceil(remaining(owner.deadline)));
 }
 
-function stopTrack(track: MediaStreamTrack): void {
-  ownedTracks.delete(track);
-  track.stop();
-}
-
 function fallo(code: string, detail: unknown): void {
   enviar({ type: 'error', code, detail: String(detail).slice(0, 300) });
-}
-
-// -----------------------------------------------------------------------------
-// captura
-// -----------------------------------------------------------------------------
-
-/**
- * pide la pantalla.
- *
- * NO se pasa deviceId ni nada parecido: getDisplayMedia no lo acepta. La
- * eleccion real la hace el main al resolver la peticion. Aqui solo se pide "una
- * pantalla" y se confia en que el otro lado ya decidio cual.
- *
- * El audio va con 'loopback', que es una extension de Electron y SOLO funciona
- * en Windows. En cualquier otro sistema la peticion fallaria entera y se
- * quedaria sin video tambien, por eso se pide aparte y se degrada.
- */
-async function capturar(audio: boolean, owner: CapturePermit): Promise<MediaStream | null> {
-  const restricciones: MediaStreamConstraints = {
-    video: {
-      // sin tope de fotogramas aqui: el limite real lo pone el encoder con
-      // maxFramerate. Ponerlo en la captura hace que Chromium descarte
-      // fotogramas ANTES de codificar y ya no puede subir si mejora la red.
-      frameRate: { ideal: 60 },
-    },
-    ...(audio ? { audio: { mandatory: { chromeMediaSource: 'desktop' } } as never } : {}),
-  };
-
-  let media: MediaStream;
-  try {
-    media = await navigator.mediaDevices.getDisplayMedia(restricciones);
-  } catch (error) {
-    if (audio && current(owner)) {
-      // el audio de sistema es un extra; sin el la sesion sigue siendo util
-      enviar({ type: 'error', code: 'audio_no_disponible', detail: String(error).slice(0, 300) });
-      media = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 60 } } });
-    } else throw error;
-  }
-  if (!current(owner)) { media.getTracks().forEach(stopTrack); return null; }
-  media.getTracks().forEach((track) => ownedTracks.add(track));
-  return media;
 }
 
 // -----------------------------------------------------------------------------
@@ -204,15 +159,21 @@ async function iniciar(orden: Extract<ToCapture, { type: 'start' }>): Promise<vo
   permit = owner;
   arm(owner);
   if (!current(owner)) return;
-  enviar({ type: 'state', state: 'starting', detail: '' });
+  enviar({ type: 'state', state: 'starting', detail: orden.audio ? 'La captura nativa sólo entrega vídeo.' : '' });
 
-  alturaFuente = orden.sourceHeight;
   calidad = orden.quality;
 
   reached(owner, 'display_requested', 'display_failed');
-  const media = await capturar(orden.audio, owner);
-  if (!media) return;
-  if (!current(owner)) { media.getTracks().forEach(stopTrack); return; }
+  if (!puente) throw new Error('No está disponible el puente de captura.');
+  owner.video = new NativeVideo(() => puente.readNativeFrame(), () => current(owner), () => {
+    parar();
+    enviar({ type: 'state', state: 'failed', detail: 'Se perdió la fuente de vídeo autorizada.' });
+  }, (height) => {
+    alturaFuente = height;
+    if (sender) void aplicarCalidad();
+  });
+  const media = await owner.video.start();
+  if (!media || !current(owner)) return;
   stream = media;
   reached(owner, 'display_acquired', 'peer_failed');
 
@@ -354,43 +315,6 @@ async function aplicarCalidad(): Promise<void> {
   }
 }
 
-/**
- * cambia de monitor SIN renegociar.
- *
- * replaceTrack sustituye la fuente dejando el transceptor y el codec como
- * estaban. Si en su lugar se quitara y se anadiera la pista, haria falta una
- * nueva oferta, otra firma del SDP y otra ronda por el gateway: un cambio de
- * monitor pasaria de instantaneo a tardar segundos.
- */
-async function cambiarMonitor(orden: Extract<ToCapture, { type: 'switch-monitor' }>): Promise<void> {
-  const owner = permit;
-  const target = sender;
-  if (pc === null || !target || !current(owner)) return;
-
-  alturaFuente = orden.sourceHeight;
-  const nuevo = await capturar(false, owner);
-  if (!nuevo) return;
-  if (!current(owner)) { nuevo.getTracks().forEach(stopTrack); return; }
-  const pista = nuevo.getVideoTracks()[0];
-  if (pista === undefined) {
-    nuevo.getTracks().forEach(stopTrack);
-    throw new Error('el monitor nuevo no devolvio ninguna pista');
-  }
-
-  pista.contentHint = CONTENT_HINT;
-  try { await target.replaceTrack(pista); }
-  catch (error) { nuevo.getTracks().forEach(stopTrack); throw error; }
-  if (!current(owner)) return;
-
-  // las pistas viejas se paran DESPUES de sustituir: pararlas antes deja un
-  // hueco de negro visible, y en Windows suelta la captura y vuelve a pedirla
-  stream?.getVideoTracks().forEach(stopTrack);
-  stream = nuevo;
-
-  // la altura cambio, asi que el divisor de resolucion tambien
-  await aplicarCalidad();
-}
-
 // -----------------------------------------------------------------------------
 // estadisticas
 // -----------------------------------------------------------------------------
@@ -488,6 +412,7 @@ function arrancarEstadisticas(): void {
  * creeria que le siguen viendo la pantalla.
  */
 function parar(): void {
+  const video = permit?.video;
   permit = null;
   clearTimeout(expiryTimer);
   expiryTimer = undefined;
@@ -501,7 +426,7 @@ function parar(): void {
   }
 
   try {
-    ownedTracks.forEach(stopTrack);
+    video?.stop();
   } finally {
     stream = null;
     sender = null;
@@ -548,7 +473,8 @@ async function manejar(orden: ToCapture): Promise<void> {
     }
 
     case 'switch-monitor':
-      await cambiarMonitor(orden);
+      // El main elige la nueva fuente. El canvas mantiene la pista y el transceptor WebRTC.
+      owner?.video?.switchMonitor();
       if (current(owner)) announceMonitors(orden);
       return;
 
@@ -577,7 +503,10 @@ puente?.onCommand((mensaje) => {
   const owner = permit;
   void work.catch((error: unknown) => {
     if (!current(owner)) return;
-    if (orden.type === 'start') reportStartupFailure(owner, error);
+    if (orden.type === 'start') {
+      reportStartupFailure(owner, error);
+      parar();
+    }
     fallo('orden_fallida', error);
     enviar({ type: 'state', state: 'failed', detail: String(error).slice(0, 300) });
   });

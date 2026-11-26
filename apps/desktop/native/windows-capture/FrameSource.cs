@@ -1,0 +1,207 @@
+using System;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.WindowsRuntime;
+using System.Threading;
+using Windows.Graphics.Capture;
+using Windows.Graphics.DirectX;
+using Windows.Graphics.DirectX.Direct3D11;
+using Windows.Graphics.Imaging;
+
+namespace Luxy.WindowsCapture
+{
+    // The capture item comes from the trusted process and is never replaced.
+    internal sealed class FrameSource : IDisposable
+    {
+        [ComImport, Guid("3628E81B-3CAC-4C60-B7F4-23CE0E0C3356"),
+         InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface ICaptureItemInterop
+        {
+            void CreateForWindow(IntPtr window, ref Guid iid, out IntPtr item);
+            void CreateForMonitor(IntPtr monitor, ref Guid iid, out IntPtr item);
+        }
+
+        [DllImport("d3d11.dll")]
+        private static extern int D3D11CreateDevice(IntPtr adapter, int driverType, IntPtr software,
+            uint flags, IntPtr levels, uint count, uint sdkVersion,
+            out IntPtr device, out int featureLevel, out IntPtr immediateContext);
+
+        [DllImport("d3d11.dll")]
+        private static extern int CreateDirect3D11DeviceFromDXGIDevice(IntPtr dxgi, out IntPtr device);
+
+        private readonly GraphicsCaptureItem item;
+        private readonly IDirect3DDevice device;
+        private volatile bool lost;
+        internal const int MaxWidth = 1280, MaxHeight = 720;
+
+        private FrameSource(GraphicsCaptureItem chosen)
+        {
+            item = chosen;
+            item.Closed += delegate { lost = true; };
+            device = CreateDevice();
+        }
+
+        private static IDirect3DDevice CreateDevice()
+        {
+            IntPtr native = IntPtr.Zero, context = IntPtr.Zero, dxgi = IntPtr.Zero, wrapped = IntPtr.Zero;
+            var dxgiId = new Guid("54EC77FA-1377-44E6-8C32-88FD5F44C84C");
+            try
+            {
+                int level;
+                // Hardware first, then Windows' software D3D11 implementation.
+                int hr = D3D11CreateDevice(IntPtr.Zero, 1, IntPtr.Zero, 0x20,
+                    IntPtr.Zero, 0, 7, out native, out level, out context);
+                if (hr < 0)
+                    Marshal.ThrowExceptionForHR(D3D11CreateDevice(IntPtr.Zero, 5, IntPtr.Zero, 0x20,
+                        IntPtr.Zero, 0, 7, out native, out level, out context));
+                Marshal.ThrowExceptionForHR(Marshal.QueryInterface(native, ref dxgiId, out dxgi));
+                Marshal.ThrowExceptionForHR(CreateDirect3D11DeviceFromDXGIDevice(dxgi, out wrapped));
+                return (IDirect3DDevice)Marshal.GetObjectForIUnknown(wrapped);
+            }
+            finally
+            {
+                if (wrapped != IntPtr.Zero) Marshal.Release(wrapped);
+                if (dxgi != IntPtr.Zero) Marshal.Release(dxgi);
+                if (context != IntPtr.Zero) Marshal.Release(context);
+                if (native != IntPtr.Zero) Marshal.Release(native);
+            }
+        }
+
+        internal static FrameSource ForMonitor(IntPtr monitor)
+        {
+            if (monitor == IntPtr.Zero || !GraphicsCaptureSession.IsSupported()) throw new CaptureFailure(5);
+            IntPtr value;
+            var iid = new Guid("79C3F95B-31F7-4EC2-A464-632EF5D30760");
+            var factory = (ICaptureItemInterop)WindowsRuntimeMarshal.GetActivationFactory(typeof(GraphicsCaptureItem));
+            factory.CreateForMonitor(monitor, ref iid, out value);
+            return FromItem(value);
+        }
+
+#if CAPTURE_TEST
+        internal Windows.Graphics.SizeInt32 TestSize { get { return item.Size; } }
+
+        internal static FrameSource ForOwnWindow(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero || !GraphicsCaptureSession.IsSupported()) throw new CaptureFailure(5);
+            IntPtr value;
+            var iid = new Guid("79C3F95B-31F7-4EC2-A464-632EF5D30760");
+            var factory = (ICaptureItemInterop)WindowsRuntimeMarshal.GetActivationFactory(typeof(GraphicsCaptureItem));
+            factory.CreateForWindow(hwnd, ref iid, out value);
+            return FromItem(value);
+        }
+#endif
+
+        private static FrameSource FromItem(IntPtr value)
+        {
+            if (value == IntPtr.Zero) throw new CaptureFailure(5);
+            try { return new FrameSource((GraphicsCaptureItem)Marshal.GetObjectForIUnknown(value)); }
+            finally { Marshal.Release(value); }
+        }
+
+        internal byte[] Read(int expectedWidth, int expectedHeight, Action validate, out int width, out int height)
+        {
+            validate();
+            var size = item.Size;
+            if (lost || size.Width != expectedWidth || size.Height != expectedHeight) throw new CaptureFailure(3);
+            if (size.Width < 1 || size.Height < 1 || size.Width > 16384 || size.Height > 16384 ||
+                (long)size.Width * size.Height > 36L * 1024 * 1024) throw new CaptureFailure(5);
+            // WGC exists only while processing this request. No capture session waits for stdin.
+            using (var pool = Direct3D11CaptureFramePool.CreateFreeThreaded(device,
+                DirectXPixelFormat.B8G8R8A8UIntNormalized, 1, size))
+            using (var session = pool.CreateCaptureSession(item))
+            {
+                session.StartCapture();
+                var clock = Stopwatch.StartNew();
+                while (clock.ElapsedMilliseconds < 2900)
+                {
+                    validate();
+                    if (lost) throw new CaptureFailure(3);
+                    using (var frame = pool.TryGetNextFrame())
+                    {
+                        if (frame != null)
+                        {
+                            if (frame.ContentSize.Width != size.Width || frame.ContentSize.Height != size.Height)
+                                throw new CaptureFailure(3);
+                            using (var bitmap = CopySurface(frame.Surface, clock, validate))
+                            {
+                                if (bitmap.PixelWidth != size.Width || bitmap.PixelHeight != size.Height)
+                                    throw new CaptureFailure(3);
+                                byte[] result = CopyRgba(bitmap, out width, out height);
+                                validate();
+                                if (lost) throw new CaptureFailure(3);
+                                return result;
+                            }
+                        }
+                    }
+                    Thread.Sleep(10);
+                }
+            }
+            throw new CaptureFailure(5);
+        }
+
+        private static SoftwareBitmap CopySurface(IDirect3DSurface surface, Stopwatch clock, Action validate)
+        {
+            var operation = SoftwareBitmap.CreateCopyFromSurfaceAsync(surface);
+            try
+            {
+                while (operation.Status == Windows.Foundation.AsyncStatus.Started)
+                {
+                    if (clock.ElapsedMilliseconds >= 2900) throw new CaptureFailure(5);
+                    validate();
+                    Thread.Sleep(5);
+                }
+                return operation.GetResults();
+            }
+            finally
+            {
+                if (operation.Status == Windows.Foundation.AsyncStatus.Started) operation.Cancel();
+                else operation.Close();
+            }
+        }
+
+        [ComImport, Guid("5B0D3235-4DBA-4D44-865E-8F1D0E4FD04D"),
+         InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IMemoryBufferByteAccess
+        {
+            void GetBuffer(out IntPtr bytes, out uint capacity);
+        }
+
+        private static byte[] CopyRgba(SoftwareBitmap bitmap, out int width, out int height)
+        {
+            if (bitmap.BitmapPixelFormat != BitmapPixelFormat.Bgra8) throw new CaptureFailure(5);
+            int sourceWidth = bitmap.PixelWidth, sourceHeight = bitmap.PixelHeight;
+            double ratio = Math.Min(1, Math.Min((double)MaxWidth / sourceWidth, (double)MaxHeight / sourceHeight));
+            width = Math.Max(1, (int)(sourceWidth * ratio));
+            height = Math.Max(1, (int)(sourceHeight * ratio));
+            var result = new byte[checked(width * height * 4)];
+            using (var buffer = bitmap.LockBuffer(BitmapBufferAccessMode.Read))
+            using (var reference = buffer.CreateReference())
+            {
+                IntPtr bytes;
+                uint capacity;
+                ((IMemoryBufferByteAccess)reference).GetBuffer(out bytes, out capacity);
+                var plane = buffer.GetPlaneDescription(0);
+                long last = (long)plane.StartIndex + (long)(sourceHeight - 1) * plane.Stride + sourceWidth * 4;
+                if (bytes == IntPtr.Zero || plane.StartIndex < 0 || plane.Stride < (long)sourceWidth * 4 ||
+                    plane.Width < sourceWidth || plane.Height < sourceHeight || last > capacity)
+                    throw new CaptureFailure(5);
+                var row = new byte[checked(sourceWidth * 4)];
+                for (int y = 0; y < height; ++y)
+                {
+                    int sourceY = (int)((long)y * sourceHeight / height);
+                    Marshal.Copy(IntPtr.Add(bytes, checked(plane.StartIndex + sourceY * plane.Stride)), row, 0, row.Length);
+                    for (int x = 0; x < width; ++x)
+                    {
+                        int src = (int)((long)x * sourceWidth / width) * 4;
+                        int dest = (y * width + x) * 4;
+                        result[dest] = row[src + 2]; result[dest + 1] = row[src + 1];
+                        result[dest + 2] = row[src]; result[dest + 3] = 255;
+                    }
+                }
+            }
+            return result;
+        }
+
+        public void Dispose() { device.Dispose(); }
+    }
+}

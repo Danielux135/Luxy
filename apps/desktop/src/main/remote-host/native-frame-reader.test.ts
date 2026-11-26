@@ -1,0 +1,68 @@
+import { EventEmitter } from 'node:events';
+import { PassThrough } from 'node:stream';
+import { describe, expect, it, vi } from 'vitest';
+import { NativeFrameReader } from './native-frame-reader.js';
+
+function fixture() {
+  const stdin = new PassThrough();
+  const stdout = new PassThrough();
+  const child = Object.assign(new EventEmitter(), { stdin, stdout, killed: false, exitCode: null, kill: vi.fn() });
+  return { stdin, stdout, child, reader: new NativeFrameReader(child as never) };
+}
+
+function header(width: number, height: number, length: number): Buffer {
+  const data = Buffer.alloc(12);
+  data.writeUInt32LE(width);
+  data.writeUInt32LE(height, 4);
+  data.writeUInt32LE(length, 8);
+  return data;
+}
+
+describe('fotogramas del auxiliar de Windows', () => {
+  it('pide un único fotograma y ensambla cabecera y píxeles partidos entre lecturas', async () => {
+    const { reader, stdin, stdout } = fixture();
+    expect(stdin.read()).toBeNull();
+    const pending = reader.read();
+    expect(await reader.read()).toBeNull();
+    expect(stdin.read()).toEqual(Buffer.from([1]));
+    const message = Buffer.concat([header(2, 1, 8), Buffer.from([1, 2, 3, 255, 4, 5, 6, 255])]);
+    for (const byte of message) stdout.write(Buffer.from([byte]));
+    expect(await pending).toEqual({ width: 2, height: 1, rgba: new Uint8Array([1, 2, 3, 255, 4, 5, 6, 255]) });
+    reader.close();
+    expect(await reader.read()).toBeNull();
+  });
+
+  it.each([[1281, 1, 5124], [1, 721, 2884], [0, 0, 0], [1, 1, 0xffffffff]])(
+    'rechaza una cabecera fuera de contrato (%i, %i, %i)', async (width, height, length) => {
+      const { reader, stdout, child } = fixture();
+      const pending = reader.read();
+      stdout.write(header(width, height, length));
+      expect(await pending).toBeNull();
+      expect(child.kill).toHaveBeenCalledOnce();
+    },
+  );
+
+  it.each(['sobrantes', 'salida', 'EOF', 'corte'] as const)(
+    'una respuesta con %s no entrega datos ni deja la petición viva', async cause => {
+      const { reader, stdout, child } = fixture();
+      const pending = reader.read();
+      if (cause === 'sobrantes') stdout.write(Buffer.concat([header(1, 1, 4), Buffer.alloc(5)]));
+      if (cause === 'salida') child.emit('exit', 4);
+      if (cause === 'EOF') stdout.end();
+      if (cause === 'corte') reader.close();
+      expect(await pending).toBeNull();
+      expect(await reader.read()).toBeNull();
+    },
+  );
+
+  it('cierra el productor si no responde en el plazo de arranque', async () => {
+    vi.useFakeTimers();
+    try {
+      const { reader, child } = fixture();
+      const pending = reader.read();
+      await vi.advanceTimersByTimeAsync(8000);
+      expect(await pending).toBeNull();
+      expect(child.kill).toHaveBeenCalledOnce();
+    } finally { vi.useRealTimers(); }
+  });
+});

@@ -1,3 +1,4 @@
+import { installCanvas, testFrame } from './native-video-fixture.js';
 import { afterEach, expect, it, vi } from 'vitest';
 import { toCaptureSchema, type ToCapture } from '../../shared/capture-ipc.js';
 
@@ -21,10 +22,10 @@ it('el renderer envía la pausa pendiente y la reanudación por el canal fiable,
   const sent = vi.fn();
   let command!: (message: ToCapture) => void;
   vi.stubGlobal('window', {
-    luxyCapture: { onCommand: (listener: typeof command) => { command = listener; }, send: sent },
+    luxyCapture: { onCommand: (listener: typeof command) => { command = listener; }, send: sent, readNativeFrame: async () => testFrame() },
     addEventListener: vi.fn(),
   });
-  vi.stubGlobal('navigator', { mediaDevices: { getDisplayMedia: async () => stream } });
+  installCanvas(stream);
   vi.stubGlobal('RTCRtpSender', { getCapabilities: () => null });
   vi.stubGlobal('RTCPeerConnection', class {
     addTransceiver() { return { sender }; }

@@ -22,6 +22,7 @@ directories:
 
 files:
   - out/**/*
+  - '!out/native{,/**/*}'
   - package.json
 
 # el agente corre en un utilityProcess, que necesita un archivo REAL en disco:
@@ -53,6 +54,11 @@ asarUnpack:
 npmRebuild: false
 
 win:
+  extraResources:
+    - from: out/native
+      to: native
+      filter:
+        - 'windows-capture.exe'
   icon: build/icon.ico
   target:
     - target: nsis

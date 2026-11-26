@@ -86,7 +86,7 @@ export interface SessionDecision {
 export interface CaptureHostPort {
   refreshDisplays(): Promise<CapturableDisplay[]>;
   resolveSource(monitorId: string | null): CapturableDisplay | null;
-  installDisplayMediaHandler(getSelectedMonitorId: () => string | null, authorized: () => boolean): void;
+  bindCaptureSession(getSelectedMonitorId: () => string | null, authorized: () => boolean): void;
   ensureWindow(): Promise<unknown>;
   send(message: ToCapture): void;
   dispose(reason: string): Promise<void>;
@@ -453,7 +453,7 @@ export class SessionHost {
       this.markStartup('displays_ready');
       this.displays = displays;
       this.options.dispatcher.updateDisplays(displays);
-      this.options.captureHost.installDisplayMediaHandler(() => this.options.dispatcher.currentMonitorId(), () => this.authorized());
+      this.options.captureHost.bindCaptureSession(() => this.options.dispatcher.currentMonitorId(), () => this.authorized());
 
       const source = this.options.captureHost.resolveSource(this.options.dispatcher.currentMonitorId());
       if (source === null || source.sourceId === null) {
