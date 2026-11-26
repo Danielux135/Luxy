@@ -8,7 +8,8 @@
 //
 // Prueba ESTATICA sobre el texto, como `packaging.test.ts`: un cambio de formato
 // puede darle un falso rojo, nunca un falso verde.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import { runInNewContext } from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -36,6 +37,38 @@ describe('el arranque engancha el cierre de la boveda', () => {
   it('no queda ningun temporizador propio en index.ts', () => {
     expect(source).not.toContain('setInterval(');
     expect(source).not.toContain('tickAutoLock');
+  });
+});
+
+describe('salida del anfitrión con el diagnóstico local', () => {
+  it('drena el diagnóstico después de detener la sesión y antes de terminar Electron', () => {
+    const quit = source.slice(source.indexOf('async function quitCompletely'), source.indexOf("app.on('window-all-closed'"));
+    const end = quit.indexOf("await remoteSessions.end('host_shutdown')");
+    const drain = quit.indexOf('if (startupDiagnostics) await startupDiagnostics.drain()');
+    const ready = quit.indexOf('readyToQuit = true');
+    expect(end).toBeGreaterThan(-1);
+    expect(drain).toBeGreaterThan(end);
+    expect(ready).toBeGreaterThan(drain);
+    expect(quit.indexOf('app.quit()')).toBeGreaterThan(ready);
+  });
+
+  it.each([
+    { packagedDiagnostic: false, quitting: false, readyToQuit: false, intercepted: true },
+    { packagedDiagnostic: false, quitting: true, readyToQuit: false, intercepted: false },
+    { packagedDiagnostic: true, quitting: false, readyToQuit: false, intercepted: true },
+    { packagedDiagnostic: true, quitting: true, readyToQuit: false, intercepted: true },
+    { packagedDiagnostic: true, quitting: true, readyToQuit: true, intercepted: false },
+  ])('before-quit con marcador=$packagedDiagnostic, salida=$quitting y lista=$readyToQuit', ({ packagedDiagnostic, quitting, readyToQuit, intercepted }) => {
+    const hook = source.match(/^app\.on\('before-quit',[\s\S]*?^\}\);/m)?.[0];
+    expect(hook).toBeDefined();
+    const event = { preventDefault: vi.fn() };
+    const quitCompletely = vi.fn();
+    const app = { on: (_event: string, callback: (input: typeof event) => void) => callback(event) };
+    runInNewContext(hook!, {
+      app, quitting, readyToQuit, startupDiagnostics: packagedDiagnostic ? {} : undefined, quitCompletely,
+    });
+    expect(event.preventDefault).toHaveBeenCalledTimes(intercepted ? 1 : 0);
+    expect(quitCompletely).toHaveBeenCalledTimes(intercepted ? 1 : 0);
   });
 });
 

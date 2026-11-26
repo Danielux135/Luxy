@@ -46,6 +46,12 @@ import type { DispatchResult } from './input-dispatcher.js';
 import { toPhysical } from './monitors.js';
 import type { IndicatorState } from './session-indicator.js';
 import type { AuditEndCause, SessionAuditEvent } from './session-audit.js';
+import type { HostDiagnosticCause, HostDiagnosticStage, HostStartupTrace } from './startup-diagnostics.js';
+
+const startupSignals = {
+  'session.accept': { sending: 'accept_sending', sent: 'accept_sent', failed: 'accept_send_failed' },
+  'sdp.offer': { sending: 'offer_sending', sent: 'offer_sent', failed: 'offer_send_failed' },
+} as const;
 
 const requestSchema = z.object({
   sessionId: z.string().uuid(),
@@ -127,6 +133,7 @@ export interface SessionHostOptions {
   iceServers?: Extract<ToCapture, { type: 'start' }>['iceServers'];
   audio?: boolean;
   onLog?: (message: string, fields?: Record<string, unknown>) => void;
+  diagnostic?: HostStartupTrace;
   onAudit?: (deviceId: string, sessionId: string, event: SessionAuditEvent) => void;
 }
 
@@ -145,6 +152,7 @@ export interface SessionCutEvidence {
 }
 
 export class SessionHost {
+  private startupTrace?: HostStartupTrace;
   private onLocalCut?: (evidence: SessionCutEvidence) => void;
   private session: RemoteSession | null = null;
   private channel: SignalingChannel | null = null;
@@ -251,6 +259,8 @@ export class SessionHost {
       return { ok: false, reason: 'No se pudo guardar la autorización en el historial local.' };
     }
     this.acceptedPermission = granted.includes('control') ? 'control' : 'view';
+    if (!this.ending) this.startupTrace = this.options.diagnostic;
+    this.markStartup('allowed');
     if (!(await this.send('session.accept', { granted }))) {
       return { ok: false, reason: 'fallo el transporte de senalizacion' };
     }
@@ -273,13 +283,36 @@ export class SessionHost {
     if (!this.authorized()) return;
 
     switch (message.type) {
+      case 'diagnostic':
+        switch (message.stage) {
+          case 'display_requested':
+          case 'display_acquired':
+          case 'peer_created':
+          case 'offer_created':
+          case 'local_description_set':
+            this.markStartup(message.stage);
+            break;
+          case 'display_failed':
+          case 'display_denied':
+          case 'display_unavailable':
+          case 'peer_failed':
+          case 'media_setup_failed':
+          case 'offer_failed':
+          case 'local_description_failed':
+          case 'offer_ipc_failed':
+            this.failStartup(message.stage);
+            break;
+        }
+        return;
       case 'offer': {
-        const signed = signSdp(
-          this.options.privateKey,
-          'offer',
-          session.sessionId,
-          message.sdp,
-        );
+        this.markStartup('offer_received');
+        let signed: SignedSdp;
+        try {
+          signed = signSdp(this.options.privateKey, 'offer', session.sessionId, message.sdp);
+        } catch (error) {
+          this.failStartup('offer_sign_failed', error);
+          throw error;
+        }
         await this.send('sdp.offer', signed);
         return;
       }
@@ -293,6 +326,7 @@ export class SessionHost {
       case 'state':
         if (message.state === 'connected') this.activate();
         else if (message.state === 'failed' || message.state === 'closed') {
+          this.failStartup(message.state === 'failed' ? 'peer_connection_failed' : 'session_closed');
           await this.end('transport_failed');
         }
         return;
@@ -300,6 +334,7 @@ export class SessionHost {
         this.handleControl(message.channel, message.raw);
         return;
       case 'error':
+        this.failStartup('capture_reported_error');
         this.log('el renderer de captura informo de un error', {
           code: message.code,
           detail: message.detail,
@@ -397,6 +432,10 @@ export class SessionHost {
     if (this.ending !== null) return this.ending;
     this.session?.end(cause, this.now());
     this.ending = this.cleanup(cause, fromIndicator).finally(() => { this.released = true; });
+    if (cause === 'permission_expired') this.failStartup('permission_expired');
+    else if (cause === 'transport_failed') {
+      this.failStartup(this.channel?.closed ? 'transport_closed' : 'transport_failed');
+    } else this.failStartup('session_closed');
     this.audit({ kind: 'ended', cause: auditCause, ...(this.acceptedPermission ? { cleanup: 'pending' as const } : {}) });
     return this.ending;
   }
@@ -406,35 +445,50 @@ export class SessionHost {
   }
 
   private async prepareCapture(sessionId: string): Promise<void> {
-    const displays = await this.options.captureHost.refreshDisplays();
-    if (!this.authorized()) throw new Error('la solicitud ha terminado');
-    this.displays = displays;
-    this.options.dispatcher.updateDisplays(displays);
-    this.options.captureHost.installDisplayMediaHandler(() => this.options.dispatcher.currentMonitorId(), () => this.authorized());
+    let failure: HostDiagnosticCause = 'display_list_failed';
+    try {
+      this.markStartup('displays_requested');
+      const displays = await this.options.captureHost.refreshDisplays();
+      if (!this.authorized()) throw new Error('la solicitud ha terminado');
+      this.markStartup('displays_ready');
+      this.displays = displays;
+      this.options.dispatcher.updateDisplays(displays);
+      this.options.captureHost.installDisplayMediaHandler(() => this.options.dispatcher.currentMonitorId(), () => this.authorized());
 
-    const source = this.options.captureHost.resolveSource(this.options.dispatcher.currentMonitorId());
-    if (source === null || source.sourceId === null) {
-      throw new Error('no hay ningun monitor que se pueda capturar');
+      const source = this.options.captureHost.resolveSource(this.options.dispatcher.currentMonitorId());
+      if (source === null || source.sourceId === null) {
+        failure = 'no_display';
+        throw new Error('no hay ningun monitor que se pueda capturar');
+      }
+
+      failure = 'window_failed';
+      this.markStartup('window_requested');
+      await this.options.captureHost.ensureWindow();
+      if (!this.authorized()) throw new Error('la solicitud ha terminado');
+      this.markStartup('window_ready');
+      const deadline = this.deadline();
+      if (!deadline) { void this.end('permission_expired'); throw new Error('El permiso de captura ha caducado.'); }
+      this.captureDeadline = deadline;
+      failure = 'capture_start_failed';
+      this.markStartup('capture_start_requested');
+      this.options.captureHost.send({
+        type: 'start',
+        ...(this.startupTrace ? { diagnostics: true } : {}),
+        deadline,
+        monitors: this.monitorList(source),
+        sessionId,
+        sourceId: source.sourceId,
+        monitorId: source.id,
+        sourceHeight: toPhysical(source).height,
+        quality: this.options.quality ?? { preset: 'auto' },
+        iceServers: this.options.iceServers ?? [],
+        audio: this.options.audio ?? false,
+      });
+      this.captureStarted = true;
+    } catch (error) {
+      this.failStartup(failure, error);
+      throw error;
     }
-
-    await this.options.captureHost.ensureWindow();
-    if (!this.authorized()) throw new Error('la solicitud ha terminado');
-    const deadline = this.deadline();
-    if (!deadline) { void this.end('permission_expired'); throw new Error('El permiso de captura ha caducado.'); }
-    this.captureDeadline = deadline;
-    this.options.captureHost.send({
-      type: 'start',
-      deadline,
-      monitors: this.monitorList(source),
-      sessionId,
-      sourceId: source.sourceId,
-      monitorId: source.id,
-      sourceHeight: toPhysical(source).height,
-      quality: this.options.quality ?? { preset: 'auto' },
-      iceServers: this.options.iceServers ?? [],
-      audio: this.options.audio ?? false,
-    });
-    this.captureStarted = true;
   }
 
   private async handleSignaling(raw: unknown): Promise<void> {
@@ -582,6 +636,7 @@ export class SessionHost {
       void this.end('protocol_error');
       return;
     }
+    this.markStartup('connected');
     this.nextIndicatorUpdate = this.now() + 60_000;
     this.options.indicator.show(this.indicatorState());
   }
@@ -626,13 +681,20 @@ export class SessionHost {
   private async send(kind: SignalingKind, payload: unknown): Promise<boolean> {
     const session = this.session;
     const channel = this.channel;
-    if (session === null || channel === null || channel.closed) return false;
+    const trace = kind === 'session.accept' || kind === 'sdp.offer' ? startupSignals[kind] : undefined;
+    if (session === null || channel === null || channel.closed) {
+      this.failStartup('transport_closed');
+      return false;
+    }
+    if (trace) this.markStartup(trace.sending);
     try {
       await channel.send(
         signalingMessage(kind, session.sessionId, this.options.hostDeviceId, payload),
       );
+      if (trace) this.markStartup(trace.sent);
       return true;
     } catch (error) {
+      if (trace) this.failStartup(trace.failed, error);
       await this.failTransport(error);
       return false;
     }
@@ -763,6 +825,20 @@ export class SessionHost {
     } catch {
       return false;
     }
+  }
+
+  private markStartup(stage: HostDiagnosticStage): void {
+    const trace = this.startupTrace;
+    if (!trace) return;
+    if (stage === 'connected') this.startupTrace = undefined;
+    try { trace.mark(stage); } catch { /* Un fallo del diagnóstico no interrumpe la sesión. */ }
+  }
+
+  private failStartup(cause: HostDiagnosticCause, error?: unknown): void {
+    const trace = this.startupTrace;
+    if (!trace) return;
+    this.startupTrace = undefined;
+    try { trace.fail(cause, error); } catch { /* El cierre y la liberación siguen su curso. */ }
   }
 
   private log(message: string, fields: Record<string, unknown> = {}): void {

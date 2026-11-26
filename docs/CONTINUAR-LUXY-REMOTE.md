@@ -6,8 +6,7 @@ El bloque de trabajo es `F8-REMOTE-001` en CURRENT-TASK.md.
 ## 0. Objetivo y alcance
 
 Controlar un PC Windows emparejado desde otro PC, teléfono o tableta.
-El primer controlador será web en Windows. Android y Safari en iPhone/iPad
-compartirán el cliente donde las pruebas lo permitan. El portátil controlador usa Windows 11 Home. Daniel completó el inventario del PC de casa (LA-084). El host usa Microsoft Windows 11 Pro 10.0.22631, compilación 22631. `Win32_ComputerSystem.SystemType` devolvió `x64-based PC`. La salida de `powercfg /a` indicó que ninguno de los estados enumerados estaba disponible y que la hibernación estaba deshabilitada.
+El visor de ensayo en Windows funciona en Chrome. El 26/11/2026 Daniel pidió que el controlador final de PC abra la sesión en una ventana propia de Luxy y funcione también en equipos sin navegador instalado. Quedan pendientes la elección del motor y la entrega del visor definitivo. Android y Safari en iPhone/iPad podrán compartir código donde las pruebas lo permitan. El portátil controlador usa Windows 11 Home. Daniel completó el inventario del PC de casa (LA-084). El host usa Microsoft Windows 11 Pro 10.0.22631, compilación 22631. `Win32_ComputerSystem.SystemType` devolvió `x64-based PC`. La salida de `powercfg /a` indicó que ninguno de los estados enumerados estaba disponible y que la hibernación estaba deshabilitada.
 Ver la pantalla, cambiar de monitor y manejar teclado, ratón y Luxy debe funcionar
 también por Internet y sin nadie delante, incluso tras bloqueo o reinicio.
 Tras el tramo común (.1–.4), Daniel aprobó en D-118 el diseño del acceso
@@ -316,7 +315,7 @@ de 4c/4d que sigue describe la base anterior al tramo común.
 
 - [x] **Orquestador implementado y probado sin Electron.** Ver el estado de la
       Fase 4d más abajo.
-- [x] En .3 se conecta el adaptador WebSocket de Luxy a la ranura `SessionHost`. El gateway está desplegado y comprobado en LA-079. La aceptación con dos Windows sigue pendiente en LA-081.
+- [x] En .3 se conecta el adaptador WebSocket de Luxy a la ranura `SessionHost`. El gateway está desplegado y comprobado en LA-079. LA-081 observó tres sesiones aceptadas en casa y sigue pendiente el primer fotograma.
 
 #### Verificado empíricamente en este equipo (Electron 43, Windows 11)
 Sonda ejecutada dentro de Electron, no deducido:
@@ -374,7 +373,7 @@ El valor del tope queda por decidir y probar.
 
 En Windows, la versión de .4.1.2 abre el visor desde **Inicio → Escritorio remoto → Controlar otro PC**. Luxy usa el gateway configurado y el navegador predeterminado. La opción para el origen anterior preserva el emparejamiento de ese perfil.
 
-En .4.1.3, **Luxy Remote** aparece dentro del menú contextual del icono del anfitrión y muestra los pares vigentes al abrirlo. El instalador para casa es `Luxy-Remote-Host-20261126.exe`. LA-081 indica dónde encontrarlo y cómo comprobar el emparejamiento, los permisos y el corte en los dos Windows.
+En .4.1.3, **Luxy Remote** aparece dentro del menú contextual del icono del anfitrión y muestra los pares vigentes al abrirlo. El instalador para casa es `Luxy-Remote-Host-20261126.exe`. En los tres intentos de LA-081 el anfitrión aceptó solo vista y la conexión terminó antes del primer fotograma. Para repetir la prueba de LA-081, LA-088 indica cómo abrir la copia diagnóstica de .4.2.1 en una carpeta separada. En la bandeja, **Luxy Remote → Diagnóstico del último arranque…** muestra las etapas de aceptación, captura y oferta con tiempos relativos y el primer fallo. El acuse del gateway indica que terminó su parte del envío. La recepción por el visor se comprueba en el otro extremo.
 
 Visor local: `npm.cmd run desktop:build` genera la distribución en
 `apps/desktop/out/remote-web`. Las instrucciones de puesta en marcha están
@@ -420,7 +419,7 @@ En LA-085 Daniel probó por separado Windows Hello en su portátil con Windows 1
 
 Para administrar otra sesión en Luxy queda este recorrido:
 
-1. La bandeja del host ya emite un reto firmado para un par confirmado y el visor requiere una credencial de WebAuthn y una firma de su propia identidad. Daniel confirma de nuevo en la bandeja para guardar la credencial pública cifrada. Puede consultarla y retirarla allí. La ceremonia caduca a los dos minutos y sólo admite un canje. Con LA-078 y LA-079 completadas, falta emparejar los equipos en LA-081 y comprobar el alta y la retirada de la credencial operativa en LA-086.
+1. La bandeja del host ya emite un reto firmado para un par confirmado y el visor requiere una credencial de WebAuthn y una firma de su propia identidad. Daniel confirma de nuevo en la bandeja para guardar la credencial pública cifrada. Puede consultarla y retirarla allí. La ceremonia caduca a los dos minutos y sólo admite un canje. Con LA-078 y LA-079 completadas, el par usado en LA-081 ya recibió solicitudes. Sigue pendiente comprobar el alta y la retirada de la credencial operativa en LA-086.
    El alta también dispone de un buzón por par en el gateway. En la bandeja se puede publicar el reto y en el visor recogerlo con un clic. La clave efímera de la oferta está firmada por el host. El visor cifra su respuesta y conserva el mismo sobre si necesita reintentar. El host la recoge, la descifra y pide confirmación. Un 200 al publicar sólo acredita recepción por el buzón. Una oferta caducada deja de estar disponible aunque se retrase la alarma de limpieza.
 2. `npm.cmd run test:remote-admin` reproduce el canje, el efecto y el recibo sobre el host atendido con equipos de prueba en proceso. El canje operativo desde otro equipo sigue pendiente. Para probarlo con el controlador de Daniel falta registrar su credencial en LA-086. El host emite un reto temporal de un solo uso ligado al PC, al administrador,
    al aparato afectado, a la operación y, para un corte, a la sesión concreta.

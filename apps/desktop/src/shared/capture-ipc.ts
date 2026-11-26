@@ -102,6 +102,7 @@ export const toCaptureSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('authorization'), sessionId: z.string().min(1).max(128), deadline: captureDeadlineSchema }).strict(),
   z.object({
     type: z.literal('start'),
+    diagnostics: z.literal(true).optional(),
     deadline: captureDeadlineSchema,
     monitors: monitorListSchema.optional(),
     sessionId: z.string().min(1).max(128),
@@ -144,7 +145,25 @@ export type ToCapture = z.infer<typeof toCaptureSchema>;
 
 export const CAPTURE_STATES = ['starting', 'connecting', 'connected', 'failed', 'closed'] as const;
 
+export const captureDiagnosticStageSchema = z.enum([
+  'display_requested',
+  'display_acquired',
+  'peer_created',
+  'offer_created',
+  'local_description_set',
+  'display_failed',
+  'display_denied',
+  'display_unavailable',
+  'peer_failed',
+  'media_setup_failed',
+  'offer_failed',
+  'local_description_failed',
+  'offer_ipc_failed',
+]);
+export type CaptureDiagnosticStage = z.infer<typeof captureDiagnosticStageSchema>;
+
 export const fromCaptureSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('diagnostic'), stage: captureDiagnosticStageSchema }).strict(),
   /** la oferta SDP; el main la firmara antes de mandarla, ver sdp-auth */
   z.object({ type: z.literal('offer'), sdp: z.string().min(1).max(64 * 1024) }),
   z.object({

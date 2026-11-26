@@ -1,9 +1,13 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type * as RemoteProtocol from '@luxy/remote-protocol';
 import type * as PairingModule from '../remote-pairing.js';
 import { generateIdentity, toBase64Url, signLocalCutReceipt, verifyLocalCutReceipt } from '@luxy/remote-crypto';
 import { InputDispatcher } from './input-dispatcher.js';
 import { SessionAudit } from './session-audit.js';
+import { HostStartupDiagnostics } from './startup-diagnostics.js';
 import { SessionHostSlot, type CaptureHostPort } from './session-host.js';
 
 const mock = vi.hoisted(() => ({
@@ -114,6 +118,7 @@ function setup(
   configured = true,
   getOrigin: () => string = () => 'https://test.invalid',
   capture = {} as CaptureHostPort,
+  diagnostics?: ConstructorParameters<typeof AttendedReceiver>[6],
 ) {
   vi.clearAllMocks();
   mock.menu.mockReturnValue({ popup: vi.fn() });
@@ -130,11 +135,94 @@ function setup(
     capture,
     report,
     audit,
+    diagnostics,
   );
   const menu = receiver.menuItems() as TestMenuItem[];
   expect(mock.menu).not.toHaveBeenCalled();
   return { receiver, menu, audit, slot, report };
 }
+
+describe('acceso local al diagnóstico', () => {
+  it.each([true, false])('el botón consulta el informe sin abrir una sesión (configurada: %s)', async (configured) => {
+    const diagnostics = {
+      describe: vi.fn(async () => 'Primer fallo · accept_send_failed'),
+      newAttempt: vi.fn(),
+    };
+    const { menu, report } = setup(async () => {}, configured, undefined, undefined, diagnostics);
+    clickMenu(menu, 'Diagnóstico del último arranque…');
+    await vi.waitFor(() => expect(report).toHaveBeenCalledWith('Primer fallo · accept_send_failed'));
+    expect(diagnostics.newAttempt).not.toHaveBeenCalled();
+    expect(mock.open).not.toHaveBeenCalled();
+    expect(mock.clipboard).not.toHaveBeenCalled();
+  });
+
+  it('tras aceptar la solicitud muestra desde el menú el arranque y el primer fallo de captura', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'luxy-receiver-trace-'));
+    try {
+      await writeFile(join(dir, 'luxy-remote-diagnostics-v1.flag'), 'luxy-remote-diagnostics-v1\n');
+      const diagnostics = HostStartupDiagnostics.forPackage(true, dir, dir)!;
+      const display = {
+        id: '1', label: '', sourceId: 'pantalla de prueba', primary: true, rotation: 0,
+        scaleFactor: 1, bounds: { x: 0, y: 0, width: 10, height: 10 }, physical: { x: 0, y: 0, width: 10, height: 10 },
+      };
+      const capture = {
+        refreshDisplays: async () => [display], resolveSource: () => display,
+        installDisplayMediaHandler: vi.fn(), ensureWindow: async () => {}, send: vi.fn(), dispose: async () => {},
+      };
+      const { receiver, menu, report, slot } = setup(async () => {}, true, undefined, capture, diagnostics);
+      let decide: ((result: { response: number }) => void) | undefined;
+      mock.ask.mockResolvedValueOnce({ response: 1 }).mockImplementationOnce(
+        () => new Promise<{ response: number }>((resolve) => { decide = resolve; }),
+      );
+      mock.backend.mockResolvedValue({ ok: true, backend: {} });
+      mock.listen.mockResolvedValue({ close: vi.fn() });
+      const send = vi.fn(async () => {});
+      mock.open.mockResolvedValue({
+        closed: false, authorizationRemainingMs: () => 45000,
+        subscribe: () => () => {}, send, close: async () => {},
+      });
+
+      clickMenu(menu, 'Recibir solicitudes de', 0);
+      await vi.waitFor(() => expect(mock.listen).toHaveBeenCalledOnce());
+      const peerId = peers[0]!.id, sessionId = crypto.randomUUID();
+      mock.listen.mock.calls[0]![0]({
+        kind: 'session.request', from: peerId, ts: Date.now(), sessionId,
+        payload: { type: 'session.request', deviceId: peerId, requested: ['view'], mode: 'attended' },
+      });
+      await vi.waitFor(() => expect(decide).toBeTypeOf('function'));
+      clickMenu(menu, 'Diagnóstico del último arranque…');
+      await vi.waitFor(() => expect(report).toHaveBeenCalledWith('Todavía no se ha registrado un intento aceptado.'));
+      expect(capture.send).not.toHaveBeenCalled();
+
+      decide!({ response: 1 });
+      await vi.waitFor(() => expect(capture.send).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'start', sessionId, diagnostics: true }),
+      ));
+      expect(send).toHaveBeenCalledWith(expect.objectContaining({ kind: 'session.accept', sessionId }));
+      await slot.handleCaptureMessage({ type: 'diagnostic', stage: 'display_requested' });
+      await slot.handleCaptureMessage({ type: 'diagnostic', stage: 'display_denied' });
+      await slot.handleCaptureMessage({ type: 'error', code: 'orden_fallida', detail: 'detalle privado de Windows' });
+
+      clickMenu(receiver.menuItems() as TestMenuItem[], 'Diagnóstico del último arranque…');
+      await vi.waitFor(() => expect(report.mock.lastCall?.[0]).toContain('display_denied'));
+      const text = report.mock.lastCall![0] as string;
+      expect(text).toMatch(/· allowed\n[\s\S]*· accept_sent\n[\s\S]*· capture_start_requested\n[\s\S]*· display_requested\nPrimer fallo · \+\d+ ms · display_denied$/);
+      for (const privateValue of [peerId, sessionId, peers[0]!.name, 'detalle privado de Windows']) {
+        expect(text).not.toContain(privateValue);
+      }
+      await diagnostics.drain();
+      const reopened = HostStartupDiagnostics.forPackage(true, dir, dir)!;
+      expect(await reopened.describe()).toBe(text);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('la edición habitual deja fuera el botón de diagnóstico', () => {
+    const { menu } = setup(async () => {});
+    expect(menu.map(item => item.label)).not.toContain('Diagnóstico del último arranque…');
+  });
+});
 
 describe('cortes y consentimiento del receptor atendido', () => {
   it('drena la entrada física de la sesión anterior y conserva sólo vista mientras siga pendiente', async () => {

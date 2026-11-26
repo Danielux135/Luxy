@@ -23,6 +23,7 @@ import {
   DATA_CHANNEL_LABEL,
   type DataChannelKind,
   type CaptureDeadline,
+  type CaptureDiagnosticStage,
   type FromCapture,
   type ToCapture,
 } from '../../shared/capture-ipc.js';
@@ -43,7 +44,12 @@ let alturaFuente = 1080;
 let controlChannel: RTCDataChannel | null = null;
 let monitorState: string | null = null;
 let inputProtection: string | null = null;
-type CapturePermit = { sessionId: string; deadline: CaptureDeadline };
+type StartupFailure = Extract<CaptureDiagnosticStage, `${string}_failed`>;
+type CapturePermit = {
+  sessionId: string;
+  deadline: CaptureDeadline;
+  diagnostic?: { failure: StartupFailure | null };
+};
 let permit: CapturePermit | null = null;
 let expiryTimer: ReturnType<typeof setTimeout> | undefined;
 const ownedTracks = new Set<MediaStreamTrack>();
@@ -57,6 +63,38 @@ let calidad: Parameters<typeof encodingFor>[0] = { preset: 'balanced' };
 
 function enviar(message: FromCapture): void {
   puente?.send(message);
+}
+
+function reportStage(stage: CaptureDiagnosticStage): void {
+  try {
+    enviar({ type: 'diagnostic', stage });
+  } catch {
+    // La observación local no interrumpe una captura ni oculta su error original.
+  }
+}
+
+function reached(owner: CapturePermit, stage: CaptureDiagnosticStage, nextFailure: StartupFailure): void {
+  if (owner.diagnostic) {
+    owner.diagnostic.failure = nextFailure;
+    reportStage(stage);
+  }
+}
+
+function reportStartupFailure(owner: CapturePermit, error: unknown): void {
+  const failure = owner.diagnostic?.failure;
+  if (!failure) return;
+  owner.diagnostic = undefined;
+  if (failure === 'display_failed' && error instanceof DOMException) {
+    if (error.name === 'NotAllowedError' || error.name === 'SecurityError') {
+      reportStage('display_denied');
+      return;
+    }
+    if (error.name === 'NotFoundError' || error.name === 'NotReadableError') {
+      reportStage('display_unavailable');
+      return;
+    }
+  }
+  reportStage(failure);
 }
 
 function remaining(deadline: CaptureDeadline): number {
@@ -161,7 +199,8 @@ function abrirCanal(conexion: RTCPeerConnection, kind: DataChannelKind): RTCData
 
 async function iniciar(orden: Extract<ToCapture, { type: 'start' }>): Promise<void> {
   if (permit) return;
-  const owner = { sessionId: orden.sessionId, deadline: orden.deadline };
+  const owner: CapturePermit = { sessionId: orden.sessionId, deadline: orden.deadline };
+  if (orden.diagnostics === true) owner.diagnostic = { failure: null };
   permit = owner;
   arm(owner);
   if (!current(owner)) return;
@@ -170,10 +209,12 @@ async function iniciar(orden: Extract<ToCapture, { type: 'start' }>): Promise<vo
   alturaFuente = orden.sourceHeight;
   calidad = orden.quality;
 
+  reached(owner, 'display_requested', 'display_failed');
   const media = await capturar(orden.audio, owner);
   if (!media) return;
   if (!current(owner)) { media.getTracks().forEach(stopTrack); return; }
   stream = media;
+  reached(owner, 'display_acquired', 'peer_failed');
 
   const conexion = new RTCPeerConnection({
     iceServers: orden.iceServers as RTCIceServer[],
@@ -183,6 +224,7 @@ async function iniciar(orden: Extract<ToCapture, { type: 'start' }>): Promise<vo
     bundlePolicy: 'max-bundle',
   });
   pc = conexion;
+  reached(owner, 'peer_created', 'media_setup_failed');
 
   const pista = stream.getVideoTracks()[0];
   if (pista === undefined) throw new Error('la captura no devolvio ninguna pista de video');
@@ -241,8 +283,10 @@ async function iniciar(orden: Extract<ToCapture, { type: 'start' }>): Promise<vo
     }
   };
 
+  if (owner.diagnostic) owner.diagnostic.failure = 'offer_failed';
   const oferta = await conexion.createOffer();
   if (!current(owner)) return;
+  reached(owner, 'offer_created', 'local_description_failed');
   await conexion.setLocalDescription(oferta);
   if (!current(owner)) return;
 
@@ -250,10 +294,17 @@ async function iniciar(orden: Extract<ToCapture, { type: 'start' }>): Promise<vo
   // reescribirla, y el main la va a firmar. Firmar un SDP distinto del que se
   // usa dejaria la huella DTLS fuera de lo firmado, que es justo lo que la firma
   // tiene que proteger.
-  const sdp = conexion.localDescription?.sdp ?? oferta.sdp;
+  const local = conexion.localDescription;
+  const sdp = local?.sdp ?? oferta.sdp;
   if (sdp === undefined) throw new Error('no se genero ninguna oferta SDP');
 
+  if (owner.diagnostic) {
+    // Sólo damos por instalada la oferta que realmente se ve en el PeerConnection.
+    owner.diagnostic.failure = 'offer_ipc_failed';
+    if (local?.type === 'offer' && local.sdp) reportStage('local_description_set');
+  }
   enviar({ type: 'offer', sdp });
+  owner.diagnostic = undefined;
   enviar({ type: 'state', state: 'connecting', detail: '' });
 }
 
@@ -521,10 +572,12 @@ async function manejar(orden: ToCapture): Promise<void> {
 puente?.onCommand((mensaje) => {
   // el main ya valido lo que manda; aqui se envuelve en un catch porque una
   // promesa rechazada sin manejar en un renderer oculto no se ve en ningun sitio
-  const work = manejar(mensaje as ToCapture);
+  const orden = mensaje as ToCapture;
+  const work = manejar(orden);
   const owner = permit;
   void work.catch((error: unknown) => {
     if (!current(owner)) return;
+    if (orden.type === 'start') reportStartupFailure(owner, error);
     fallo('orden_fallida', error);
     enviar({ type: 'state', state: 'failed', detail: String(error).slice(0, 300) });
   });

@@ -508,6 +508,305 @@ describe('historial del host atendido', () => {
   });
 });
 
+describe('diagnóstico local de arranque', () => {
+  const request = { sessionId: SESSION_ID, deviceId: MOBILE_ID, requested: ['view'] };
+  const captureStages = [
+    'allowed',
+    'accept_sending',
+    'accept_sent',
+    'displays_requested',
+    'displays_ready',
+    'window_requested',
+    'window_ready',
+    'capture_start_requested',
+  ];
+  function trace() {
+    return { mark: vi.fn(), fail: vi.fn() };
+  }
+  function interceptChannel(h: Harness, change: (channel: SignalingChannel) => void): void {
+    const open = h.transport.open.bind(h.transport);
+    vi.spyOn(h.transport, 'open').mockImplementation(async (sid, self) => {
+      const channel = await open(sid, self);
+      change(channel);
+      return channel;
+    });
+  }
+
+  it('empieza tras el permiso efectivo y sólo marca el envío cuando acaba el transporte', async () => {
+    const diagnostic = trace();
+    const h = await harness(undefined, { diagnostic });
+    let acknowledge!: () => void;
+    interceptChannel(h, (channel) => {
+      const send = channel.send.bind(channel);
+      vi.spyOn(channel, 'send').mockImplementation(async (message) => {
+        if (message.kind === 'sdp.offer') {
+          await new Promise<void>((resolve) => {
+            acknowledge = resolve;
+          });
+        }
+        return send(message);
+      });
+    });
+    const received: string[] = [];
+    h.mobileChannel.subscribe((message) => received.push(message.kind));
+    await start(h);
+    expect(h.capture.sent[0]).toMatchObject({ type: 'start', diagnostics: true });
+    expect(diagnostic.mark.mock.calls.flat()).toEqual(captureStages);
+    const renderer = [
+      'display_requested',
+      'display_acquired',
+      'peer_created',
+      'offer_created',
+      'local_description_set',
+    ] as const;
+    for (const stage of renderer) await h.host.handleCaptureMessage({ type: 'diagnostic', stage });
+    const pending = h.host.handleCaptureMessage({ type: 'offer', sdp: SDP });
+    expect(diagnostic.mark.mock.calls.flat()).toEqual([
+      ...captureStages,
+      ...renderer,
+      'offer_received',
+      'offer_sending',
+    ]);
+    expect(received).toEqual(['session.accept']);
+    acknowledge();
+    await pending;
+    expect(received).toEqual(['session.accept', 'sdp.offer']);
+    expect(diagnostic.mark).toHaveBeenLastCalledWith('offer_sent');
+    const answer = signSdp(h.mobileIdentity.privateKey, 'answer', SESSION_ID, SDP);
+    await h.mobileChannel.send(signalingMessage('sdp.answer', SESSION_ID, MOBILE_ID, answer));
+    await settle();
+    await h.host.handleCaptureMessage({ type: 'state', state: 'connected', detail: '' });
+    expect(diagnostic.mark).toHaveBeenLastCalledWith('connected');
+    await h.host.end('user_ended_local');
+    expect(diagnostic.fail).not.toHaveBeenCalled();
+  });
+
+  it('no activa diagnóstico antes de aceptar, ni pide trazas al renderer en el flujo ordinario', async () => {
+    const diagnostic = trace();
+    const denied = await harness(undefined, {
+      diagnostic,
+      askUser: async () => ({ accepted: false, granted: [] }),
+    });
+    expect((await denied.host.start(request)).ok).toBe(false);
+    expect(diagnostic.mark).not.toHaveBeenCalled();
+    expect(diagnostic.fail).not.toHaveBeenCalled();
+    expect(denied.capture.sent).toEqual([]);
+    const normal = await harness();
+    await start(normal);
+    expect(normal.capture.sent[0]).not.toHaveProperty('diagnostics');
+    await normal.host.end('user_ended_local');
+  });
+
+  it.each(['session.accept', 'sdp.offer'] as const)(
+    'registra el fallo de %s antes de la limpieza',
+    async (kind) => {
+      const diagnostic = trace();
+      const h = await harness(undefined, { diagnostic });
+      const error = new Error('contenido sintético reservado');
+      interceptChannel(h, (channel) => {
+        const send = channel.send.bind(channel);
+        vi.spyOn(channel, 'send').mockImplementation((message) =>
+          message.kind === kind ? Promise.reject(error) : send(message),
+        );
+      });
+      if (kind === 'session.accept') {
+        expect((await h.host.start(request)).ok).toBe(false);
+        expect(h.capture.sent).toEqual([]);
+      } else {
+        await start(h);
+        await h.host.handleCaptureMessage({ type: 'offer', sdp: SDP });
+      }
+      expect(diagnostic.fail.mock.calls).toEqual([
+        [kind === 'session.accept' ? 'accept_send_failed' : 'offer_send_failed', error],
+      ]);
+      expect(diagnostic.mark).toHaveBeenLastCalledWith(
+        kind === 'session.accept' ? 'accept_sending' : 'offer_sending',
+      );
+      expect(h.host.snapshot()?.endCause).toBe('transport_failed');
+    },
+  );
+
+  it.each(['session.accept', 'sdp.offer'] as const)(
+    'un cierre sincrónico durante %s conserva el primer indicio',
+    async (kind) => {
+      const diagnostic = trace();
+      const h = await harness(undefined, { diagnostic });
+      interceptChannel(h, (channel) => {
+        const send = channel.send.bind(channel);
+        vi.spyOn(channel, 'send').mockImplementation((message) => {
+          if (message.kind !== kind) return send(message);
+          void channel.close();
+          void h.host.end('transport_failed');
+          return Promise.reject(new Error('el envío pendiente se rechazó después del cierre'));
+        });
+      });
+      if (kind === 'session.accept') expect((await h.host.start(request)).ok).toBe(false);
+      else {
+        await start(h);
+        await h.host.handleCaptureMessage({ type: 'offer', sdp: SDP });
+      }
+      expect(diagnostic.fail.mock.calls).toEqual([['transport_closed', undefined]]);
+      expect(diagnostic.mark).toHaveBeenLastCalledWith(
+        kind === 'session.accept' ? 'accept_sending' : 'offer_sending',
+      );
+    },
+  );
+
+  it.each([
+    ['display_list_failed', 'displays_requested'],
+    ['no_display', 'displays_ready'],
+    ['window_failed', 'window_requested'],
+    ['capture_start_failed', 'capture_start_requested'],
+  ] as const)('sitúa %s en el paso que lo produjo', async (cause, stage) => {
+    const diagnostic = trace();
+    const h = await harness(undefined, { diagnostic });
+    const error = new Error('detalle sintético');
+    if (cause === 'display_list_failed')
+      vi.spyOn(h.capture, 'refreshDisplays').mockRejectedValueOnce(error);
+    if (cause === 'no_display') h.capture.displays = [];
+    if (cause === 'window_failed') vi.spyOn(h.capture, 'ensureWindow').mockRejectedValueOnce(error);
+    if (cause === 'capture_start_failed')
+      vi.spyOn(h.capture, 'send').mockImplementationOnce(() => {
+        throw error;
+      });
+    expect((await h.host.start(request)).ok).toBe(false);
+    expect(diagnostic.mark).toHaveBeenLastCalledWith(stage);
+    expect(diagnostic.fail.mock.calls.map(([name]) => name)).toEqual([cause]);
+    expect(h.capture.sent).toEqual([]);
+  });
+
+  it('si caduca el permiso preparando la ventana, el diagnóstico conserva la caducidad', async () => {
+    const diagnostic = trace();
+    const h = await harness(undefined, { diagnostic });
+    let remaining = 1000;
+    interceptChannel(h, (channel) => {
+      vi.spyOn(channel, 'authorizationRemainingMs').mockImplementation(() => remaining);
+    });
+    vi.spyOn(h.capture, 'ensureWindow').mockImplementation(async () => {
+      remaining = 0;
+    });
+    expect((await h.host.start(request)).ok).toBe(false);
+    expect(diagnostic.mark).toHaveBeenLastCalledWith('window_requested');
+    expect(diagnostic.fail.mock.calls).toEqual([['permission_expired', undefined]]);
+    expect(h.capture.sent).toEqual([]);
+  });
+
+  it('un acuse de oferta que se resuelve después del corte no se anuncia', async () => {
+    const diagnostic = trace();
+    const h = await harness(undefined, { diagnostic });
+    let complete!: () => void;
+    interceptChannel(h, (channel) => {
+      const send = channel.send.bind(channel);
+      vi.spyOn(channel, 'send').mockImplementation((message) =>
+        message.kind === 'sdp.offer'
+          ? new Promise<void>((resolve) => {
+              complete = resolve;
+            })
+          : send(message),
+      );
+    });
+    await start(h);
+    const pending = h.host.handleCaptureMessage({ type: 'offer', sdp: SDP });
+    expect(diagnostic.mark).toHaveBeenLastCalledWith('offer_sending');
+    await h.host.end('user_ended_local');
+    complete();
+    await pending;
+    expect(diagnostic.mark).toHaveBeenLastCalledWith('offer_sending');
+    expect(diagnostic.fail.mock.calls).toEqual([['session_closed', undefined]]);
+  });
+
+  it('una ventana que termina de cargar después del corte no anuncia que está lista', async () => {
+    const diagnostic = trace();
+    const h = await harness(undefined, { diagnostic });
+    let ready!: () => void;
+    vi.spyOn(h.capture, 'ensureWindow').mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          ready = resolve;
+        }),
+    );
+    const pending = h.host.start(request);
+    await vi.waitFor(() => expect(diagnostic.mark).toHaveBeenLastCalledWith('window_requested'));
+    await h.host.end('user_ended_local');
+    ready();
+    expect((await pending).ok).toBe(false);
+    expect(diagnostic.mark).toHaveBeenLastCalledWith('window_requested');
+    expect(diagnostic.fail.mock.calls).toEqual([['session_closed', undefined]]);
+    expect(h.capture.sent).toEqual([]);
+  });
+
+  it.each([
+    'display_failed',
+    'display_denied',
+    'display_unavailable',
+    'peer_failed',
+    'media_setup_failed',
+    'offer_failed',
+    'local_description_failed',
+    'offer_ipc_failed',
+  ] as const)(
+    'conserva la causa del renderer %s si después llega el error genérico',
+    async (stage) => {
+      const diagnostic = trace();
+      const h = await harness(undefined, { diagnostic });
+      await start(h);
+      await h.host.handleCaptureMessage({ type: 'diagnostic', stage });
+      await h.host.handleCaptureMessage({
+        type: 'error',
+        code: 'prueba',
+        detail: 'detalle que no debe copiarse',
+      });
+      expect(diagnostic.fail.mock.calls).toEqual([[stage, undefined]]);
+      expect(h.host.snapshot()?.endCause).toBe('transport_failed');
+    },
+  );
+
+  it.each(['capture_reported_error', 'peer_connection_failed', 'transport_failed'] as const)(
+    'cuando no hay un fallo más preciso conserva %s sin el mensaje del renderer',
+    async (cause) => {
+      const diagnostic = trace();
+      const h = await harness(undefined, { diagnostic });
+      await start(h);
+      if (cause === 'capture_reported_error') {
+        await h.host.handleCaptureMessage({ type: 'error', code: 'dinámico', detail: 'privado' });
+      } else if (cause === 'peer_connection_failed') {
+        await h.host.handleCaptureMessage({ type: 'state', state: 'failed', detail: 'privado' });
+      } else {
+        await h.host.end('transport_failed');
+      }
+      expect(diagnostic.fail.mock.calls).toEqual([[cause, undefined]]);
+      expect(diagnostic.mark).toHaveBeenLastCalledWith('capture_start_requested');
+    },
+  );
+
+  it('distingue la firma fallida de una oferta enviada y preserva su excepción original', async () => {
+    const diagnostic = trace();
+    const h = await harness(undefined, { diagnostic, privateKey: new Uint8Array(32) });
+    await start(h);
+    await expect(h.host.handleCaptureMessage({ type: 'offer', sdp: SDP })).rejects.toThrow();
+    expect(diagnostic.mark).toHaveBeenLastCalledWith('offer_received');
+    expect(diagnostic.fail.mock.calls.map(([cause]) => cause)).toEqual(['offer_sign_failed']);
+    await h.host.end('user_ended_local');
+  });
+
+  it('si el observador falla, el host conserva negociación y limpieza ordinarias', async () => {
+    const diagnostic = {
+      mark: () => {
+        throw new Error('observador');
+      },
+      fail: () => {
+        throw new Error('observador');
+      },
+    };
+    const h = await harness(undefined, { diagnostic });
+    await start(h);
+    await h.host.handleCaptureMessage({ type: 'offer', sdp: SDP });
+    await h.host.handleCaptureMessage({ type: 'error', code: 'test', detail: 'detalle' });
+    expect(h.host.snapshot()?.endCause).toBe('transport_failed');
+    expect(h.order).toEqual(['release', 'dispose']);
+  });
+});
+
 describe('SessionHost', () => {
   it('un par con unattended histórico no inicia la captura sin permiso para este intento', async () => {
     let responder!: (value: { accepted: boolean; granted: Capability[] }) => void;

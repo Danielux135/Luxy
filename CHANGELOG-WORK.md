@@ -1,5 +1,16 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-26 — Codex — F8-REMOTE-001.4.2.1 — diagnóstico del arranque atendido
+
+- El anfitrión registra la aceptación, la preparación y adquisición de pantalla, la creación y el envío de la oferta y el primer fallo. La copia de ensayo se identifica por su marcador y muestra el informe desde la bandeja. El registro guarda tiempos y valores de un catálogo cerrado. Una salida ordenada espera la última escritura.
+- Cambiaron el proceso principal, el receptor y la sesión atendida, el contrato IPC de captura, el renderer, las pruebas y el empaquetador. La continuidad recoge la petición de Daniel de un controlador final con ventana propia que funcione sin navegador instalado. El motor sigue pendiente.
+- El primer `npm.cmd run check` encontró una lectura prematura en una prueba de disco. Tras esperar de forma explícita la escritura, la comprobación completa pasó con 6.485 pruebas correctas y 14 omitidas. Las pruebas detectaron 40 mutaciones. Se verificaron el menú, captura con vídeo sintético, persistencia y contenidos del ZIP x64. Los detalles y el SHA-256 están en TEST-RESULTS.md.
+- Siguiente paso exacto: Daniel copia el ZIP del portátil al PC de casa, extrae la edición de ensayo y repite solo vista según LA-088. El primer fotograma, el control, el segundo monitor y el corte entre ambos equipos siguen pendientes en LA-081.
+
+### 2026-11-26 — Codex — F8-REMOTE-001.4.2.1 en curso
+
+Daniel confirma tres sesiones aceptadas de solo vista en casa. La última terminó con transport_failed a los 355 ms, sin llegar a connected. En el portátil el visor indicó pérdida de señalización y la búsqueda del puerto 47831 en WebRTC Internals devolvió 0/0. El commit de partida es 6020d3b. Se preparará una copia diagnóstica para localizar la primera operación fallida, con etapas y códigos acotados. El visor final deberá abrir una ventana independiente y funcionar sin un navegador instalado. La elección del motor queda abierta.
+
 ### 2026-11-26 — Codex — F8-REMOTE-001.4.1.3 — opciones del anfitrión en la bandeja
 
 - En casa se reprodujo dos veces el cierre del menú sin mostrar opciones. La revisión exacta del proceso antiguo sigue sin identificar. La bandeja ahora abre un solo menú y el receptor atendido entrega sus acciones como submenú. Los latidos del agente actualizan el icono y su descripción.

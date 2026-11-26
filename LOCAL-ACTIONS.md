@@ -25,6 +25,16 @@
 > cabecera `## LA-NNN` aquí o `## D-NNN` en `DECISIONS.md`. Un número nuevo
 > sigue al mayor número ya asignado.
 
+## LA-088 — obtener la primera causa del fallo de arranque atendido en el PC de casa
+
+**Pendiente de Daniel.** Tarea `F8-REMOTE-001.4.2.1`, dentro de la prueba entre los dos Windows de LA-081.
+
+1. En el portátil, copia por tu medio privado el archivo `apps/desktop/release/Luxy-Remote-Diagnostico-20261126/Luxy-Remote-Diagnostico-Windows-x64-20261126.zip` al PC de casa. En el Explorador del PC de casa elige **Extraer todo** en una carpeta nueva.
+2. Comprueba en el Luxy habitual del PC de casa que no hay un trabajo activo. Cuando esté libre, haz clic derecho en su icono de la bandeja y elige **Salir completamente**. Abre **Luxy-Remote-Diagnostico → Luxy.exe** desde la carpeta extraída. Usa el perfil y el emparejamiento existentes. La entrada **Luxy Remote → Diagnóstico del último arranque…** identifica la copia de ensayo.
+3. En la bandeja de casa abre **Luxy Remote → Recibir solicitudes de** y elige el portátil. En el portátil abre **Inicio → Escritorio remoto → Controlar otro PC** con el mismo navegador, perfil y dirección local usados para el emparejamiento. Deja desmarcada **Solicitar ratón y teclado**, pulsa **Solicitar sesión atendida** y en el PC de casa elige **Solo ver** en la solicitud.
+4. Tras el resultado, abre **Luxy Remote → Diagnóstico del último arranque…** en la bandeja de casa. Devuelve las líneas desde «Último arranque aceptado» hasta «Primer fallo» si aparece. El mismo informe queda en `remote-startup-diagnostic.json`, accesible desde **Abrir carpeta de registros**. El intento aceptado más reciente sustituye al anterior.
+5. Sal completamente de la copia diagnóstica y abre el Luxy habitual. Registra si llegó el primer fotograma. Las pruebas de control, segundo monitor y corte de LA-081 continúan cuando la vista funcione.
+
 ## LA-087 — comprobar si el PC de casa puede encenderse por red desde apagado completo
 
 **Inventario remoto realizado. Prueba física pendiente.** La placa es una ASUS Z170 PRO GAMING y la tarjeta Ethernet activa, una Intel I219-V. Windows la incluye en `wake_programmable` y `wake_armed`. El controlador muestra PME habilitado y activación por paquete mágico deshabilitada. En el manual de la placa figuran `Power On By PCI-E/PCI`, `ErP Ready` y `Power On By RTC`. Sus valores actuales quedan por comprobar presencialmente. [Manual de la placa, sección 2.6.8](https://dlcdnets.asus.com/pub/ASUS/mb/LGA1151/Z170-PRO-GAMING/E10719_Z170_PRO_GAMING_UM_V2_WEB.pdf)
@@ -133,11 +143,15 @@ La guía cubre la instalación de prueba para Chrome en Android. La validación 
 
 ## LA-081 — probar dos Windows y dos monitores
 
-Estado: pendiente. Responsable: Daniel. Tarea: `F8-REMOTE-001`.
+Estado: en prueba. Responsable: Daniel. Tarea: `F8-REMOTE-001`.
+
+El 26/11/2026 hubo tres aceptaciones de solo vista en casa y ninguna sesión alcanzó el estado conectado. La última se aceptó a las 16:31:49 y terminó 355 ms después con `transport_failed`. El visor mostró «Se ha perdido la señalización». Daniel buscó el puerto del visor en WebRTC Internals del mismo perfil y obtuvo 0/0. La primera etapa fallida se comprobará con la copia de diagnóstico.
+
+La repetición diagnóstica con solo vista y la devolución de la traza se detallan en LA-088.
 
 LA-078 y LA-079 están completadas. Conecta el portátil y el PC de casa encendido a la misma red. El instalador para el portátil está en `apps/desktop/release/Luxy-Remote-20261126/Luxy Setup 0.1.0.exe`. Una vez actualizado Luxy, pulsa **Inicio → Escritorio remoto → Controlar otro PC**. Luxy abre el visor en el navegador predeterminado con el gateway guardado. Si ya hay un perfil de Luxy configurado, consérvalo.
 
-Para el PC de casa, el instalador de .4.1.3 es `apps/desktop/release/Luxy-Remote-Host-20261126/Luxy-Remote-Host-20261126.exe`. Copia ese EXE al PC de casa e instálalo allí. Abre Luxy, haz clic derecho en su icono de la bandeja y comprueba que aparece **Luxy Remote → Emparejar un aparato…**. Elige esa acción y pulsa **Copiar invitación** en el diálogo. Pégala en el visor del portátil y pulsa **Comparar palabras**. Para recuperar un par existente, usa el mismo navegador y perfil. Si se emparejó con `127.0.0.1`, elige en Inicio «Ya usaba el visor en 127.0.0.1».
+El instalador del anfitrión de .4.1.3 se conserva en `apps/desktop/release/Luxy-Remote-Host-20261126/Luxy-Remote-Host-20261126.exe`. Para un par nuevo, desde la bandeja de casa elige **Luxy Remote → Emparejar un aparato… → Copiar invitación** y en el visor pulsa **Comparar palabras**. Para recuperar un par existente, usa el mismo navegador y perfil. Si se emparejó con `127.0.0.1`, elige en Inicio «Ya usaba el visor en 127.0.0.1».
 
 La entrega previa de ensayo por ZIP se conserva en `apps/desktop/release/Luxy-Remote-LA081-20261124/`. Sus dos huellas coincidieron con `SHA256.txt` el 25/11/2026. El arranque manual del visor separado está documentado en `apps/desktop/remote-web/LEEME.txt`.
 

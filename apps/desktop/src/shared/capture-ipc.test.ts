@@ -8,6 +8,7 @@ import {
   DATA_CHANNEL_LABEL,
   MAX_CONTROL_BYTES,
   channelForMessage,
+  captureDiagnosticStageSchema,
   channelMatches,
   controlBytes,
   fromCaptureSchema,
@@ -15,6 +16,18 @@ import {
   toCaptureSchema,
   withinControlLimit,
 } from './capture-ipc.js';
+
+describe('diagnóstico privado del renderer', () => {
+  it('sólo admite una etapa conocida sin ningún dato adjunto', () => {
+    for (const stage of captureDiagnosticStageSchema.options) {
+      const value = { type: 'diagnostic', stage };
+      expect(parseFromCapture(value)).toEqual({ ok: true, message: value });
+      expect(parseFromCapture({ ...value, detail: 'dato privado' }).ok).toBe(false);
+      expect(toCaptureSchema.safeParse(value).success).toBe(false);
+    }
+    expect(parseFromCapture({ type: 'diagnostic', stage: 'texto privado' }).ok).toBe(false);
+  });
+});
 
 describe('el renderer oculto NO puede pedir acciones', () => {
   it('un mensaje de control solo puede llevar texto sin interpretar', () => {
@@ -175,6 +188,11 @@ describe('ordenes del main al renderer', () => {
     });
 
     expect(orden.type).toBe('start');
+    expect(orden).not.toHaveProperty('diagnostics');
+    expect(toCaptureSchema.parse({ ...orden, diagnostics: true })).toMatchObject({ diagnostics: true });
+    for (const diagnostics of [false, 'true', {}]) {
+      expect(toCaptureSchema.safeParse({ ...orden, diagnostics }).success).toBe(false);
+    }
     expect(toCaptureSchema.safeParse({ type: 'start', sessionId: 's' }).success).toBe(false);
   });
 

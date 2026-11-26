@@ -23,6 +23,7 @@ import { LocalAdminOrders } from './admin-orders.js';
 import type { SessionCutEvidence } from './session-host.js';
 import { createKoffiInputBackend } from './input-backend-koffi.js';
 import { SessionHost, type SessionHostSlot, type CaptureHostPort } from './session-host.js';
+import type { HostStartupDiagnostics } from './startup-diagnostics.js';
 import { SessionIndicator } from './session-indicator.js';
 import { attendedRequest, sessionChoices } from './attended-access.js';
 import {
@@ -64,6 +65,7 @@ export class AttendedReceiver {
     private readonly capture: CaptureHostPort,
     private readonly report: (message: string) => void,
     private readonly audit = new SessionAudit(dataDir),
+    private readonly diagnostics?: Pick<HostStartupDiagnostics, 'newAttempt' | 'describe'>,
   ) {
     this.identity = new RemoteIdentityStore(remoteIdentityPath(dataDir), safeStorage);
     this.cutStore = new AdminCutStore(dataDir, safeStorage);
@@ -76,6 +78,14 @@ export class AttendedReceiver {
       label: 'Historial local de Remote…',
       click: () => this.run(() => this.showHistory()),
     };
+    const localItems: MenuItemConstructorOptions[] = [history];
+    const diagnostics = this.diagnostics;
+    if (diagnostics) {
+      localItems.push({
+        label: 'Diagnóstico del último arranque…',
+        click: () => this.run(async () => this.report(await diagnostics.describe())),
+      });
+    }
     try {
       const client = this.client();
       const peers = this.identity.activeDevices().filter((peer) => !this.denied.has(this.denyKey(peer.id)));
@@ -139,7 +149,7 @@ export class AttendedReceiver {
             click: () => this.run(() => this.revoke(client, peer)),
           })),
         },
-        history,
+        ...localItems,
         {
           label: 'Comprobar aparatos con el gateway…',
           click: () => this.run(() => this.checkDirectory(client)),
@@ -160,7 +170,7 @@ export class AttendedReceiver {
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Remote no disponible';
       return [
-        history,
+        ...localItems,
         { label: 'Estado de Remote…', click: () => this.report(message) },
       ];
     }
@@ -505,6 +515,7 @@ export class AttendedReceiver {
         privateKey: this.identity.privateKey(),
         pinnedPublicKey: fromBase64Url(peer.publicKey),
         signaling,
+        diagnostic: this.diagnostics?.newAttempt(),
         captureHost: this.capture,
         dispatcher,
         indicator: new SessionIndicator(() => this.run(() => host.cutFromIndicator())),

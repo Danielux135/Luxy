@@ -1,5 +1,19 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-26 — F8-REMOTE-001.4.2.1 — diagnóstico del arranque del anfitrión atendido
+
+En LA-081, tres intentos de solo vista terminaron antes de conectarse. El último duró 355 ms desde la aceptación local hasta el fallo de transporte. La búsqueda del puerto del visor en WebRTC Internals dio 0/0. Estos datos dejan abierta la causa hasta repetir el intento en casa (LA-088).
+
+El primer `npm.cmd run check` dio un fallo en la lectura de un informe en disco. Pasaron 6.484 pruebas y se omitieron 14. Bajo carga, la prueba leyó el primer hito mientras estaba pendiente la escritura del fallo. Se sustituyó el sondeo del disco por la espera explícita al escritor. La prueba del receptor espera también la escritura antes de leer desde una instancia nueva. La segunda ejecución de `npm.cmd run check` completó ESLint, tipos, Vitest y compilación con código 0. Pasaron 297 archivos y 6.485 pruebas. Quedaron omitidos un archivo y 14 pruebas.
+
+Se retiraron o alteraron temporalmente 40 protecciones u observaciones. Las pruebas detectaron las 12 mutaciones de sesión, las 10 de captura y las 18 de persistencia y salida. Entre ellas se comprobaron la activación tras consentimiento, las listas cerradas de nombres, la conservación del primer fallo y la escritura final al salir.
+
+El host probó el envío de aceptación fallido antes de pedir pantallas, el fallo de captura antes de producir oferta, la firma y envío de la oferta y el acuse del gateway. También probó el cierre del canal durante el envío y el rechazo posterior de su promesa. Pasaron 76 pruebas de sesión y 29 del receptor. La prueba de integración dio permiso de solo vista, abrió el informe desde el menú y recuperó el mismo resultado desde disco.
+
+Con Electron 43.2.0 y Chromium 150.0.7871.129, un vídeo sintético de 160 × 90 produjo una oferta WebRTC y los cinco hitos de captura en la edición diagnóstica. La ruta ordinaria produjo una oferta y cero hitos de diagnóstico. Una captura denegada produjo `display_requested` y `display_denied`. El ensayo hizo cero solicitudes externas. Se comprobó por separado la entrada de diagnóstico en cinco menús nativos construidos en dos perfiles de prueba. La activación programática mostró el estado inicial y, tras un fallo sintético, el informe persistido. Queda el clic en la bandeja de Windows del PC de casa.
+
+`scripts/package-remote-diagnostics.ps1 -DateStamp 20261126` compiló los espacios de trabajo y usó electron-builder con el destino `--win --x64 --dir --publish never`. El ZIP ocupa 148.813.710 bytes y su SHA-256 es `774ecfd99df8de2786861bbab5f07e8f0de179aedfe570a026ad0deed2d3ac4f`. Las 146 entradas coincidieron con la carpeta preparada y los 16 ficheros de `out/` del ASAR coincidieron con la compilación. Se verificaron los binarios AMD64 de Luxy y Koffi, el agente externo y el marcador de la copia de ensayo. El lector cargado desde ese ASAR recuperó el primer fallo después de una salida ordenada, con datos sintéticos.
+
 ### 2026-11-26 — F8-REMOTE-001.4.1.3 — submenú nativo de Luxy Remote en Windows
 
 En el PC de casa se reprodujo el fallo dos veces. Un clic en «Luxy Remote…» cerró el menú sin mostrar opciones, incluso con Studio en primer plano. El código anterior abría un segundo menú flotante desde el primero. La revisión exacta del binario en ejecución quedó sin confirmar.

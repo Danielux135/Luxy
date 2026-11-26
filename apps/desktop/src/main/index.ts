@@ -52,6 +52,7 @@ import { LuxyTray } from './tray.js';
 import { applyContentSecurityPolicy, createMainWindow, revealWindow } from './windows.js';
 import { IPC_EVENT } from '../shared/ipc.js';
 import { RemoteViewerLauncher } from './remote-viewer-launcher.js';
+import { HostStartupDiagnostics } from './remote-host/startup-diagnostics.js';
 import { AttendedReceiver } from './remote-host/attended-receiver.js';
 import { CaptureHost } from './remote-host/capture-window.js';
 import { SessionHostSlot } from './remote-host/session-host.js';
@@ -84,6 +85,7 @@ let vaultLocks: VaultLockCoordinator | null = null;
 let captureHost: CaptureHost | null = null;
 const remoteSessions = new SessionHostSlot();
 let remoteReceiver: AttendedReceiver | null = null;
+let startupDiagnostics: HostStartupDiagnostics | undefined;
 let remoteViewer: RemoteViewerLauncher | null = null;
 const stopRemoteOnLock = (): void => remoteReceiver?.lock();
 const stopRemoteOnSuspend = (): void => remoteReceiver?.lock('system_suspend');
@@ -93,6 +95,7 @@ const onRemoteResume = (): void => {
 };
 /** distingue ocultar la ventana de salir de verdad */
 let quitting = false;
+let readyToQuit = false;
 
 const onDisplaysChanged = (): void => {
   void remoteSessions.displaysChanged().catch((error: unknown) => {
@@ -460,11 +463,12 @@ async function bootstrap(): Promise<void> {
     reconfigureAgent,
   });
 
+  startupDiagnostics = HostStartupDiagnostics.forPackage(app.isPackaged, process.resourcesPath, logsDirectory());
   remoteReceiver = new AttendedReceiver(luxyConfigDir(), () => configStore?.load() ?? null,
     remoteSessions, captureHost, message => {
       void dialog.showMessageBox({ title: 'Luxy Remote', message, buttons: ['Cerrar'] })
         .catch(() => log('no se pudo mostrar el aviso local de Remote'));
-    });
+    }, undefined, startupDiagnostics);
   powerMonitor.on('lock-screen', stopRemoteOnLock);
   powerMonitor.on('suspend', stopRemoteOnSuspend);
   powerMonitor.on('unlock-screen', allowAttendedRemote);
@@ -561,7 +565,12 @@ async function quitCompletely(): Promise<void> {
     unregisterIpcHandlers();
     tray?.destroy();
     tray = null;
-    app.quit();
+    try {
+      if (startupDiagnostics) await startupDiagnostics.drain();
+    } finally {
+      readyToQuit = true;
+      app.quit();
+    }
   }
 }
 
@@ -571,7 +580,7 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', (event) => {
-  if (quitting) return;
+  if (readyToQuit || (quitting && !startupDiagnostics)) return;
   // alguien pidio salir por otra via (menu del sistema, cierre de sesion)
   event.preventDefault();
   void quitCompletely();
