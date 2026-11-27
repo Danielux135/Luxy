@@ -1,5 +1,6 @@
 import {
   SPECIAL_KEYS,
+  SHORTCUT_KEYS,
   type ControlMessage,
   type Modifier,
   type MouseButton,
@@ -26,14 +27,18 @@ type KeyboardInput = Pick<
   KeyboardEvent,
   'key' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'metaKey' | 'isComposing'
 > &
-  Partial<Pick<KeyboardEvent, 'getModifierState'>>;
+  Partial<Pick<KeyboardEvent, 'getModifierState' | 'code'>>;
 
 export function translateKey(event: KeyboardInput): ControlMessage | null {
   if (event.isComposing) return null;
   if (!event.metaKey && event.getModifierState?.('AltGraph') && [...event.key].length === 1)
     return { type: 'key.text', text: event.key };
   const name = event.key === ' ' ? 'space' : event.key.toLowerCase().replace(/^arrow/, '');
-  const key = SPECIAL_KEYS.find((value) => value === name);
+  // Los atajos usan la posición que mantiene el usuario; el texto conserva su distribución/IME.
+  const shortcut = event.ctrlKey || event.altKey || event.metaKey
+    ? SHORTCUT_KEYS.find((value) => value === event.code)
+    : undefined;
+  const key = SPECIAL_KEYS.find((value) => value === name) ?? shortcut;
   if (key) {
     const modifiers: Modifier[] = [];
     if (event.ctrlKey) modifiers.push('ctrl');
@@ -110,6 +115,7 @@ export function bindInput(
     // F6 devuelve siempre el foco a los controles locales.
     if (event.key === 'F6') {
       event.preventDefault();
+      release();
       focusLocal();
       return;
     }

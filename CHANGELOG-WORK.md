@@ -1,5 +1,9 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-27 — Codex — F8-REMOTE-001.8.2, control y atajos en la ventana de Windows
+
+- El visor envía las combinaciones por posición física bajo el permiso de control, respeta AltGr y composición, y F6 libera las entradas antes de devolver el foco. Reiniciar el visor conserva su emparejamiento. Las guardas impiden entrada en solo vista. 265 pruebas focales y el ensayo de Electron constan en TEST-RESULTS.md. La entrada en el escritorio real sigue en LA-094.
+
 ### 2026-11-27 — Codex — F8-REMOTE-001.8.1, ventana propia de Luxy Remote
 
 - Cambios en el lanzador, el IPC de Inicio y el aislamiento de la ventana. Ensayo con Electron, clave de prueba y perfil temporal. Volver a abrir conservó la identidad. El cambio de gateway cierra la ventana y se rechazan navegaciones y ventanas externas. El primer emparejamiento del nuevo perfil corresponde a LA-094.

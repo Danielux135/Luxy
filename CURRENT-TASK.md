@@ -40,7 +40,7 @@ Remote sobre el relevo anterior. Único escritor en main.
 | F8-REMOTE-001.6.3 | blocked | Servicio propio para la consola bloqueada o recién arrancada. Requiere la autoridad de .6.2, autorización de instalación y aceptación en la consola del PC de casa en LA-083. |
 | F8-REMOTE-001.7 | planned | Internet y acceso sin aceptación en la misma sesión, por aparato y estado de Windows. |
 | F8-REMOTE-001.8.1 | done | La ventana propia abre y conserva la identidad en un perfil de ensayo de Electron. El primer emparejamiento del perfil de Daniel corresponde a LA-094. |
-| F8-REMOTE-001.8.2 | in_progress | Entrada de ratón, escritura y atajos autorizados. |
+| F8-REMOTE-001.8.2 | done | Clic, arrastre, rueda, texto, atajos y liberación por F6 comprobados en Electron con un receptor de prueba. Control físico en LA-094. |
 | F8-REMOTE-001.8.3 | in_progress | Archivo en ambos sentidos con permiso, progreso, corte e integridad. |
 | F8-REMOTE-001.8.4 | in_progress | Presentación de al menos 60 fotogramas distintos por segundo a 1920 × 1080 con movimiento. |
 | F8-REMOTE-001.8.5 | in_progress | Captura sin borde con consentimiento de Windows, indicador de sesión y corte local. |

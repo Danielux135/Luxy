@@ -260,10 +260,10 @@ describe('teclado', () => {
   it('los modificadores se sueltan en ORDEN INVERSO', () => {
     // es lo que hace un teclado real; soltarlos en el mismo orden deja
     // combinaciones intermedias que algunas aplicaciones interpretan
-    dispatcher.dispatch(mensaje({ type: 'key.press', key: 't', modifiers: ['ctrl', 'shift'] } as never));
+    dispatcher.dispatch(mensaje({ type: 'key.press', key: 'KeyT', modifiers: ['ctrl', 'shift'] }));
 
     const soltados = backend.llamadas.filter((l) => l.startsWith('up '));
-    expect(soltados).toEqual(['up t', 'up shift', 'up ctrl']);
+    expect(soltados).toEqual(['up KeyT', 'up shift', 'up ctrl']);
   });
 
   it('el texto va por su propio camino', () => {

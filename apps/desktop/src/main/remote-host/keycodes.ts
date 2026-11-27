@@ -9,7 +9,7 @@
 // usuario. Por eso todas las teclas y atajos van con KEYEVENTF_SCANCODE.
 //
 // El texto es el caso contrario y va por otro camino: ver textToUnitChunks.
-import type { Modifier, SpecialKey } from '@luxy/remote-protocol';
+import type { Modifier, ShortcutKey, SpecialKey } from '@luxy/remote-protocol';
 
 /** una tecla fisica: scancode del set 1 y si necesita el prefijo E0 */
 export interface ScanCode {
@@ -22,7 +22,7 @@ export interface ScanCode {
   extended: boolean;
 }
 
-const TECLAS: Record<SpecialKey, ScanCode> = {
+const TECLAS: Record<Exclude<SpecialKey, ShortcutKey>, ScanCode> = {
   escape: { code: 0x01, extended: false },
   tab: { code: 0x0f, extended: false },
   backspace: { code: 0x0e, extended: false },
@@ -55,6 +55,18 @@ const TECLAS: Record<SpecialKey, ScanCode> = {
   printscreen: { code: 0x37, extended: true },
 };
 
+// Scancodes de las filas físicas del teclado (USB KeyboardEvent.code → set 1).
+const ATAJOS: Record<ShortcutKey, number> = {
+  Digit1: 0x02, Digit2: 0x03, Digit3: 0x04, Digit4: 0x05, Digit5: 0x06,
+  Digit6: 0x07, Digit7: 0x08, Digit8: 0x09, Digit9: 0x0a, Digit0: 0x0b,
+  KeyQ: 0x10, KeyW: 0x11, KeyE: 0x12, KeyR: 0x13, KeyT: 0x14,
+  KeyY: 0x15, KeyU: 0x16, KeyI: 0x17, KeyO: 0x18, KeyP: 0x19,
+  KeyA: 0x1e, KeyS: 0x1f, KeyD: 0x20, KeyF: 0x21, KeyG: 0x22,
+  KeyH: 0x23, KeyJ: 0x24, KeyK: 0x25, KeyL: 0x26,
+  KeyZ: 0x2c, KeyX: 0x2d, KeyC: 0x2e, KeyV: 0x2f, KeyB: 0x30,
+  KeyN: 0x31, KeyM: 0x32,
+};
+
 const MODIFICADORES: Record<Modifier, ScanCode> = {
   ctrl: { code: 0x1d, extended: false },
   alt: { code: 0x38, extended: false },
@@ -72,7 +84,8 @@ const MODIFICADORES: Record<Modifier, ScanCode> = {
  * mensaje raro.
  */
 export function scanCodeFor(key: SpecialKey | Modifier): ScanCode | null {
-  return TECLAS[key as SpecialKey] ?? MODIFICADORES[key as Modifier] ?? null;
+  if (Object.hasOwn(ATAJOS, key)) return { code: ATAJOS[key as ShortcutKey], extended: false };
+  return TECLAS[key as keyof typeof TECLAS] ?? MODIFICADORES[key as Modifier] ?? null;
 }
 
 // -----------------------------------------------------------------------------

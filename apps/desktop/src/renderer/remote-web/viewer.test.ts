@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { buildQrPayload, generateIdentity, signSdp, toBase64Url } from '@luxy/remote-crypto';
-import { picturePoint, translateKey } from './input.js';
+import { bindInput, picturePoint, translateKey } from './input.js';
 import { readHostNotice, trustedOffer } from './session.js';
 import { readInvitation } from './gateway.js';
 
@@ -20,6 +20,24 @@ const keys = { ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, i
 const box = { left: 50, top: 50, width: 200, height: 200 };
 
 describe('visor web atendido', () => {
+  it('F6 libera la entrada antes de volver a los controles aunque el sistema no entregue blur', () => {
+    const video = new EventTarget();
+    const send = vi.fn(() => true);
+    const focusLocal = vi.fn();
+    vi.stubGlobal('window', new EventTarget());
+    vi.stubGlobal('document', new EventTarget());
+    try {
+      bindInput(video as HTMLVideoElement, send, focusLocal);
+      const f6 = Object.assign(new Event('keydown', { cancelable: true }), { key: 'F6' });
+      video.dispatchEvent(f6);
+      expect(f6.defaultPrevented).toBe(true);
+      expect(send.mock.calls).toEqual([[{ type: 'input.release_all' }]]);
+      expect(send.mock.invocationCallOrder[0]).toBeLessThan(focusLocal.mock.invocationCallOrder[0]!);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('ancla la invitación al origen autorizado', () => {
     expect(readInvitation(qr, gateway).desktopName).toBe('Casa');
     expect(() => readInvitation(qr, 'https://otro.test')).toThrow();
@@ -56,10 +74,20 @@ describe('visor web atendido', () => {
       modifiers: ['ctrl'],
     });
     expect(translateKey({ ...keys, key: 'c', ctrlKey: true })).toBeNull();
+    for (const key of ['A', 'C', 'V', 'Z']) {
+      expect(translateKey({ ...keys, key: key.toLowerCase(), code: 'Key' + key, ctrlKey: true }))
+        .toEqual({ type: 'key.press', key: 'Key' + key, modifiers: ['ctrl'] });
+    }
+    expect(translateKey({ ...keys, key: 'z', code: 'KeyW', altKey: true, shiftKey: true }))
+      .toEqual({ type: 'key.press', key: 'KeyW', modifiers: ['alt', 'shift'] });
+    expect(translateKey({ ...keys, key: '2', code: 'Digit2', metaKey: true }))
+      .toEqual({ type: 'key.press', key: 'Digit2', modifiers: ['meta'] });
+    expect(translateKey({ ...keys, key: 'a', code: 'KeyQ' })).toEqual({ type: 'key.text', text: 'a' });
     expect(
       translateKey({
         ...keys,
         key: '@',
+        code: 'KeyQ',
         ctrlKey: true,
         altKey: true,
         getModifierState: (key) => key === 'AltGraph',

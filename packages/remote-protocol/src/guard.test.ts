@@ -100,6 +100,13 @@ describe('sesion', () => {
 describe('permisos: solo visualizacion', () => {
   const soloVer = () => contexto({ granted: ['view'] as Capability[] });
 
+  it('sólo el controlador autorizado puede usar las posiciones físicas de los atajos', () => {
+    const chord = sobre({ type: 'key.press', key: 'KeyV', modifiers: ['ctrl'] });
+    expect(guardControlMessage(chord, soloVer())).toMatchObject({ ok: false, code: 'not_permitted' });
+    expect(guardControlMessage(chord, contexto()).ok).toBe(true);
+    expect(guardControlMessage(sobre({ type: 'key.press', key: 'raw:123', modifiers: ['ctrl'] }), contexto()).ok).toBe(false);
+  });
+
   it('NO deja mover el raton', () => {
     const resultado = guardControlMessage(sobre({ type: 'mouse.move', x: 0.5, y: 0.5 }), soloVer());
     expect(resultado.ok).toBe(false);

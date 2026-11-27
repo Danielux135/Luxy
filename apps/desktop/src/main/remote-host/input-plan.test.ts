@@ -33,6 +33,16 @@ function tecla(plan: ReturnType<typeof planKey>[number]): KeyInputPlan {
   return plan;
 }
 
+it('Ctrl+V sólo usa las posiciones de Ctrl y V y suelta ambas en Windows', () => {
+  const chord = [planKey('ctrl', 'down'), planKey('KeyV', 'down'), planKey('KeyV', 'up'), planKey('ctrl', 'up')].flat();
+  expect(chord).toEqual([
+    { kind: 'key', wVk: 0, wScan: 0x1d, flags: 8 },
+    { kind: 'key', wVk: 0, wScan: 0x2f, flags: 8 },
+    { kind: 'key', wVk: 0, wScan: 0x2f, flags: 10 },
+    { kind: 'key', wVk: 0, wScan: 0x1d, flags: 10 },
+  ]);
+});
+
 describe('posicionamiento del raton', () => {
   it('SIEMPRE lleva ABSOLUTE, VIRTUALDESK y MOVE juntas', () => {
     // sin ABSOLUTE el valor se lee como desplazamiento relativo y la aceleracion

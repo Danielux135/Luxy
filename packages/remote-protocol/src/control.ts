@@ -56,14 +56,22 @@ export const SPECIAL_KEYS = [
   'f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7', 'f8', 'f9', 'f10', 'f11', 'f12',
   'printscreen',
 ] as const;
-export type SpecialKey = (typeof SPECIAL_KEYS)[number];
+// Posiciones físicas para atajos. El texto normal conserva su ruta Unicode.
+export const SHORTCUT_KEYS = [
+  'KeyA', 'KeyB', 'KeyC', 'KeyD', 'KeyE', 'KeyF', 'KeyG', 'KeyH', 'KeyI',
+  'KeyJ', 'KeyK', 'KeyL', 'KeyM', 'KeyN', 'KeyO', 'KeyP', 'KeyQ', 'KeyR',
+  'KeyS', 'KeyT', 'KeyU', 'KeyV', 'KeyW', 'KeyX', 'KeyY', 'KeyZ',
+  'Digit0', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9',
+] as const;
+export type ShortcutKey = (typeof SHORTCUT_KEYS)[number];
+export type SpecialKey = (typeof SPECIAL_KEYS)[number] | ShortcutKey;
 
 export const MODIFIERS = ['ctrl', 'alt', 'shift', 'meta'] as const;
 export type Modifier = (typeof MODIFIERS)[number];
 
 export const keyPressSchema = z.object({
   type: z.literal('key.press'),
-  key: z.enum(SPECIAL_KEYS),
+  key: z.enum([...SPECIAL_KEYS, ...SHORTCUT_KEYS]),
   modifiers: z.array(z.enum(MODIFIERS)).max(4).default([]),
 });
 
