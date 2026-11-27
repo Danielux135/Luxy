@@ -63,7 +63,7 @@ const marker = document.createElement('canvas');
 marker.width = 8;
 marker.height = 4;
 // Let the GPU scale the decoded 1080p surface; only the 16 marker samples cross to JS.
-const context = marker.getContext('2d', { willReadFrequently: false })!;
+const context = marker.getContext('2d', { willReadFrequently: __MOTION_R4__ })!;
 context.imageSmoothingEnabled = false;
 let first = false;
 let sampling = false;

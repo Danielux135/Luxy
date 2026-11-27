@@ -1,5 +1,9 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-27 — Codex — F8-REMOTE-001.8.4.1, conservar la referencia histórica r4
+
+- `--motion-local --wgc --r4` vuelve a usar el generador y la lectura de píxeles de la referencia histórica, incluido el temporizador. Se comprobó ese camino de diagnóstico al cerrar el ensayo r7. El cambio se limita a los ejecutables de prueba y conserva el ZIP ya verificado. El siguiente ensayo entre equipos figura en LA-094.
+
 ### 2026-11-27 — Codex — F8-REMOTE-001.8.4.1, vídeo de 1080p y entrega de r7
 
 - Se actualizaron el auxiliar de Windows, la entrega de texturas D3D, los perfiles de WebRTC, el visor y el embalaje. `npm.cmd run check` pasó con 6716 pruebas, 14 omitidas. El verificador nativo y el arranque aislado del visor y el patrón del ZIP pasaron. El ZIP r7 de Windows x64 tiene SHA-256 `6f2f94e92667ee2e82375695ee40cfac2d701b0e2c416b081fa14ce312f46d1a`.

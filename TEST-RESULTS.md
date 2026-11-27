@@ -1,5 +1,7 @@
 # Luxy — resultados de comprobación
 
+El ensayo histórico de 720p con `node apps/desktop/diagnostics/direct-udp/verify.mjs --motion-local --wgc --r4` pasó con su generador y su lectura originales. Se repitió `npm.cmd run check` tras integrar el ajuste del banco histórico. El proceso completo terminó con código 0, con 6716 pruebas superadas y 14 omitidas (314 archivos superados y uno omitido). La referencia histórica se conserva para facilitar comparaciones. Este ensayo es independiente del umbral estricto de r7.
+
 ### 2026-11-27 — F8-REMOTE-001.8 — ZIP de ensayo para ambos Windows
 
 `scripts/package-remote-diagnostics.ps1 -DateStamp 20261127 -Revision 7` terminó con código 0. El ZIP de Windows x64 ocupa 148.876.831 bytes y su SHA-256 es `6f2f94e92667ee2e82375695ee40cfac2d701b0e2c416b081fa14ce312f46d1a`. El empaquetador comparó los binarios y recursos de vídeo y del visor con los compilados y leyó todas las entradas del ZIP. Se verificó el hash por segunda vez antes de abrirlo.

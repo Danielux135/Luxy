@@ -218,9 +218,6 @@ namespace Luxy.WindowsCapture
 
         internal static int CheckBorderConsent()
         {
-#if CAPTURE_R4_BENCH
-            return 2;
-#else
             foreach (int status in new int[] { 0, 20, 21, 22, 23 })
             {
                 foreach (bool refused in new bool[] { true, false })
@@ -237,7 +234,6 @@ namespace Luxy.WindowsCapture
                 }
             }
             return 0;
-#endif
         }
 
         internal static int Run()

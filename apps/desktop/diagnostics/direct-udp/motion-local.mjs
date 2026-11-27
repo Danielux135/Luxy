@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath, pathToFileURL, URL } from 'node:url';
@@ -65,8 +65,8 @@ export async function buildMotion(directory, flags) {
   if (!flags.includes('--wgc')) return;
   let buildScript = fromHere('../../native/windows-capture/build.ps1');
   if (previous) {
-    // La ventana de medida no existía en r4. Mantener el mismo generador en ambas pruebas.
-    // La conversión WGC y el temporizador de NativeVideo proceden de la revisión indicada.
+    // Conserva también el generador de la medición histórica. Su temporizador y la
+    // copia WGC originales permiten reproducir la referencia publicada a 720p.
     const source = join(directory, 'wgc-r4');
     await mkdir(source);
     for (const name of ['build.ps1', 'Program.cs', 'DesktopEvents.cs', 'MonitorBinding.cs']) {
@@ -75,11 +75,10 @@ export async function buildMotion(directory, flags) {
       assert.equal(prior.status, 0);
       await writeFile(join(source, name), prior.stdout);
     }
-    const fixture = await readFile(
-      fromHere('../../native/windows-capture/SyntheticTest.cs'),
-      'utf8',
-    );
-    await writeFile(join(source, 'SyntheticTest.cs'), '#define CAPTURE_R4_BENCH\n' + fixture);
+    const fixture = spawnSync('git', ['show', 'c85b578:apps/desktop/native/windows-capture/SyntheticTest.cs'],
+      { cwd: fromHere('../../../..'), windowsHide: true, encoding: 'utf8' });
+    assert.equal(fixture.status, 0);
+    await writeFile(join(source, 'SyntheticTest.cs'), '#define CAPTURE_R4_BENCH\n' + fixture.stdout);
     const capture = spawnSync(
       'git',
       ['show', baseline + ':apps/desktop/native/windows-capture/FrameSource.cs'],
