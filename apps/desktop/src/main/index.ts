@@ -56,6 +56,7 @@ import { RemoteViewerLauncher } from './remote-viewer-launcher.js';
 import { HostStartupDiagnostics } from './remote-host/startup-diagnostics.js';
 import { DirectAccess } from './remote-host/direct-access.js';
 import { AttendedReceiver } from './remote-host/attended-receiver.js';
+import { BorderlessHost } from './remote-host/borderless-host.js';
 import { CaptureHost } from './remote-host/capture-window.js';
 import { SessionHostSlot } from './remote-host/session-host.js';
 import type { AgentEvent, AgentHostStatus } from '@luxy/shared';
@@ -313,7 +314,9 @@ async function bootstrap(): Promise<void> {
 
   // CaptureHost vive con la aplicacion, pero no crea la ventana ni concede el
   // permiso hasta que la persona delante del ordenador acepta una sesion.
+  const borderlessHost = new BorderlessHost();
   captureHost = new CaptureHost({
+    captureExecutable: () => borderlessHost.executable,
     onMessage: (message) => void remoteSessions.handleCaptureMessage(message),
     onLog: log,
     rendererUrl,
@@ -424,10 +427,10 @@ async function bootstrap(): Promise<void> {
   remoteViewer = new RemoteViewerLauncher({
     gatewayUrl: () => configStore?.load()?.gatewayUrl ?? null,
     assetsRoot: join(app.getAppPath(), 'out', 'remote-web'),
+    window: new RemoteViewerWindow(),
     openExternal: (url) => shell.openExternal(url),
   });
   registerIpcHandlers({
-    window: new RemoteViewerWindow(),
     controller,
     remoteViewer,
     configStore,
@@ -474,7 +477,7 @@ async function bootstrap(): Promise<void> {
   };
   remoteReceiver = new AttendedReceiver(luxyConfigDir(), () => configStore?.load() ?? null,
     remoteSessions, captureHost, reportRemote, undefined, startupDiagnostics, () => directAccess.address(),
-    () => directAccess.enabled);
+    () => directAccess.enabled, () => borderlessHost.prepare());
   powerMonitor.on('lock-screen', stopRemoteOnLock);
   powerMonitor.on('suspend', stopRemoteOnSuspend);
   powerMonitor.on('unlock-screen', allowAttendedRemote);

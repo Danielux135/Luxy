@@ -8,7 +8,7 @@ if (process.platform === 'win32') {
   const script = fileURLToPath(new URL('./build.ps1', import.meta.url));
   const output = fileURLToPath(new URL('../../out/native/windows-capture.exe', import.meta.url));
   const result = spawnSync(powershell, [
-    '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'RemoteSigned', '-File', script, '-OutputPath', output,
+    '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'RemoteSigned', '-File', script, '-OutputPath', output, '-WithIdentityPackage',
   ], { stdio: 'inherit', windowsHide: true });
   if (result.error) throw result.error;
   process.exitCode = result.status ?? 1;

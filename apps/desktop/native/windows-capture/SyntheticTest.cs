@@ -163,6 +163,26 @@ namespace Luxy.WindowsCapture
             if (!MonitorBinding.SetProcessDpiAwarenessContext(new IntPtr(-4))) return 5;
             var ui = new Thread(delegate()
             {
+        internal static int CheckBorderConsent()
+        {
+            foreach (int status in new int[] { 0, 20, 21, 22, 23 })
+            {
+                foreach (bool refused in new bool[] { true, false })
+                {
+                    bool border = true, started = false;
+                    int failure = 0;
+                    try {
+                        BorderlessCapture.Start(status, delegate { if (!refused) border = false; },
+                            delegate { return border; }, delegate { started = true; });
+                    } catch (CaptureFailure reason) { failure = reason.Code; }
+                    if (started != (status == 0 && !refused) ||
+                        failure != (status != 0 ? status : refused ? BorderlessCapture.Forbidden : 0) ||
+                        (status != 0 && !border)) return 5;
+                }
+            }
+            return 0;
+        }
+
                 window = new Pattern();
                 window.Shown += delegate { window.Refresh(); handle = window.Handle; ready.Set(); };
                 Application.Run(window);

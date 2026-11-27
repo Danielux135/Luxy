@@ -1,5 +1,9 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-27 — Codex — F8-REMOTE-001.8.5, consentimiento de Windows para la captura sin borde
+
+- El anfitrión prepara el auxiliar desde «Recibir solicitudes de». El MSIX de ensayo contiene el ejecutable y declara `graphicsCaptureWithoutBorder`. Antes de iniciar WGC se exige el permiso local y se comprueba la propiedad de borde. El proceso de Luxy sigue como usuario. Se corrigió el primer manifiesto que Windows rechazaba y se verificó el empaquetado con la API de Windows. El indicador de sesión y el corte permanecen disponibles. La aceptación visual en casa y el consentimiento real están en LA-094.
+
 ### 2026-11-27 — Codex — F8-REMOTE-001.8.3, intercambio de archivos entre dos Windows
 
 - El anfitrión y el visor envían por un canal WebRTC fiable tras la concesión por dirección y la confirmación local por archivo. Las pruebas comprueban integridad, límite, nombre, destino, cancelación y corte mientras los diálogos impiden la entrada remota. Una transferencia de 256 MiB terminó en disco con el hash de origen. Pendiente probar las redes y equipos de Daniel (LA-094).

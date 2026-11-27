@@ -35,6 +35,8 @@ const exited = child => new Promise((resolve, reject) => {
 try {
   const prod = compile('producer', false);
   const test = compile('synthetic', true);
+  const border = spawnSync(test, ['--test-border-consent'], { windowsHide: true, timeout: 5000 });
+  assert.equal(border.status, 0, 'solo inicia una captura sin borde con el permiso concedido por Windows');
   // All ordinary CLI cases below end before a frame request can reach WGC.
   for (const [args, input, expected] of [
     [['--monitor', '0', '0', '1', '1'], Buffer.alloc(0), 0],

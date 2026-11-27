@@ -73,6 +73,18 @@ try {
     if ((Get-StreamDigest ([IO.File]::OpenRead($capture))) -ne (Get-StreamDigest ([IO.File]::OpenRead($compiledCapture)))) {
         throw 'El capturador nativo empaquetado difiere de la compilacion.'
     }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $helperPackage = [IO.Compression.ZipFile]::OpenRead((Join-Path $resources 'native\Luxy.RemoteCapture.msix'))
+    try {
+        $helperEntry = $helperPackage.GetEntry('windows-capture.exe')
+        if ($null -eq $helperEntry -or (Get-StreamDigest ($helperEntry.Open())) -ne (Get-StreamDigest ([IO.File]::OpenRead($compiledCapture)))) {
+            throw 'El paquete de captura sin borde contiene un auxiliar distinto.'
+        }
+    } finally { $helperPackage.Dispose() }
+    if ((Get-StreamDigest ([IO.File]::OpenRead((Join-Path $resources 'native\register-capture.ps1')))) -ne
+        (Get-StreamDigest ([IO.File]::OpenRead((Join-Path $desktop 'native\windows-capture\register-capture.ps1'))))) {
+        throw 'El registro del capturador difiere del original.'
+    }
 
     Set-Location -LiteralPath $stage
     & node $asarCli extract-file $asar 'out\main\index.js'

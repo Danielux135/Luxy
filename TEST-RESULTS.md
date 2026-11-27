@@ -1,5 +1,9 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-27 — F8-REMOTE-001.8.5 — permiso de Windows y paquete de captura
+
+`node apps/desktop/native/windows-capture/verify.mjs` pasó con la ventana sintética. El auxiliar ordinario sin identidad respondió con el código 20, y el inspector sin paquete registrado devolvió 10. En una compilación de prueba aislada, tres mutaciones (ignorar la denegación, conservar el borde, omitir la lectura de la propiedad tras solicitarlo) hicieron fallar el ensayo nativo con código 5. El control inicial y la restauración devolvieron 0. Cinco pruebas del anfitrión con `vitest run apps/desktop/src/main/remote-host/borderless-host.test.ts` pasaron. En el portátil, el alias privado de una aplicación de consola MSIX instalada conservó identidad, PID, los 256 valores de un byte por stdin/stdout y el código de salida. Falta instalar el capturador de Luxy, aceptar el diálogo de Windows y observar ambos escritorios de LA-094.
+
 ### 2026-11-27 — F8-REMOTE-001.8.3 — canal de archivos
 
 `vitest run` de nueve suites focales: 239 pruebas superadas. En `remote-file-webrtc.test.ts`, dos procesos de presentación de Electron, el puente IPC y dos pares WebRTC locales usaron carpetas temporales. Con `LUXY_FILE_BOUNDARY=1`, el visor recibió 268.435.456 bytes, y el anfitrión 498.017 bytes. Ambos archivos dieron el mismo SHA-256 que sus respectivos originales. En el volumen NTFS se comprobaron el nombre, la marca de zona, la publicación sin sobreescritura y la limpieza tras corte. Mutaciones detectadas al retirar consentimiento, verificación de SHA y tamaño, posición, nombre, permiso por sentido, limitación de la entrada y limpieza. LA-094 conserva la prueba física.

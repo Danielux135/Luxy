@@ -115,7 +115,11 @@ namespace Luxy.WindowsCapture
                 pool = Direct3D11CaptureFramePool.CreateFreeThreaded(device, DirectXPixelFormat.B8G8R8A8UIntNormalized, 1, size);
                 session = pool.CreateCaptureSession(item);
                 session.StartCapture();
+#if CAPTURE_TEST
             }
+#else
+                BorderlessCapture.Start(session);
+#endif
             var clock = Stopwatch.StartNew();
             while (clock.ElapsedMilliseconds < 2900)
             {

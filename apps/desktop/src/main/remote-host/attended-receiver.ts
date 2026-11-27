@@ -72,6 +72,7 @@ export class AttendedReceiver {
     private readonly diagnostics?: Pick<HostStartupDiagnostics, 'newAttempt' | 'describe'>,
     private readonly getDirectAddress?: () => Promise<string | null>,
     private readonly useFixedPort?: () => boolean,
+    private readonly prepareCapture?: () => Promise<void>,
   ) {
     this.identity = new RemoteIdentityStore(remoteIdentityPath(dataDir), safeStorage);
     this.cutStore = new AdminCutStore(dataDir, safeStorage);
@@ -453,6 +454,10 @@ export class AttendedReceiver {
       this.denied.has(this.denyKey(peer.id)) || this.identity.findDevice(peer.id)?.revokedAt !== null
     ) {
       throw new Error('Elige un par válido desde la sesión abierta de Windows.');
+    }
+    if (this.prepareCapture) {
+      await this.prepareCapture();
+      if (generation !== this.generation || !this.currentPeer(client, self, peer)) return;
     }
     this.listeningDeviceId = peer.id;
     const choices = sessionChoices(['view', 'control']);

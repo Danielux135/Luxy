@@ -34,6 +34,7 @@ export interface CaptureHostOptions {
   rendererUrl?: string | undefined;
   openFrameSource?: (rect: PhysicalRect) => NativeFrameSource;
 }
+  captureExecutable?: () => string | null;
 
 /**
  * dueno del renderer oculto.
@@ -220,9 +221,8 @@ export class CaptureHost {
         if (this.options.openFrameSource) this.source = this.options.openFrameSource(rect);
         else {
           if (process.platform !== 'win32') return null;
-          const executable = app.isPackaged
-            ? join(process.resourcesPath, 'native', 'windows-capture.exe')
-            : outDir('native', 'windows-capture.exe');
+          const executable = this.options.captureExecutable?.();
+          if (!executable) return null;
           this.source = NativeFrameReader.open(executable, rect);
         }
         this.sourceRect = rect;

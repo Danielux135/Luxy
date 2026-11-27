@@ -59,6 +59,8 @@ win:
       to: native
       filter:
         - 'windows-capture.exe'
+        - 'Luxy.RemoteCapture.msix'
+        - 'register-capture.ps1'
   icon: build/icon.ico
   target:
     - target: nsis

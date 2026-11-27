@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory=$true)][string]$OutputPath,
-    [switch]$SelfTest
+    [switch]$SelfTest,
+    [switch]$WithIdentityPackage
 )
 $ErrorActionPreference = 'Stop'
 if (-not [Environment]::Is64BitOperatingSystem) { throw 'El capturador requiere Windows x64.' }
@@ -17,13 +18,13 @@ try {
     foreach ($name in @('System.Runtime','System.Runtime.InteropServices.WindowsRuntime','System.Runtime.WindowsRuntime')) {
         $flags += '/reference:' + (Join-Path $fx ($name + '.dll'))
     }
-    foreach ($name in @('Foundation','Graphics')) {
+    foreach ($name in @('Foundation','Graphics','Security')) {
         $flags += '/reference:' + (Join-Path $meta ('Windows.' + $name + '.winmd'))
     }
-    $flags += '/reference:System.Windows.Forms.dll'
-    $sources = @('Program.cs','MonitorBinding.cs','DesktopEvents.cs','FrameSource.cs')
+    $flags += @('/reference:System.Windows.Forms.dll','/reference:System.Drawing.dll')
+    $sources = @('Program.cs','MonitorBinding.cs','DesktopEvents.cs','FrameSource.cs','BorderlessCapture.cs')
     if ($SelfTest) {
-        $flags += @('/define:CAPTURE_TEST','/reference:System.Drawing.dll')
+        $flags += '/define:CAPTURE_TEST'
         $sources += 'SyntheticTest.cs'
     }
     foreach ($name in $sources) { $flags += Join-Path $PSScriptRoot $name }
@@ -38,6 +39,7 @@ try {
             [IO.File]::Replace($temp, $destination, [System.Management.Automation.Language.NullString]::Value)
         }
     }
+    if ($WithIdentityPackage) { & (Join-Path $PSScriptRoot 'build-identity.ps1') -OutputDirectory $parent }
 } finally {
     if ([IO.File]::Exists($temp)) { [IO.File]::Delete($temp) }
 }
