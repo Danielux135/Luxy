@@ -1,4 +1,5 @@
 // Ejecutar en Windows desde el repositorio: node apps/desktop/diagnostics/direct-udp/verify.mjs
+// --stun-local descubre el puerto traducido. --bilateral-local prueba los dos NAT sin STUN de descubrimiento.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
@@ -39,8 +40,11 @@ try {
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
   const args = process.argv.slice(2);
-  if (args.length && (args.length !== 1 || args[0] !== '--stun-local'))
-    throw Error('Opción admitida: --stun-local');
+  if (
+    args.length &&
+    (args.length !== 1 || !['--stun-local', '--bilateral-local'].includes(args[0]))
+  )
+    throw Error('Opciones admitidas: --stun-local o --bilateral-local');
   const result = spawnSync(electron, [entry, profile, ...args], {
     env,
     windowsHide: true,

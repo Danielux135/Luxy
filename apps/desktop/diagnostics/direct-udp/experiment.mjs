@@ -10,6 +10,7 @@ import process from 'node:process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL, URL } from 'node:url';
 import { runDiscovery } from './stun-local.mjs';
+import { runBilateral } from './bilateral-local.mjs';
 
 const profile = process.argv[2];
 const { DIRECT_UDP_PORT: port, mappedDirectCandidate } = await import(
@@ -17,6 +18,8 @@ const { DIRECT_UDP_PORT: port, mappedDirectCandidate } = await import(
 );
 app.setPath('userData', profile);
 app.commandLine.appendSwitch('disable-background-networking');
+if (process.argv.includes('--bilateral-local'))
+  app.commandLine.appendSwitch('allow-loopback-in-peer-connection');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 app.on('window-all-closed', () => {});
 
@@ -186,9 +189,11 @@ async function run() {
 app
   .whenReady()
   .then(() => {
-    if (!process.argv.includes('--stun-local')) return run();
+    const experiment = process.argv.includes('--bilateral-local') ? runBilateral : runDiscovery;
+    if (!process.argv.includes('--bilateral-local') && !process.argv.includes('--stun-local'))
+      return run();
     delete report.port;
-    return runDiscovery({
+    return experiment({
       report,
       makePeer,
       authenticated,

@@ -1,5 +1,10 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-27 — Codex — F8-REMOTE-001.5.3, candidatos propuestos por ambos extremos
+
+- Se añadió el modo `--bilateral-local` en `apps/desktop/diagnostics/direct-udp/`. Dos WebRTC reales, dos traducciones simuladas y dos filtros que esperan tráfico saliente permiten comprobar el caso en que los puertos se conservan y el caso en que cambian. Los dos equipos usan candidatos de la sesión. Los resultados distinguen la selección de ruta, la entrega de datos y la imagen.
+- La guía de continuidad, el plan, el bloque activo y el estado documentan cómo reproducirlo. Queda pendiente la prueba entre las redes de Daniel con candidatos propuestos por ambos extremos. R4 sigue disponible para el ensayo temporal de LA-091.
+
 ### 2026-11-27 — Codex — F8-REMOTE-001.5.2, prueba del puerto UDP descubierto
 
 - El banco de pruebas de `apps/desktop/diagnostics/direct-udp/` admite `--stun-local`. Ejecuta dos conexiones WebRTC de Chromium, simula un router que traduce el puerto y responde a peticiones STUN desde un observador independiente en el propio portátil. Comprueba que sólo el candidato correcto permite al visor recibir datos y dibujar la imagen.

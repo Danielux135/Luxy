@@ -1,5 +1,11 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-27 — F8-REMOTE-001.5.3 — candidatos bilaterales con filtros de entrada
+
+- `node apps/desktop/diagnostics/direct-udp/verify.mjs --bilateral-local` arranca dos instancias WebRTC con perfiles locales de ensayo. El banco representa los dos routers en direcciones de loopback y proporciona a cada extremo la dirección exterior del otro. El puerto propuesto procede del candidato UDP local de Chromium. El intercambio de esas direcciones simula el trabajo del gateway. No se consulta un servicio público, no se toca el router doméstico ni se envían imágenes de la pantalla real.
+- La primera comprobación entrante fue descartada. Tras comprobar que ambos peers enviaron tráfico hacia el otro, con los dos puertos conservados se seleccionaron los extremos esperados en ambos lados, llegó un mensaje y se verificaron píxeles rojos y verdes de un fotograma de 160 × 96. En sesiones nuevas con ambos puertos traducidos, las comprobaciones llegaron a dos puertos equivocados y se observó ausencia de conexión, datos y vídeo. Se modelaron filtros que abren el paso al enviar a ese destino. La combinación de redes de Daniel queda por probar. Los tres modos del banco se ejecutan desde la raíz del repositorio.
+- En la repetición independiente llegó la imagen antes de que la lectura puntual de estadísticas confirmara el par del anfitrión. Se corrigió el ensayo para esperar y verificar ambos pares dentro del plazo. Se comprobaron, por extremo, el protocolo, el puerto local y el destino seleccionado. Pasaron doce repeticiones consecutivas y una repetición independiente. También pasaron los modos de puerto fijo y de observador STUN. `npm.cmd run check` terminó correctamente con 6.626 pruebas aprobadas y 14 omitidas.
+
 ### 2026-11-27 — F8-REMOTE-001.5.2 — puerto UDP traducido y primer fotograma
 
 - Desde la raíz, `node apps/desktop/diagnostics/direct-udp/verify.mjs --stun-local` ejecuta dos peers de Electron con una imagen sintética en el portátil. Oferta y respuesta se autentican. Un traductor local simula el mapeo del router. Un observador STUN devuelve al cliente ICE el puerto de origen real del datagrama mediante `XOR-MAPPED-ADDRESS`. El observador sólo atiende peticiones Binding. Los medios pasan por el traductor que representa el router.
