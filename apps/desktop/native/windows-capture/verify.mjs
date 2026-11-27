@@ -58,9 +58,15 @@ try {
   let timedOut = false;
   const watchdog = setTimeout(() => { timedOut = true; child.kill(); }, 15000);
   try {
-    for (let i = 0; i < 3; i++) {
+    let unchanged = false;
+    for (let i = 0; i < 30; i++) {
       const frame = await reader.read();
       assert.ok(frame, 'falta fotograma del HWND sintetico');
+      if (frame === 'unchanged') {
+        assert.ok(i > 0, 'sin imagen inicial');
+        unchanged = true;
+        break;
+      }
       const { width, height, rgba } = frame;
       assert.ok(width >= 160 && width <= 180 && height >= 96 && height <= 116);
       assert.equal(rgba.length, width * height * 4);
@@ -73,13 +79,25 @@ try {
         assert.ok(!(rgba[p] < 15 && rgba[p + 1] > 245 && rgba[p + 2] < 15), 'ventana verde ajena al destino');
       }
     }
+    assert.ok(unchanged, 'la ventana estática no reenvía píxeles');
     child.stdin.end();
     // NativeFrameReader closes stdio when it sees EOF; on Windows its kill may
     // win the race with delivery of the process exit notification.
     await result;
     assert.equal(timedOut, false, 'el hijo debe cerrar al recibir EOF');
-    console.log('3/3 fotogramas RGBA propios, sin el senuelo, leidos por NativeFrameReader; EOF.');
+    console.log('RGBA propio, sin el senuelo; ventana inmovil sin pixeles repetidos; EOF.');
   } finally { clearTimeout(watchdog); reader.close(); }
+  const idleChild = launch(test, ['--wire-self-test']);
+  const idleResult = exited(idleChild);
+  const idleReader = new NativeFrameReader(idleChild);
+  const deadline = setTimeout(() => idleChild.kill(), 8500);
+  try {
+    const frame = await idleReader.read();
+    assert.ok(frame && frame !== 'unchanged', 'primer fotograma antes de quedar inactivo');
+    const { code } = await idleResult;
+    assert.equal(code, 5, 'el productor libera la captura si el lector se queda inactivo');
+    console.log('Fuente liberada sin nueva peticion y con stdin todavia abierto.');
+  } finally { clearTimeout(deadline); idleReader.close(); }
 } finally {
   await rm(join(directory, 'synthetic.exe'), { force: true });
   await rm(join(directory, 'producer.exe'), { force: true });

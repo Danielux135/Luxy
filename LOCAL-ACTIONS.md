@@ -27,13 +27,15 @@
 
 ## LA-089 — comprobar el primer fotograma de la revisión nativa en casa
 
-**Pendiente de Daniel.** Subpaso `F8-REMOTE-001.4.2.2`, dentro de LA-081. El portátil conserva su visor y el emparejamiento existente. El SHA-256 del ZIP r2 es `8d5066b938f05f57ba58c92cebd0496c79155c7bef404bea4a9e494a6fe2c89c`.
+**Resultado parcial del 27/11.** Daniel probó desde otra red. En casa, `display_acquired` a +828 ms, `offer_sent` a +1.377 ms y `session_closed` a +95.627 ms. En el portátil se vio la autorización y caducó la conexión sin imagen. Se observó un borde amarillo intermitente. La r2 carecía de hitos posteriores al envío de la oferta en ambos extremos. La prueba física sigue abierta.
 
-1. Copia por tu medio privado `apps/desktop/release/Luxy-Remote-Diagnostico-20261126-r2/Luxy-Remote-Diagnostico-Windows-x64-20261126-r2.zip` al PC de casa y elige **Extraer todo** en una carpeta nueva.
-2. Cuando Luxy esté libre de trabajos en casa, pulsa **Salir completamente** en su icono de la bandeja. Desde la carpeta extraída abre **Luxy-Remote-Diagnostico-r2 → Luxy.exe** y conserva tu perfil. Sólo se abre esta copia de prueba.
+**Siguiente prueba física de Daniel, F8-REMOTE-001.4.2.3, dentro de LA-081.** Usar el portátil y el PC de casa en la misma red doméstica cuando sea posible. r3 está abierta en el portátil y el visor reconoce el emparejamiento con casa. Para redes sin ruta directa queda D-119. SHA-256 del ZIP r3 `384d99e1e62a8d93caa92cf6af5a4f2175a037fb6496bb88726a479b96e4a755`.
+
+1. Copia por tu medio privado `apps/desktop/release/Luxy-Remote-Diagnostico-20261127-r3/Luxy-Remote-Diagnostico-Windows-x64-20261127-r3.zip` al PC de casa y elige **Extraer todo** en una carpeta nueva.
+2. Cuando Luxy esté libre de trabajos en casa, pulsa **Salir completamente** en su icono de la bandeja. Desde la carpeta extraída abre **Luxy-Remote-Diagnostico-r3 → Luxy.exe** y conserva tu perfil. Sólo se abre esta copia de prueba.
 3. En casa elige **Luxy Remote → Recibir solicitudes de → portátil** y permite **Solo ver**. En el visor habitual del portátil deja desmarcado **Solicitar ratón y teclado** y pulsa **Solicitar sesión atendida**. Acepta **Solo ver** en la nueva solicitud que aparece en casa.
-4. Di si llegó la imagen y si viste moverse una ventana de prueba del PC de casa. Si hay dos monitores disponibles, cambia de monitor en el visor y confirma que la imagen corresponde al elegido. Corta desde casa y confirma que dejó de actualizarse. Si falla, abre **Luxy Remote → Diagnóstico del último arranque…** en el anfitrión y devuelve sólo las etapas y el primer fallo.
-5. Sal completamente de la copia r2 y vuelve a abrir el Luxy habitual. LA-081 conserva la prueba separada con control, el teclado y el corte físico.
+4. Di si llegó la imagen y si viste moverse una ventana de prueba del PC de casa. Si hay dos monitores disponibles, cambia de monitor en el visor y confirma que la imagen corresponde al elegido. Corta desde casa y confirma que dejó de actualizarse. Observa también si el aviso de captura de Windows permanece estable. Si falla, abre **Diagnóstico del último intento** en el visor y **Luxy Remote → Diagnóstico del último arranque…** en el anfitrión antes de otro intento. Devuelve ambos cuadros.
+5. Al terminar la prueba, sal completamente de la copia r3 de casa y vuelve a abrir el Luxy habitual. LA-081 conserva la prueba separada con control, el teclado y el corte físico.
 
 ## LA-088 — obtener la primera causa del fallo de arranque atendido en el PC de casa
 

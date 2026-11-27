@@ -150,6 +150,11 @@ async function run() {
   connect.onclick = () => {
     if (!pair || session || busy) return;
     const current = new ViewerSession(pair, identity, gateway, control.checked, {
+      diagnostic: (report) => {
+        if (session !== current) return;
+        element('connection-diagnostic').hidden = false;
+        element('connection-report').textContent = report;
+      },
       status: (message) => {
         status.textContent = message;
       },
@@ -157,11 +162,13 @@ async function run() {
       textAvailable: available => {
         if (session === current) textComposer(available);
       },
-      media: (stream) => {
+      media: (stream, firstFrame) => {
         video.srcObject = stream;
         if (frames) video.cancelVideoFrameCallback(frames);
         frames = video.requestVideoFrameCallback(() => {
-          if (session === current) empty.hidden = true;
+          if (session !== current) return;
+          firstFrame();
+          empty.hidden = true;
         });
       },
       ended: (message) => {
@@ -181,7 +188,7 @@ async function run() {
     expectReceiptFor(current.sid);
     controls(true);
     status.textContent = 'Esperando que el host acepte la solicitud…';
-    void current.start().catch(() => current.close('No se pudo solicitar la sesión al host.'));
+    void current.start().catch(() => current.close('No se pudo solicitar la sesión al host.', true, 'requestFailed'));
   };
   disconnect.onclick = () => session?.close('Has desconectado la sesión.');
   monitor.onchange = () => {

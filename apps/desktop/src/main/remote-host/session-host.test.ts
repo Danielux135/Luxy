@@ -575,10 +575,77 @@ describe('diagnóstico local de arranque', () => {
     const answer = signSdp(h.mobileIdentity.privateKey, 'answer', SESSION_ID, SDP);
     await h.mobileChannel.send(signalingMessage('sdp.answer', SESSION_ID, MOBILE_ID, answer));
     await settle();
+    expect(diagnostic.mark.mock.calls.slice(-3)).toEqual([
+      ['answer_received'], ['answer_verified'], ['answer_dispatch_requested'],
+    ]);
+    expect(h.capture.sent.at(-1)).toEqual({ type: 'answer', sdp: SDP });
+    expect(diagnostic.mark).not.toHaveBeenCalledWith('connected');
     await h.host.handleCaptureMessage({ type: 'state', state: 'connected', detail: '' });
     expect(diagnostic.mark).toHaveBeenLastCalledWith('connected');
     await h.host.end('user_ended_local');
     expect(diagnostic.fail).not.toHaveBeenCalled();
+  });
+
+  it('un fin del visor después de la oferta no inventa una respuesta, ICE ni conexión', async () => {
+    const diagnostic = trace();
+    const h = await harness(['view'], { diagnostic });
+    await start(h, ['view']);
+    await h.host.handleCaptureMessage({ type: 'offer', sdp: SDP });
+    await h.mobileChannel.send(signalingMessage('session.end', SESSION_ID, MOBILE_ID, { reason: 'user_ended_remote' }));
+    await settle();
+    expect(diagnostic.mark.mock.calls.flat()).toEqual([...captureStages, 'offer_received', 'offer_sending', 'offer_sent']);
+    expect(diagnostic.fail.mock.calls).toEqual([['viewer_ended', undefined]]);
+    expect(h.host.snapshot()?.endCause).toBe('user_ended_remote');
+  });
+
+  it.each(['formato', 'firma'] as const)('conserva el primer rechazo de la respuesta por %s', async (kind) => {
+    const diagnostic = trace();
+    const h = await harness(['view'], { diagnostic });
+    await start(h, ['view']);
+    const payload = kind === 'formato' ? {} : signSdp(h.hostIdentity.privateKey, 'answer', SESSION_ID, SDP);
+    await h.mobileChannel.send(signalingMessage('sdp.answer', SESSION_ID, MOBILE_ID, payload));
+    await settle();
+    expect(diagnostic.mark).toHaveBeenLastCalledWith('answer_received');
+    expect(diagnostic.fail.mock.calls).toEqual([['answer_rejected', undefined]]);
+    expect(h.capture.sent.some(m => m.type === 'answer')).toBe(false);
+    expect(h.host.snapshot()?.endCause).toBe('protocol_error');
+  });
+
+  it('entrega el fin de candidatos sin contarlo como ruta ofrecida por ninguno de los equipos', async () => {
+    const diagnostic = trace();
+    const h = await harness(['view'], { diagnostic });
+    const ice = { candidate: '', sdpMid: '0', sdpMLineIndex: 0 };
+    await start(h, ['view']);
+    await h.mobileChannel.send(signalingMessage('ice.candidate', SESSION_ID, MOBILE_ID, ice));
+    await settle();
+    expect(h.capture.sent.at(-1)).toEqual({ type: 'ice', ...ice });
+    await h.host.handleCaptureMessage({ type: 'ice', ...ice });
+    expect(diagnostic.mark.mock.calls.flat()).toEqual(captureStages);
+    await h.host.end('user_ended_local');
+  });
+
+  it('marca ICE entrante validado y ICE saliente después del acuse, sin incluir su contenido', async () => {
+    const diagnostic = trace();
+    const h = await harness(['view'], { diagnostic });
+    let acknowledge!: () => void;
+    interceptChannel(h, (channel) => {
+      const send = channel.send.bind(channel);
+      vi.spyOn(channel, 'send').mockImplementation(async message => {
+        if (message.kind === 'ice.candidate') await new Promise<void>(resolve => { acknowledge = resolve; });
+        return send(message);
+      });
+    });
+    await start(h, ['view']);
+    const ice = { candidate: 'candidate:fixture-private', sdpMid: '0', sdpMLineIndex: 0 };
+    await h.mobileChannel.send(signalingMessage('ice.candidate', SESSION_ID, MOBILE_ID, ice));
+    await settle();
+    expect(diagnostic.mark.mock.calls.at(-1)).toEqual(['remote_ice_received']);
+    const pending = h.host.handleCaptureMessage({ type: 'ice', ...ice });
+    expect(diagnostic.mark).not.toHaveBeenCalledWith('local_ice_sent');
+    acknowledge();
+    await pending;
+    expect(diagnostic.mark.mock.calls.at(-1)).toEqual(['local_ice_sent']);
+    await h.host.end('user_ended_local');
   });
 
   it('no activa diagnóstico antes de aceptar, ni pide trazas al renderer en el flujo ordinario', async () => {

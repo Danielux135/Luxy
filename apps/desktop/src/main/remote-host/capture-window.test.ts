@@ -99,6 +99,16 @@ describe('permiso de la ventana de captura', () => {
     expect(close).toHaveBeenCalledOnce();
   });
 
+  it('libera la captura de pantalla estática al vencer el permiso entre dos lecturas', async () => {
+    let valid = true;
+    const { request, event, close, read } = await setup(() => valid);
+    expect(await request(event)).toBe(frame);
+    valid = false;
+    expect(await request(event)).toBeNull();
+    expect(close).toHaveBeenCalledOnce();
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
   it('un switch sólo abre la geometría del segundo monitor cuando también está autorizado en main', async () => {
     const { request, event, host, openFrameSource, select } = await setup();
     host.send({ type: 'switch-monitor', monitorId: '2' } as ToCapture);

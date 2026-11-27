@@ -11,7 +11,7 @@ namespace Luxy.WindowsCapture
         private static readonly AutoResetEvent requested = new AutoResetEvent(false);
         private static readonly Stopwatch clock = Stopwatch.StartNew();
         private static int pending;
-        private static long captureBegan = -1;
+        private static long lastRequestBegan = -1;
 
 #if CAPTURE_TEST
         private static bool wireTest;
@@ -60,10 +60,11 @@ namespace Luxy.WindowsCapture
 
         private static void WatchDeadline(object state)
         {
-            long begin = Interlocked.Read(ref captureBegan);
+            long begin = Interlocked.Read(ref lastRequestBegan);
             if (begin < 0) return;
             if (clock.ElapsedMilliseconds - begin >= 5000) Environment.Exit(5);
-            // Independent of the main app and of a blocked WGC/WinRT call.
+            // A stalled reader must release the live WGC session even between requests.
+            // Check the desktop independently of a blocked WGC/WinRT call.
             try { DesktopGuard.Validate(); }
             catch { Environment.Exit(4); }
         }
@@ -80,7 +81,7 @@ namespace Luxy.WindowsCapture
                     for (;;)
                     {
                         requested.WaitOne();
-                        Interlocked.Exchange(ref captureBegan, clock.ElapsedMilliseconds);
+                        Interlocked.Exchange(ref lastRequestBegan, clock.ElapsedMilliseconds);
                         DesktopGuard.Validate();
                         if (source == null)
                         {
@@ -106,10 +107,9 @@ namespace Luxy.WindowsCapture
                         // The next request can arrive as soon as the reader receives these bytes.
                         // It is processed only after this response is finished.
                         Interlocked.Exchange(ref pending, 0);
-                        output.Write(width); output.Write(height); output.Write(frame.Length);
-                        output.Write(frame);
+                        output.Write(width); output.Write(height); output.Write(frame == null ? 0 : frame.Length);
+                        if (frame != null) output.Write(frame);
                         output.Flush();
-                        Interlocked.Exchange(ref captureBegan, -1);
                     }
                 }
                 finally { if (source != null) source.Dispose(); }

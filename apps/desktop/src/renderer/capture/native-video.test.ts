@@ -1,12 +1,13 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { NativeVideo } from './native-video.js';
 import { installCanvas, testFrame } from './native-video-fixture.js';
+import type { NativeFrameResult } from '../../shared/capture-ipc.js';
 
 function setup() {
-  vi.useFakeTimers();
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
   const stop = vi.fn();
   const view = installCanvas({ getTracks: () => [{ stop }] });
-  const read = vi.fn(async (): Promise<ReturnType<typeof testFrame> | null> => testFrame());
+  const read = vi.fn(async (): Promise<NativeFrameResult> => testFrame());
   const authorized = vi.fn(() => true);
   const lost = vi.fn();
   const resized = vi.fn();
@@ -29,6 +30,7 @@ it('pinta los bytes RGBA y obtiene una sola pista aunque cambien monitor y dimen
   const f = setup();
   await f.video.start();
   expect(f.canvas.captureStream).toHaveBeenCalledWith(15);
+  expect(f.canvas.captureStream.mock.invocationCallOrder[0]!).toBeLessThan(f.context.putImageData.mock.invocationCallOrder[0]!);
   const first = f.context.putImageData.mock.calls[0]![0];
   expect(Array.from(first.data)).toEqual(Array(16).fill(1));
   f.video.switchMonitor();
@@ -64,6 +66,49 @@ it('se limita a quince lecturas por segundo y no acumula lecturas si una se demo
   await vi.advanceTimersByTimeAsync(1000);
   expect(f.read).toHaveBeenCalledTimes(17);
 });
+
+it('una pantalla inmóvil se repinta una vez por segundo para un receptor tardío y se borra al cambiar de monitor', async () => {
+  const f = setup();
+  await f.video.start();
+  f.read.mockResolvedValue('unchanged');
+  await vi.advanceTimersByTimeAsync(350);
+  expect(f.read.mock.calls.length).toBeGreaterThan(3);
+  expect(f.context.putImageData).toHaveBeenCalledTimes(1);
+  expect(f.lost).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(645);
+  expect(f.context.putImageData).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(155);
+  expect(f.context.putImageData).toHaveBeenCalledTimes(2);
+  f.video.switchMonitor();
+  expect(f.context.clearRect).toHaveBeenCalledWith(0, 0, 2, 2);
+  await vi.advanceTimersByTimeAsync(67);
+  expect(f.lost).toHaveBeenCalledOnce();
+  expect(f.context.putImageData).toHaveBeenCalledTimes(2);
+  f.video.stop();
+});
+
+it.each(['corte', 'revocación', 'monitor'] as const)(
+  'una confirmación de pantalla inmóvil que llega tras %s no refresca los píxeles anteriores', async action => {
+    const f = setup();
+    await f.video.start();
+    let confirm!: (result: 'unchanged') => void;
+    f.read.mockImplementationOnce(() => new Promise(resolve => { confirm = resolve; }));
+    await vi.advanceTimersByTimeAsync(1250);
+    if (action === 'corte') f.video.stop();
+    if (action === 'revocación') f.authorized.mockReturnValue(false);
+    if (action === 'monitor') {
+      f.video.switchMonitor();
+      expect(f.context.clearRect).toHaveBeenCalledWith(0, 0, 2, 2);
+      f.read.mockResolvedValueOnce(testFrame(2, 2, 77));
+      f.read.mockResolvedValue('unchanged');
+    }
+    confirm('unchanged');
+    await vi.advanceTimersByTimeAsync(1200);
+    const draws = f.context.putImageData.mock.calls.map(call => call[0].data[0]);
+    expect(draws).toEqual(action === 'monitor' ? [1, 77, 77] : [1]);
+    f.video.stop();
+  },
+);
 
 it('un arranque nuevo espera al IPC del anterior y descarta el fotograma de ese intento', async () => {
   const a = setup();

@@ -11,13 +11,14 @@ const captureProgress = [
 const stageSchema = z.enum([
   'allowed', 'accept_sending', 'accept_sent', 'displays_requested', 'displays_ready',
   'window_requested', 'window_ready', 'capture_start_requested', 'offer_received',
-  'offer_sending', 'offer_sent', 'connected', ...captureDiagnosticStageSchema.extract(captureProgress).options,
+  'offer_sending', 'offer_sent', 'answer_received', 'answer_verified', 'answer_dispatch_requested',
+  'remote_ice_received', 'local_ice_sent', 'connected', ...captureDiagnosticStageSchema.extract(captureProgress).options,
 ]);
 const causeSchema = z.enum([
   'accept_send_failed', 'transport_closed', 'transport_failed', 'permission_expired',
   'display_list_failed', 'no_display', 'window_failed', 'capture_start_failed',
   'offer_sign_failed', 'offer_send_failed', 'capture_reported_error', 'peer_connection_failed',
-  'session_closed', ...captureDiagnosticStageSchema.exclude(captureProgress).options,
+  'answer_rejected', 'viewer_ended', 'session_closed', ...captureDiagnosticStageSchema.exclude(captureProgress).options,
 ]);
 const exceptionSchema = z.enum([
   'NotAllowedError', 'SecurityError', 'NotFoundError', 'NotReadableError',

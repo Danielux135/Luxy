@@ -96,6 +96,28 @@ describe('diagnóstico local del arranque atendido', () => {
     expect(await restarted.describe()).toContain('Primer fallo');
   });
 
+  it('persiste la negociación y sólo la primera candidata de cada sentido, sin datos del par', async () => {
+    const diag = await tagged();
+    const trace = diag.newAttempt();
+    const stages = ['allowed', 'answer_received', 'answer_verified', 'answer_dispatch_requested',
+      'remote_ice_received', 'local_ice_sent'] as const;
+    for (const stage of stages) trace.mark(stage);
+    trace.mark('remote_ice_received');
+    trace.mark('local_ice_sent');
+    trace.fail('viewer_ended');
+    trace.mark('connected');
+    await diag.drain();
+    const data = JSON.parse(await readFile(file, 'utf8'));
+    expect(data.steps).toEqual(stages.map(stage => ({ ms: expect.any(Number), stage })));
+    expect(data.failure).toEqual({ ms: expect.any(Number), cause: 'viewer_ended' });
+    const retry = diag.newAttempt();
+    retry.mark('allowed');
+    retry.fail('answer_rejected');
+    retry.fail('session_closed');
+    await diag.drain();
+    expect((await diag.describe()).split('\n').at(-1)).toMatch(/ · answer_rejected$/);
+  });
+
   it('una petición rechazada o un callback antiguo no sustituyen el último intento aceptado', async () => {
     const diag = await tagged();
     const first = diag.newAttempt();

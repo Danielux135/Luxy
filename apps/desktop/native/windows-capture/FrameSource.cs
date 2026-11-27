@@ -31,6 +31,9 @@ namespace Luxy.WindowsCapture
 
         private readonly GraphicsCaptureItem item;
         private readonly IDirect3DDevice device;
+        private Direct3D11CaptureFramePool pool;
+        private GraphicsCaptureSession session;
+        private long lastFrameTicks = -1;
         private volatile bool lost;
         internal const int MaxWidth = 1280, MaxHeight = 720;
 
@@ -79,6 +82,7 @@ namespace Luxy.WindowsCapture
 
 #if CAPTURE_TEST
         internal Windows.Graphics.SizeInt32 TestSize { get { return item.Size; } }
+        internal GraphicsCaptureSession TestSession { get { return session; } }
 
         internal static FrameSource ForOwnWindow(IntPtr hwnd)
         {
@@ -105,36 +109,47 @@ namespace Luxy.WindowsCapture
             if (lost || size.Width != expectedWidth || size.Height != expectedHeight) throw new CaptureFailure(3);
             if (size.Width < 1 || size.Height < 1 || size.Width > 16384 || size.Height > 16384 ||
                 (long)size.Width * size.Height > 36L * 1024 * 1024) throw new CaptureFailure(5);
-            // WGC exists only while processing this request. No capture session waits for stdin.
-            using (var pool = Direct3D11CaptureFramePool.CreateFreeThreaded(device,
-                DirectXPixelFormat.B8G8R8A8UIntNormalized, 1, size))
-            using (var session = pool.CreateCaptureSession(item))
+            if (session == null)
             {
+                pool = Direct3D11CaptureFramePool.CreateFreeThreaded(device, DirectXPixelFormat.B8G8R8A8UIntNormalized, 1, size);
+                session = pool.CreateCaptureSession(item);
                 session.StartCapture();
-                var clock = Stopwatch.StartNew();
-                while (clock.ElapsedMilliseconds < 2900)
+            }
+            var clock = Stopwatch.StartNew();
+            while (clock.ElapsedMilliseconds < 2900)
+            {
+                validate();
+                if (lost) throw new CaptureFailure(3);
+                using (var frame = pool.TryGetNextFrame())
                 {
-                    validate();
-                    if (lost) throw new CaptureFailure(3);
-                    using (var frame = pool.TryGetNextFrame())
+                    if (frame == null && lastFrameTicks >= 0)
                     {
-                        if (frame != null)
+                        // WGC can stay silent on a static screen. No pixel bytes are cached or replayed.
+                        // This signal is valid only for this item after a complete frame.
+                        validate();
+                        if (lost) throw new CaptureFailure(3);
+                        width = height = 0;
+                        return null;
+                    }
+                    if (frame != null)
+                    {
+                        if (frame.ContentSize.Width != size.Width || frame.ContentSize.Height != size.Height)
+                            throw new CaptureFailure(3);
+                        long renderedAt = frame.SystemRelativeTime.Ticks;
+                        if (renderedAt <= lastFrameTicks) continue;
+                        using (var bitmap = CopySurface(frame.Surface, clock, validate))
                         {
-                            if (frame.ContentSize.Width != size.Width || frame.ContentSize.Height != size.Height)
+                            if (bitmap.PixelWidth != size.Width || bitmap.PixelHeight != size.Height)
                                 throw new CaptureFailure(3);
-                            using (var bitmap = CopySurface(frame.Surface, clock, validate))
-                            {
-                                if (bitmap.PixelWidth != size.Width || bitmap.PixelHeight != size.Height)
-                                    throw new CaptureFailure(3);
-                                byte[] result = CopyRgba(bitmap, out width, out height);
-                                validate();
-                                if (lost) throw new CaptureFailure(3);
-                                return result;
-                            }
+                            byte[] result = CopyRgba(bitmap, out width, out height);
+                            validate();
+                            if (lost) throw new CaptureFailure(3);
+                            lastFrameTicks = renderedAt;
+                            return result;
                         }
                     }
-                    Thread.Sleep(10);
                 }
+                Thread.Sleep(10);
             }
             throw new CaptureFailure(5);
         }
@@ -202,6 +217,14 @@ namespace Luxy.WindowsCapture
             return result;
         }
 
-        public void Dispose() { device.Dispose(); }
+        public void Dispose()
+        {
+            try { if (session != null) session.Dispose(); }
+            finally
+            {
+                try { if (pool != null) pool.Dispose(); }
+                finally { device.Dispose(); }
+            }
+        }
     }
 }

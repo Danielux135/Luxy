@@ -1,15 +1,16 @@
-import type { NativeCaptureFrame } from '../../shared/capture-ipc.js';
+import type { NativeFrameResult } from '../../shared/capture-ipc.js';
 
 const frameInterval = Math.ceil(1000 / 15);
-type ReadFrame = () => Promise<NativeCaptureFrame | null>;
+type ReadFrame = () => Promise<NativeFrameResult>;
 
 // Una lectura de la sesión anterior también cuenta hasta que responde el proceso principal.
-let reading: Promise<NativeCaptureFrame | null> | undefined;
+let reading: Promise<NativeFrameResult> | undefined;
 
 export class NativeVideo {
   private readonly canvas = document.createElement('canvas');
   private readonly context = this.canvas.getContext('2d', { alpha: false });
   private pixels?: ImageData;
+  private lastPaint = 0;
   private stream?: MediaStream;
   private timer?: ReturnType<typeof setTimeout>;
   private generation = 0;
@@ -34,7 +35,7 @@ export class NativeVideo {
     const generation = this.generation;
     const pending = this.read();
     reading = pending;
-    let frame: NativeCaptureFrame | null;
+    let frame: NativeFrameResult;
     try {
       frame = await pending;
     } catch (error) {
@@ -44,7 +45,16 @@ export class NativeVideo {
       reading = undefined;
     }
     if (!this.active() || generation !== this.generation) return false;
-    if (!frame || !this.context || !Number.isSafeInteger(frame.width) || frame.width <= 0 ||
+    if (frame === 'unchanged' && this.pixels && this.context) {
+      // ICE puede conectarse después del primer dibujo. Una imagen por segundo permite
+      // empezar a codificar aun con el escritorio inmóvil. Main acaba de revalidar esta fuente.
+      if (performance.now() - this.lastPaint >= 1000) {
+        this.context.putImageData(this.pixels, 0, 0);
+        this.lastPaint = performance.now();
+      }
+      return true;
+    }
+    if (!frame || frame === 'unchanged' || !this.context || !Number.isSafeInteger(frame.width) || frame.width <= 0 ||
         !Number.isSafeInteger(frame.height) || frame.height <= 0 ||
         frame.rgba.byteLength !== frame.width * frame.height * 4) {
       throw new DOMException('La fuente de vídeo no está disponible.', 'NotReadableError');
@@ -56,7 +66,10 @@ export class NativeVideo {
       this.resized?.(frame.height);
     }
     this.pixels.data.set(frame.rgba);
+    // Una pantalla inmóvil puede no volver a pintarse: la pista debe existir antes de este primer dibujo.
+    this.stream ??= this.canvas.captureStream(15);
     this.context.putImageData(this.pixels, 0, 0);
+    this.lastPaint = performance.now();
     return true;
   }
 
@@ -64,9 +77,8 @@ export class NativeVideo {
     // Durante el primer IPC pueden llegar un corte o un cambio de monitor.
     while (this.active() && !await this.draw()) { /* se descarta la fuente anterior */ }
     if (!this.active()) return null;
-    this.stream = this.canvas.captureStream(15);
     this.schedule();
-    return this.stream;
+    return this.stream ?? null;
   }
 
   private schedule(): void {

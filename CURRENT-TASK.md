@@ -16,9 +16,10 @@ Remote sobre el relevo anterior. Único escritor en main.
 | F8-REMOTE-001.4.1.1 | done | Texto confirmado, AltGr y composición comprobados en Chromium. El teclado físico de los aparatos se comprueba en LA-081 y LA-082. |
 | F8-REMOTE-001.4.1.2 | done | Inicio abre el visor con el gateway guardado. Instalador x64 generado y recorrido del botón comprobado en Electron con apertura externa simulada. |
 | F8-REMOTE-001.4.1.3 | done | Submenú comprobado en Electron e instalador x64 cotejado. LA-081 ya observó tres aceptaciones en casa. El fallo posterior a la aceptación se investiga en .4.2.1. |
-| F8-REMOTE-001.4.2 | blocked | LA-088 confirmó que el anfitrión anterior denegó la captura. LA-089 comprueba la imagen de r2 en casa. Faltan los monitores, la entrada y el corte físico de LA-081. |
+| F8-REMOTE-001.4.2 | blocked | En LA-089 r2 consiguió la captura y el acuse de oferta entre redes, sin imagen en el portátil. Falta validar r3 entre ambos equipos en la misma red. Los monitores, la entrada y el corte físico siguen en LA-081. |
 | F8-REMOTE-001.4.2.1 | done | ZIP x64 verificado con 146 entradas. El menú muestra la etapa y el primer fallo. LA-088 confirmó `display_denied` a los 322 ms. |
 | F8-REMOTE-001.4.2.2 | done | ZIP r2 verificado. WGC capturó una ventana de prueba y otro peer del portátil recibió vídeo y un mensaje de monitores. El primer fotograma del PC de casa sigue en LA-089. |
+| F8-REMOTE-001.4.2.3 | done | r3 conserva una captura por monitor y presenta la primera imagen aunque la pantalla esté inmóvil. Visor y host distinguen oferta, respuesta y conexión directa. Dos peers locales lo comprobaron. Queda LA-089 en la misma red y D-119 para las redes sin ruta directa. |
 | F8-REMOTE-001.5 | blocked | LA-080 y LA-084 completadas. Inventario remoto de LA-087 registrado. Quedan la función WoL del router y el ensayo presencial desde apagado. D-119 sigue pendiente de Daniel. |
 | F8-REMOTE-001.6 | blocked | D-118 aprobada. Barreras del modo usuario entregadas. Daniel completó LA-085 con Windows Hello en el portátil. El inventario del host está completo en LA-084. Quedan las pruebas físicas de bloqueo, reinicio y UAC en LA-083. |
 | F8-REMOTE-001.6.1 | done | Barreras del host atendido, historial local, control de revocaciones, aviso de pausa y diagnóstico local del autenticador. |

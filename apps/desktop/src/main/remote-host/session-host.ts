@@ -316,13 +316,15 @@ export class SessionHost {
         await this.send('sdp.offer', signed);
         return;
       }
-      case 'ice':
-        await this.send('ice.candidate', {
+      case 'ice': {
+        const sent = await this.send('ice.candidate', {
           candidate: message.candidate,
           sdpMid: message.sdpMid,
           sdpMLineIndex: message.sdpMLineIndex,
         });
+        if (sent && message.candidate) this.markStartup('local_ice_sent');
         return;
+      }
       case 'state':
         if (message.state === 'connected') this.activate();
         else if (message.state === 'failed' || message.state === 'closed') {
@@ -505,11 +507,9 @@ export class SessionHost {
     if (message.from !== session.deviceId) return;
     switch (message.kind) {
       case 'sdp.answer': {
+        this.markStartup('answer_received');
         const parsed = signedSdpSchema.safeParse(message.payload);
-        if (!parsed.success) {
-          await this.end('protocol_error');
-          return;
-        }
+        if (!parsed.success) return this.rejectAnswer();
         // verifySdp autentica antes de extraer la huella o entregar el SDP al
         // renderer. El gateway nunca decide que clave se usa aqui.
         const verified = verifySdp(parsed.data as SignedSdp, {
@@ -517,22 +517,19 @@ export class SessionHost {
           expectedSession: session.sessionId,
           expectedRole: 'answer',
         });
-        if (!verified.ok) {
-          await this.end('protocol_error');
-          return;
-        }
+        if (!verified.ok) return this.rejectAnswer();
+        this.markStartup('answer_verified');
 
         const previous = session.fingerprints();
         if (previous.length === 0) {
-          if (!session.beginNegotiation(verified.fingerprints, this.now())) {
-            await this.end('protocol_error');
-            return;
-          }
+          if (!session.beginNegotiation(verified.fingerprints, this.now())) return this.rejectAnswer();
         } else if (!fingerprintsUnchanged(previous, verified.fingerprints)) {
-          await this.end('protocol_error');
-          return;
+          return this.rejectAnswer();
         }
-        if (this.authorized()) this.options.captureHost.send({ type: 'answer', sdp: verified.sdp });
+        if (this.authorized()) {
+          this.markStartup('answer_dispatch_requested');
+          this.options.captureHost.send({ type: 'answer', sdp: verified.sdp });
+        }
         return;
       }
       case 'ice.candidate': {
@@ -541,10 +538,12 @@ export class SessionHost {
           await this.end('protocol_error');
           return;
         }
+        if (candidate.data.candidate) this.markStartup('remote_ice_received');
         this.options.captureHost.send({ type: 'ice', ...candidate.data });
         return;
       }
       case 'session.end':
+        this.failStartup('viewer_ended');
         await this.end('user_ended_remote');
         return;
       case 'session.request':
@@ -554,6 +553,11 @@ export class SessionHost {
         await this.end('protocol_error');
         return;
     }
+  }
+
+  private rejectAnswer(): Promise<void> {
+    this.failStartup('answer_rejected');
+    return this.end('protocol_error');
   }
 
   private handleControl(channel: DataChannelKind, raw: string): void {

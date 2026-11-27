@@ -47,6 +47,10 @@ const sdp = 'v=0\r\na=fingerprint:sha-256 ' + Array(32).fill('BC').join(':') + '
 class TestPeer {
   static current: TestPeer | null = null;
   connectionState = 'connected';
+  iceConnectionState: RTCIceConnectionState = 'new';
+  oniceconnectionstatechange: (() => void) | null = null;
+  onicecandidate: ((event: {candidate: RTCIceCandidateInit | null}) => void) | null = null;
+  ontrack: ((event: { track: {kind: string} }) => void) | null = null;
   remoteDescription: RTCSessionDescriptionInit | null = null;
   localDescription: RTCSessionDescriptionInit | null = null;
   ondatachannel: ((event: { channel: unknown }) => void) | null = null;
@@ -70,6 +74,8 @@ let identity: ViewerIdentity;
 const ended = vi.fn();
 const textAvailable = vi.fn();
 const status = vi.fn();
+const diagnostic = vi.fn<(report: string) => void>();
+const media = vi.fn<(_stream: MediaStream, firstFrame: () => void) => void>();
 let session: ViewerSession;
 beforeEach(async () => {
   vi.clearAllMocks();
@@ -90,6 +96,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
   session?.close('Fin de prueba');
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -97,7 +104,8 @@ async function start(control: boolean) {
   const pair = { deviceId, hostId, hostKey, name: 'Casa' };
   session = new ViewerSession(pair, identity, gateway, control, {
     status,
-    media: vi.fn(),
+    media,
+    diagnostic,
     monitors: vi.fn(),
     textAvailable,
     ended,
@@ -113,6 +121,85 @@ const deliver = (sid: string, kind: SignalingMessage['kind'], data: unknown, fro
 const offer = (sid: string) => signSdp(host.privateKey, 'offer', sid, sdp);
 
 describe('negociación atendida del visor', () => {
+  it('distingue el plazo de aceptación del plazo sin oferta incluso en el borde', async () => {
+    vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+    await start(false);
+    await vi.advanceTimersByTimeAsync(100_000);
+    expect(ended).toHaveBeenLastCalledWith(expect.stringContaining('sin recibir la autorización'));
+    wire.request.mockClear();
+    const sid = await start(false);
+    deliver(sid, 'session.accept', { granted: ['view'] });
+    ended.mockClear();
+    await vi.advanceTimersByTimeAsync(99_999);
+    expect(ended).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(ended).toHaveBeenCalledWith(expect.stringContaining('sin recibir la oferta'));
+    const report = diagnostic.mock.lastCall?.[0];
+    expect(report).toContain('Autorización recibida');
+    expect(report).not.toContain('Oferta recibida');
+  });
+
+  it('sitúa el acuse del gateway, distingue el fallo de ICE y descarta contenido privado', async () => {
+    const sid = await start(false);
+    const sample = 'candidate:99 1 udp 1 192.0.2.12 3456 typ host';
+    deliver(sid, 'session.accept', {granted: ['view']});
+    deliver(sid, 'ice.candidate', {candidate: sample, sdpMid: '0', sdpMLineIndex: 0});
+    let acknowledge: (() => void) | undefined;
+    wire.publish.mockImplementationOnce(() => new Promise(resolve => { acknowledge = resolve; }));
+    deliver(sid, 'sdp.offer', offer(sid));
+    await vi.waitFor(() => expect(acknowledge).toBeTypeOf('function'));
+    expect(diagnostic.mock.lastCall?.[0]).toContain('Enviando respuesta');
+    expect(diagnostic.mock.lastCall?.[0]).not.toContain('Respuesta confirmada por el gateway');
+    const peer = TestPeer.current!;
+    peer.onicecandidate?.({candidate: {candidate: sample, sdpMid: '0', sdpMLineIndex: 0}});
+    expect(diagnostic.mock.lastCall?.[0]).toContain('Primer candidato ICE local obtenido');
+    expect(diagnostic.mock.lastCall?.[0]).not.toContain('Primer candidato ICE local confirmado');
+    acknowledge?.();
+    await vi.waitFor(() => expect(diagnostic.mock.lastCall?.[0]).toContain('Primer candidato ICE local confirmado'));
+    expect(diagnostic.mock.lastCall?.[0]).toContain('Respuesta confirmada por el gateway');
+    peer.iceConnectionState = 'failed';
+    peer.oniceconnectionstatechange?.();
+    peer.connectionState = 'failed';
+    peer.onconnectionstatechange?.();
+    const report = diagnostic.mock.lastCall?.[0] ?? '';
+    expect(report).toMatch(/Oferta recibida[\s\S]+Oferta autenticada[\s\S]+Descripción remota aplicada/);
+    expect(report).toContain('Primer candidato ICE del host recibido');
+    expect(report).toContain('ICE no pudo establecer la ruta');
+    for (const secret of [hostId, deviceId, sid, gateway, sdp, sample, hostKey]) expect(report).not.toContain(secret);
+    session.close('contenido privado posterior');
+    peer.onconnectionstatechange?.();
+    expect(diagnostic.mock.lastCall?.[0]).toBe(report);
+  });
+
+  it('registra la primera imagen al presentarla, no al recibir una pista o conectar el peer', async () => {
+    const sid = await start(false);
+    vi.stubGlobal('MediaStream', class {});
+    deliver(sid, 'session.accept', {granted: ['view']});
+    deliver(sid, 'sdp.offer', offer(sid));
+    await vi.waitFor(() => expect(wire.publish).toHaveBeenCalled());
+    const peer = TestPeer.current!;
+    peer.ontrack?.({track: {kind: 'video'}});
+    peer.onconnectionstatechange?.();
+    const before = diagnostic.mock.lastCall?.[0] ?? '';
+    expect(before).toContain('Pista de vídeo recibida');
+    expect(before).toContain('WebRTC conectado');
+    expect(before).not.toContain('Primera imagen presentada');
+    media.mock.lastCall?.[1]();
+    expect(diagnostic.mock.lastCall?.[0]).toContain('Primera imagen presentada');
+  });
+
+  it('distingue la expiración después de responder y conserva el último informe ante callbacks tardíos', async () => {
+    vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+    const sid = await start(false);
+    deliver(sid, 'session.accept', {granted: ['view']});
+    deliver(sid, 'sdp.offer', offer(sid));
+    await vi.waitFor(() => expect(diagnostic.mock.lastCall?.[0]).toContain('Respuesta confirmada por el gateway'));
+    await vi.advanceTimersByTimeAsync(100_000);
+    expect(ended.mock.lastCall?.[0]).toContain('sin confirmar una ruta ICE');
+    const report = diagnostic.mock.lastCall?.[0];
+    TestPeer.current?.onconnectionstatechange?.();
+    expect(diagnostic.mock.lastCall?.[0]).toBe(report);
+  });
   it.each([true, false])('sólo muestra transiciones válidas con permiso de control (%s)', async control => {
     const sid = await start(true);
     deliver(sid, 'session.accept', { granted: control ? ['view', 'control'] : ['view'] });
@@ -194,6 +281,7 @@ describe('negociación atendida del visor', () => {
     ).toBe(true);
     const peer = TestPeer.current;
     expect(peer?.addIceCandidate).toHaveBeenCalledWith(ice);
+    expect(diagnostic.mock.lastCall?.[0]).not.toContain('Primer candidato ICE del host');
     const send = vi.fn();
     peer?.ondatachannel?.({
       channel: {

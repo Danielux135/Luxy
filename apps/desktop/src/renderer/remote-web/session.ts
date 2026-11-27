@@ -24,6 +24,7 @@ import {
   type DataChannelKind,
 } from '../../shared/capture-ipc.js';
 import { signedPost } from './gateway.js';
+import { ViewerConnectionTrace, type ViewerEnd } from './connection-trace.js';
 import type { Pairing, ViewerIdentity } from './store.js';
 
 const offerSchema = z.object({
@@ -93,7 +94,8 @@ export function trustedOffer(
 
 interface ViewerHooks {
   status: (status: string) => void;
-  media: (stream: MediaStream) => void;
+  media: (stream: MediaStream, firstFrame: () => void) => void;
+  diagnostic?: (report: string) => void;
   monitors: (monitors: Monitors) => void;
   textAvailable?: (available: boolean) => void;
   ended: (reason: string) => void;
@@ -102,6 +104,7 @@ interface ViewerHooks {
 export class ViewerSession {
   readonly sid = crypto.randomUUID();
   private readonly credentials: GatewaySignalingTransport;
+  private readonly trace: ViewerConnectionTrace;
   private signal: SignalingChannel | null = null;
   private peer: RTCPeerConnection | null = null;
   private readonly channels = new Map<DataChannelKind, RTCDataChannel>();
@@ -122,6 +125,7 @@ export class ViewerSession {
     private readonly control: boolean,
     private readonly hooks: ViewerHooks,
   ) {
+    this.trace = new ViewerConnectionTrace(hooks.diagnostic);
     this.credentials = new GatewaySignalingTransport({
       self: pair.deviceId,
       peerDeviceId: pair.hostId,
@@ -132,13 +136,14 @@ export class ViewerSession {
           await signedPost(identity, pair.deviceId, '/api/remote/signaling/ticket', body),
         );
       },
-      onDisconnect: () => this.close('Se ha perdido la señalización.'),
+      onDisconnect: () => this.close('Se ha perdido la señalización.', true, 'signalLost'),
     });
   }
 
   async start(): Promise<void> {
+    this.trace.mark('opening');
     this.timer = setTimeout(
-      () => this.close('La espera de autorización o conexión ha caducado.'),
+      () => this.close(this.trace.timeoutMessage(this.peer?.iceConnectionState), true, 'expired'),
       100000,
     );
     const ch = await this.credentials.open(this.sid, this.pair.deviceId);
@@ -147,6 +152,7 @@ export class ViewerSession {
       return;
     }
     this.signal = ch;
+    this.trace.mark('channelOpen');
     let order = Promise.resolve();
     let queued = 0;
     ch.subscribe((message) => {
@@ -158,7 +164,7 @@ export class ViewerSession {
       }
       order = order
         .then(() => this.receive(message))
-        .catch(() => this.close('La negociación con el host ha fallado.'))
+        .catch(() => this.close('La negociación con el host ha fallado.', true, 'negotiationFailed'))
         .finally(() => {
           queued--;
         });
@@ -171,6 +177,7 @@ export class ViewerSession {
         mode: 'attended',
       }),
     );
+    this.trace.mark('requestAck');
   }
 
   private async publish(kind: SignalingMessage['kind'], payload: unknown) {
@@ -182,10 +189,10 @@ export class ViewerSession {
     if (this.closed) return;
     switch (message.kind) {
       case 'session.deny':
-        this.close('El host ha rechazado la solicitud.', false);
+        this.close('El host ha rechazado la solicitud.', false, 'denied');
         return;
       case 'session.end':
-        this.close('El host ha terminado la sesión.', false);
+        this.close('El host ha terminado la sesión.', false, 'endedByHost');
         return;
       case 'session.accept': {
         const { granted } = grantSchema.parse(message.payload);
@@ -196,18 +203,21 @@ export class ViewerSession {
         )
           throw new Error();
         this.granted = granted;
-        this.hooks.status('Autorización recibida. Autenticando la conexión…');
+        this.trace.mark('accepted');
+        this.hooks.status('Autorización recibida. Esperando la oferta del host…');
         return;
       }
       case 'ice.candidate': {
         const ice = candidateSchema.parse(message.payload);
-        if (this.peer?.remoteDescription) await this.peer.addIceCandidate(ice);
+        if (ice.candidate) this.trace.mark('remoteIce');
+        if (this.peer?.remoteDescription) await this.applyRemoteIce(this.peer, ice);
         else if (this.remoteIce.length < 96) this.remoteIce.push(ice);
         else throw new Error();
         return;
       }
       case 'sdp.offer': {
         if (!this.granted.includes('view')) throw new Error();
+        this.trace.mark('offer');
         const verified = trustedOffer(
           message.payload,
           this.sid,
@@ -215,20 +225,28 @@ export class ViewerSession {
           this.fingerprints,
         );
         this.fingerprints = verified.fingerprints;
+        this.trace.mark('verified');
         const peer = this.peer ?? this.createPeer();
         this.answerSent = false;
         await peer.setRemoteDescription({ type: 'offer', sdp: verified.sdp });
-        for (const ice of this.remoteIce.splice(0)) await peer.addIceCandidate(ice);
+        this.trace.mark('remoteSet');
+        for (const ice of this.remoteIce.splice(0)) await this.applyRemoteIce(peer, ice);
         const answer = await peer.createAnswer();
         await peer.setLocalDescription(answer);
         const sdp = peer.localDescription?.sdp;
         if (!sdp) throw new Error();
+        this.trace.mark('answerLocal');
         const signature = toBase64Url(
           await signWebCrypto(this.identity.privateKey, 'luxy.sdp.answer.v1', [this.sid, sdp]),
         );
+        if (this.closed) return;
+        this.trace.mark('answerSending');
         await this.publish('sdp.answer', { role: 'answer', sessionId: this.sid, sdp, signature });
+        if (this.closed) return;
+        this.trace.mark('answerAck');
+        if (peer.connectionState !== 'connected') this.hooks.status('Respuesta enviada. Conectando con el host…');
         this.answerSent = true;
-        for (const ice of this.localIce.splice(0)) await this.publish('ice.candidate', ice);
+        for (const ice of this.localIce.splice(0)) await this.publishLocalIce(ice);
         return;
       }
       default:
@@ -236,29 +254,53 @@ export class ViewerSession {
     }
   }
 
+  private async applyRemoteIce(peer: RTCPeerConnection, ice: RTCIceCandidateInit) {
+    await peer.addIceCandidate(ice);
+    if (ice.candidate) this.trace.mark('remoteIceApplied');
+  }
+
+  private async publishLocalIce(ice: RTCIceCandidateInit) {
+    await this.publish('ice.candidate', ice);
+    if (ice.candidate) this.trace.mark('localIceAck');
+  }
+
   private createPeer() {
     const peer = new RTCPeerConnection({ iceServers: [] });
     this.peer = peer;
     peer.onicecandidate = ({ candidate }) => {
       if (this.closed || !candidate) return;
+      if (candidate.candidate) this.trace.mark('localIce');
       const ice = {
         candidate: candidate.candidate,
         sdpMid: candidate.sdpMid,
         sdpMLineIndex: candidate.sdpMLineIndex,
       };
       if (this.answerSent)
-        void this.publish('ice.candidate', ice).catch(() =>
+        void this.publishLocalIce(ice).catch(() =>
           this.close('Fallo de señalización ICE.'),
         );
       else if (this.localIce.length < 96) this.localIce.push(ice);
       else this.close('Demasiados candidatos ICE.');
     };
     peer.ontrack = ({ track }) => {
-      if (!this.closed && track.kind === 'video') this.hooks.media(new MediaStream([track]));
+      if (this.closed || track.kind !== 'video') return;
+      this.trace.mark('videoTrack');
+      this.hooks.media(new MediaStream([track]), () => this.trace.mark('firstFrame'));
+    };
+    peer.oniceconnectionstatechange = () => {
+      if (this.closed) return;
+      switch (peer.iceConnectionState) {
+        case 'checking': this.trace.mark('checking'); break;
+        case 'connected':
+        case 'completed': this.trace.mark('iceConnected'); break;
+        case 'failed': this.trace.mark('iceFailed'); break;
+      }
     };
     peer.onconnectionstatechange = () => {
+      if (this.closed) return;
       this.notifyTextAvailability();
       if (peer.connectionState === 'connected') {
+        this.trace.mark('connected');
         clearTimeout(this.timer);
         if (this.inputPaused) return;
         this.hooks.status(
@@ -266,8 +308,13 @@ export class ViewerSession {
             ? 'Conectado con control autorizado.'
             : 'Conectado en modo de visualización.',
         );
-      } else if (['failed', 'disconnected', 'closed'].includes(peer.connectionState))
-        this.close('La conexión con el host ha terminado.');
+      } else if (['failed', 'disconnected', 'closed'].includes(peer.connectionState)) {
+        if (peer.iceConnectionState === 'failed') {
+          this.close(this.trace.timeoutMessage(peer.iceConnectionState), true, 'iceFailed');
+        } else {
+          this.close('La conexión con el host ha terminado.', true, 'rtcFailed');
+        }
+      }
     };
     peer.ondatachannel = ({ channel }) => {
       const kind =
@@ -347,8 +394,9 @@ export class ViewerSession {
     }
   }
 
-  close(reason: string, notify = true): void {
+  close(reason: string, notify = true, cause: ViewerEnd = 'ended'): void {
     if (this.closed) return;
+    this.trace.finish(cause);
     this.closed = true;
     this.notifyTextAvailability();
     clearTimeout(this.timer);

@@ -42,6 +42,21 @@ describe('fotogramas del auxiliar de Windows', () => {
     },
   );
 
+  it('admite una cabecera vacía sólo después de un fotograma y rechaza píxeles sobrantes', async () => {
+    const { reader, stdout, child } = fixture();
+    const first = reader.read();
+    stdout.write(Buffer.concat([header(1, 1, 4), Buffer.alloc(4)]));
+    expect(await first).toMatchObject({ width: 1 });
+    const unchanged = reader.read();
+    stdout.write(Buffer.alloc(7));
+    stdout.write(Buffer.alloc(5));
+    expect(await unchanged).toBe('unchanged');
+    const invalid = reader.read();
+    stdout.write(Buffer.alloc(13));
+    expect(await invalid).toBeNull();
+    expect(child.kill).toHaveBeenCalledOnce();
+  });
+
   it.each(['sobrantes', 'salida', 'EOF', 'corte'] as const)(
     'una respuesta con %s no entrega datos ni deja la petición viva', async cause => {
       const { reader, stdout, child } = fixture();

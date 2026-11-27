@@ -1,11 +1,11 @@
 import { spawn, type ChildProcessByStdio } from 'node:child_process';
 import type { Readable, Writable } from 'node:stream';
-import type { NativeCaptureFrame } from '../../shared/capture-ipc.js';
+import type { NativeCaptureFrame, NativeFrameResult } from '../../shared/capture-ipc.js';
 import type { PhysicalRect } from './monitors.js';
 
 type CaptureChild = ChildProcessByStdio<Writable, Readable, null>;
 export interface NativeFrameSource {
-  read(): Promise<NativeCaptureFrame | null>;
+  read(): Promise<NativeFrameResult>;
   close(): void;
 }
 
@@ -14,13 +14,14 @@ interface PendingFrame {
   headerBytes: number;
   frame?: NativeCaptureFrame;
   pixelBytes: number;
-  resolve: (frame: NativeCaptureFrame | null) => void;
+  resolve: (frame: NativeFrameResult) => void;
   timer: ReturnType<typeof setTimeout>;
 }
 
 /** Un proceso por monitor. Lee sólo a demanda, con una petición y un fotograma acotados. */
 export class NativeFrameReader implements NativeFrameSource {
   private closed = false;
+  private receivedFrame = false;
   private pending?: PendingFrame;
 
   constructor(private readonly child: CaptureChild) {
@@ -42,7 +43,7 @@ export class NativeFrameReader implements NativeFrameSource {
     return new NativeFrameReader(child);
   }
 
-  read(): Promise<NativeCaptureFrame | null> {
+  read(): Promise<NativeFrameResult> {
     if (this.closed || this.pending) return Promise.resolve(null);
     return new Promise(resolve => {
       const timer = setTimeout(() => this.close(), 8_000);
@@ -61,7 +62,7 @@ export class NativeFrameReader implements NativeFrameSource {
     this.finish(null);
   }
 
-  private finish(frame: NativeCaptureFrame | null): void {
+  private finish(frame: NativeFrameResult): void {
     const pending = this.pending;
     if (!pending) return;
     this.pending = undefined;
@@ -82,6 +83,10 @@ export class NativeFrameReader implements NativeFrameSource {
       const width = pending.header.readUInt32LE(0);
       const height = pending.header.readUInt32LE(4);
       const length = pending.header.readUInt32LE(8);
+      if (this.receivedFrame && width === 0 && height === 0 && length === 0 && bytes.length === count) {
+        this.finish('unchanged');
+        return;
+      }
       if (width < 1 || width > 1280 || height < 1 || height > 720 || length !== width * height * 4) {
         this.close();
         return;
@@ -94,6 +99,9 @@ export class NativeFrameReader implements NativeFrameSource {
     if (rest.length > frame.rgba.length - pending.pixelBytes) { this.close(); return; }
     frame.rgba.set(rest, pending.pixelBytes);
     pending.pixelBytes += rest.length;
-    if (pending.pixelBytes === frame.rgba.length) this.finish(frame);
+    if (pending.pixelBytes === frame.rgba.length) {
+      this.receivedFrame = true;
+      this.finish(frame);
+    }
   }
 }

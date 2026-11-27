@@ -25,14 +25,14 @@ import {
   type CaptureDeadline,
   type CaptureDiagnosticStage,
   type FromCapture,
-  type NativeCaptureFrame,
+  type NativeFrameResult,
   type ToCapture,
 } from '../../shared/capture-ipc.js';
 
 interface CaptureBridge {
   onCommand(handler: (message: unknown) => void): () => void;
   send(message: unknown): void;
-  readNativeFrame(): Promise<NativeCaptureFrame | null>;
+  readNativeFrame(): Promise<NativeFrameResult>;
 }
 
 const puente = (window as unknown as { luxyCapture?: CaptureBridge }).luxyCapture;

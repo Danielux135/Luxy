@@ -10,6 +10,7 @@ namespace Luxy.WindowsCapture
     {
         private sealed class Pattern : Form
         {
+            internal Color LeftColor = Color.FromArgb(203, 41, 70);
             protected override bool ShowWithoutActivation { get { return true; } }
             internal Pattern()
             {
@@ -22,7 +23,7 @@ namespace Luxy.WindowsCapture
             }
             protected override void OnPaint(PaintEventArgs args)
             {
-                args.Graphics.Clear(Color.FromArgb(203, 41, 70));
+                args.Graphics.Clear(LeftColor);
                 using (var brush = new SolidBrush(Color.FromArgb(29, 77, 191)))
                     args.Graphics.FillRectangle(brush, 80, 0, 80, 96);
                 base.OnPaint(args);
@@ -108,6 +109,22 @@ namespace Luxy.WindowsCapture
                     phase = "check_synthetic_colors";
                     if (!IsColor(frame, (48 * width + 40) * 4, 203, 41, 70) ||
                         !IsColor(frame, (48 * width + 120) * 4, 29, 77, 191)) return 5;
+                    phase = "keep_wgc_session";
+                    var firstSession = source.TestSession;
+                    source.Read(size.Width, size.Height, delegate { }, out width, out height);
+                    if (firstSession == null || !Object.ReferenceEquals(firstSession, source.TestSession))
+                        throw new InvalidOperationException("capture_session_restarted");
+                    phase = "repaint_synthetic_window";
+                    window.Invoke(new Action(delegate { window.LeftColor = Color.Gold; window.Refresh(); }));
+                    bool changed = false;
+                    var limit = System.Diagnostics.Stopwatch.StartNew();
+                    while (limit.ElapsedMilliseconds < 2000 && !changed)
+                    {
+                        var newer = source.Read(size.Width, size.Height, delegate { }, out width, out height);
+                        changed = newer != null && IsColor(newer, (48 * width + 40) * 4, 255, 215, 0);
+                        if (!changed) Thread.Sleep(10);
+                    }
+                    if (!changed) throw new InvalidOperationException("missing_repaint");
                     phase = "reject_changed_dimensions";
                     try { source.Read(size.Width - 1, size.Height, delegate { }, out width, out height); return 5; }
                     catch (CaptureFailure e) { if (e.Code != 3) return 5; }
@@ -122,7 +139,7 @@ namespace Luxy.WindowsCapture
                     }
                     catch (CaptureFailure e) { if (e.Code != 4) return 5; }
                 }
-                Console.WriteLine("WGC HWND propio: dos colores RGBA, alfa y cancelacion comprobados.");
+                Console.WriteLine("WGC HWND propio: colores RGBA, repintado con la misma sesion y cancelacion comprobados.");
                 return 0;
             }
             catch (Exception exc)

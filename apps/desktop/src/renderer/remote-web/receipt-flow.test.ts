@@ -45,6 +45,7 @@ it('el visor abierto desde main conserva la sesión tras terminar y verifica el 
   const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
   const node = () => ({
     value: '',
+    hidden: true,
     textContent: '',
     onclick: () => {},
     addEventListener: () => {},
@@ -71,6 +72,8 @@ it('el visor abierto desde main conserva la sesión tras terminar y verifica el 
     signalingMessage('session.end', sessionId, pair.hostId, { cause: 'user_ended_local' }),
   );
   await vi.waitFor(() => expect(get('status').textContent).toContain('El host ha terminado'));
+  expect(get('connection-diagnostic').hidden).toBe(false);
+  expect(get('connection-report').textContent).toContain('El host cerró la sesión');
   const fields = {
     hostId: pair.hostId,
     peerId: pair.deviceId,

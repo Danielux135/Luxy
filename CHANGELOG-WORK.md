@@ -1,5 +1,18 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-27 — Codex — F8-REMOTE-001.4.2.3 completado
+
+- Se modificaron el auxiliar nativo y su lectura IPC, el canvas del anfitrión, la traza y el estado del visor, sus pruebas y los documentos de continuidad. Una sola sesión de captura por monitor conserva el indicador normal de Windows. Se descarta la imagen al perder el permiso o cambiar de monitor. Si el escritorio sigue igual, se revalida antes de cada refresco.
+- Se reprodujo la pérdida del primer fotograma con una pantalla estática y una oferta demorada. Con los cambios, un segundo peer presentó los colores esperados a 1280 × 720 y terminó al cortar. Al retirar el repintado en un bundle aislado, el visor volvió a quedar sin imagen aun con ICE conectado. El ensayo añade hitos de negociación y recepción de la primera imagen en el visor, y de respuesta y candidatos en casa.
+- Se ejecutaron `node apps/desktop/native/windows-capture/verify.mjs`, las pruebas de host y visor y `npm run check`. Dos comprobaciones completas en verde, la final con 6.539 pruebas pasadas y 14 omitidas. Se ejecutó `scripts/package-remote-diagnostics.ps1 -DateStamp 20261127 -Revision 3` y se cotejó el ZIP x64. El portátil abrió la revisión r3 con el mismo perfil y emparejamiento.
+- Se mantienen D-116, D-117 y ADR 0005. Siguiente paso en LA-089: comprobar la imagen, el borde, el cambio de monitor y el corte entre ambos equipos en la red doméstica. La ruta de respaldo entre redes sigue en D-119, pendiente de Daniel. La revisión no despliega ni modifica el gateway, los puertos o el firewall.
+
+### 2026-11-27 — Codex — F8-REMOTE-001.4.2.3 en curso
+
+- En el intento atendido de LA-089, el anfitrión r2 adquirió la pantalla a +828 ms, obtuvo acuse de la oferta a +1.377 ms y registró `session_closed` a +95.627 ms. El portátil mostraba la autorización recibida. Daniel confirmó que los equipos estaban en redes distintas y observó un borde amarillo intermitente.
+- Se recompiló el árbol de trabajo con Remote y la interfaz de Trabajos, Conversaciones y Privado. La nueva ventana del portátil abrió con el perfil existente. Se revisaron el emisor, el visor, el auxiliar de captura y el transporte del gateway. Ambos extremos usan ICE directo. D-119 sigue pendiente.
+- Este subpaso corrige el ciclo de vida de la captura y permite distinguir hasta dónde llegó la negociación. La prueba de casa y la del primer fotograma entre dos equipos siguen abiertas en LA-089.
+
 ### 2026-11-26 — Codex — F8-REMOTE-001.4.2.2 — captura del monitor Windows y ZIP r2
 
 - La traza devuelta por Daniel cerró LA-088. El anfitrión adquiere el monitor concedido mediante Windows Graphics Capture. Main valida la ventana, el permiso y el monitor antes y después de leer. El renderer recibe píxeles mediante un canal local y codifica la pista WebRTC. Se puso al día ADR 0005.

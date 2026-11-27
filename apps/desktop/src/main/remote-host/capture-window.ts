@@ -7,7 +7,7 @@ import {
   CAPTURE_CHANNEL,
   parseFromCapture,
   type FromCapture,
-  type NativeCaptureFrame,
+  type NativeFrameResult,
   type ToCapture,
 } from '../../shared/capture-ipc.js';
 import {
@@ -180,7 +180,7 @@ export class CaptureHost {
     return screen.dipToScreenRect(null, live.bounds);
   }
 
-  private async readFrame(event: Electron.IpcMainInvokeEvent, args: unknown[]): Promise<NativeCaptureFrame | null> {
+  private async readFrame(event: Electron.IpcMainInvokeEvent, args: unknown[]): Promise<NativeFrameResult> {
     const owner = this.window;
     const ownsFrame = () => owner !== null && owner === this.window && !owner.isDestroyed() &&
       event.sender === owner.webContents && event.senderFrame === owner.webContents.mainFrame;
@@ -188,12 +188,18 @@ export class CaptureHost {
     this.reading = true;
     const generation = this.generation;
     try {
-      if (!this.activa || !this.captureAuthorized()) return null;
+      if (!this.activa || !this.captureAuthorized()) {
+        if (this.source) this.invalidateSource();
+        return null;
+      }
       const delay = this.nextRead - performance.now();
       if (delay > 0) await wait(delay);
       if (!ownsFrame() || generation !== this.generation) return null;
       const rect = this.physicalMonitor();
-      if (!rect) return null;
+      if (!rect) {
+        if (this.source) this.invalidateSource();
+        return null;
+      }
       this.nextRead = performance.now() + 1000 / 15;
       if (this.sourceRect && !sameRectangle(this.sourceRect, rect)) {
         this.invalidateSource();

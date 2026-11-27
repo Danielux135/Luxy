@@ -26,6 +26,9 @@ export interface NativeCaptureFrame {
   rgba: Uint8Array;
 }
 
+/** Respuesta privada del capturador. 'unchanged' conserva un fotograma autorizado; null invalida la fuente. */
+export type NativeFrameResult = NativeCaptureFrame | 'unchanged' | null;
+
 /**
  * limite del mensaje de control que cruza el IPC.
  *
