@@ -1,5 +1,10 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-27 — Codex — F8-REMOTE-001.4.2.3, seguimiento de LA-089
+
+- Daniel devolvió los diagnósticos del visor y el anfitrión en dos redes distintas. La negociación llegó al intercambio de candidatos. El visor agotó el plazo sin imagen y el host recibió el cierre. Se contrastaron los hitos con el código de `ff503f9` y se actualizaron `TEST-RESULTS.md`, `LOCAL-ACTIONS.md`, `CURRENT-TASK.md`, `MASTER-PLAN.md` y `PROJECT-STATE.md`.
+- Siguiente paso: habilitar en la bandeja del PC de casa el puerto UDP fijo y realizar un único intento de solo vista. La comprobación sigue abierta; el alcance del puerto desde Internet se desconoce.
+
 ### 2026-11-27 — Codex — F8-REMOTE-001.5.1 completado
 
 - Se corrige la indicación de reunir los equipos en una LAN. Daniel confirma que se mantienen en redes distintas. La D-119 provisional sobre el repetidor queda sustituida por la instrucción más reciente de usar una conexión directa entre dos extremos. La copia r4 ofrece el puerto directo UDP 49352 tras la aceptación atendida. El host y el visor identifican la preparación del puerto y la ruta usada. Se verificaron imagen, datos y corte entre dos peers locales y se comprobó el ZIP x64. Las pruebas y mutaciones se detallan en TEST-RESULTS.md.

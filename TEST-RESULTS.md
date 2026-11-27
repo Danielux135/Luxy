@@ -1,5 +1,13 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-27 — LA-089 — intento de solo vista entre dos redes a las 12:33:43
+
+- En casa, tiempos desde la aceptación: captura adquirida a +689 ms, oferta enviada a +1.165 ms, respuesta verificada y entrega al proceso de captura solicitada a +1.248 ms, señalización ICE del visor recibida a +1.277 ms. El host recibió el cierre del visor a +90.623 ms. El diagnóstico no confirma que el proceso de captura aplicara respuesta y candidato. En este intento no constan hitos del puerto fijo.
+- En el portátil, tiempos desde la solicitud: autorización recibida a +10.403 ms, oferta autenticada a +11.562 ms, pista de vídeo anunciada a +11.571 ms, respuesta confirmada por el gateway a +11.612 ms y primer candidato del host aplicado a +11.646 ms. El plazo venció a +100.889 ms, 90.486 ms después de recibir autorización. El visor quedó esperando imagen. La pista negociada no acredita un fotograma recibido. Ningún registro confirma qué punto del trayecto impidió establecer la ruta ni que el firewall de casa sea la causa.
+- Próxima comprobación en LA-089: activar sólo en el anfitrión la preferencia de UDP 49352 y repetir una vez con las mismas redes. `direct_ipv4_port_ready` acredita que Electron aceptó configurar el rango; `direct_ipv4_candidate_sent`, el envío de la candidata con acuse del gateway. El alcance se verifica en el visor con ruta seleccionada, primera imagen y movimiento visible. Los ajustes de red están en LA-091 y precisan autorización aparte.
+
+- `npm.cmd run check` pasó en esta revisión documental con 303 archivos de pruebas aprobados, 1 omitido, 6.626 pruebas aprobadas y 14 omitidas. Se verificaron también las entradas de continuidad y sus finales CRLF.
+
 ### 2026-11-27 — F8-REMOTE-001.5.1 — puerto directo del anfitrión por IPv4
 
 - `npm.cmd run check` pasó con 303 archivos de pruebas aprobados y 1 omitido, 6.626 pruebas pasadas y 14 omitidas. Pasaron ESLint, tipos, Vitest y la compilación. Las suites cubren habilitación local por gateway, caducidad del consentimiento, observación IPv4, candidatas WebRTC originales y adicionales, y los hitos del visor y del anfitrión.
