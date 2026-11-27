@@ -7,6 +7,7 @@ import { URL } from 'node:url';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, resolve } from 'node:path';
+import { observeAddress } from './observe-address.mjs';
 
 const loopback = '127.0.0.1';
 const port = 47831;
@@ -44,7 +45,7 @@ async function limitedBytes(stream, limit) {
   return Buffer.concat(chunks);
 }
 
-export function createViewerServer(gateway, fetchRemote = fetch, assetsRoot = root) {
+export function createViewerServer(gateway, fetchRemote = fetch, assetsRoot = root, observe = observeAddress) {
   const origin = gatewayOrigin(gateway);
   const server = createServer(async (req, res) => {
     res.setHeader(
@@ -77,15 +78,21 @@ export function createViewerServer(gateway, fetchRemote = fetch, assetsRoot = ro
     }
     try {
       const config = path === '/config.json' && method === 'GET';
+      const directAddress = path === '/direct-ipv4.json' && method === 'GET';
       const proxy = apiRoutes[method]?.some((rule) => rule.test(path));
       const pageGateway = req.headers['x-luxy-viewer-gateway'];
-      if ((proxy || (config && pageGateway !== undefined)) && pageGateway !== origin) {
+      if ((directAddress || proxy || (config && pageGateway !== undefined)) && pageGateway !== origin) {
         res.setHeader('X-Luxy-Viewer-Stale', '1');
         reply(409, 'text/plain', 'Vuelve a abrir el visor desde Luxy.');
         return;
       }
       if (config) {
         reply(200, 'application/json', JSON.stringify({ gateway: origin }));
+        return;
+      }
+      if (directAddress) {
+        const address = await observe(origin);
+        reply(200, 'application/json', JSON.stringify({ address }));
         return;
       }
       if (proxy) {

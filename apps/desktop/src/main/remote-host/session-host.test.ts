@@ -626,18 +626,19 @@ describe('diagnóstico local de arranque', () => {
     await h.host.end('user_ended_local');
   });
 
-  it('anuncia al par aceptado la candidata mapeada sólo desde ICE local, conserva IPv6 y espera la conexión real', async () => {
+  it('anuncia al par aceptado dos puertos locales efímeros, conserva IPv6 y espera la conexión real', async () => {
     const diagnostic = trace();
     const getDirectAddress = vi.fn(async () => '82.12.34.56');
     const h = await harness(['view'], { diagnostic, getDirectAddress });
     const window = vi.spyOn(h.capture, 'ensureWindow');
-    const local = { candidate: 'candidate:1 1 udp 2122260223 192.168.1.44 49352 typ host', sdpMid: '0', sdpMLineIndex: 0 };
+    const local = { candidate: 'candidate:1 1 udp 2122260223 192.168.1.44 51013 typ host', sdpMid: '0', sdpMLineIndex: 0 };
+    const other = { ...local, candidate: local.candidate.replace('51013', '52114') };
     const v6 = { ...local, candidate: local.candidate.replace('192.168.1.44', '2001:db8:1::2') };
     const received: unknown[] = [];
     h.mobileChannel.subscribe(m => { if (m.kind === 'ice.candidate') received.push(m.payload); });
     await start(h, ['view']);
     expect(getDirectAddress).toHaveBeenCalledOnce();
-    expect(window).toHaveBeenCalledWith(DIRECT_UDP_PORT);
+    expect(window).toHaveBeenCalledWith();
     await h.mobileChannel.send(signalingMessage('ice.candidate', SESSION_ID, MOBILE_ID, local));
     await settle();
     expect(received).toEqual([]);
@@ -645,23 +646,24 @@ describe('diagnóstico local de arranque', () => {
     expect(received).toEqual([v6]);
     await h.host.handleCaptureMessage({ type: 'ice', ...local });
     await h.host.handleCaptureMessage({ type: 'ice', ...local });
+    await h.host.handleCaptureMessage({ type: 'ice', ...other });
     expect(received).toEqual([v6, local, {
-      ...local, candidate: 'candidate:luxy4 1 udp 1686052607 82.12.34.56 49352 typ srflx raddr 0.0.0.0 rport 9',
-    }, local]);
+      ...local, candidate: expect.stringContaining(' 82.12.34.56 51013 typ srflx '),
+    }, local, other, { ...other, candidate: expect.stringContaining(' 82.12.34.56 52114 typ srflx ') }]);
     expect(diagnostic.mark).toHaveBeenCalledWith('direct_ipv4_candidate_sent');
-    expect(diagnostic.mark).toHaveBeenCalledWith('direct_ipv4_port_ready');
+    expect(diagnostic.mark).not.toHaveBeenCalledWith('direct_ipv4_port_ready');
     expect(diagnostic.mark).not.toHaveBeenCalledWith('connected');
     expect(JSON.stringify(diagnostic.mark.mock.calls)).not.toMatch(/192\.168|82\.12|candidate:/);
     await h.host.end('user_ended_local');
     await h.host.handleCaptureMessage({ type: 'ice', ...local, sdpMid: '1' });
-    expect(received).toHaveLength(4);
+    expect(received).toHaveLength(6);
   });
 
-  it.each(['apagado', 'privada', 'error', 'rango no disponible'])(
-    'la sesión conserva las candidatas normales cuando el mapeo queda %s', async mode => {
+  it.each(['ausente', 'privada', 'error'])(
+    'la sesión conserva las candidatas normales con observación %s', async mode => {
       const getDirectAddress = vi.fn(async () => {
         if (mode === 'error') throw new Error('fixture');
-        return mode === 'privada' ? '100.64.42.1' : mode === 'apagado' ? null : '82.12.34.56';
+        return mode === 'privada' ? '100.64.42.1' : null;
       });
       const diagnostic = trace();
       const h = await harness(['view'], { getDirectAddress, diagnostic });
@@ -669,32 +671,61 @@ describe('diagnóstico local de arranque', () => {
       const received: unknown[] = [];
       h.mobileChannel.subscribe(m => { if (m.kind === 'ice.candidate') received.push(m.payload); });
       await start(h, ['view']);
-      expect(window.mock.calls).toEqual([mode === 'rango no disponible' ? [DIRECT_UDP_PORT] : []]);
+      expect(window.mock.calls).toEqual([[]]);
       const local = { candidate: 'candidate:1 1 udp 2122260223 10.1.2.3 49352 typ host', sdpMid: '0', sdpMLineIndex: 0 };
       await h.host.handleCaptureMessage({ type: 'ice', ...local });
       expect(received).toEqual([local]);
       const routeSteps = diagnostic.mark.mock.calls.flat().filter(s => s.startsWith('direct_ipv4_'));
-      expect(routeSteps).toEqual(mode === 'apagado' ? [] :
-        [mode === 'rango no disponible' ? 'direct_ipv4_port_unavailable' : 'direct_ipv4_address_unavailable']);
+      expect(routeSteps).toEqual(['direct_ipv4_address_unavailable']);
       await h.host.end('user_ended_local');
     },
   );
 
-  it('no consulta la dirección antes del consentimiento ni abre la ventana si revocan al consultar', async () => {
+  it.each([false, true])('el puerto fijo opcional conserva el anuncio automático; rango disponible=%s', async available => {
+    const diagnostic = trace();
+    const h = await harness(['view'], { getDirectAddress: async () => '82.12.34.56', diagnostic, useFixedPort: true });
+    const window = vi.spyOn(h.capture, 'ensureWindow').mockResolvedValue(available ? DIRECT_UDP_PORT : null);
+    const received: unknown[] = [];
+    h.mobileChannel.subscribe(m => { if (m.kind === 'ice.candidate') received.push(m.payload); });
+    await start(h, ['view']);
+    expect(window.mock.calls).toEqual([[DIRECT_UDP_PORT]]);
+    const port = available ? DIRECT_UDP_PORT : 51239;
+    const local = { candidate: `candidate:1 1 udp 2122260223 10.1.2.3 ${port} typ host`, sdpMid: null, sdpMLineIndex: 0 };
+    await h.host.handleCaptureMessage({ type: 'ice', ...local });
+    expect(received).toEqual([local, { ...local, candidate: expect.stringContaining(` 82.12.34.56 ${port} typ srflx `) }]);
+    expect(diagnostic.mark).toHaveBeenCalledWith(available ? 'direct_ipv4_port_ready' : 'direct_ipv4_port_unavailable');
+    await h.host.end('user_ended_local');
+  });
+
+  it.each([false, true])('la consulta pendiente permite la captura y el ICE nativo sólo tras el consentimiento; revocación=%s', async revoked => {
     let release!: (address: string) => void;
     const getDirectAddress = vi.fn(() => new Promise<string>(r => { release = r; }));
     const denied = await harness(['view'], { getDirectAddress, askUser: async () => ({ accepted: false, granted: [] }) });
     expect((await denied.host.start(request)).ok).toBe(false);
     expect(getDirectAddress).not.toHaveBeenCalled();
     const h = await harness(['view'], { getDirectAddress });
-    const window = vi.spyOn(h.capture, 'ensureWindow');
-    const starting = h.host.start(request);
-    await vi.waitFor(() => expect(getDirectAddress).toHaveBeenCalledOnce());
-    h.active.value = false;
+    const received: unknown[] = [];
+    h.mobileChannel.subscribe(m => { if (m.kind === 'ice.candidate') received.push(m.payload); });
+    await start(h, ['view']);
+    expect(getDirectAddress).toHaveBeenCalledOnce();
+    expect(h.capture.sent.at(-1)?.type).toBe('start');
+    const local = { candidate: 'candidate:1 1 udp 2122260223 10.1.2.3 51239 typ host', sdpMid: '0', sdpMLineIndex: 0 };
+    const v6 = { ...local, candidate: local.candidate.replace('10.1.2.3', '2001:db8:1::2') };
+    await h.host.handleCaptureMessage({ type: 'ice', ...local });
+    await h.host.handleCaptureMessage({ type: 'ice', ...v6 });
+    const end = { ...local, candidate: '' };
+    const pending = h.host.handleCaptureMessage({ type: 'ice', ...end });
+    expect(received).toEqual([local, v6]);
+    h.active.value = !revoked;
     release('82.12.34.56');
-    expect((await starting).ok).toBe(false);
-    expect(window).not.toHaveBeenCalled();
-    expect(h.host.snapshot()?.endCause).toBe('device_revoked');
+    await pending;
+    if (revoked) {
+      expect(received).toEqual([local, v6]);
+      expect(h.host.snapshot()?.endCause).toBe('device_revoked');
+    } else {
+      expect(received).toEqual([local, v6, { ...local, candidate: expect.stringContaining(' 82.12.34.56 51239 typ srflx ') }, end]);
+    }
+    await h.host.end('user_ended_local');
   });
 
   it.each([false, true])('ordena base, mapeo y fin con un acuse en vuelo; revocación=%s', async revoked => {

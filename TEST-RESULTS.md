@@ -1,5 +1,18 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-27 — F8-REMOTE-001.5.4 — conexión directa automática
+
+- `node apps/desktop/diagnostics/direct-udp/verify.mjs --bilateral-local`. En el portátil, dos Chromium 150 y dos routers simulados usaron exclusivamente tráfico local y una imagen sintética. Se pasó cada candidata UDP por la clase que usa el producto en ambos extremos y por el validador de la señalización de Luxy. El simulador sustituyó las direcciones por direcciones locales aisladas y conservó el puerto real de Chromium y los metadatos de la línea de medios. En un extremo la dirección observada llegó primero y en el otro llegó primero la candidata. La primera entrada fue descartada hasta que el equipo remoto envió su propia comprobación.
+- Cuando ambos routers conservaron los puertos, cada extremo seleccionó el destino UDP correspondiente al otro. Se recibieron un mensaje y los píxeles esperados de un fotograma de 160 × 96. Cuando cambiaron los dos puertos, ambos intentaron los destinos publicados, los paquetes llegaron a los puertos equivocados y faltaron ruta, mensaje e imagen. Ambos escenarios terminaron con cero peticiones web y cero permisos solicitados.
+- `node apps/desktop/diagnostics/direct-udp/verify.mjs --stun-local`. Un observador UDP local descubrió un puerto traducido diferente. El control con un puerto erróneo quedó sin ruta. Con el puerto observado se verificaron tráfico bilateral, mensaje, fotograma y corte. Este observador pertenece al banco de pruebas. En el mismo portátil pasó también el ensayo anterior de puerto fijo al ejecutar el comando sin opciones.
+- Entre las redes reales queda por ejecutar LA-093. R6 conserva la negociación de los candidatos IPv4 e IPv6 nativos que aporte WebRTC. La prueba de dos NAT se hizo en IPv4. LA-080 contabilizó cero IPv6 globales preferidas en la interfaz de casa. La conexión física por IPv6 y la compatibilidad de este recorrido en móviles siguen sin comprobar.
+
+#### Comprobación integral y paquete r6
+
+- `npm.cmd run check` terminó con código 0. Pasaron lint, comprobación de tipos, pruebas y compilación. Vitest registró 6646 pruebas superadas y 14 omitidas en 305 archivos (304 superados y uno omitido). Las omisiones corresponden a proveedores en vivo (12), `executor` (1) y `confine` (1).
+- En las pruebas por retirada, adelantar el fin de candidatos hizo fallar las comprobaciones de orden, enviar sin volver a comprobar el permiso falló tras la revocación y recuperar la preferencia antigua reactivó indebidamente el puerto fijo. Retirar la comprobación de plataforma atribuyó la IPv4 del portátil a cinco casos de visor móvil o plataforma desconocida. Las pruebas pasaron con los controles restituidos.
+- `scripts/package-remote-diagnostics.ps1 -DateStamp 20261127 -Revision 6` produjo `Luxy-Remote-Diagnostico-Windows-x64-20261127-r6.zip` (148835227 bytes). SHA-256 `9a84bf88dd391bfb03589e05275fed9d0a1831d0386b6d1002fae89ad8ef5869`. Se verificaron las 147 entradas y los 1473 archivos del ASAR y su directorio desempaquetado. El servidor del visor del ZIP funcionó en loopback con un observador simulado y rechazó orígenes y enlaces no autorizados. LA-093 sigue pendiente entre el PC de casa y el portátil.
+
 ### 2026-11-27 — F8-REMOTE-001.4.2.4 — fluidez del vídeo r5
 
 #### Mediciones de laboratorio de r5

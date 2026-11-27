@@ -77,6 +77,7 @@ const ended = vi.fn();
 const textAvailable = vi.fn();
 const status = vi.fn();
 const diagnostic = vi.fn<(report: string) => void>();
+const observeAddress = vi.fn<typeof fetch>();
 const media = vi.fn<(_stream: MediaStream, firstFrame: () => void) => void>();
 let session: ViewerSession;
 beforeEach(async () => {
@@ -87,6 +88,10 @@ beforeEach(async () => {
   wire.close.mockResolvedValue();
   TestPeer.current = null;
   vi.stubGlobal('RTCPeerConnection', TestPeer);
+  vi.stubGlobal('navigator', { platform: 'Win32' });
+  vi.stubGlobal('document', { querySelector: () => ({ content: gateway }) });
+  observeAddress.mockImplementation(async () => Response.json({ address: null }));
+  vi.stubGlobal('fetch', observeAddress);
   const keys = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, [
     'sign',
     'verify',
@@ -158,11 +163,94 @@ describe('ruta seleccionada en el diagnóstico del visor', () => {
     const trace = new ViewerConnectionTrace(diagnostic);
     await trace.inspectSelectedRoute({ getStats: async () => stats } as unknown as RTCPeerConnection);
     expect(diagnostic.mock.lastCall?.[0]).toContain('ICE usa UDP hacia la IPv4 reflejada del host');
-    expect(diagnostic.mock.lastCall?.[0]).not.toContain('por el puerto preparado');
+    expect(diagnostic.mock.lastCall?.[0]).not.toContain('49352');
   });
 });
 
 describe('negociación atendida del visor', () => {
+  it('propone automáticamente el puerto UDP local tras autenticar, sin demorar ICE durante la consulta', async () => {
+    let finish!: (value: Response) => void;
+    observeAddress.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const sid = await start(false);
+    deliver(sid, 'session.accept', { granted: ['view'] });
+    expect(observeAddress).not.toHaveBeenCalled();
+    deliver(sid, 'sdp.offer', offer(sid));
+    await vi.waitFor(() => expect(wire.publish).toHaveBeenCalled());
+    expect(observeAddress).toHaveBeenCalledOnce();
+    expect(observeAddress).toHaveBeenCalledWith('/direct-ipv4.json', expect.objectContaining({
+      headers: { 'x-luxy-viewer-gateway': gateway }, method: 'GET', credentials: 'omit',
+    }));
+    const peer = TestPeer.current!;
+    const ice = { candidate: 'candidate:8 1 udp 2122260223 equipo.local 53124 typ host ufrag prueba', sdpMid: null, sdpMLineIndex: 0 };
+    peer.onicecandidate?.({ candidate: ice });
+    peer.onicecandidate?.({ candidate: { ...ice, candidate: '' } });
+    const sent = () => wire.publish.mock.calls.filter(([m]) => m.kind === 'ice.candidate').map(([m]) => m.payload);
+    expect(sent()).toEqual([ice]);
+    const remote = { ...ice, candidate: 'candidate:2 1 udp 100 equipo-remoto.local 63000 typ host' };
+    deliver(sid, 'ice.candidate', remote);
+    await vi.waitFor(() => expect(peer.addIceCandidate).toHaveBeenCalledWith(remote));
+    finish(Response.json({ address: '81.2.3.4' }));
+    await vi.waitFor(() => expect(sent()).toHaveLength(3));
+    expect(sent()[1]).toMatchObject({ sdpMid: null, sdpMLineIndex: 0, candidate: expect.stringContaining(' 81.2.3.4 53124 typ srflx ') });
+    expect(sent()[2]).toEqual({ ...ice, candidate: '' });
+    const report = diagnostic.mock.lastCall![0];
+    expect(report).toContain('El gateway recibió la propuesta IPv4 del visor');
+    for (const secret of ['81.2.3.4', '53124', 'equipo.local', sid]) expect(report).not.toContain(secret);
+  });
+
+  it.each(['corte', 'observador inaccesible'] as const)('conserva los candidatos nativos y descarta la propuesta ante %s', async cause => {
+    let finish!: (value: Response) => void;
+    observeAddress.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const sid = await start(false);
+    deliver(sid, 'session.accept', { granted: ['view'] });
+    deliver(sid, 'sdp.offer', offer(sid));
+    await vi.waitFor(() => expect(wire.publish).toHaveBeenCalled());
+    const ice = { candidate: 'candidate:2 1 udp 2122260223 192.168.1.42 50901 typ host', sdpMid: '0', sdpMLineIndex: 0 };
+    const peer = TestPeer.current!;
+    peer.onicecandidate?.({ candidate: ice });
+    if (cause === 'corte') session.close('Corte');
+    finish(cause === 'corte' ? Response.json({ address: '81.2.3.4' }) : new Response(null, { status: 502 }));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(wire.publish.mock.calls.filter(([m]) => m.kind === 'ice.candidate').map(([m]) => m.payload)).toEqual([ice]);
+    if (cause === 'observador inaccesible') {
+      expect(ended).not.toHaveBeenCalled();
+      expect(diagnostic.mock.lastCall?.[0]).toContain('El servidor local del visor no obtuvo una IPv4 pública');
+    }
+  });
+
+  it.each([
+    { userAgentData: { platform: 'Android' }, platform: 'Win32' },
+    { platform: 'Linux x86_64' }, { platform: 'iPhone' }, { platform: 'MacIntel' }, { platform: '' },
+  ])('negocia con otros navegadores aunque el servidor local de la prueba esté en el portátil (%j)', async browser => {
+    vi.stubGlobal('navigator', browser);
+    const sid = await start(false);
+    deliver(sid, 'session.accept', { granted: ['view'] });
+    deliver(sid, 'sdp.offer', offer(sid));
+    await vi.waitFor(() => expect(wire.publish).toHaveBeenCalled());
+    const ice = { candidate: 'candidate:2 1 udp 2122260223 equipo.local 50901 typ host', sdpMid: '0', sdpMLineIndex: 0 };
+    TestPeer.current!.onicecandidate?.({ candidate: ice });
+    wire.listener?.(signalingMessage('ice.candidate', sid, hostId, ice));
+    await vi.waitFor(() => expect(TestPeer.current?.addIceCandidate).toHaveBeenCalledWith(ice));
+    expect(observeAddress).not.toHaveBeenCalled();
+    expect(wire.publish.mock.calls.filter(([m]) => m.kind === 'ice.candidate').map(([m]) => m.payload)).toEqual([ice]);
+    expect(ended).not.toHaveBeenCalled();
+  });
+
+  it('mantiene la negociación por los candidatos ordinarios si el gateway rechaza la propuesta adicional', async () => {
+    observeAddress.mockResolvedValueOnce(Response.json({ address: '81.2.3.4' }));
+    const sid = await start(false);
+    deliver(sid, 'session.accept', { granted: ['view'] });
+    deliver(sid, 'sdp.offer', offer(sid));
+    await vi.waitFor(() => expect(diagnostic.mock.lastCall?.[0]).toContain('Respuesta confirmada'));
+    wire.publish.mockResolvedValueOnce().mockRejectedValueOnce(new Error('detalle privado'));
+    TestPeer.current!.onicecandidate?.({
+      candidate: { candidate: 'candidate:2 1 udp 2122260223 equipo.local 53256 typ host', sdpMid: '0', sdpMLineIndex: 0 },
+    });
+    await vi.waitFor(() => expect(diagnostic.mock.lastCall?.[0]).toContain('Faltó el acuse del gateway para la propuesta IPv4'));
+    expect(diagnostic.mock.lastCall?.[0]).not.toContain('detalle privado');
+    expect(ended).not.toHaveBeenCalled();
+  });
+
   it('distingue el plazo de aceptación del plazo sin oferta incluso en el borde', async () => {
     vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
     await start(false);
@@ -227,11 +315,11 @@ describe('negociación atendida del visor', () => {
     peer.getStats.mockResolvedValueOnce(selectedRouteStats());
     peer.ontrack?.({track: {kind: 'video'}});
     media.mock.lastCall?.[1]();
-    await vi.waitFor(() => expect(diagnostic.mock.lastCall?.[0]).toContain('por el puerto preparado'));
+    await vi.waitFor(() => expect(diagnostic.mock.lastCall?.[0]).toContain('ICE seleccionó UDP hacia el puerto 49352 del anfitrión'));
     expect(peer.getStats).toHaveBeenCalledTimes(2);
     expect(ended).not.toHaveBeenCalled();
     const report = diagnostic.mock.lastCall![0];
-    for (const secret of ['198.51.100.1', '49352', 'pareja-privada', 'texto privado', sid]) {
+    for (const secret of ['198.51.100.1', 'pareja-privada', 'texto privado', sid]) {
       expect(report).not.toContain(secret);
     }
   });
@@ -319,6 +407,7 @@ describe('negociación atendida del visor', () => {
     deliver(sid, 'sdp.offer', offer(sid));
     await vi.waitFor(() => expect(ended).toHaveBeenCalledOnce());
     expect(TestPeer.current).toBeNull();
+    expect(observeAddress).not.toHaveBeenCalled();
   });
   it('una oferta firmada por otra identidad no llega a WebRTC', async () => {
     const sid = await start(true);
@@ -326,6 +415,7 @@ describe('negociación atendida del visor', () => {
     deliver(sid, 'sdp.offer', signSdp(generateIdentity().privateKey, 'offer', sid, sdp));
     await vi.waitFor(() => expect(ended).toHaveBeenCalledOnce());
     expect(TestPeer.current).toBeNull();
+    expect(observeAddress).not.toHaveBeenCalled();
   });
   it('acepta ICE adelantado, firma la respuesta y conserva el modo de solo vista', async () => {
     const sid = await start(true);

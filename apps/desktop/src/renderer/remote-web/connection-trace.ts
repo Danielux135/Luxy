@@ -32,13 +32,17 @@ const labels = {
   remoteIceApplied: 'Primer candidato ICE del host aplicado',
   localIce: 'Primer candidato ICE local obtenido',
   localIceAck: 'Primer candidato ICE local confirmado por el gateway',
+  directAddressUnavailable: 'El servidor local del visor no obtuvo una IPv4 pública',
+  nativeCandidatesOnly: 'El visor prueba las rutas del navegador y las que anuncia el anfitrión',
+  directHintAck: 'El gateway recibió la propuesta IPv4 del visor',
+  directHintLost: 'Faltó el acuse del gateway para la propuesta IPv4 del visor',
   checking: 'ICE está comprobando rutas',
   iceConnected: 'ICE encontró una ruta',
   connected: 'WebRTC conectado',
   videoTrack: 'Pista de vídeo recibida',
   firstFrame: 'Primera imagen presentada',
   mappedIPv4: 'ICE usa UDP hacia la IPv4 reflejada del host',
-  preparedIPv4: 'ICE usa UDP hacia la IPv4 reflejada del host por el puerto preparado',
+  preparedIPv4: `ICE seleccionó UDP hacia el puerto ${DIRECT_UDP_PORT} del anfitrión`,
   ...endings,
 } as const;
 
@@ -84,9 +88,9 @@ export class ViewerConnectionTrace {
   }
 
   timeoutMessage(ice?: RTCIceConnectionState): string {
-    if (ice === 'failed') return 'ICE no pudo establecer una ruta directa entre los equipos. Consulta el diagnóstico de Luxy Remote en el PC que intentas ver.';
+    if (ice === 'failed') return 'Luxy no encontró una ruta directa entre las dos redes.';
     if (this.steps.has('iceConnected')) return 'El plazo terminó tras confirmar ICE, antes de que WebRTC conectara.';
-    if (this.steps.has('answerAck')) return 'El visor respondió, pero el plazo terminó sin confirmar una ruta ICE directa entre los equipos. Comprueba si la red del PC permite la entrada de UDP.';
+    if (this.steps.has('answerAck')) return 'El visor y el host negociaron la conexión, pero el plazo terminó sin confirmar una ruta ICE directa entre sus redes.';
     if (this.steps.has('answerSending')) return 'El plazo terminó sin recibir el acuse de la respuesta del gateway.';
     if (this.steps.has('offer')) return 'El plazo terminó durante la negociación de la oferta.';
     if (this.steps.has('accepted')) return 'El plazo terminó sin recibir la oferta del host.';

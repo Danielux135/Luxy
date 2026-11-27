@@ -13,7 +13,8 @@ import { runDiscovery } from './stun-local.mjs';
 import { runBilateral } from './bilateral-local.mjs';
 
 const profile = process.argv[2];
-const { DIRECT_UDP_PORT: port, mappedDirectCandidate } = await import(
+const { DIRECT_UDP_PORT: port } = await import(pathToFileURL(join(profile, 'remote-udp.mjs')).href);
+const { mappedDirectCandidate, DirectCandidateHints } = await import(
   pathToFileURL(join(profile, 'direct-candidate.mjs')).href
 );
 app.setPath('userData', profile);
@@ -212,15 +213,16 @@ app
         },
       });
     }
-    const experiment = process.argv.includes('--bilateral-local') ? runBilateral : runDiscovery;
     if (!process.argv.includes('--bilateral-local') && !process.argv.includes('--stun-local'))
       return run();
+    const experiment = process.argv.includes('--bilateral-local') ? runBilateral : runDiscovery;
     delete report.port;
     return experiment({
       report,
       makePeer,
       authenticated,
       waitFor,
+      DirectCandidateHints,
       stage: (name) => {
         phase = name;
       },

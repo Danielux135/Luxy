@@ -44,12 +44,18 @@ try {
     logLevel: 'silent',
     publicDir: false,
     build: {
-      ssr: fileURLToPath(
-        new URL('../../src/main/remote-host/direct-candidate.ts', import.meta.url),
-      ),
+      ssr: true,
       outDir: profile,
       emptyOutDir: false,
-      rollupOptions: { output: { format: 'es', entryFileNames: 'direct-candidate.mjs' } },
+      rollupOptions: {
+        input: {
+          'direct-candidate': fileURLToPath(
+            new URL('../../src/shared/direct-candidate.ts', import.meta.url),
+          ),
+          'remote-udp': fileURLToPath(new URL('../../src/shared/remote-udp.ts', import.meta.url)),
+        },
+        output: { format: 'es', entryFileNames: '[name].mjs' },
+      },
     },
   });
   const env = { ...process.env };

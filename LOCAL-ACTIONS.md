@@ -25,6 +25,16 @@
 > cabecera `## LA-NNN` aquí o `## D-NNN` en `DECISIONS.md`. Un número nuevo
 > sigue al mayor número ya asignado.
 
+## LA-093 — iniciar y cortar una conexión directa automática entre dos redes con r6
+
+Pendiente de Daniel. Tarea `F8-REMOTE-001.5.4`, criterio D-119. La prueba utiliza el portátil en su red y el PC de casa en la suya, ambos ya emparejados y encendidos. La regla temporal `Luxy-prueba` ya está retirada. No hace falta entrar en el router, configurar puertos, cambiar el firewall ni reproducir un vídeo.
+
+1. Si la prueba anterior sigue conectada, pulsa **Cortar** en el indicador de Luxy del PC de casa y espera a que el visor vuelva a **Solicitar sesión atendida**. El nuevo intento tendrá que negociar su propia ruta.
+2. Con Luxy libre en ambos equipos, extrae el ZIP r6 por separado en cada Windows. Desde la bandeja, usa **Salir completamente** en la copia anterior y abre el **Luxy.exe** de la carpeta r6 desde el Explorador. Conserva sus perfiles y el emparejamiento. En casa haz clic derecho en el icono de Luxy junto al reloj y elige **Luxy Remote → Recibir solicitudes de →** el portátil emparejado. Selecciona el permiso **Solo ver**. Así el anfitrión queda a la espera de la petición del portátil.
+3. En el portátil, abre **Inicio → Controlar otro PC** desde r6. En la ficha **casa**, deja desmarcado **Solicitar ratón y teclado** y pulsa **Solicitar sesión atendida**. En el PC de casa selecciona **Solo ver**.
+4. Cuando veas el escritorio real, mueve una ventana en casa y comprueba que se mueve en el visor. Abre **Diagnóstico del último intento** en el portátil. Anota los hitos del par ICE y la primera imagen si aparecen. Pulsa **Cortar** en el indicador de casa y comprueba que cesa la imagen y reaparece **Solicitar sesión atendida**.
+5. Devuelve si apareció y se actualizó la imagen y si funcionó el corte. Si falla, indica el aviso y el último hito del visor y de **Luxy Remote → Diagnóstico del último arranque…** en el anfitrión. Basta el texto de etapa, sin compartir direcciones, identificadores ni el contenido del escritorio. Android, acceso desatendido y fluidez tienen acciones distintas.
+
 ## LA-092 — comprobar la fluidez de r5 entre el PC de casa y el portátil
 
 Pendiente de prueba física por Daniel. Tarea `F8-REMOTE-001.4.2.4`. R4 ya mostró la imagen y el movimiento de una ventana entre las dos redes. Daniel retiró la regla temporal `Luxy-prueba` mientras seguía abierta esa sesión. El objetivo de esta acción es observar el movimiento y, con el visor r5, medir cuántos fotogramas presenta por segundo el portátil. El ensayo utiliza el emparejamiento y los permisos de solo vista existentes.
@@ -36,6 +46,8 @@ Pendiente de prueba física por Daniel. Tarea `F8-REMOTE-001.4.2.4`. R4 ya mostr
 5. Corta desde el indicador de casa. Devuelve las versiones usadas en ambos extremos, la frecuencia de la fuente si la conoces, las lecturas de fps si las ofrece el visor, lo que viste durante el movimiento y si el visor volvió al estado inicial al cortar. Mantén en los equipos el contenido del escritorio, los identificadores y las direcciones de la sesión.
 
 ## LA-091 — autorizar y comprobar la entrada UDP directa al PC de casa
+
+**Ensayo de r4 ya realizado.** Daniel retiró la regla. El recorrido físico vigente es LA-093. Los pasos de configuración que siguen conservan las condiciones de aquel ensayo.
 
 **Autorización de Daniel (27/11).** Para comparar con el intento entre redes distintas que terminó sin imagen, Daniel autoriza el paso 2 durante un único intento atendido **Solo ver**. El destino es la IPv4 LAN actual del PC de casa y el puerto es UDP 49352 en ambos lados. A las 13:22:37, el host anunció la candidata y verificó la respuesta. El visor perdió WebRTC tras 15.023 ms comprobando rutas, sin par seleccionado ni primer fotograma registrados. Daniel indicó que puede que no hubiera aplicado los cambios en el router. Se desconoce si la regla estaba activa en ese primer intento. En una sesión posterior la lista de Vodafone Station mostró `Luxy-prueba` activa, con UDP 49352 externo e interno. El visor mostró el escritorio real del PC de casa y Daniel confirmó que reflejó el movimiento de una ventana. Daniel comunicó después que retiró esa regla mientras la sesión continuaba activa. Falta confirmar el corte desde casa y la vuelta del visor al estado inicial. La continuidad de esa sesión no acredita un nuevo establecimiento desde cero con la regla retirada. El par ICE utilizado sólo puede atribuirse si consta en el diagnóstico de la sesión exitosa. La reserva DHCP y cualquier cambio de cortafuegos requieren autorización aparte. D-119 mantiene el objetivo de que Luxy encuentre automáticamente una ruta directa.
 

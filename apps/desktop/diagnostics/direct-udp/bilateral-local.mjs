@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createSocket } from 'node:dgram';
 import { generateIdentity } from '@luxy/remote-crypto';
+import { allowedSignal, signalingMessage } from '@luxy/remote-protocol';
 
 function iceCheck(packet) {
   return (
@@ -12,7 +13,14 @@ function iceCheck(packet) {
   );
 }
 
-export async function runBilateral({ report, makePeer, authenticated, waitFor, stage }) {
+export async function runBilateral({
+  report,
+  makePeer,
+  authenticated,
+  waitFor,
+  stage,
+  DirectCandidateHints,
+}) {
   report.scenario = 'two-local-endpoint-filtering-nats';
   const inside = '127.0.0.1';
   const sockets = [];
@@ -99,27 +107,54 @@ export async function runBilateral({ report, makePeer, authenticated, waitFor, s
           ),
         5500,
       );
-    function guessCandidate(c, exterior) {
-      return {
-        candidate:
-          'candidate:test 1 udp 1686052607 ' +
-          exterior +
-          ' ' +
-          c.port +
-          ' typ srflx raddr 0.0.0.0 rport 0',
-        sdpMid: c.sdpMid,
-        sdpMLineIndex: c.sdpMLineIndex,
-      };
+    const hostId = randomUUID();
+    const viewerId = randomUUID();
+    function automaticCandidate(c, exterior, role) {
+      // Adaptadores del simulador: representan loopback como una LAN mDNS y la
+      // IP vista por el gateway como pública. Chromium recibe sólo loopback.
+      const local = c.candidate.split(' ');
+      assert.equal(local[4], inside);
+      local[4] = 'equipo.local';
+      const observation = '192.31.196.1';
+      const sent = [];
+      const hints = new DirectCandidateHints((candidate, sdpMid, sdpMLineIndex) =>
+        sent.push({ candidate, sdpMid, sdpMLineIndex }),
+      );
+      if (role === 'host') hints.setAddress(observation);
+      hints.add(local.join(' '), c.sdpMid, c.sdpMLineIndex);
+      if (role === 'controller') hints.setAddress(observation);
+      assert.equal(sent.length, 1);
+      const self = role === 'host' ? hostId : viewerId;
+      const peerDeviceId = role === 'host' ? viewerId : hostId;
+      const envelope = signalingMessage('ice.candidate', sid, self, sent[0]);
+      const payload = allowedSignal(envelope, {
+        sessionId: sid,
+        role,
+        self,
+        peerDeviceId,
+      })?.payload;
+      assert.ok(payload);
+      assert.equal(payload.sdpMid, c.sdpMid);
+      assert.equal(payload.sdpMLineIndex, c.sdpMLineIndex);
+      const fields = payload.candidate.split(' ');
+      assert.equal(fields[4], observation);
+      assert.equal(fields[5], String(c.port));
+      assert.equal(fields[7], 'srflx');
+      assert.ok(exterior === '127.0.0.2' || exterior === '127.0.0.3');
+      fields[4] = exterior;
+      assert.ok(!fields.includes(observation));
+      return { ...payload, candidate: fields.join(' ') };
     }
     const ac = await realCandidate(host, a);
     const bc = await realCandidate(viewer, b);
     stage(key + ':firstOutbound');
-    await viewer('add', guessCandidate(ac, a.address));
+    await viewer('add', automaticCandidate(ac, a.address, 'host'));
     await waitFor(() => a.wrong + a.closed > 0, 4500);
     assert.equal(b.checks > 0 && !a.opened && a.accepted === 0, true);
     result.firstInboundDropped = true;
     stage(key + ':bilateralChecks');
-    await host('add', guessCandidate(bc, b.address));
+    await host('add', automaticCandidate(bc, b.address, 'controller'));
+    result.productHintsAcceptedBySignaling = true;
     await waitFor(() => a.checks >= 1 && b.checks >= 1, 6500);
     result.bothInitiated = true;
     if (!preserve) {

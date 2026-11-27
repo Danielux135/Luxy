@@ -57,6 +57,24 @@ export async function loadViewerGateway(): Promise<string> {
   return gateway;
 }
 
+/** El visor de Windows usa el servidor del propio equipo. En Android por USB el servidor corre en el portátil. */
+export function usesWindowsViewerServer(): boolean {
+  const { userAgentData, platform } = navigator as Navigator & { userAgentData?: { platform?: string } };
+  return userAgentData?.platform ? userAgentData.platform === 'Windows' : /^Win(?:32|64)$/i.test(platform);
+}
+
+/** El servidor local consulta su salida IPv4 en el gateway configurado por Luxy. */
+export async function readDirectIPv4(): Promise<string | null> {
+  try {
+    const data = z.object({ address: z.string().ip({ version: 'v4' }).nullable() }).parse(
+      await api('/direct-ipv4.json'),
+    );
+    return data.address;
+  } catch {
+    return null;
+  }
+}
+
 export async function signedPost(
   identity: ViewerIdentity,
   deviceId: string,

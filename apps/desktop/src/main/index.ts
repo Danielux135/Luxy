@@ -465,14 +465,14 @@ async function bootstrap(): Promise<void> {
   });
 
   startupDiagnostics = HostStartupDiagnostics.forPackage(app.isPackaged, process.resourcesPath, logsDirectory());
-  const directAccess = new DirectAccess(join(luxyConfigDir(), 'remote-direct-gateway.txt'),
-    () => configStore?.load()?.gatewayUrl ?? null);
+  const directAccess = new DirectAccess(() => configStore?.load()?.gatewayUrl ?? null);
   const reportRemote = (message: string): void => {
     void dialog.showMessageBox({ title: 'Luxy Remote', message, buttons: ['Cerrar'] })
       .catch(() => log('no se pudo mostrar el aviso local de Remote'));
   };
   remoteReceiver = new AttendedReceiver(luxyConfigDir(), () => configStore?.load() ?? null,
-    remoteSessions, captureHost, reportRemote, undefined, startupDiagnostics, () => directAccess.address());
+    remoteSessions, captureHost, reportRemote, undefined, startupDiagnostics, () => directAccess.address(),
+    () => directAccess.enabled);
   powerMonitor.on('lock-screen', stopRemoteOnLock);
   powerMonitor.on('suspend', stopRemoteOnSuspend);
   powerMonitor.on('unlock-screen', allowAttendedRemote);

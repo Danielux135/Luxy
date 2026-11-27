@@ -1,5 +1,11 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-27 — Codex — F8-REMOTE-001.5.4, conexión directa automática
+
+- Entregado el ZIP r6 para Windows x64. El check integral pasó con 6646 pruebas superadas y 14 omitidas. La prueba entre las redes reales se mantiene en LA-093. Se ajustó también el escenario de red local del modelo de amenazas a los sockets temporales de ICE durante la sesión atendida.
+- Daniel da prioridad al establecimiento desde redes distintas con la configuración habitual de ambos routers. El vídeo y las entradas deben viajar directamente entre los dispositivos. El emparejamiento y la autorización se mantienen. El trabajo parte de `bc876dc` y de los ensayos .5.2 y .5.3. Siguiente paso: integrar la propuesta de puerto de cada extremo en el producto y contrastarla con un caso en el que los routers cambien ambos puertos.
+- Se integró el intento bilateral en la sesión de escritorio atendida del anfitrión y del visor. Cada extremo conserva sus candidatas nativas y anuncia el puerto de sus candidatas UDP locales con la dirección observada en ese intento. La comprobación local usó dos Chromium y las candidatas generadas por el producto. Se verificaron selección, datos y primer fotograma con los puertos conservados y ausencia de ruta al traducirse los dos. `TEST-RESULTS.md` recoge los comandos. Se actualizaron D-119, ADR 0005 y los documentos de continuidad. Siguiente paso físico: LA-093, sesión nueva en solo vista en las redes de Daniel con la regla temporal retirada.
+
 ### 2026-11-27 — Codex — F8-REMOTE-001.4.2.4, fluidez del vídeo r5
 
 - La captura nativa y el visor de ensayo permiten evaluar el movimiento con un máximo de 30 solicitudes por segundo. El tiempo de lectura y dibujo cuenta dentro del intervalo. El visor mide los fotogramas presentados y muestra la cifra en el diagnóstico. Permanecen una sola lectura en vuelo, los controles del permiso y el monitor y el límite de 1280 × 720.

@@ -17,13 +17,13 @@ afterEach(() => {
   servers.clear();
 });
 
-function setup() {
+function setup(observe?: (origin: string) => Promise<string | null>) {
   const remote = vi
     .fn<typeof fetch>()
     .mockImplementation(
       async () => new Response('{}', { headers: { 'Content-Type': 'application/json' } }),
     );
-  const server = createViewerServer(gateway, remote);
+  const server = createViewerServer(gateway, remote, undefined, observe);
   servers.add(server);
   async function request(url: string, method = 'GET', headers: Record<string, string> = { host }) {
     const values = new Map<string, string>();
@@ -82,6 +82,22 @@ function localHttp(port: number, path: string, method = 'GET', binding?: string)
 }
 
 describe('arranque local y proxy de Luxy Remote', () => {
+  it('consulta sólo la salida del gateway asociado desde su propio visor', async () => {
+    const observe = vi.fn(async () => '82.12.34.56' as string | null);
+    const { request, remote } = setup(observe);
+    const url = '/direct-ipv4.json';
+    expect((await request(url, 'GET', { host })).status).toBe(409);
+    expect((await request(url, 'GET', { host, ...bound, origin: 'https://other.test' })).status).toBe(403);
+    expect((await request(url + '?gateway=https://other.test', 'GET', { host, ...bound })).status).toBe(404);
+    expect(observe).not.toHaveBeenCalled();
+    const reply = await request(url, 'GET', { host, ...bound });
+    expect(reply.headers.get('cache-control')).toBe('no-store');
+    expect(JSON.parse(reply.body)).toEqual({ address: '82.12.34.56' });
+    expect(observe.mock.calls).toEqual([[gateway]]);
+    observe.mockResolvedValue(null);
+    expect(JSON.parse((await request(url, 'GET', { host, ...bound })).body)).toEqual({ address: null });
+    expect(remote).not.toHaveBeenCalled();
+  });
   it('una pestaña de A nunca reenvía a B tras reiniciar el servidor en el mismo puerto', async () => {
     const root = await mkdtemp(join(tmpdir(), 'luxy-visor-'));
     const remote = vi.fn<typeof fetch>().mockImplementation(async () => Response.json({ ok: true }));

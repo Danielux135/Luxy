@@ -204,7 +204,7 @@ describe('acceso local al diagnóstico', () => {
       ));
       expect(send).toHaveBeenCalledWith(expect.objectContaining({ kind: 'session.accept', sessionId }));
       expect(getDirectAddress).toHaveBeenCalledOnce();
-      expect(capture.ensureWindow).toHaveBeenCalledWith(49352);
+      expect(capture.ensureWindow).toHaveBeenCalledWith();
       await slot.handleCaptureMessage({ type: 'diagnostic', stage: 'display_requested' });
       await slot.handleCaptureMessage({ type: 'diagnostic', stage: 'display_denied' });
       await slot.handleCaptureMessage({ type: 'error', code: 'orden_fallida', detail: 'detalle privado de Windows' });
@@ -213,7 +213,7 @@ describe('acceso local al diagnóstico', () => {
       await vi.waitFor(() => expect(report.mock.lastCall?.[0]).toContain('display_denied'));
       const text = report.mock.lastCall![0] as string;
       expect(text).toMatch(/· allowed\n[\s\S]*· accept_sent\n[\s\S]*· capture_start_requested\n[\s\S]*· display_requested\nPrimer fallo · \+\d+ ms · display_denied$/);
-      expect(text).toContain('direct_ipv4_port_ready');
+      expect(text).not.toContain('direct_ipv4_port_ready');
       for (const privateValue of [peerId, sessionId, peers[0]!.name, 'detalle privado de Windows', '82.12.34.56']) {
         expect(text).not.toContain(privateValue);
       }

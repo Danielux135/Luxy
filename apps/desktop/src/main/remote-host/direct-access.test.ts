@@ -1,42 +1,54 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EventEmitter } from 'node:events';
 import { get } from 'node:https';
 import { Readable } from 'node:stream';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DirectAccess, readTraceAddress } from './direct-access.js';
 
 vi.mock('node:https', () => ({ get: vi.fn() }));
 
 const origin = 'https://gateway.luxy.test';
-let directory: string;
-let file: string;
-beforeEach(() => {
-  directory = mkdtempSync(join(tmpdir(), 'luxy-direct-access-'));
-  file = join(directory, 'gateway.txt');
-});
-afterEach(() => rmSync(directory, { recursive: true, force: true }));
+describe('puerto UDP de diagnóstico durante la ejecución', () => {
+  it('arranca en automático incluso si el perfil conserva el puerto fijo de r4/r5', () => {
+    const appData = mkdtempSync(join(tmpdir(), 'luxy-direct-access-'));
+    try {
+      vi.stubEnv('APPDATA', appData);
+      const profile = join(appData, 'Luxy');
+      mkdirSync(profile);
+      const file = join(profile, 'remote-direct-gateway.txt');
+      writeFileSync(file, origin);
+      const access = new DirectAccess(() => origin);
+      expect(access.menuItem(vi.fn()).checked).toBe(false);
+      access.setEnabled(true);
+      expect(access.enabled).toBe(true);
+      expect(new DirectAccess(() => origin).enabled).toBe(false);
+      access.setEnabled(false);
+      expect(readFileSync(file, 'utf8')).toBe(origin);
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(appData, { recursive: true, force: true });
+    }
+  });
 
-describe('preferencia local del puerto UDP', () => {
-  it('sin activar no hace peticiones y tras activar obtiene la dirección vigente en cada intento', async () => {
-    const observe = vi.fn().mockResolvedValueOnce('81.2.3.4').mockResolvedValueOnce('81.2.3.5');
-    const access = new DirectAccess(file, () => origin + '/', observe);
-    expect(await access.address()).toBeNull();
-    expect(observe).not.toHaveBeenCalled();
+  it('observa la dirección vigente independientemente del puerto y recupera el modo automático al reiniciar', async () => {
+    const observe = vi.fn().mockResolvedValueOnce('81.2.3.3').mockResolvedValueOnce('81.2.3.4').mockResolvedValueOnce('81.2.3.5');
+    const access = new DirectAccess(() => origin + '/', observe);
+    expect(access.enabled).toBe(false);
+    expect(await access.address()).toBe('81.2.3.3');
     access.setEnabled(true);
     expect(await access.address()).toBe('81.2.3.4');
-    expect(await new DirectAccess(file, () => origin, observe).address()).toBe('81.2.3.5');
-    expect(observe.mock.calls).toEqual([[origin], [origin]]);
-    expect(readFileSync(file, 'utf8')).toBe(origin);
-    access.setEnabled(false);
-    expect(new DirectAccess(file, () => origin, observe).enabled).toBe(false);
+    const restarted = new DirectAccess(() => origin, observe);
+    expect(restarted.enabled).toBe(false);
+    expect(await restarted.address()).toBe('81.2.3.5');
+    expect(observe.mock.calls).toEqual([[origin], [origin], [origin]]);
   });
 
   it.each(['http://gateway.luxy.test', origin + '/other', origin + '?x=1', 'https://user@gateway.luxy.test'])(
     'únicamente permite el origen HTTPS configurado (%s)', async raw => {
       const observe = vi.fn();
-      const access = new DirectAccess(file, () => raw, observe);
+      const access = new DirectAccess(() => raw, observe);
       expect(() => access.setEnabled(true)).toThrow();
       expect(await access.address()).toBeNull();
       expect(observe).not.toHaveBeenCalled();
@@ -47,7 +59,7 @@ describe('preferencia local del puerto UDP', () => {
     let current = origin;
     let complete!: (address: string) => void;
     const observe = () => new Promise<string>(resolve => { complete = resolve; });
-    const access = new DirectAccess(file, () => current, observe);
+    const access = new DirectAccess(() => current, observe);
     access.setEnabled(true);
     const pending = access.address();
     if (change === 'off/on') {
@@ -63,8 +75,7 @@ describe('preferencia local del puerto UDP', () => {
 
   it('indica al anfitrión que la consulta falló o devolvió una IPv4 de CGNAT', async () => {
     const observe = vi.fn().mockRejectedValueOnce(new Error('fallo de red')).mockResolvedValueOnce('100.64.0.1');
-    const access = new DirectAccess(file, () => origin, observe);
-    access.setEnabled(true);
+    const access = new DirectAccess(() => origin, observe);
     await expect(access.address()).rejects.toThrow('direct_ipv4_address_unavailable');
     await expect(access.address()).rejects.toThrow('direct_ipv4_address_unavailable');
   });
@@ -77,8 +88,7 @@ describe('preferencia local del puerto UDP', () => {
       callback(response);
       return new EventEmitter();
     }) as unknown as typeof get);
-    const access = new DirectAccess(file, () => origin);
-    access.setEnabled(true);
+    const access = new DirectAccess(() => origin);
     if (statusCode === 200) expect(await access.address()).toBe('81.2.3.4');
     else await expect(access.address()).rejects.toThrow('direct_ipv4_address_unavailable');
     expect(request).toHaveBeenCalledTimes(1);

@@ -23,7 +23,8 @@ import {
   MAX_CONTROL_BYTES,
   type DataChannelKind,
 } from '../../shared/capture-ipc.js';
-import { signedPost } from './gateway.js';
+import { DirectCandidateHints } from '../../shared/direct-candidate.js';
+import { readDirectIPv4, signedPost, usesWindowsViewerServer } from './gateway.js';
 import { ViewerConnectionTrace, type ViewerEnd } from './connection-trace.js';
 import type { Pairing, ViewerIdentity } from './store.js';
 
@@ -111,6 +112,8 @@ export class ViewerSession {
   private readonly counters = { input: { seq: 0 }, control: { seq: 0 } };
   private readonly remoteIce: RTCIceCandidateInit[] = [];
   private readonly localIce: RTCIceCandidateInit[] = [];
+  private directHints?: DirectCandidateHints;
+  private directAddressReady?: Promise<void>;
   private fingerprints: string[] = [];
   private granted: ('view' | 'control')[] = [];
   private answerSent = false;
@@ -228,6 +231,7 @@ export class ViewerSession {
         this.trace.mark('verified');
         const peer = this.peer ?? this.createPeer();
         this.answerSent = false;
+        this.prepareDirectHints();
         await peer.setRemoteDescription({ type: 'offer', sdp: verified.sdp });
         this.trace.mark('remoteSet');
         for (const ice of this.remoteIce.splice(0)) await this.applyRemoteIce(peer, ice);
@@ -245,8 +249,10 @@ export class ViewerSession {
         if (this.closed) return;
         this.trace.mark('answerAck');
         if (peer.connectionState !== 'connected') this.hooks.status('Respuesta enviada. Conectando con el host…');
-        this.answerSent = true;
-        for (const ice of this.localIce.splice(0)) await this.publishLocalIce(ice);
+        // Mientras llega cada acuse, los nuevos eventos se agregan a la misma cola.
+        // Así el fin de la generación no adelanta a candidatos previos a la respuesta.
+        while (!this.closed && this.localIce.length) await this.publishLocalIce(this.localIce.shift()!);
+        this.answerSent = !this.closed;
         return;
       }
       default:
@@ -259,9 +265,37 @@ export class ViewerSession {
     if (ice.candidate) this.trace.mark('remoteIceApplied');
   }
 
+  private prepareDirectHints(): void {
+    const hints = new DirectCandidateHints((candidate, sdpMid, sdpMLineIndex) => {
+      void this.publish('ice.candidate', { candidate, sdpMid, sdpMLineIndex }).then(
+        () => this.trace.mark('directHintAck'),
+        () => this.trace.mark('directHintLost'),
+      );
+    });
+    this.directHints = hints;
+    const localWindows = usesWindowsViewerServer();
+    this.directAddressReady = (localWindows ? readDirectIPv4() : Promise.resolve(null)).then(address => {
+      if (this.closed || this.directHints !== hints) return;
+      if (!localWindows) this.trace.mark('nativeCandidatesOnly');
+      else if (address === null) this.trace.mark('directAddressUnavailable');
+      hints.setAddress(address);
+    });
+  }
+
   private async publishLocalIce(ice: RTCIceCandidateInit) {
-    await this.publish('ice.candidate', ice);
-    if (ice.candidate) this.trace.mark('localIceAck');
+    const hints = this.directHints;
+    if (!ice.candidate) {
+      // La marca de fin se envía después de los candidatos de su generación.
+      // La espera no retiene las comprobaciones ICE ni los mensajes del otro extremo.
+      void this.directAddressReady?.then(() => {
+        if (!this.closed && hints === this.directHints) return this.publish('ice.candidate', ice);
+      }).catch(() => this.close('Fallo de señalización ICE.'));
+      return;
+    }
+    const sent = this.publish('ice.candidate', ice);
+    hints?.add(ice.candidate, ice.sdpMid ?? null, ice.sdpMLineIndex ?? null);
+    await sent;
+    this.trace.mark('localIceAck');
   }
 
   private createPeer() {
@@ -315,6 +349,8 @@ export class ViewerSession {
       } else if (['failed', 'disconnected', 'closed'].includes(peer.connectionState)) {
         if (peer.iceConnectionState === 'failed') {
           this.close(this.trace.timeoutMessage(peer.iceConnectionState), true, 'iceFailed');
+        } else if (peer.iceConnectionState === 'checking') {
+          this.close('Se interrumpió WebRTC mientras comprobaba las rutas directas entre los equipos.', true, 'rtcFailed');
         } else {
           this.close('La conexión con el host ha terminado.', true, 'rtcFailed');
         }
@@ -402,6 +438,8 @@ export class ViewerSession {
     if (this.closed) return;
     this.trace.finish(cause);
     this.closed = true;
+    this.directHints = undefined;
+    this.directAddressReady = undefined;
     this.notifyTextAvailability();
     clearTimeout(this.timer);
     const ch = this.signal;

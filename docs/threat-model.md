@@ -1,6 +1,6 @@
 # Threat model del control remoto de Luxy
 
-- **Fecha:** 2026-07-31. Revisado el 2026-11-24 con D-118.
+- **Fecha:** 2026-07-31. Revisado el 2026-11-24 con D-118 y el 2026-11-27 con D-119.
 - **Alcance:** emparejamiento, señalización, sesión remota, entrada, archivos
 - **Estado:** vivo. Se revisa al cerrar el protocolo y tras implementar.
 
@@ -33,9 +33,7 @@ De ahí salen dos invariantes que no se negocian por comodidad ni por una demo:
 **Puede:** ver metadatos de tráfico, intentar suplantar mDNS/DNS.
 **No puede:** leer la sesión. WebRTC obliga a DTLS-SRTP; no hay modo sin cifrar.
 
-**Mitigación:** ninguna adicional necesaria para la confidencialidad. Sí se evita
-exponer puertos: Luxy **no abre ningún puerto de escucha**. Todas las conexiones
-salen del equipo hacia el gateway.
+La señalización utiliza conexiones salientes al gateway configurado. Una sesión atendida aceptada abre también los sockets temporales de WebRTC en los extremos para comprobar y usar una ruta directa. El par puede conocer la dirección y el puerto que se le proponen. El gateway conoce los mensajes ICE que entrega. Una propuesta IPv4 puede contener un puerto que el router traduzca a otro valor. ICE comprueba el alcance y el intercambio DTLS utiliza la huella de la oferta y la respuesta firmadas. Encontrar una ruta conserva los permisos concedidos para esa sesión. Luxy deja la configuración de ambos routers y cortafuegos a sus propietarios. Al cortar se cierra el transporte de la sesión.
 
 ### 2. Atacante con acceso al gateway ← **el escenario que define el diseño**
 
