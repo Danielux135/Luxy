@@ -1,5 +1,13 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-27 — Codex — F8-REMOTE-001.5.1, primera imagen y movimiento entre redes
+
+- Se registró el primer éxito físico de r4 en LA-089/091. Daniel vio el escritorio de casa y el movimiento de una ventana en el portátil. La regla temporal aparecía activa en la captura. Se mantienen pendientes el par ICE concreto, el corte, la retirada y los restantes criterios de LA-081. La sesión anterior de las 13:22:37 conserva el estado de regla desconocido. Se actualizaron TEST-RESULTS.md, LOCAL-ACTIONS.md, el bloque activo, el estado del proyecto, el plan maestro y la guía de continuidad.
+
+### 2026-11-27 — Codex — F8-REMOTE-001.5.1, intento físico de las 13:22:37 en LA-089/091
+
+- Se registraron las dos trazas del intento. El visor comprobó rutas durante 15.023 ms y el anfitrión recibió el cierre del visor. Ninguno de los diagnósticos confirma la entrega de vídeo. Daniel señaló que quizá no aplicó los cambios en el router. Queda sin determinar el estado de la redirección durante la sesión. La consulta de la lista y la retirada si aparece la regla siguen pendientes. TEST-RESULTS.md contiene los tiempos y la comparación con el ensayo anterior. También se actualizó el estado en LOCAL-ACTIONS.md, CURRENT-TASK.md, PROJECT-STATE.md y MASTER-PLAN.md.
+
 ### 2026-11-27 — Codex — F8-REMOTE-001.5.3, candidatos propuestos por ambos extremos
 
 - Se añadió el modo `--bilateral-local` en `apps/desktop/diagnostics/direct-udp/`. Dos WebRTC reales, dos traducciones simuladas y dos filtros que esperan tráfico saliente permiten comprobar el caso en que los puertos se conservan y el caso en que cambian. Los dos equipos usan candidatos de la sesión. Los resultados distinguen la selección de ruta, la entrega de datos y la imagen.
