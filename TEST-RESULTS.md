@@ -1,5 +1,11 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-27 — LA-092/093 — conexión entre casa y el portátil con r6 y observación del vídeo
+
+Daniel confirmó que la conexión funciona y que ve el vídeo mejor que antes. Al compararlo con Chrome Remote Desktop, apreció en este último mayor fluidez y dejó abierta la comparación de calidad de imagen. En el portátil se comprobó el proceso `Luxy.exe` de la carpeta r6. El último estado comunicado del router era con la redirección retirada. En casa queda sin verificar la versión exacta del anfitrión. Tampoco se registraron estadísticas del par ICE elegido, de la resolución recibida o de los fps en estas redes. LA-093 queda abierta para confirmar el corte desde casa y la vuelta del visor al estado inicial. LA-092 queda abierta para las lecturas de fps con movimiento. Daniel observó una franja amarilla al abrir Luxy mientras miraba el PC de casa mediante Chrome Remote Desktop. R6 conserva el indicador de captura de Windows. Daniel confirmó que la franja aparece exclusivamente al conectar los dos equipos con Luxy. La correlación que observa en casa concuerda con el borde que dibuja Windows Graphics Capture. La comprobación funcional del botón **Cortar** se registra por separado.
+
+`npm.cmd run check` completó lint, tipos, pruebas y compilación. Pasaron 6646 pruebas, se omitieron 14 y hubo 305 archivos de pruebas (304 superados y 1 omitido).
+
 ### 2026-11-27 — F8-REMOTE-001.5.4 — conexión directa automática
 
 - `node apps/desktop/diagnostics/direct-udp/verify.mjs --bilateral-local`. En el portátil, dos Chromium 150 y dos routers simulados usaron exclusivamente tráfico local y una imagen sintética. Se pasó cada candidata UDP por la clase que usa el producto en ambos extremos y por el validador de la señalización de Luxy. El simulador sustituyó las direcciones por direcciones locales aisladas y conservó el puerto real de Chromium y los metadatos de la línea de medios. En un extremo la dirección observada llegó primero y en el otro llegó primero la candidata. La primera entrada fue descartada hasta que el equipo remoto envió su propia comprobación.

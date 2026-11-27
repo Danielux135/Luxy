@@ -1,5 +1,10 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-27 — Codex — LA-092/093, conexión y fluidez observadas por Daniel
+
+- Daniel confirmó conexión e imagen tras la retirada de la redirección. Codex comprobó en el portátil el proceso de la copia r6. Daniel aprecia más fluidez que antes y menos que en Chrome Remote Desktop. El siguiente paso de LA-093 es confirmar el corte desde casa cuando termine de usar la sesión. En LA-092 queda medir la cadencia durante el movimiento.
+- Se actualizaron el estado del proyecto, el seguimiento de la fase 8, la guía de continuidad, los resultados de pruebas y las dos acciones locales. La observación corresponde a estos equipos y a este intento. La versión del anfitrión y el par ICE quedan sin verificar.
+
 ### 2026-11-27 — Codex — F8-REMOTE-001.5.4, conexión directa automática
 
 - Entregado el ZIP r6 para Windows x64. El check integral pasó con 6646 pruebas superadas y 14 omitidas. La prueba entre las redes reales se mantiene en LA-093. Se ajustó también el escenario de red local del modelo de amenazas a los sockets temporales de ICE durante la sesión atendida.

@@ -27,7 +27,9 @@
 
 ## LA-093 — iniciar y cortar una conexión directa automática entre dos redes con r6
 
-Pendiente de Daniel. Tarea `F8-REMOTE-001.5.4`, criterio D-119. La prueba utiliza el portátil en su red y el PC de casa en la suya, ambos ya emparejados y encendidos. La regla temporal `Luxy-prueba` ya está retirada. No hace falta entrar en el router, configurar puertos, cambiar el firewall ni reproducir un vídeo.
+**Conexión e imagen confirmadas por Daniel el 27/11.** Codex comprobó que r6 estaba en ejecución en el portátil. El último estado comunicado del router era con la regla retirada. El par ICE elegido y la versión del anfitrión quedan sin verificar. Para completar esta acción, cuando termine de usar la sesión, Daniel puede pulsar **Cortar** en casa y comprobar que cesa la imagen y que el visor vuelve a **Solicitar sesión atendida**. Daniel ya confirmó que la franja que ve desde Chrome Remote Desktop aparece sólo cuando conecta ambos equipos con Luxy.
+
+Procedimiento del ensayo de `F8-REMOTE-001.5.4`, criterio D-119. La prueba utiliza el portátil en su red y el PC de casa en la suya, ambos ya emparejados y encendidos. La regla temporal `Luxy-prueba` ya está retirada. No hace falta entrar en el router, configurar puertos, cambiar el firewall ni reproducir un vídeo.
 
 1. Si la prueba anterior sigue conectada, pulsa **Cortar** en el indicador de Luxy del PC de casa y espera a que el visor vuelva a **Solicitar sesión atendida**. El nuevo intento tendrá que negociar su propia ruta.
 2. Con Luxy libre en ambos equipos, extrae el ZIP r6 por separado en cada Windows. Desde la bandeja, usa **Salir completamente** en la copia anterior y abre el **Luxy.exe** de la carpeta r6 desde el Explorador. Conserva sus perfiles y el emparejamiento. En casa haz clic derecho en el icono de Luxy junto al reloj y elige **Luxy Remote → Recibir solicitudes de →** el portátil emparejado. Selecciona el permiso **Solo ver**. Así el anfitrión queda a la espera de la petición del portátil.
@@ -37,7 +39,9 @@ Pendiente de Daniel. Tarea `F8-REMOTE-001.5.4`, criterio D-119. La prueba utiliz
 
 ## LA-092 — comprobar la fluidez de r5 entre el PC de casa y el portátil
 
-Pendiente de prueba física por Daniel. Tarea `F8-REMOTE-001.4.2.4`. R4 ya mostró la imagen y el movimiento de una ventana entre las dos redes. Daniel retiró la regla temporal `Luxy-prueba` mientras seguía abierta esa sesión. El objetivo de esta acción es observar el movimiento y, con el visor r5, medir cuántos fotogramas presenta por segundo el portátil. El ensayo utiliza el emparejamiento y los permisos de solo vista existentes.
+**Observación física recibida el 27/11 con r6 en el portátil.** Daniel ve el vídeo bastante mejor y aprecia mayor fluidez en Chrome Remote Desktop. La comparación de nitidez quedó abierta. Para medir la fluidez en esa conexión, usar **Diagnóstico del último intento → Última medición del visor** mientras se reproduce un vídeo con movimiento y anotar varias lecturas. R6 incorpora la mejora de r5 y sirve para completar esta prueba.
+
+Procedimiento original de `F8-REMOTE-001.4.2.4` con r5. R4 ya mostró la imagen y el movimiento de una ventana entre las dos redes. Daniel retiró la regla temporal `Luxy-prueba` mientras seguía abierta esa sesión. El objetivo de esta acción es observar el movimiento y, con el visor r5, medir cuántos fotogramas presenta por segundo el portátil. El ensayo utiliza el emparejamiento y los permisos de solo vista existentes.
 
 1. Si sigue abierta la sesión anterior, pulsa **Cortar** en el indicador de Luxy del PC de casa. Comprueba en el portátil que cesa la imagen y vuelve **Solicitar sesión atendida**. Anota por separado el resultado de ese corte de LA-089.
 2. Cuando Luxy esté libre en casa, desde el Explorador extrae el ZIP r5 en una carpeta nueva. En la bandeja elige **Salir completamente**, abre el `Luxy.exe` de la carpeta r5 y conserva el perfil y el emparejamiento. En casa hace falta esa copia para probar la nueva cadencia de captura. En el portátil puedes conservar el visor anterior para la observación visual. Para obtener la cifra de fps abre allí la copia r5, con su perfil habitual, y **Inicio → Controlar otro PC**. Si el navegador conserva el visor anterior, vuelve a abrirlo desde r5 antes de solicitar la sesión.
