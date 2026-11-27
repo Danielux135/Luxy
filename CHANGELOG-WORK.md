@@ -1,5 +1,11 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-27 — Codex — F8-REMOTE-001.4.2.4, fluidez del vídeo r5
+
+- La captura nativa y el visor de ensayo permiten evaluar el movimiento con un máximo de 30 solicitudes por segundo. El tiempo de lectura y dibujo cuenta dentro del intervalo. El visor mide los fotogramas presentados y muestra la cifra en el diagnóstico. Permanecen una sola lectura en vuelo, los controles del permiso y el monitor y el límite de 1280 × 720.
+- Se actualizó ADR 0005 y la guía de continuidad. TEST-RESULTS.md recoge el ensayo local y LA-092, el procedimiento físico. Daniel comunicó que retiró la redirección con la sesión r4 ya establecida y que ésta siguió viva. El corte y la comprobación de una sesión nueva con los dos equipos en redes distintas continúan pendientes.
+- Con captura nativa, transporte WebRTC y visor en el mismo portátil, r5 presentó entre 24,2 y 26,4 fps con movimiento a 720p. R4 presentó entre 8,9 y 9,1 en el mismo ensayo. El ZIP r5 para Windows x64 está verificado. En LA-092 Daniel puede medir desde el portátil una sesión nueva con el PC de casa, manteniendo retirada la regla del router.
+
 ### 2026-11-27 — Codex — F8-REMOTE-001.5.1, primera imagen y movimiento entre redes
 
 - Se registró el primer éxito físico de r4 en LA-089/091. Daniel vio el escritorio de casa y el movimiento de una ventana en el portátil. La regla temporal aparecía activa en la captura. Se mantienen pendientes el par ICE concreto, el corte, la retirada y los restantes criterios de LA-081. La sesión anterior de las 13:22:37 conserva el estado de regla desconocido. Se actualizaron TEST-RESULTS.md, LOCAL-ACTIONS.md, el bloque activo, el estado del proyecto, el plan maestro y la guía de continuidad.

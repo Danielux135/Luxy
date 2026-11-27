@@ -15,6 +15,7 @@ namespace Luxy.WindowsCapture
 
 #if CAPTURE_TEST
         private static bool wireTest;
+        private static bool motionTest;
 #endif
 
         [MTAThread]
@@ -24,9 +25,11 @@ namespace Luxy.WindowsCapture
             {
 #if CAPTURE_TEST
                 if (args.Length == 1 && args[0] == "--self-test") return SyntheticTest.Run();
-                if (args.Length == 1 && args[0] == "--wire-self-test")
+                if (args.Length == 1 && args[0] == "--test-stalled-copy") return SyntheticTest.CheckInFlightRevocation();
+                if (args.Length == 1 && (args[0] == "--wire-self-test" || args[0] == "--wire-motion-test"))
                 {
                     wireTest = true;
+                    motionTest = args[0] == "--wire-motion-test";
                     args = new string[] { "--monitor", "0", "0", "160", "96" };
                 }
 #endif
@@ -89,9 +92,10 @@ namespace Luxy.WindowsCapture
 #if CAPTURE_TEST
                             if (wireTest)
                             {
-                                source = FrameSource.ForOwnWindow(SyntheticTest.OpenWireWindow());
+                                IntPtr window = motionTest ? SyntheticTest.OpenMotionWindow() : SyntheticTest.OpenWireWindow();
+                                source = FrameSource.ForOwnWindow(window);
                                 w = source.TestSize.Width; h = source.TestSize.Height;
-                                validate = DesktopGuard.Validate;
+                                validate = motionTest ? SyntheticTest.ValidateTestMonitor(window) : DesktopGuard.Validate;
                             }
                             else
 #endif

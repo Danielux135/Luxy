@@ -40,12 +40,16 @@ try {
     [['--monitor', '0', '0', '1', '1'], Buffer.alloc(0), 0],
     [['--monitor', '0', '0', '1', '1'], Buffer.from([127]), 2],
     [['--wire-self-test'], Buffer.alloc(0), 2],
+    [['--wire-motion-test'], Buffer.alloc(0), 2],
+    [['--test-stalled-copy'], Buffer.alloc(0), 2],
   ]) {
     const p = spawnSync(prod, args, { input, windowsHide: true, timeout: 5000 });
     assert.equal(p.status, expected);
     assert.equal(p.stdout.length, 0);
     assert.equal(p.stderr.length, 0);
   }
+  const stalled = spawnSync(test, ['--test-stalled-copy'], { windowsHide: true, timeout: 6000 });
+  assert.equal(stalled.status, 0, 'una copia GPU pendiente debe volver a comprobar la autorización');
   const ownWindow = spawnSync(test, ['--self-test'], { windowsHide: true, timeout: 10000, stdio: 'inherit' });
   assert.equal(ownWindow.status, 0);
   const js = ts.transpileModule(await readFile(readerPath, 'utf8'), {

@@ -23,6 +23,21 @@ async function removeOwnProfile() {
   await rm(actual, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }
 try {
+  const args = process.argv.slice(2);
+  const motion = args[0] === '--motion-local';
+  if (
+    args.length &&
+    (motion
+      ? args.slice(1).some((flag) => !['--r4', '--wgc'].includes(flag)) ||
+        new Set(args).size !== args.length
+      : args.length !== 1 || !['--stun-local', '--bilateral-local'].includes(args[0]))
+  ) {
+    throw Error('Opciones: --stun-local, --bilateral-local o --motion-local [--r4] [--wgc].');
+  }
+  if (motion) {
+    const { buildMotion } = await import('./motion-local.mjs');
+    await buildMotion(profile, args);
+  }
   // Compila la misma fuente que Luxy, incluidas sus importaciones TypeScript.
   await build({
     configFile: false,
@@ -39,16 +54,11 @@ try {
   });
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
-  const args = process.argv.slice(2);
-  if (
-    args.length &&
-    (args.length !== 1 || !['--stun-local', '--bilateral-local'].includes(args[0]))
-  )
-    throw Error('Opciones admitidas: --stun-local o --bilateral-local');
-  const result = spawnSync(electron, [entry, profile, ...args], {
+  const launch = motion && args.includes('--wgc') ? join(profile, 'app') : entry;
+  const result = spawnSync(electron, [launch, profile, ...args], {
     env,
     windowsHide: true,
-    timeout: 40_000,
+    timeout: motion ? 65_000 : 40_000,
   });
   const report = JSON.parse(await readFile(join(profile, 'result.json'), 'utf8'));
   console.log(JSON.stringify(report, null, 2));

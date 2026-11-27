@@ -1,10 +1,32 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-27 — F8-REMOTE-001.4.2.4 — fluidez del vídeo r5
+
+#### Mediciones de laboratorio de r5
+
+Se distinguen la frecuencia de lectura del capturador y la frecuencia de presentación en el visor. El límite de 30 solicitudes por segundo del host es un límite de trabajo. La cifra que muestra el visor se calcula a partir de los fotogramas de vídeo presentados en el intervalo.
+
+Windows x64, en el mismo portátil. Dos extremos Electron negociaron WebRTC y seleccionaron un par UDP que pertenecía al propio equipo. La fuente fue una ventana de ensayo de 1920 × 1080 en movimiento. El auxiliar de Windows capturó sólo esa ventana y pasó por el lector, IPC, control de permiso y de monitor, renderer y emisor de producción. El visor presentó vídeo AV1 de 1280 × 720. Se leyó el marcador dibujado en los píxeles recibidos durante ocho segundos por sesión para contar cambios distintos. No se grabó la pantalla.
+
+- R4 (`a183d02`), dos sesiones. Se presentaron 71 y 73 fotogramas distintos (8,9 y 9,1 fps). La mediana entre imágenes distintas fue de 117 ms y el percentil 95, de 133 ms. La indicación del visor r5 al recibir estos vídeos osciló entre 8 y 9 fps.
+- En r5 se presentaron 206, 194 y 211 fotogramas distintos en las tres sesiones (25,7, 24,2 y 26,4 fps). El percentil 95 del intervalo entre imágenes distintas fue de 50, 67 y 50 ms. La primera imagen se presentó a los 559, 670 y 571 ms. El contador del visor indicó entre 22 y 28 fps en sus intervalos de dos segundos. Estas medidas corresponden a la prueba en un solo ordenador. La mediana entre imágenes distintas fue de 33 ms en las tres sesiones. No hubo marcadores repetidos o inválidos en las muestras. La primera imagen con r4 se presentó a los 565 y 532 ms.
+- Comandos ejecutados en la raíz: `node apps/desktop/diagnostics/direct-udp/verify.mjs --motion-local --wgc --r4` y `node apps/desktop/diagnostics/direct-udp/verify.mjs --motion-local --wgc`. El primero toma de Git las fuentes de captura de r4 y utiliza la misma ventana de prueba que r5.
+- Verificación por retirada. Sin el límite de plazo entre lecturas en el proceso principal falló la prueba de cadencia. Sin descontar el tiempo de lectura en el renderer, la prueba de movimiento obtuvo 20 fotogramas donde esperaba 30. Sin la revalidación durante una copia GPU pendiente falló el ensayo nativo. Las tres pruebas volvieron a pasar al restituir cada protección.
+
+#### Comprobación integral y paquete r5
+
+- `npm.cmd run check` completó lint, comprobación de tipos, Vitest y compilación de los espacios de trabajo. Pasaron 6629 pruebas y se omitieron 14 (6643 en 305 archivos, 304 con pruebas superadas y uno omitido). Las omitidas corresponden a los proveedores en vivo (12) y a dos casos de `executor` y `confine`.
+
+La comprobación física está en LA-092. El experimento entre los dos Windows se registra por separado de las medidas locales.
+
+- `node apps/desktop/native/windows-capture/verify.mjs` pasó con la selección de la ventana de prueba, repintado y fotograma inmóvil, revocación durante una copia pendiente, cierre de la tubería e inactividad. El ejecutable de producción rechazó los argumentos de prueba. También pasó el ensayo previo `node apps/desktop/diagnostics/direct-udp/verify.mjs --bilateral-local`.
+- `scripts/package-remote-diagnostics.ps1 -DateStamp 20261127 -Revision 5` produjo `Luxy-Remote-Diagnostico-Windows-x64-20261127-r5.zip` (148832483 bytes, 147 entradas). SHA-256 `e07c0a1d0b446126561a173998ac217554016ad44f09cffe7a79a5cb9718ec76`. Se verificaron los archivos del ZIP. En comparación con r4, los módulos empaquetados de Trabajos, Conversaciones y Privado son idénticos. Se comprobó la correspondencia del hash de integridad de Luxy.exe con el ASAR de ambas versiones.
+
 ### 2026-11-27 — LA-089/091 — primera imagen y movimiento entre redes en solo vista
 
 - Daniel confirmó el éxito en un intento posterior al de las 13:22:37. La imagen aportada muestra el escritorio del PC de casa en el visor del portátil, el estado «Conectado en modo de visualización» y el monitor 24GM77. Las 13:27 corresponden al reloj visible en la captura. No se midió el instante de inicio ni el tiempo hasta el primer fotograma. Daniel movió una ventana en casa y confirmó que el visor reflejó el movimiento. Consideró mejorable la calidad. No se aportaron mediciones de resolución, fotogramas por segundo ni caudal.
 - El portátil y el PC de casa permanecían en redes distintas. R4 transporta el vídeo directamente entre los equipos. En el escritorio de casa se ve la lista de Vodafone Station con la regla `Luxy-prueba` activa, protocolo UDP, puertos externo e interno 49352. El diagnóstico del par seleccionado de esta sesión sigue pendiente. La regla visible acredita su configuración durante el ensayo exitoso. El uso efectivo de ese puerto y el estado de la regla en el intento anterior de las 13:22:37 permanecen indeterminados.
-- Falta confirmar el corte en casa, la vuelta del visor al estado inicial y que la lista vuelva a estar vacía al retirar la regla temporal. La prueba de segundo monitor y entrada por ratón y teclado quedan en LA-081. El acceso desde bloqueo o tras un reinicio y el descubrimiento automático sin regla conservan sus criterios propios.
+- Daniel comunicó que retiró la regla temporal mientras seguía abierta la misma sesión y que ésta continuó activa. El corte en casa y la vuelta del visor al estado inicial quedaron pendientes. La continuidad observada no acredita una negociación nueva entre las dos redes con la regla retirada. La prueba de segundo monitor y entrada por ratón y teclado quedan en LA-081. El acceso desde bloqueo o tras un reinicio y el descubrimiento automático sin regla conservan sus criterios propios.
 
 **Control local adicional de selección de ruta.** En dos ventanas de Chromium con perfiles de prueba se anunciaron A y B, en ese orden, con la misma IPv4 de loopback y puertos distintos. Ambos recibieron comprobaciones. Al retrasar 3,2 s la respuesta de A, los dos extremos seleccionaron B, llegó un mensaje y se presentó el patrón de vídeo antes de habilitar A. La comprobación inversa seleccionó A cuando B respondía tarde. En una repetición se cotejó también la transacción de respuesta del puerto demorado. Se verificó la selección por las estadísticas de ambos extremos. Este ensayo de ICE usa dos candidatos ya conocidos; el descubrimiento automático entre las redes reales sigue pendiente.
 

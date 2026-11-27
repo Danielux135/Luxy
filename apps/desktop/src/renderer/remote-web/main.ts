@@ -6,6 +6,7 @@ import { claimInvitation, finishPairing, loadViewerGateway, ViewerGatewayChanged
 import { bindInput } from './input.js';
 import { bindReceiptCheck } from './receipt.js';
 import { bindTextComposer } from './text-composer.js';
+import { measureVideoRate } from './video-rate.js';
 import { ViewerSession, type Monitors } from './session.js';
 import { forgetPairing, loadPairing, savePairing, viewerIdentity, type Pairing } from './store.js';
 
@@ -41,6 +42,8 @@ async function run() {
   let activeMonitor = '';
   let busy = false;
   let frames = 0;
+  let stopRate: (() => void) | undefined;
+  const rate = element('video-rate');
   const textForm = element<HTMLFormElement>('remote-text');
   const textComposer = bindTextComposer(
     textForm,
@@ -149,6 +152,7 @@ async function run() {
 
   connect.onclick = () => {
     if (!pair || session || busy) return;
+    rate.hidden = true;
     const current = new ViewerSession(pair, identity, gateway, control.checked, {
       diagnostic: (report) => {
         if (session !== current) return;
@@ -163,12 +167,19 @@ async function run() {
         if (session === current) textComposer(available);
       },
       media: (stream, firstFrame) => {
+        stopRate?.();
+        stopRate = undefined;
+        rate.hidden = true;
         video.srcObject = stream;
         if (frames) video.cancelVideoFrameCallback(frames);
         frames = video.requestVideoFrameCallback(() => {
           if (session !== current) return;
           firstFrame();
           empty.hidden = true;
+          stopRate = measureVideoRate(video, fps => {
+            rate.textContent = `Última medición del visor · ${fps} fps`;
+            rate.hidden = false;
+          });
         });
       },
       ended: (message) => {
@@ -177,6 +188,8 @@ async function run() {
         textComposer(false);
         if (frames) video.cancelVideoFrameCallback(frames);
         frames = 0;
+        stopRate?.();
+        stopRate = undefined;
         video.srcObject = null;
         empty.hidden = false;
         element('monitor-tools').hidden = true;

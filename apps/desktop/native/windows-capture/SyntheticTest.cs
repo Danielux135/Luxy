@@ -8,10 +8,18 @@ namespace Luxy.WindowsCapture
 {
     internal static class SyntheticTest
     {
-        private sealed class Pattern : Form
+        private class TestWindow : Form
+        {
+            protected override bool ShowWithoutActivation { get { return true; } }
+            protected override CreateParams CreateParams
+            {
+                get { var p = base.CreateParams; p.ExStyle |= 0x08000000; return p; } // WS_EX_NOACTIVATE
+            }
+        }
+
+        private sealed class Pattern : TestWindow
         {
             internal Color LeftColor = Color.FromArgb(203, 41, 70);
-            protected override bool ShowWithoutActivation { get { return true; } }
             internal Pattern()
             {
                 FormBorderStyle = FormBorderStyle.None;
@@ -30,6 +38,93 @@ namespace Luxy.WindowsCapture
             }
         }
 
+        private sealed class MotionPattern : TestWindow
+        {
+            private int sequence;
+            private readonly System.Windows.Forms.Timer animation = new System.Windows.Forms.Timer();
+            protected override CreateParams CreateParams
+            {
+                get { var p = base.CreateParams; p.ExStyle |= 0x20; return p; } // WS_EX_TRANSPARENT
+            }
+            internal MotionPattern()
+            {
+                FormBorderStyle = FormBorderStyle.None;
+                ShowInTaskbar = false;
+                StartPosition = FormStartPosition.Manual;
+                var desktop = SystemInformation.VirtualScreen;
+                // Keep a compositor surface without taking focus, input or visibly covering other windows.
+                Location = new Point(desktop.Left, desktop.Top);
+                Opacity = 0;
+                ClientSize = new Size(1920, 1080);
+                DoubleBuffered = true;
+                animation.Interval = 10;
+                animation.Tick += delegate { sequence = (sequence + 1) & 255; Invalidate(); };
+            }
+            protected override void OnShown(EventArgs e) { animation.Start(); base.OnShown(e); }
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing) animation.Dispose();
+                base.Dispose(disposing);
+            }
+            protected override void OnPaint(PaintEventArgs args)
+            {
+                int w = ClientSize.Width, h = ClientSize.Height;
+                args.Graphics.Clear(Color.Navy);
+                args.Graphics.FillRectangle(Brushes.Gold, sequence * w / 256, h / 2, w / 8, h / 2);
+                for (int bit = 0; bit < 8; bit++)
+                {
+                    int left = bit * w / 8, right = (bit + 1) * w / 8;
+                    bool set = (sequence & (1 << bit)) != 0;
+                    args.Graphics.FillRectangle(set ? Brushes.White : Brushes.Black, left, 0, right - left, h / 4);
+                    args.Graphics.FillRectangle(set ? Brushes.Black : Brushes.White, left, h / 4, right - left, h / 4);
+                }
+            }
+        }
+
+        internal static IntPtr OpenMotionWindow()
+        {
+            var ready = new ManualResetEvent(false);
+            IntPtr ownHandle = IntPtr.Zero;
+            var ui = new Thread(delegate()
+            {
+                using (var target = new MotionPattern())
+                {
+                    target.Shown += delegate { target.Refresh(); ownHandle = target.Handle; ready.Set(); };
+                    Application.Run(target);
+                }
+            });
+            ui.IsBackground = true; ui.SetApartmentState(ApartmentState.STA); ui.Start();
+            if (!ready.WaitOne(3000) || ownHandle == IntPtr.Zero) throw new CaptureFailure(5);
+            ready.Dispose();
+            return ownHandle;
+        }
+
+        // Applies the production identity/topology checks, but the captured item is exclusively our HWND.
+        internal static Action ValidateTestMonitor(IntPtr window)
+        {
+            var bounds = Screen.FromHandle(window).Bounds;
+            return MonitorBinding.Resolve(bounds.X, bounds.Y, bounds.Width, bounds.Height).Validate;
+        }
+
+        internal static int CheckInFlightRevocation()
+        {
+#if CAPTURE_R4_BENCH
+            // Historical comparison builds only exercise the motion window. r4 had no WaitForCopy.
+            return 2;
+#else
+            var pending = new System.Threading.Tasks.TaskCompletionSource<bool>();
+            int checks = 0;
+            try
+            {
+                FrameSource.WaitForCopy(pending.Task, System.Diagnostics.Stopwatch.StartNew(), delegate {
+                    if (++checks == 2) throw new CaptureFailure(4);
+                });
+            }
+            catch (CaptureFailure failure) { return failure.Code == 4 && checks == 2 ? 0 : 5; }
+            return 5;
+#endif
+        }
+
         internal static IntPtr OpenWireWindow()
         {
             var ready = new ManualResetEvent(false);
@@ -37,7 +132,7 @@ namespace Luxy.WindowsCapture
             var ui = new Thread(delegate()
             {
                 using (var target = new Pattern())
-                using (var decoy = new Form {
+                using (var decoy = new TestWindow {
                     FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false, StartPosition = FormStartPosition.Manual,
                     Location = new Point(75, 72), ClientSize = new Size(42, 36), BackColor = Color.Lime
                 })

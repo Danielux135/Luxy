@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { NativeCaptureFrame, ToCapture } from '../../shared/capture-ipc.js';
 import { CAPTURE_CHANNEL } from '../../shared/channels.js';
+import { setTimeout as wait } from 'node:timers/promises';
+
+vi.mock('node:timers/promises', async (loadActual) => {
+  const actual = await loadActual<{ setTimeout: typeof wait }>();
+  return { ...actual, setTimeout: vi.fn(actual.setTimeout) };
+});
 
 const api = vi.hoisted(() => ({
   displayMedia: vi.fn(), permissions: vi.fn(), check: vi.fn(), sources: vi.fn(), destroy: vi.fn(),
@@ -108,6 +114,29 @@ describe('permiso de la ventana de captura', () => {
       expect(close).toHaveBeenCalledOnce();
     },
   );
+
+  it('espera hasta el siguiente cuadro de 30 fps ante solicitudes inmediatas del renderer', async () => {
+    const { request, event, read } = await setup();
+    let now = 100;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const delays: number[] = [];
+    const timer = vi.mocked(wait);
+    timer.mockImplementation(async (milliseconds = 1) => {
+      delays.push(milliseconds);
+      now += milliseconds;
+    });
+    try {
+      expect(await request(event)).toBe(frame);
+      now += 20;
+      expect(await request(event)).toBe(frame);
+      expect(await request(event)).toBe(frame);
+      expect(delays).toEqual([14, 34]);
+      expect(read).toHaveBeenCalledTimes(3);
+    } finally {
+      timer.mockReset();
+      clock.mockRestore();
+    }
+  });
 
   it('nunca usa la fuente de la geometría anterior para una petición nueva', async () => {
     const { request, event, read, close } = await setup();

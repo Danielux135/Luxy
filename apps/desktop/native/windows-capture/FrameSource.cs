@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading;
+using System.Threading.Tasks;
 using Windows.Graphics.Capture;
 using Windows.Graphics.DirectX;
 using Windows.Graphics.DirectX.Direct3D11;
@@ -159,11 +160,12 @@ namespace Luxy.WindowsCapture
             var operation = SoftwareBitmap.CreateCopyFromSurfaceAsync(surface);
             try
             {
-                while (operation.Status == Windows.Foundation.AsyncStatus.Started)
+                if (operation.Status == Windows.Foundation.AsyncStatus.Started)
                 {
-                    if (clock.ElapsedMilliseconds >= 2900) throw new CaptureFailure(5);
-                    validate();
-                    Thread.Sleep(5);
+                    // Wait until the GPU signals completion, while continuing to revalidate a stalled copy.
+                    var copied = new TaskCompletionSource<bool>();
+                    operation.Completed = delegate { copied.TrySetResult(true); };
+                    WaitForCopy(copied.Task, clock, validate);
                 }
                 return operation.GetResults();
             }
@@ -172,6 +174,15 @@ namespace Luxy.WindowsCapture
                 if (operation.Status == Windows.Foundation.AsyncStatus.Started) operation.Cancel();
                 else operation.Close();
             }
+        }
+
+        internal static void WaitForCopy(Task completion, Stopwatch clock, Action validate)
+        {
+            do
+            {
+                if (clock.ElapsedMilliseconds >= 2900) throw new CaptureFailure(5);
+                validate();
+            } while (!completion.Wait(5));
         }
 
         [ComImport, Guid("5B0D3235-4DBA-4D44-865E-8F1D0E4FD04D"),
@@ -201,13 +212,16 @@ namespace Luxy.WindowsCapture
                     plane.Width < sourceWidth || plane.Height < sourceHeight || last > capacity)
                     throw new CaptureFailure(5);
                 var row = new byte[checked(sourceWidth * 4)];
+                var sourceColumns = new int[width];
+                for (int x = 0; x < width; ++x)
+                    sourceColumns[x] = checked(x * sourceWidth) / width * 4;
                 for (int y = 0; y < height; ++y)
                 {
                     int sourceY = (int)((long)y * sourceHeight / height);
                     Marshal.Copy(IntPtr.Add(bytes, checked(plane.StartIndex + sourceY * plane.Stride)), row, 0, row.Length);
                     for (int x = 0; x < width; ++x)
                     {
-                        int src = (int)((long)x * sourceWidth / width) * 4;
+                        int src = sourceColumns[x];
                         int dest = (y * width + x) * 4;
                         result[dest] = row[src + 2]; result[dest + 1] = row[src + 1];
                         result[dest + 2] = row[src]; result[dest + 3] = 255;

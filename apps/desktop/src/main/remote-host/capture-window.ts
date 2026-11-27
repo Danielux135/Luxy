@@ -6,6 +6,7 @@ import { DIRECT_UDP_PORT } from './direct-candidate.js';
 import type { PhysicalRect } from './monitors.js';
 import {
   CAPTURE_CHANNEL,
+  NATIVE_CAPTURE_MAX_FPS,
   parseFromCapture,
   type FromCapture,
   type NativeFrameResult,
@@ -203,14 +204,14 @@ export class CaptureHost {
         return null;
       }
       const delay = this.nextRead - performance.now();
-      if (delay > 0) await wait(delay);
+      if (delay > 0) await wait(Math.ceil(delay));
       if (!ownsFrame() || generation !== this.generation) return null;
       const rect = this.physicalMonitor();
       if (!rect) {
         if (this.source) this.invalidateSource();
         return null;
       }
-      this.nextRead = performance.now() + 1000 / 15;
+      this.nextRead = performance.now() + 1000 / NATIVE_CAPTURE_MAX_FPS;
       if (this.sourceRect && !sameRectangle(this.sourceRect, rect)) {
         this.invalidateSource();
         return null;

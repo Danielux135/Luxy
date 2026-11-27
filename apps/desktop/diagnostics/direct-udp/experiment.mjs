@@ -18,8 +18,10 @@ const { DIRECT_UDP_PORT: port, mappedDirectCandidate } = await import(
 );
 app.setPath('userData', profile);
 app.commandLine.appendSwitch('disable-background-networking');
-if (process.argv.includes('--bilateral-local'))
+if (process.argv.includes('--bilateral-local') || process.argv.includes('--motion-local'))
   app.commandLine.appendSwitch('allow-loopback-in-peer-connection');
+if (process.argv.includes('--motion-local'))
+  app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 app.on('window-all-closed', () => {});
 
@@ -43,7 +45,7 @@ async function waitFor(check, milliseconds) {
   throw Error('plazo');
 }
 
-async function makePeer(name, fixedPort, iceServers = []) {
+async function makePeer(name, fixedPort, iceServers = [], motion) {
   const partition = session.fromPartition('luxy-direct-' + name);
   partition.setPermissionRequestHandler((_contents, _permission, callback) => {
     report.permissionRequests++;
@@ -64,15 +66,20 @@ async function makePeer(name, fixedPort, iceServers = []) {
       contextIsolation: true,
       nodeIntegration: false,
       backgroundThrottling: false,
+      ...(motion?.composite ? { offscreen: true } : {}),
     },
   });
+  if (motion?.composite) {
+    window.webContents.setFrameRate(60);
+    window.webContents.on('paint', () => {});
+  }
   if (fixedPort) window.webContents.setWebRTCUDPPortRange({ min: fixedPort, max: fixedPort });
   await window.loadURL('data:text/html;charset=utf-8,<title>Luxy UDP</title><body></body>');
   await window.webContents.executeJavaScript(
     'window.fixtureIceServers = ' + JSON.stringify(iceServers),
   );
   await window.webContents.executeJavaScript(
-    await readFile(new URL('./peer.js', import.meta.url), 'utf8'),
+    await readFile(motion?.script ?? new URL('./peer.js', import.meta.url), 'utf8'),
   );
   return (method, arg) =>
     window.webContents.executeJavaScript(
@@ -188,7 +195,23 @@ async function run() {
 
 app
   .whenReady()
-  .then(() => {
+  .then(async () => {
+    if (process.argv.includes('--motion-local')) {
+      delete report.port;
+      const { runMotion } = await import('./motion-local.mjs');
+      return runMotion({
+        report,
+        makePeer,
+        authenticated,
+        waitFor,
+        profile,
+        native: process.argv.includes('--wgc'),
+        baseline: process.argv.includes('--r4'),
+        stage: (name) => {
+          phase = name;
+        },
+      });
+    }
     const experiment = process.argv.includes('--bilateral-local') ? runBilateral : runDiscovery;
     if (!process.argv.includes('--bilateral-local') && !process.argv.includes('--stun-local'))
       return run();

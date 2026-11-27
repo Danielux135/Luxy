@@ -1,6 +1,6 @@
-import type { NativeFrameResult } from '../../shared/capture-ipc.js';
+import { NATIVE_CAPTURE_MAX_FPS, type NativeFrameResult } from '../../shared/capture-ipc.js';
 
-const frameInterval = Math.ceil(1000 / 15);
+const frameInterval = 1000 / NATIVE_CAPTURE_MAX_FPS;
 type ReadFrame = () => Promise<NativeFrameResult>;
 
 // Una lectura de la sesión anterior también cuenta hasta que responde el proceso principal.
@@ -11,6 +11,7 @@ export class NativeVideo {
   private readonly context = this.canvas.getContext('2d', { alpha: false });
   private pixels?: ImageData;
   private lastPaint = 0;
+  private nextReadAt = 0;
   private stream?: MediaStream;
   private timer?: ReturnType<typeof setTimeout>;
   private generation = 0;
@@ -33,6 +34,8 @@ export class NativeVideo {
     }
     if (!this.active()) return false;
     const generation = this.generation;
+    // El intervalo empieza con la lectura e incluye el IPC y el dibujo de ese fotograma.
+    this.nextReadAt = performance.now() + frameInterval;
     const pending = this.read();
     reading = pending;
     let frame: NativeFrameResult;
@@ -67,7 +70,7 @@ export class NativeVideo {
     }
     this.pixels.data.set(frame.rgba);
     // Una pantalla inmóvil puede no volver a pintarse: la pista debe existir antes de este primer dibujo.
-    this.stream ??= this.canvas.captureStream(15);
+    this.stream ??= this.canvas.captureStream();
     this.context.putImageData(this.pixels, 0, 0);
     this.lastPaint = performance.now();
     return true;
@@ -87,7 +90,7 @@ export class NativeVideo {
       if (this.active()) void this.draw().then(() => this.schedule(), () => {
         if (this.active()) this.lost();
       });
-    }, frameInterval);
+    }, Math.max(0, Math.ceil(this.nextReadAt - performance.now())));
   }
 
   switchMonitor(): void {

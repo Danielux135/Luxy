@@ -19,6 +19,9 @@ import { QUALITY_PRESETS, statsSchema } from '@luxy/remote-protocol';
 // preload de la ventana oculta, que corre en sandbox y no puede importar zod
 export { CAPTURE_CHANNEL } from './channels.js';
 
+/** Límite común del lector IPC y de la cadencia de vídeo nativo. */
+export const NATIVE_CAPTURE_MAX_FPS = 30;
+
 /** Fotograma local del monitor que eligió el host. Nunca viaja por la señalización. */
 export interface NativeCaptureFrame {
   width: number;
