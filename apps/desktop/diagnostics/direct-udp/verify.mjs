@@ -28,7 +28,9 @@ try {
     logLevel: 'silent',
     publicDir: false,
     build: {
-      ssr: fileURLToPath(new URL('../../src/main/remote-host/direct-candidate.ts', import.meta.url)),
+      ssr: fileURLToPath(
+        new URL('../../src/main/remote-host/direct-candidate.ts', import.meta.url),
+      ),
       outDir: profile,
       emptyOutDir: false,
       rollupOptions: { output: { format: 'es', entryFileNames: 'direct-candidate.mjs' } },
@@ -36,7 +38,14 @@ try {
   });
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
-  const result = spawnSync(electron, [entry, profile], { env, windowsHide: true, timeout: 40_000 });
+  const args = process.argv.slice(2);
+  if (args.length && (args.length !== 1 || args[0] !== '--stun-local'))
+    throw Error('Opción admitida: --stun-local');
+  const result = spawnSync(electron, [entry, profile, ...args], {
+    env,
+    windowsHide: true,
+    timeout: 40_000,
+  });
   const report = JSON.parse(await readFile(join(profile, 'result.json'), 'utf8'));
   console.log(JSON.stringify(report, null, 2));
   assert.equal(

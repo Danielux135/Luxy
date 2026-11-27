@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import process from 'node:process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL, URL } from 'node:url';
+import { runDiscovery } from './stun-local.mjs';
 
 const profile = process.argv[2];
 const { DIRECT_UDP_PORT: port, mappedDirectCandidate } = await import(
@@ -39,7 +40,7 @@ async function waitFor(check, milliseconds) {
   throw Error('plazo');
 }
 
-async function makePeer(name, fixed) {
+async function makePeer(name, fixedPort, iceServers = []) {
   const partition = session.fromPartition('luxy-direct-' + name);
   partition.setPermissionRequestHandler((_contents, _permission, callback) => {
     report.permissionRequests++;
@@ -62,8 +63,11 @@ async function makePeer(name, fixed) {
       backgroundThrottling: false,
     },
   });
-  if (fixed) window.webContents.setWebRTCUDPPortRange({ min: port, max: port });
+  if (fixedPort) window.webContents.setWebRTCUDPPortRange({ min: fixedPort, max: fixedPort });
   await window.loadURL('data:text/html;charset=utf-8,<title>Luxy UDP</title><body></body>');
+  await window.webContents.executeJavaScript(
+    'window.fixtureIceServers = ' + JSON.stringify(iceServers),
+  );
   await window.webContents.executeJavaScript(
     await readFile(new URL('./peer.js', import.meta.url), 'utf8'),
   );
@@ -121,8 +125,8 @@ function localRoute(udp) {
 }
 
 async function run() {
-  const host = await makePeer('host', true);
-  const viewer = await makePeer('visor', false);
+  const host = await makePeer('host', port);
+  const viewer = await makePeer('visor');
   phase = 'signatures';
   const sid = randomUUID();
   const offer = authenticated(await host('offer'), generateIdentity(), 'offer', sid);
@@ -172,7 +176,8 @@ async function run() {
   report.frame = { width: after.width, height: after.height, pixels: after.pixels };
   report.message = after.message;
   phase = 'cut';
-  report.remoteCutObserved = (await host('cut')) && (await waitFor(() => viewer('channelClosed'), 8000));
+  report.remoteCutObserved =
+    (await host('cut')) && (await waitFor(() => viewer('channelClosed'), 8000));
   report.cut = report.remoteCutObserved && (await viewer('cut'));
   report.ok =
     report.matchedEndpoint && report.cut && !report.webRequests && !report.permissionRequests;
@@ -180,7 +185,19 @@ async function run() {
 
 app
   .whenReady()
-  .then(run)
+  .then(() => {
+    if (!process.argv.includes('--stun-local')) return run();
+    delete report.port;
+    return runDiscovery({
+      report,
+      makePeer,
+      authenticated,
+      waitFor,
+      stage: (name) => {
+        phase = name;
+      },
+    });
+  })
   .catch(() => {
     report.failedAt = phase;
   })

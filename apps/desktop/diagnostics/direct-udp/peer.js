@@ -2,7 +2,7 @@
 'use strict';
 
 const peer = new RTCPeerConnection({
-  iceServers: [],
+  iceServers: window.fixtureIceServers ?? [],
   iceTransportPolicy: 'all',
   bundlePolicy: 'max-bundle',
 });
@@ -78,8 +78,8 @@ window.fixture = {
   add(candidate) {
     return peer.addIceCandidate(candidate);
   },
-  candidates() {
-    if (peer.iceGatheringState !== 'complete') return null;
+  candidates(allowPartial = false) {
+    if (!allowPartial && peer.iceGatheringState !== 'complete') return null;
     return gathered.map((init) => {
       const { protocol, address, port, type, sdpMid, sdpMLineIndex } = new RTCIceCandidate(init);
       return { protocol, address, port, type, sdpMid, sdpMLineIndex, candidate: init.candidate };
@@ -88,7 +88,7 @@ window.fixture = {
   async snapshot() {
     const stats = await peer.getStats();
     let selected;
-    const transport = [...stats.values()].find(entry => entry.type === 'transport');
+    const transport = [...stats.values()].find((entry) => entry.type === 'transport');
     const row = stats.get(transport?.selectedCandidatePairId);
     if (row?.type === 'candidate-pair' && row.state === 'succeeded') {
       const local = stats.get(row.localCandidateId);

@@ -27,7 +27,7 @@
 
 ## LA-091 — autorizar y comprobar la entrada UDP directa al PC de casa
 
-**Pendiente de Daniel.** D-119 y LA-081 prevén dos equipos en redes distintas. Esta acción prepara la ruta IPv4 al propio anfitrión Windows. Daniel puede hacer ahora la lectura previa. Para cambiar algo en el router o en el cortafuegos se requiere su aprobación expresa de LA-091 y de los ajustes concretos de los pasos 1 a 3. La prueba física de conexión sigue pendiente. La reserva DHCP corresponde a la dirección local del PC. La dirección pública puede cambiar.
+**Autorización de Daniel (27/11).** Para comparar con el intento entre redes distintas que terminó sin imagen, Daniel autoriza el paso 2 durante un único intento atendido **Solo ver**. El destino es la IPv4 LAN actual del PC de casa y el puerto es UDP 49352 en ambos lados. La creación de la regla, el resultado y su retirada siguen pendientes de confirmación. La reserva DHCP y cualquier cambio de cortafuegos requieren autorización aparte. D-119 mantiene el objetivo de que Luxy encuentre automáticamente una ruta directa.
 
 **Lectura previa en el PC de casa.** En la Vodafone Station consulta las reservas DHCP y las redirecciones existentes. Anota en privado si ya existe cada ajuste y su valor original. Repite la comparación de la WAN con la IPv4 pública de salida de LA-080. Si difieren o el puerto UDP externo 49352 ya tiene otro destino, detén esta acción e indica el motivo. La coincidencia de direcciones por sí sola sólo confirma la salida observada.
 
@@ -49,7 +49,7 @@ if ($perfil -notin @('Private','Public')) { throw 'Revisar el perfil efectivo de
 Get-NetFirewallRule -Name $nombre -PolicyStore ActiveStore -ErrorAction SilentlyContinue
 ```
 
-Comprueba que la tarjeta Intel de casa figura activa y que su dirección MAC e IPv4 identifican el mismo PC en el router. En la copia r4 del PC de casa, abre el icono de bandeja con clic derecho y marca **Luxy Remote → Usar puerto UDP fijo de este PC (49352)**. Esta preferencia se aplica a partir del siguiente intento aceptado. Mantén abiertas tus herramientas de asistencia. Durante un intento atendido **Solo ver**, después de que el host envíe la oferta, ejecuta en esa misma consola:
+Comprueba que la tarjeta Intel de casa figura activa y que su dirección MAC e IPv4 identifican el mismo PC en el router. En la copia r4 del PC de casa, abre el icono de bandeja con clic derecho y marca **Luxy Remote → Usar puerto UDP fijo de este PC (49352)**. Esta preferencia se aplica a partir del siguiente intento aceptado. Mantén abiertas tus herramientas de asistencia. Durante el único intento atendido **Solo ver**, una vez puesta la redirección y enviada la oferta por el host, puedes verificar el socket con esa misma consola:
 
 ```powershell
 $oyentes = @(Get-NetUDPEndpoint -LocalPort 49352 -ErrorAction SilentlyContinue)
@@ -57,14 +57,14 @@ $oyentes | Select-Object LocalAddress,LocalPort,OwningProcess
 $oyentes | ForEach-Object { Get-Process -Id $_.OwningProcess -ErrorAction Stop } | Select-Object Id,Path
 ```
 
-Continúa si aparece un socket IPv4 en `$lan` o `0.0.0.0` con el ejecutable exacto de prueba, y todos los propietarios de ese puerto están identificados como esa copia. El socket puede desaparecer al terminar el intento. Si sólo hay otra aplicación, falta el socket o la regla nombrada ya existía, detente antes de modificar nada y comunica lo observado. Revisa en **Firewall de Windows Defender con seguridad avanzada → Reglas de entrada** si hay permisos más amplios para esa copia o bloqueos que afecten al puerto. Si los hay, consúltalo antes de crear una excepción adicional.
+El resultado esperado durante el intento es un socket IPv4 en `$lan` o `0.0.0.0` con el ejecutable exacto de prueba y todos los propietarios identificados como esa copia. El socket puede desaparecer al terminar. Si en la lectura previa el puerto está ocupado por otra aplicación o ya existe la regla de cortafuegos nombrada, detente antes de cambiar el router. Si durante el intento falta el socket o aparece otro propietario, termina la prueba, retira la redirección que creaste y comunica lo observado. Revisa en **Firewall de Windows Defender con seguridad avanzada → Reglas de entrada** si hay permisos más amplios para esa copia o bloqueos que afecten al puerto. Si los hay, consúltalo antes de crear una excepción adicional.
 
-**Ensayo de una sola sesión.** Si Daniel autoriza sólo una redirección temporal, verifica que el PC de casa aún tiene la misma IPv4 local, valida que el destino y el puerto corresponden a la copia de Luxy con la opción fija activa, y usa únicamente el paso 2. Retira esa entrada al terminar el intento, incluso si se interrumpe. Una reserva DHCP sólo haría falta si después se decidiera mantener estable la asociación local. El paso 3 queda para una autorización adicional si procede.
+**Ensayo de una sola sesión.** Verifica en Ethernet la IPv4 actual del PC y compárala con la de ese mismo equipo en el router. Comprueba en la bandeja que está activa la opción de puerto fijo y usa únicamente el paso 2. Al acabar el intento o si se interrumpe, elimina la entrada que creaste, vuelve a la lista y confirma su retirada.
 
-**Sólo tras la aprobación de Daniel para LA-091**, aplica únicamente los ajustes autorizados, desde el PC de casa:
+**Alcance de los ajustes.** Para este ensayo ejecuta sólo el paso 2. Los pasos 1 y 3 quedan documentados para una eventual autorización independiente.
 
 1. En **Modo experto → Configuración → LAN → DHCP estático - Red Local** reserva para la MAC de Ethernet la misma IPv4 que indica `$lan`. Si ya existe la misma reserva, consérvala. Si la dirección está asignada a otro dispositivo, detente. Guarda la nueva reserva y anota si la creaste.
-2. En **Internet**, localiza la redirección de puertos IPv4 (el nombre exacto depende del firmware). Crea una sola entrada llamada `LuxyRemote-LA091`, protocolo **UDP**, puerto externo inicial y final **49352**, destino la IPv4 local reservada del PC de casa, puerto interno inicial y final **49352**. Conserva una regla idéntica preexistente y anota su estado. Si el panel sólo ofrece DMZ, UPnP, administración desde Internet o una redirección con otro destino, detente. Mantén el cortafuegos del router activo.
+2. En **Internet**, localiza la redirección de puertos IPv4 (el nombre exacto depende del firmware). Crea una sola entrada llamada `LuxyRemote-LA091`, protocolo **UDP**, puerto externo inicial y final **49352**, destino la IPv4 LAN actual verificada del PC de casa, puerto interno inicial y final **49352**. Conserva una regla idéntica preexistente y anota su estado. Si el panel sólo ofrece DMZ, UPnP, administración desde Internet o una redirección con otro destino, detente. Mantén el cortafuegos del router activo.
 3. En la misma consola elevada crea la regla de entrada para el ejecutable, dirección local, interfaz Ethernet y perfil que acabas de comprobar. Consérvala sólo durante el periodo autorizado. Si cambias de carpeta de prueba, revisa la ruta antes de otra autorización.
 
    ```powershell
@@ -90,7 +90,7 @@ Continúa si aparece un socket IPv4 en `$lan` o `0.0.0.0` con el ejecutable exac
 
 **Segundo intento con puerto fijo, 27/11 a las 12:43:28.** El PC de casa confirmó `direct_ipv4_port_ready` y `direct_ipv4_candidate_sent`, verificó la respuesta y recibió señalización ICE del portátil. El visor llegó a comprobar rutas y cerró tras 15 s de comprobación sin presentar imagen. En casa quedó `viewer_ended`. R4 no identifica qué candidato concreto comprobó el visor ni dónde se interrumpió el intercambio.
 
-**Resultado de la consulta de LA-091.** Daniel encontró vacía la lista de redirecciones del router de casa. Queda decidir si probar temporalmente la entrada UDP o continuar con la investigación de rutas automáticas. La prueba temporal sólo afecta a la redirección descrita en el paso 2 de LA-091 y exige verificar primero la IPv4 LAN actual del PC. DHCP y firewall precisan su propia autorización. Hasta que Daniel decida, se mantienen los ajustes actuales.
+**Resultado de la consulta de LA-091.** Daniel encontró vacía la lista de redirecciones y autorizó el paso 2 para comparar un intento **Solo ver** entre redes distintas con el anterior. Quedan por confirmar la creación de la regla, el resultado y su retirada. La investigación de rutas directas automáticas continúa con independencia de esta prueba.
 
 **Preparación de los equipos y criterios de aceptación de LA-081.** Mantener el portátil en su red actual y el PC de casa en la suya. La prueba debe cruzar Internet. Conserva el perfil del visor que ya reconoce al equipo de casa. El portátil ya tiene abierta la revisión r4 con el botón **Inicio → Controlar otro PC** y el perfil habitual. Esta revisión permite comprobar qué par UDP seleccionó el visor. D-119 exige una ruta directa. Si el intercambio ICE termina sin ruta, guardar los hitos y comprobar la preparación de LA-091 antes de repetir. El paquete actual es r4. Comprueba su SHA-256 en TEST-RESULTS.md.
 

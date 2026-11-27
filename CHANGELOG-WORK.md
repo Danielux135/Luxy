@@ -1,9 +1,14 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-27 — Codex — F8-REMOTE-001.5.2, prueba del puerto UDP descubierto
+
+- El banco de pruebas de `apps/desktop/diagnostics/direct-udp/` admite `--stun-local`. Ejecuta dos conexiones WebRTC de Chromium, simula un router que traduce el puerto y responde a peticiones STUN desde un observador independiente en el propio portátil. Comprueba que sólo el candidato correcto permite al visor recibir datos y dibujar la imagen.
+- Se actualizaron el plan, el estado, el bloque activo y la guía de continuidad con el resultado y los límites de r4. LA-091 conserva el ensayo físico de un intento atendido con retirada de la regla. Las seis conexiones nuevas observadas en AnyDesk orientaron la prueba de dos puertos de una misma dirección. El ensayo utiliza los estándares ICE y STUN.
+
 ### 2026-11-27 — Codex — F8-REMOTE-001.5.1, resultado físico en LA-089/091
 
 - Segundo par de diagnósticos entregado por Daniel. El host confirmó la preparación del puerto fijo y el envío de su candidata. El visor empezó a comprobar rutas y comunicó la interrupción 15 s después, sin presentar ningún fotograma. Se revisó el significado de `rtcFailed` en `remote-web/session.ts` y se registró el resultado en los documentos de continuidad.
-- Daniel revisó el router y confirmó que la lista de redirecciones está vacía. Queda su decisión sobre una prueba temporal de LA-091 que sólo publicaría UDP 49352 al mismo puerto del PC. El destino y el acceso se comprobarán por separado.
+- Daniel revisó el router y confirmó que la lista de redirecciones está vacía. Autorizó una sola redirección temporal de UDP 49352 al mismo puerto del PC de casa para comparar un intento atendido **Solo ver** con el anterior. Quedan por confirmar la creación de la regla, el resultado y su retirada. El objetivo de producto sigue siendo el descubrimiento automático de una ruta directa.
 
 ### 2026-11-27 — Codex — F8-REMOTE-001.4.2.3, seguimiento de LA-089
 
