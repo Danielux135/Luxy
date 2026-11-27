@@ -1,5 +1,9 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-27 — F8-REMOTE-001.8.3 — canal de archivos
+
+`vitest run` de nueve suites focales: 239 pruebas superadas. En `remote-file-webrtc.test.ts`, dos procesos de presentación de Electron, el puente IPC y dos pares WebRTC locales usaron carpetas temporales. Con `LUXY_FILE_BOUNDARY=1`, el visor recibió 268.435.456 bytes, y el anfitrión 498.017 bytes. Ambos archivos dieron el mismo SHA-256 que sus respectivos originales. En el volumen NTFS se comprobaron el nombre, la marca de zona, la publicación sin sobreescritura y la limpieza tras corte. Mutaciones detectadas al retirar consentimiento, verificación de SHA y tamaño, posición, nombre, permiso por sentido, limitación de la entrada y limpieza. LA-094 conserva la prueba física.
+
 ### 2026-11-27 — F8-REMOTE-001.8.1 y .8.2 — visor y entrada de prueba
 
 Con Electron 43.2.0, un perfil aislado y los componentes de Vite, la ventana mostró el formulario, conservó la clave no exportable al reabrir y bloqueó nuevas ventanas y la navegación externa. Con un campo sintético se comprobaron clic, arrastre, rueda, escritura, Ctrl+V como pulsación y liberación por F6. Vitest pasó 265 pruebas de 16 archivos. Cuatro mutaciones aisladas de las guardas de ventana, cambio de gateway, solo vista y liberación por F6 ocasionaron cinco fallos en el lote de 51 pruebas. Pendiente la ejecución en los equipos de Daniel.

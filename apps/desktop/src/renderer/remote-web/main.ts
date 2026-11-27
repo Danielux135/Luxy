@@ -7,6 +7,8 @@ import { bindInput } from './input.js';
 import { bindReceiptCheck } from './receipt.js';
 import { bindTextComposer } from './text-composer.js';
 import { measureVideoRate } from './video-rate.js';
+import { ViewerFiles } from './viewer-files.js';
+import type { ViewerFileBridge } from '../../shared/remote-file-wire.js';
 import { ViewerSession, type Monitors } from './session.js';
 import { forgetPairing, loadPairing, savePairing, viewerIdentity, type Pairing } from './store.js';
 
@@ -39,6 +41,26 @@ async function run() {
   );
   let pending: Pending | null = null;
   let session: ViewerSession | null = null;
+  const bridge = (window as Window & { luxyFiles?: ViewerFileBridge }).luxyFiles;
+  const askFiles = element<HTMLInputElement>('ask-files');
+  const sendFile = element<HTMLButtonElement>('send-file');
+  const requestFile = element<HTMLButtonElement>('request-file');
+  const cancelFile = element<HTMLButtonElement>('cancel-file');
+  const progress = element<HTMLProgressElement>('file-progress');
+  element('ask-file-tools').hidden = !bridge;
+  const files = bridge ? new ViewerFiles(bridge, (state, send, receive) => {
+    element('file-tools').hidden = !(send || receive);
+    sendFile.disabled = state.busy || !send;
+    requestFile.disabled = state.busy || !receive;
+    cancelFile.hidden = !state.busy;
+    progress.hidden = !state.busy || !state.size;
+    progress.max = state.size || 1;
+    progress.value = state.bytes;
+    element('file-status').textContent = state.message;
+  }) : undefined;
+  sendFile.onclick = () => files?.action('send');
+  requestFile.onclick = () => files?.action('request');
+  cancelFile.onclick = () => files?.action('cancel');
   let activeMonitor = '';
   let busy = false;
   let frames = 0;
@@ -72,6 +94,7 @@ async function run() {
     connect.hidden = active;
     disconnect.hidden = !active;
     control.disabled = active;
+    askFiles.disabled = active;
     forget.disabled = active;
   }
 
@@ -196,7 +219,7 @@ async function run() {
         controls(false);
         status.textContent = message;
       },
-    });
+    }, askFiles.checked ? files : undefined);
     session = current;
     expectReceiptFor(current.sid);
     controls(true);

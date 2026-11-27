@@ -359,11 +359,7 @@ originar `session.request` en Desktop.
 | .3 Señalización privada | Solicitud real, oferta, respuesta e ICE entre pares autorizados, aislamiento de terceros y cierre al revocar. |
 | .4 Control atendido | Cliente web en otro Windows conectado a Internet desde otra red. Verificar aviso local, vídeo, ratón, teclado, cambio de monitor, corte y rechazo de entrada en modo de sólo vista. |
 
-La transferencia de archivos en ambos sentidos sigue prevista para un tramo
-posterior. Existen los permisos `file_send` y `file_receive`. Todavía no hay
-transporte de archivos ni un tamaño máximo implementado o probado. La sección
-12 de `threat-model.md` exige un tope por archivo y verificación de su hash.
-El valor del tope queda por decidir y probar.
+El cliente Windows y el anfitrión pueden intercambiar un archivo a la vez, hasta 256 MiB inclusive, en un canal WebRTC fiable de la sesión autorizada (`file_send` / `file_receive`). Cada selección y aceptación es local. El receptor publica el archivo en `Descargas\Luxy` tras comprobar tamaño y SHA-256. El banco con dos extremos y NTFS probó ambas direcciones, el límite exacto, el rechazo, la cancelación y la conservación de un archivo existente. La sesión entre los equipos de Daniel se prueba en LA-094. Android/iOS quedan pendientes.
 
 En Windows, la versión de .4.1.2 abre el visor desde **Inicio → Escritorio remoto → Controlar otro PC**. Luxy usa el gateway configurado y el navegador predeterminado. La opción para el origen anterior preserva el emparejamiento de ese perfil.
 

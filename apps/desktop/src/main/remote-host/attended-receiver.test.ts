@@ -37,6 +37,7 @@ const peers = ['primero', 'segundo'].map((name, n) => ({
 }));
 vi.mock('electron', () => ({
   Menu: { buildFromTemplate: mock.menu },
+  app: { getPath: () => tmpdir() },
   dialog: { showMessageBox: mock.ask },
   clipboard: { writeText: mock.clipboard },
   safeStorage: {},
@@ -145,6 +146,29 @@ function setup(
 }
 
 describe('acceso local al diagnóstico', () => {
+  it('el menú concede archivos solo en la dirección elegida y lo registra en el historial', async () => {
+    const { menu, audit } = setup(async () => {});
+    mock.ask.mockResolvedValueOnce({ response: 1, checkboxChecked: true })
+      .mockResolvedValueOnce({ response: 3 }) // techo local: ambos sentidos
+      .mockResolvedValueOnce({ response: 1, checkboxChecked: true })
+      .mockResolvedValueOnce({ response: 1 }); // solo recibir en casa
+    mock.listen.mockResolvedValue({ close: vi.fn() });
+    mock.backend.mockResolvedValue({ ok: true, backend: {} });
+    const send = vi.fn(async () => {});
+    mock.open.mockResolvedValue({ closed: false, authorizationRemainingMs: () => Infinity,
+      subscribe: () => () => {}, send, close: async () => {} });
+    clickMenu(menu, 'Recibir solicitudes de', 0);
+    await vi.waitFor(() => expect(mock.listen).toHaveBeenCalledOnce());
+    const peer = peers[0]!.id, sessionId = crypto.randomUUID();
+    expect(mock.access).toHaveBeenCalledWith(peer, { permissions: ['view', 'file_receive', 'file_send'] });
+    mock.listen.mock.calls[0]![0]({ kind: 'session.request', from: peer, ts: Date.now(), sessionId,
+      payload: { type: 'session.request', mode: 'attended', deviceId: peer, requested: ['view','file_send','file_receive'] } });
+    await vi.waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({
+      kind: 'session.accept', payload: { granted: ['view', 'file_receive'] },
+    })));
+    expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ kind: 'allowed', files: ['file_receive'] }));
+  });
+
   it.each([true, false])('el botón consulta el informe sin abrir una sesión (configurada: %s)', async (configured) => {
     const diagnostics = {
       describe: vi.fn(async () => 'Primer fallo · accept_send_failed'),

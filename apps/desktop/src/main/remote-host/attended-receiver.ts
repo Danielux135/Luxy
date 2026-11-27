@@ -24,6 +24,9 @@ import type { SessionCutEvidence } from './session-host.js';
 import { createKoffiInputBackend } from './input-backend-koffi.js';
 import { SessionHost, type SessionHostSlot, type CaptureHostPort } from './session-host.js';
 import type { HostStartupDiagnostics } from './startup-diagnostics.js';
+import { chooseFilePermissions } from './file-permissions.js';
+import { nativeFileEndpoint } from './native-file-endpoint.js';
+import { FILE_PERMISSIONS, type FileProgress } from '../../shared/remote-file-wire.js';
 import { SessionIndicator } from './session-indicator.js';
 import { attendedRequest, sessionChoices } from './attended-access.js';
 import {
@@ -40,6 +43,7 @@ interface Config {
 
 /** El host sólo escucha al par elegido desde la bandeja de la sesión local. */
 export class AttendedReceiver {
+  private fileProgress: FileProgress | null = null;
   private identity: RemoteIdentityStore;
   private context: { origin: string; client: RemoteClient } | null = null;
   private inbox: SignalingChannel | null = null;
@@ -140,6 +144,19 @@ export class AttendedReceiver {
             click: () => this.run(() => this.listen(client, peer)),
           })),
         },
+        ...(this.slot.canOfferFile() ? [{ label: 'Enviar un archivo al visor…', click: () => this.slot.offerFile() }] : []),
+        ...(this.fileProgress ? [{
+          label: this.fileProgress.busy ? 'Archivo en curso…' : 'Última transferencia…',
+          click: () => this.run(async () => {
+            const info = this.fileProgress;
+            const transfer = this.slot.fileInProgress();
+            if (!info) return;
+            const pick = await dialog.showMessageBox({ title: 'Archivos de Luxy Remote', message: info.message,
+              detail: info.bytes.toLocaleString('es-ES') + ' / ' + info.size.toLocaleString('es-ES') + ' bytes',
+              buttons: info.busy ? ['Cerrar', 'Cancelar transferencia'] : ['Cerrar'], defaultId: 0, cancelId: 0 });
+            if (pick.response === 1 && transfer) this.slot.cancelFile(transfer);
+          }),
+        }] : []),
         { label: 'Cortar y dejar de recibir', click: () => this.run(() => this.stop()) },
         {
           label: 'Revocar un aparato o reintentar',
@@ -444,10 +461,11 @@ export class AttendedReceiver {
       message: 'Permiso máximo para ' + peer.name,
       detail: 'Se te pedirá confirmación también al comenzar cada sesión.',
       buttons: ['Cancelar', 'Solo ver', 'Ver y controlar'],
+      checkboxLabel: 'Configurar también permisos de archivos', checkboxChecked: false,
       defaultId: 0,
       cancelId: 0,
     });
-    const ceiling = choices[cap.response]?.granted ?? [];
+    const ceiling = await chooseFilePermissions(choices[cap.response]?.granted ?? [], FILE_PERMISSIONS, cap.checkboxChecked === true);
     const eligible = () => generation === this.generation && this.currentPeer(client, self, peer) &&
       !this.denied.has(this.denyKey(peer.id)) && this.identity.findDevice(peer.id)?.revokedAt === null;
     if (!ceiling.length || !eligible()) return;
@@ -518,6 +536,7 @@ export class AttendedReceiver {
         pinnedPublicKey: fromBase64Url(peer.publicKey),
         signaling,
         diagnostic: this.diagnostics?.newAttempt(),
+        createFiles: (allowed, send) => nativeFileEndpoint(allowed, send, progress => { this.fileProgress = progress; }),
         captureHost: this.capture,
         getDirectAddress: this.getDirectAddress,
         useFixedPort: this.useFixedPort?.() ?? false,
@@ -537,11 +556,13 @@ export class AttendedReceiver {
             title: 'Solicitud de Luxy Remote',
             message: peer.name + ' solicita acceso a este PC.',
             detail: 'El permiso se aplica sólo a esta sesión.',
+            ...(available.some(p => p === 'file_send' || p === 'file_receive') ? { checkboxLabel: 'Permitir archivos en esta sesión', checkboxChecked: false } : {}),
             buttons: choices.map((c) => c.label),
             defaultId: 0,
             cancelId: 0,
           });
-          const granted = active() && this.currentPeer(client, self, peer) ? (choices[pick.response]?.granted ?? []) : [];
+          const selected = await chooseFilePermissions(choices[pick.response]?.granted ?? [], available, pick.checkboxChecked === true);
+          const granted = active() && this.currentPeer(client, self, peer) ? selected : [];
           return { accepted: granted.length > 0, granted };
         },
       });

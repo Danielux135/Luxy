@@ -1,13 +1,14 @@
 import { z } from 'zod';
+import { ATTENDED_PERMISSIONS } from '../../shared/remote-file-wire.js';
 import type { Capability, SignalingMessage } from '@luxy/remote-protocol';
 
 const requestSchema = z.object({
   type: z.literal('session.request'),
   deviceId: z.string().uuid(),
   requested: z
-    .array(z.enum(['view', 'control']))
+    .array(z.enum(ATTENDED_PERMISSIONS))
     .min(1)
-    .max(2),
+    .max(4),
   mode: z.literal('attended'),
 });
 

@@ -80,6 +80,7 @@
           <label class="check"
             ><input id="control" type="checkbox" /> Solicitar ratón y teclado</label
           >
+          <label class="check" id="ask-file-tools" hidden><input id="ask-files" type="checkbox" /> Solicitar archivos</label>
           <button id="connect">Solicitar sesión atendida</button>
           <button id="disconnect" class="secondary" hidden>Desconectar</button>
           <button id="forget" class="link">Olvidar este host en el visor</button>
@@ -92,6 +93,14 @@
             </button>
             <p id="receipt-result" role="status"></p>
           </details>
+        </section>
+        <section id="file-tools" hidden>
+          <h2>Archivos</h2>
+          <button type="button" id="send-file" class="secondary">Enviar un archivo</button>
+          <button type="button" id="request-file" class="secondary">Pedir un archivo al PC</button>
+          <button type="button" id="cancel-file" class="link" hidden>Cancelar transferencia</button>
+          <progress id="file-progress" hidden aria-label="Progreso del archivo"></progress>
+          <p id="file-status" role="status"></p>
         </section>
         <section id="monitor-tools" hidden>
           <label for="monitor">Pantalla del host</label>

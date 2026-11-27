@@ -7,6 +7,7 @@ const fx = vi.hoisted(() => ({
   profile: { setPermissionCheckHandler: vi.fn(), setPermissionRequestHandler: vi.fn(),
     setDisplayMediaRequestHandler: vi.fn(), on: vi.fn() },
   fromPartition: vi.fn(),
+  bind: vi.fn(),
   load: vi.fn(),
 }));
 
@@ -34,6 +35,7 @@ vi.mock('electron', () => ({
   session: { fromPartition: fx.fromPartition },
   get BrowserWindow() { return FakeWindow; },
 }));
+vi.mock('./remote-host/viewer-file-window.js', () => ({ bindViewerFileWindow: fx.bind }));
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -44,7 +46,7 @@ beforeEach(() => {
 
 const address = 'http://localhost:47831';
 
-it('usa una ventana propia, un único perfil persistente', async () => {
+it('usa una ventana propia, un único perfil persistente y el puente limitado de archivos', async () => {
   const viewer = new RemoteViewerWindow();
   await viewer.open(address);
   const [win] = fx.windows;
@@ -53,6 +55,8 @@ it('usa una ventana propia, un único perfil persistente', async () => {
     session: fx.profile, sandbox: true, contextIsolation: true, nodeIntegration: false,
     webSecurity: true, devTools: false, webviewTag: false,
   });
+  expect(String(win!.options.webPreferences.preload)).toMatch(/[/\\]viewer\.cjs$/);
+  expect(fx.bind).toHaveBeenCalledWith(win);
   expect(fx.load).toHaveBeenCalledWith(address + '/');
   await viewer.open(address);
   expect(fx.windows).toHaveLength(1);

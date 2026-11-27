@@ -13,6 +13,7 @@ import { generateIdentity, signSdp, verifySdp, verifyLocalCutReceipt } from '@lu
 import type { ToCapture } from '../../shared/capture-ipc.js';
 import type { CapturableDisplay } from './display-sources.js';
 import { DIRECT_UDP_PORT } from './direct-candidate.js';
+import { withLocalFileConsent } from './file-consent.js';
 import { InputDispatcher } from './input-dispatcher.js';
 import {
   SessionHost,
@@ -241,6 +242,29 @@ async function settle(): Promise<void> {
   await Promise.resolve();
   await Promise.resolve();
 }
+
+describe('consentimiento local de archivos', () => {
+  it('el ratón y Enter remotos no pueden confirmar el diálogo local de archivos', async () => {
+    const h = await harness();
+    await activate(h);
+    const counter = { seq: 0 };
+    const key = { type: 'key.press', key: 'enter', modifiers: [] } as const;
+    const sendKey = () => h.host.handleCaptureMessage({ type: 'control', channel: 'control',
+      raw: controlRaw({ ...key, modifiers: [] }, counter, h.now.value) });
+    let allow!: () => void;
+    try {
+      const prompt = withLocalFileConsent(false, () => new Promise<boolean>(r => { allow = () => r(true); }));
+      await sendKey();
+      await h.host.handleCaptureMessage({ type: 'control', channel: 'control',
+        raw: controlRaw({ type: 'mouse.button', button: 'left', action: 'down', x: .25, y: .5 }, counter, h.now.value) });
+      expect(h.order).toContain('release');
+      expect(h.dispatcher.dispatched).toEqual([]);
+      allow(); await prompt;
+      await sendKey();
+      expect(h.dispatcher.dispatched).toHaveLength(1);
+    } finally { allow?.(); await h.host.end('user_ended_local'); }
+  });
+});
 
 describe('corte por par y sesión exactos', () => {
   it('rechaza otro par, otra sesión y otra orden sobre el cierre ya iniciado', async () => {

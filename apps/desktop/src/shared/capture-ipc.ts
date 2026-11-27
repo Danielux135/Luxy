@@ -13,6 +13,7 @@
 // main quien la pasa por guardControlMessage, que sigue siendo la puerta unica.
 // Un renderer comprometido no tiene mas poder que el dispositivo emparejado.
 import { z } from 'zod';
+import { validFileFrame, type FileFrame } from './remote-file-wire.js';
 import { QUALITY_PRESETS, statsSchema } from '@luxy/remote-protocol';
 
 // los nombres de canal viven en shared/channels.ts porque los necesita el
@@ -110,12 +111,16 @@ const captureDeadlineSchema = z.object({
 }).strict();
 export type CaptureDeadline = z.infer<typeof captureDeadlineSchema>;
 
+const fileFrameSchema = z.object({ type: z.literal('file.frame'), raw: z.custom<FileFrame>(validFileFrame) }).strict();
+
 export const toCaptureSchema = z.discriminatedUnion('type', [
   inputProtectionSchema,
+  fileFrameSchema,
   z.object({ type: z.literal('authorization'), sessionId: z.string().min(1).max(128), deadline: captureDeadlineSchema }).strict(),
   z.object({
     type: z.literal('start'),
     diagnostics: z.literal(true).optional(),
+    files: z.literal(true).optional(),
     deadline: captureDeadlineSchema,
     monitors: monitorListSchema.optional(),
     sessionId: z.string().min(1).max(128),
@@ -176,6 +181,9 @@ export const captureDiagnosticStageSchema = z.enum([
 export type CaptureDiagnosticStage = z.infer<typeof captureDiagnosticStageSchema>;
 
 export const fromCaptureSchema = z.discriminatedUnion('type', [
+  fileFrameSchema,
+  z.object({ type: z.literal('file.open') }).strict(),
+  z.object({ type: z.literal('file.closed') }).strict(),
   z.object({ type: z.literal('diagnostic'), stage: captureDiagnosticStageSchema }).strict(),
   /** la oferta SDP; el main la firmara antes de mandarla, ver sdp-auth */
   z.object({ type: z.literal('offer'), sdp: z.string().min(1).max(64 * 1024) }),

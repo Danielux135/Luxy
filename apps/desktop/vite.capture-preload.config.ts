@@ -19,23 +19,24 @@ import { resolve } from 'node:path';
  * que el preload de la interfaz, que se genera antes; vaciarla lo borraria y la
  * ventana principal se quedaria sin window.luxy, es decir en blanco.
  */
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   build: {
-    outDir: 'out/preload',
+    // El modo dev reconstruye out/preload al arrancar. Conserva el puente del visor en su propia carpeta.
+    outDir: mode === 'viewer' ? 'out/viewer-preload' : 'out/preload',
     emptyOutDir: false,
     ssr: true,
     minify: false,
     rollupOptions: {
-      input: resolve(import.meta.dirname, 'src/preload/capture.ts'),
+      input: resolve(import.meta.dirname, mode === 'viewer' ? 'src/preload/viewer.ts' : 'src/preload/capture.ts'),
       output: {
         // CommonJS por lo mismo que el otro preload: con sandbox:true se ejecuta
         // como javascript plano, sin contexto de modulos ES
         format: 'cjs',
-        entryFileNames: 'capture.cjs',
+        entryFileNames: mode === 'viewer' ? 'viewer.cjs' : 'capture.cjs',
         inlineDynamicImports: true,
       },
       external: ['electron'],
     },
   },
   ssr: { noExternal: true },
-});
+}));

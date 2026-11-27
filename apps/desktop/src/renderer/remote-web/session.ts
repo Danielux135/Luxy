@@ -16,6 +16,8 @@ import {
   type SignalingMessage,
 } from '@luxy/remote-protocol';
 import { z } from 'zod';
+import { ATTENDED_PERMISSIONS, FILE_LABEL, FILE_PERMISSIONS } from '../../shared/remote-file-wire.js';
+import type { ViewerFiles } from './viewer-files.js';
 import {
   channelForMessage,
   DATA_CHANNEL_LABEL,
@@ -41,9 +43,9 @@ const candidateSchema = z.object({
 });
 const grantSchema = z.object({
   granted: z
-    .array(z.enum(['view', 'control']))
+    .array(z.enum(ATTENDED_PERMISSIONS))
     .min(1)
-    .max(2),
+    .max(4),
 });
 const monitorSchema = z
   .object({
@@ -115,7 +117,7 @@ export class ViewerSession {
   private directHints?: DirectCandidateHints;
   private directAddressReady?: Promise<void>;
   private fingerprints: string[] = [];
-  private granted: ('view' | 'control')[] = [];
+  private granted: ('view' | 'control' | 'file_send' | 'file_receive')[] = [];
   private answerSent = false;
   private inputPaused = false;
   private closed = false;
@@ -127,6 +129,7 @@ export class ViewerSession {
     gateway: string,
     private readonly control: boolean,
     private readonly hooks: ViewerHooks,
+    private readonly files?: ViewerFiles,
   ) {
     this.trace = new ViewerConnectionTrace(hooks.diagnostic);
     this.credentials = new GatewaySignalingTransport({
@@ -176,7 +179,7 @@ export class ViewerSession {
       signalingMessage('session.request', this.sid, this.pair.deviceId, {
         type: 'session.request',
         deviceId: this.pair.deviceId,
-        requested: this.control ? ['view', 'control'] : ['view'],
+        requested: ['view', ...(this.control ? ['control'] : []), ...(this.files ? FILE_PERMISSIONS : [])],
         mode: 'attended',
       }),
     );
@@ -202,7 +205,8 @@ export class ViewerSession {
         if (
           this.granted.length ||
           !granted.includes('view') ||
-          (!this.control && granted.includes('control'))
+          (!this.control && granted.includes('control')) ||
+          (!this.files && granted.some(cap => cap === 'file_send' || cap === 'file_receive'))
         )
           throw new Error();
         this.granted = granted;
@@ -341,11 +345,9 @@ export class ViewerSession {
         clearTimeout(this.timer);
         void this.trace.inspectSelectedRoute(peer);
         if (this.inputPaused) return;
-        this.hooks.status(
-          this.granted.includes('control')
-            ? 'Conectado con control autorizado.'
-            : 'Conectado en modo de visualización.',
-        );
+        const status = this.granted.includes('control') ? 'Conectado con control autorizado.' : 'Conectado en modo de visualización.';
+        const filesDenied = this.files && !this.granted.some(grant => grant === 'file_send' || grant === 'file_receive');
+        this.hooks.status(filesDenied ? status + ' El host no concedió permisos de archivos.' : status);
       } else if (['failed', 'disconnected', 'closed'].includes(peer.connectionState)) {
         if (peer.iceConnectionState === 'failed') {
           this.close(this.trace.timeoutMessage(peer.iceConnectionState), true, 'iceFailed');
@@ -357,6 +359,11 @@ export class ViewerSession {
       }
     };
     peer.ondatachannel = ({ channel }) => {
+      if (channel.label === FILE_LABEL) {
+        if (this.closed || !this.files) channel.close();
+        else this.files.attach(this.sid, channel, this.granted);
+        return;
+      }
       const kind =
         channel.label === DATA_CHANNEL_LABEL.control
           ? 'control'
@@ -444,6 +451,7 @@ export class ViewerSession {
     clearTimeout(this.timer);
     const ch = this.signal;
     this.signal = null;
+    this.files?.close();
     this.peer?.close();
     this.channels.clear();
     this.hooks.ended(reason);

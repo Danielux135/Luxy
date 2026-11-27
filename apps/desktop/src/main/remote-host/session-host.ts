@@ -4,6 +4,9 @@
 // entrada, pero no conoce Electron ni koffi. Las fronteras se inyectan para que
 // el orden de las protecciones se pueda probar sin mover el raton de nadie.
 import { z } from 'zod';
+import { fileConsentVisible, registerFileInputGuard } from './file-consent.js';
+import type { RemoteFileEndpoint } from './remote-file-endpoint.js';
+import type { FileDirection, FileFrame } from '../../shared/remote-file-wire.js';
 import { clipAtWord } from '@luxy/shared';
 import {
   RemoteSession,
@@ -115,6 +118,7 @@ export interface SessionScheduler {
 }
 
 export interface SessionHostOptions {
+  createFiles?: (allowed: (direction: FileDirection) => boolean, send: (frame: FileFrame) => void) => RemoteFileEndpoint;
   hostDeviceId: string;
   deviceName: string;
   policy: SessionPolicy;
@@ -156,6 +160,13 @@ export interface SessionCutEvidence {
 }
 
 export class SessionHost {
+  private files: RemoteFileEndpoint | undefined;
+  private fileChannelOpen = false;
+  private unregisterFileGuard: (() => void) | undefined;
+  fileInProgress(): string | null { return this.files?.activeId() ?? null; }
+  canOfferFile(): boolean { return this.files?.canOffer() ?? false; }
+  offerFile(): void { this.files?.offer(); }
+  cancelFile(expected: string): void { if (this.files?.activeId() === expected) this.files.cancel(); }
   private startupTrace?: HostStartupTrace;
   private onLocalCut?: (evidence: SessionCutEvidence) => void;
   private session: RemoteSession | null = null;
@@ -261,9 +272,21 @@ export class SessionHost {
     }
 
     const granted = this.session.snapshot().granted;
-    if (!this.audit({ kind: 'allowed', permission: granted.includes('control') ? 'control' : 'view' })) {
+    const files = granted.filter((cap): cap is 'file_receive' | 'file_send' => cap === 'file_receive' || cap === 'file_send');
+    if (!this.audit({ kind: 'allowed', permission: granted.includes('control') ? 'control' : 'view', ...(files.length ? { files } : {}) })) {
       await this.end('protocol_error');
       return { ok: false, reason: 'No se pudo guardar la autorización en el historial local.' };
+    }
+    this.unregisterFileGuard = registerFileInputGuard(() => {
+      this.options.dispatcher.releaseAll();
+      return (this.options.dispatcher.pressedCount?.() ?? 0) === 0;
+    });
+    if (granted.includes('file_receive') || granted.includes('file_send')) {
+      this.files = this.options.createFiles?.(
+        direction => this.fileChannelOpen && this.authorized() && this.session?.snapshot().state === 'active' &&
+          this.session.activeCapabilities().includes(direction === 'send' ? 'file_send' : 'file_receive'),
+        raw => this.options.captureHost.send({ type: 'file.frame', raw }),
+      );
     }
     this.acceptedPermission = granted.includes('control') ? 'control' : 'view';
     if (!this.ending) this.startupTrace = this.options.diagnostic;
@@ -341,6 +364,16 @@ export class SessionHost {
           this.failStartup(message.state === 'failed' ? 'peer_connection_failed' : 'session_closed');
           await this.end('transport_failed');
         }
+        return;
+      case 'file.open':
+        this.fileChannelOpen = true;
+        return;
+      case 'file.frame':
+        this.files?.frame(message.raw);
+        return;
+      case 'file.closed':
+        this.fileChannelOpen = false;
+        this.files?.close();
         return;
       case 'control':
         this.handleControl(message.channel, message.raw);
@@ -443,6 +476,10 @@ export class SessionHost {
   private async finish(cause: SessionEndCause, auditCause: AuditEndCause, fromIndicator: boolean): Promise<void> {
     if (this.ending !== null) return this.ending;
     this.session?.end(cause, this.now());
+    this.fileChannelOpen = false;
+    this.files?.close();
+    this.unregisterFileGuard?.();
+    this.unregisterFileGuard = undefined;
     this.directHints = null;
     this.ending = this.cleanup(cause, fromIndicator).finally(() => { this.released = true; });
     if (cause === 'permission_expired') this.failStartup('permission_expired');
@@ -525,6 +562,7 @@ export class SessionHost {
       this.options.captureHost.send({
         type: 'start',
         ...(this.startupTrace ? { diagnostics: true } : {}),
+        ...(this.files ? { files: true } : {}),
         deadline,
         monitors: this.monitorList(source),
         sessionId,
@@ -640,7 +678,7 @@ export class SessionHost {
       if (source === null || source.sourceId === null) return;
     }
 
-    if (!this.authorized()) return;
+    if (!this.authorized() || fileConsentVisible()) return;
     const dispatched = this.options.dispatcher.dispatch(guarded.message, () => this.authorized() && session.snapshot().state === 'active');
     if (!this.authorized()) return;
     const { type } = guarded.message;
@@ -908,6 +946,10 @@ export class SessionHost {
  * misma pantalla y el mismo teclado.
  */
 export class SessionHostSlot {
+  fileInProgress(): string | null { return this.active?.fileInProgress() ?? null; }
+  canOfferFile(): boolean { return this.active?.canOfferFile() ?? false; }
+  offerFile(): void { this.active?.offerFile(); }
+  cancelFile(expected: string): void { this.active?.cancelFile(expected); }
   private active: SessionHost | null = null;
 
   activeIdFor(deviceId: string): string | null {

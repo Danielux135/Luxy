@@ -1,4 +1,6 @@
-import { BrowserWindow, session, type Event, type Session } from 'electron';
+import { app, BrowserWindow, session, type Event, type Session } from 'electron';
+import { join } from 'node:path';
+import { bindViewerFileWindow } from './remote-host/viewer-file-window.js';
 import { revealWindow } from './windows.js';
 
 const viewerAddress = 'http://localhost:47831';
@@ -33,6 +35,7 @@ export class RemoteViewerWindow {
       autoHideMenuBar: true,
       webPreferences: {
         session: this.profile,
+        preload: join(app.getAppPath(), 'out', 'viewer-preload', 'viewer.cjs'),
         sandbox: true,
         contextIsolation: true,
         nodeIntegration: false,
@@ -61,6 +64,7 @@ export class RemoteViewerWindow {
         if (!event.isMainFrame || event.url !== viewerAddress + '/') event.preventDefault();
       });
       contents.on('will-attach-webview', event => event.preventDefault());
+      bindViewerFileWindow(win);
       await win.loadURL(viewerAddress + '/');
       if (win.isDestroyed()) throw new Error('Se ha cerrado la ventana del visor.');
       revealWindow(win);

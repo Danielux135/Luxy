@@ -12,6 +12,8 @@
 // esta cadena", y el main la pasa por guardControlMessage.
 //
 // Sólo el proceso principal elige el monitor y comprueba el permiso de cada lectura.
+import { attachFileChannel } from '../file-channel.js';
+import { FILE_LABEL } from '../../shared/remote-file-wire.js';
 import { NativeVideo } from './native-video.js';
 import {
   CONTENT_HINT,
@@ -43,6 +45,7 @@ let sender: RTCRtpSender | null = null;
 let statsTimer: number | null = null;
 let alturaFuente = 1080;
 let controlChannel: RTCDataChannel | null = null;
+let fileChannel: RTCDataChannel | null = null;
 let monitorState: string | null = null;
 let inputProtection: string | null = null;
 type StartupFailure = Extract<CaptureDiagnosticStage, `${string}_failed`>;
@@ -214,6 +217,16 @@ async function iniciar(orden: Extract<ToCapture, { type: 'start' }>): Promise<vo
 
   abrirCanal(conexion, 'input');
   controlChannel = abrirCanal(conexion, 'control');
+  if (orden.files) {
+    const channel = conexion.createDataChannel(FILE_LABEL, { ordered: true });
+    fileChannel = channel;
+    channel.onopen = () => { if (current(owner)) enviar({ type: 'file.open' }); };
+    attachFileChannel(channel, raw => {
+      if (current(owner)) enviar({ type: 'file.frame', raw });
+    }, () => {
+      if (fileChannel === channel && current(owner)) enviar({ type: 'file.closed' });
+    });
+  }
   announceMonitors(orden);
   controlChannel.onopen = () => {
     if (!current(owner) || controlChannel?.readyState !== 'open') return;
@@ -417,6 +430,7 @@ function parar(): void {
   clearTimeout(expiryTimer);
   expiryTimer = undefined;
   controlChannel = null;
+  fileChannel = null;
   monitorState = null;
   inputProtection = null;
   earlyIce.length = 0;
@@ -481,6 +495,13 @@ async function manejar(orden: ToCapture): Promise<void> {
     case 'quality':
       calidad = orden.quality;
       await aplicarCalidad();
+      return;
+
+    case 'file.frame':
+      if (fileChannel?.readyState === 'open') {
+        try { if (typeof orden.raw === 'string') fileChannel.send(orden.raw); else fileChannel.send(new Uint8Array(orden.raw)); }
+        catch { fileChannel.close(); }
+      }
       return;
 
     case 'input.protection':

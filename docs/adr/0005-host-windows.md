@@ -23,7 +23,7 @@ Una sesión de captura de Windows permanece abierta mientras se lee el mismo mon
 
 D-119 fija la conexión directa entre el anfitrión Windows y el visor en otra red. El visor recibe el vídeo y puede enviar por el canal de datos las entradas autorizadas. El gateway coordina la señalización. La aceptación por Internet exige comprobar que el visor presenta y actualiza la imagen en una sesión física. El establecimiento debe ser automático con las reglas habituales de ambas redes. El puerto fijo y el mapeo de LA-091 documentan una prueba histórica. R6 inicia la búsqueda con puertos dinámicos. LA-093 comprueba una sesión nueva entre dos redes sin cambios de router ni firewall.
 
-Esta revisión entrega vídeo de pantalla. El audio de sistema queda pendiente de un camino autorizado explícitamente. Chat y archivos podrán usar canales de datos con permisos propios, fragmentación y control de flujo. Su implementación y las pruebas con Android y Safari siguen pendientes. D-120 elige el Electron distribuido con Luxy para la ventana del visor en Windows.
+Esta revisión entrega vídeo de pantalla. El audio de sistema queda pendiente de un camino autorizado explícitamente. La ventana Windows y el host usan un canal de datos de archivos con permiso por dirección, aceptación local, fragmentos de 32 KiB y hasta 256 KiB sin confirmar. Sólo un archivo se escribe a la vez y requiere comprobación de tamaño y SHA-256. El chat y las pruebas de archivos con Android y Safari quedan pendientes. D-120 elige el Electron distribuido con Luxy para la ventana del visor en Windows.
 
 ## Entrada: proceso auxiliar, no addon nativo
 
