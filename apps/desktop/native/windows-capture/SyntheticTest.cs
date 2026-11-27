@@ -8,6 +8,8 @@ namespace Luxy.WindowsCapture
 {
     internal static class SyntheticTest
     {
+        private static int motionPaints;
+        internal static int MotionPaints { get { return Volatile.Read(ref motionPaints); } }
         private class TestWindow : Form
         {
             protected override bool ShowWithoutActivation { get { return true; } }
@@ -40,13 +42,31 @@ namespace Luxy.WindowsCapture
 
         private sealed class MotionPattern : TestWindow
         {
+            [System.Runtime.InteropServices.DllImport("winmm.dll")]
+            private static extern uint timeBeginPeriod(uint period);
+            [System.Runtime.InteropServices.DllImport("winmm.dll")]
+            private static extern uint timeEndPeriod(uint period);
+            [System.Runtime.InteropServices.DllImport("user32.dll")]
+            private static extern bool SetWindowPos(IntPtr hwnd, IntPtr insertAfter, int x, int y, int w, int h, uint flags);
+            private bool preciseTimer;
+            private readonly bool visiblePattern;
             private int sequence;
-            private readonly System.Windows.Forms.Timer animation = new System.Windows.Forms.Timer();
+            private int lastPainted = -1;
+            [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+            private static extern int DwmFlush();
+            [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+            private static extern Microsoft.Win32.SafeHandles.SafeWaitHandle CreateWaitableTimerEx(
+                IntPtr attributes, string name, uint flags, uint access);
+            [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+            private static extern bool SetWaitableTimer(Microsoft.Win32.SafeHandles.SafeWaitHandle timer,
+                ref long due, int period, IntPtr completion, IntPtr argument, bool resume);
+            private volatile bool animate;
+            private int paintPending;
             protected override CreateParams CreateParams
             {
                 get { var p = base.CreateParams; p.ExStyle |= 0x20; return p; } // WS_EX_TRANSPARENT
             }
-            internal MotionPattern()
+            internal MotionPattern(bool visible)
             {
                 FormBorderStyle = FormBorderStyle.None;
                 ShowInTaskbar = false;
@@ -54,21 +74,62 @@ namespace Luxy.WindowsCapture
                 var desktop = SystemInformation.VirtualScreen;
                 // Keep a compositor surface without taking focus, input or visibly covering other windows.
                 Location = new Point(desktop.Left, desktop.Top);
+                visiblePattern = visible;
                 Opacity = 0;
                 ClientSize = new Size(1920, 1080);
                 DoubleBuffered = true;
-                animation.Interval = 10;
-                animation.Tick += delegate { sequence = (sequence + 1) & 255; Invalidate(); };
             }
-            protected override void OnShown(EventArgs e) { animation.Start(); base.OnShown(e); }
+            protected override void OnShown(EventArgs e)
+            {
+                // DWM may clip an off-screen window's pixels. Place our complete real
+                // surface behind the user's windows without activating or moving them.
+                if (visiblePattern && SetWindowPos(Handle, new IntPtr(1), 0, 0, 0, 0, 0x13))
+                    Opacity = 1;
+                preciseTimer = timeBeginPeriod(1) == 0;
+                animate = true;
+                var painter = new Thread(PaintOnCompositorUpdates);
+                painter.IsBackground = true;
+                painter.Start();
+                base.OnShown(e);
+            }
+            private void PaintOnCompositorUpdates()
+            {
+                using (var timer = new AutoResetEvent(false))
+                using (var handle = CreateWaitableTimerEx(IntPtr.Zero, null, 2, 0x1f0003))
+                {
+                long due = -80000; // Start in 8 ms; clock independent of WinForms WM_TIMER.
+                bool highResolution = !handle.IsInvalid;
+                if (highResolution) timer.SafeWaitHandle = new Microsoft.Win32.SafeHandles.SafeWaitHandle(handle.DangerousGetHandle(), false);
+                while (animate)
+                {
+                    if (highResolution && SetWaitableTimer(handle, ref due, 0, IntPtr.Zero, IntPtr.Zero, false)) timer.WaitOne(50);
+                    else if (DwmFlush() != 0) Thread.Sleep(8);
+                    if (!animate || Interlocked.CompareExchange(ref paintPending, 1, 0) != 0) continue;
+                    try { BeginInvoke(new Action(delegate {
+                        if (animate) { sequence = (sequence + 1) & 255; Refresh(); }
+                        Interlocked.Exchange(ref paintPending, 0);
+                    })); }
+                    catch (InvalidOperationException) { return; }
+                }
+                }
+            }
             protected override void Dispose(bool disposing)
             {
-                if (disposing) animation.Dispose();
+                if (disposing)
+                {
+                    animate = false;
+                    if (preciseTimer) { timeEndPeriod(1); preciseTimer = false; }
+                }
                 base.Dispose(disposing);
             }
             protected override void OnPaint(PaintEventArgs args)
             {
                 int w = ClientSize.Width, h = ClientSize.Height;
+                if (sequence != lastPainted)
+                {
+                    lastPainted = sequence;
+                    Interlocked.Increment(ref motionPaints);
+                }
                 args.Graphics.Clear(Color.Navy);
                 args.Graphics.FillRectangle(Brushes.Gold, sequence * w / 256, h / 2, w / 8, h / 2);
                 for (int bit = 0; bit < 8; bit++)
@@ -81,13 +142,13 @@ namespace Luxy.WindowsCapture
             }
         }
 
-        internal static IntPtr OpenMotionWindow()
+        internal static IntPtr OpenMotionWindow(bool visible = false)
         {
             var ready = new ManualResetEvent(false);
             IntPtr ownHandle = IntPtr.Zero;
             var ui = new Thread(delegate()
             {
-                using (var target = new MotionPattern())
+                using (var target = new MotionPattern(visible))
                 {
                     target.Shown += delegate { target.Refresh(); ownHandle = target.Handle; ready.Set(); };
                     Application.Run(target);
@@ -157,6 +218,9 @@ namespace Luxy.WindowsCapture
 
         internal static int CheckBorderConsent()
         {
+#if CAPTURE_R4_BENCH
+            return 2;
+#else
             foreach (int status in new int[] { 0, 20, 21, 22, 23 })
             {
                 foreach (bool refused in new bool[] { true, false })
@@ -173,6 +237,7 @@ namespace Luxy.WindowsCapture
                 }
             }
             return 0;
+#endif
         }
 
         internal static int Run()

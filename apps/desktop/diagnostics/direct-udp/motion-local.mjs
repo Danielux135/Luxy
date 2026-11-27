@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath, pathToFileURL, URL } from 'node:url';
@@ -46,6 +46,7 @@ export async function buildMotion(directory, flags) {
     : [];
   await build({
     configFile: false,
+    define: { __MOTION_R4__: JSON.stringify(previous) },
     publicDir: false,
     logLevel: 'silent',
     plugins,
@@ -68,8 +69,12 @@ export async function buildMotion(directory, flags) {
     // La conversión WGC y el temporizador de NativeVideo proceden de la revisión indicada.
     const source = join(directory, 'wgc-r4');
     await mkdir(source);
-    for (const name of ['build.ps1', 'Program.cs', 'DesktopEvents.cs', 'MonitorBinding.cs'])
-      await copyFile(fromHere('../../native/windows-capture/' + name), join(source, name));
+    for (const name of ['build.ps1', 'Program.cs', 'DesktopEvents.cs', 'MonitorBinding.cs']) {
+      const prior = spawnSync('git', ['show', 'c85b578:apps/desktop/native/windows-capture/' + name],
+        { cwd: fromHere('../../../..'), windowsHide: true });
+      assert.equal(prior.status, 0);
+      await writeFile(join(source, name), prior.stdout);
+    }
     const fixture = await readFile(
       fromHere('../../native/windows-capture/SyntheticTest.cs'),
       'utf8',
@@ -124,8 +129,8 @@ export async function buildMotion(directory, flags) {
       emptyOutDir: false,
       ssr: fromHere('./motion-native-host.ts'),
       rollupOptions: {
-        external: ['electron'],
-        output: { format: 'es', entryFileNames: 'motion-host.mjs' },
+        external: ['electron', 'koffi'],
+        output: { format: 'es', entryFileNames: 'motion-host.mjs', paths: { koffi: import.meta.resolve('koffi') } },
       },
     },
   });
@@ -167,6 +172,8 @@ export async function runMotion({
   waitFor,
   profile,
   native,
+  visible,
+  preferH264,
   baseline: old,
   stage,
 }) {
@@ -177,10 +184,11 @@ export async function runMotion({
     stage('start-motion-peers');
     if (native) {
       const { openNativeHost } = await import(pathToFileURL(join(profile, 'motion-host.mjs')).href);
-      const commands = await openNativeHost(profile, waitFor);
+      const commands = await openNativeHost(profile, waitFor, !old, visible, preferH264);
       host = (method, arg) => commands[method](arg);
     } else host = await makePeer('motion-host', undefined, [], { script });
-    viewer = await makePeer('motion-viewer', undefined, [], { script, composite: true });
+    viewer = await makePeer('motion-viewer', undefined, [], { script, composite: true, visible });
+    report.viewport = visible ? 'non-activating-window' : 'offscreen-compositor';
     report.revision = old ? baseline : 'working-tree';
     report.source = native ? 'own-animated-wgc-window' : 'synthetic-rgba-10ms';
     const sid = randomUUID();
@@ -205,11 +213,14 @@ export async function runMotion({
     if (native) await host('begin');
     const [sample, readCount] = await Promise.all([viewer('measure', 8000), host('reads')]);
     Object.assign(report, sample);
+    report.meets1080p60 = report.width === 1920 && report.height === 1080 &&
+      report.distinctFrames * 1000 >= 60 * report.elapsedMs && report.invalidFrames === 0;
     report.readsDuringSample = (await host('reads')) - readCount;
     report.host = await host('senderStats');
+    report.callbacksPerSecondWithoutReadback = await viewer('callbackRateOnly', 2000);
     report.ok =
-      report.width === 1280 &&
-      report.height === 720 &&
+      report.width === (old ? 1280 : 1920) &&
+      report.height === (old ? 720 : 1080) &&
       report.distinctFrames >= 2 &&
       report.invalidFrames === 0 &&
       report.viewerFps.length >= 3 &&
@@ -217,6 +228,9 @@ export async function runMotion({
       report.selectedSameMachine &&
       !report.permissionRequests &&
       !report.webRequests;
+  } catch (error) {
+    if (viewer) report.frameStatus = await viewer('frameStatus');
+    throw error;
   } finally {
     if (host) await host('stop');
     if (viewer) await viewer('stop');

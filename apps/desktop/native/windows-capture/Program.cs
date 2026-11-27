@@ -11,11 +11,14 @@ namespace Luxy.WindowsCapture
         private static readonly AutoResetEvent requested = new AutoResetEvent(false);
         private static readonly Stopwatch clock = Stopwatch.StartNew();
         private static int pending;
+        private static int requestMode;
+        private static readonly SharedFrames shared = new SharedFrames();
         private static long lastRequestBegan = -1;
 
 #if CAPTURE_TEST
         private static bool wireTest;
         private static bool motionTest;
+        private static bool visibleTest;
 #endif
 
         [MTAThread]
@@ -29,10 +32,11 @@ namespace Luxy.WindowsCapture
                 if (args.Length == 1 && args[0] == "--self-test") return SyntheticTest.Run();
                 if (args.Length == 1 && args[0] == "--test-border-consent") return SyntheticTest.CheckBorderConsent();
                 if (args.Length == 1 && args[0] == "--test-stalled-copy") return SyntheticTest.CheckInFlightRevocation();
-                if (args.Length == 1 && (args[0] == "--wire-self-test" || args[0] == "--wire-motion-test"))
+                if (args.Length == 1 && (args[0] == "--wire-self-test" || args[0] == "--wire-motion-test" || args[0] == "--wire-motion-visible-test"))
                 {
                     wireTest = true;
-                    motionTest = args[0] == "--wire-motion-test";
+                    visibleTest = args[0] == "--wire-motion-visible-test";
+                    motionTest = visibleTest || args[0] == "--wire-motion-test";
                     args = new string[] { "--monitor", "0", "0", "160", "96" };
                 }
 #endif
@@ -51,7 +55,16 @@ namespace Luxy.WindowsCapture
                     {
                         int b = input.ReadByte();
                         if (b == -1) return 0;
-                        if (b != 1 || Interlocked.CompareExchange(ref pending, 1, 0) != 0) return 2;
+#if CAPTURE_TEST
+                        if (b == 3 && motionTest)
+                        {
+                            Console.Error.WriteLine("paints=" + SyntheticTest.MotionPaints.ToString(CultureInfo.InvariantCulture));
+                            continue;
+                        }
+#endif
+                        if (b >= 4 && b < 4 + SharedFrames.Count) { shared.Release(b - 4); continue; }
+                        if ((b != 1 && b != 2) || Interlocked.CompareExchange(ref pending, 1, 0) != 0) return 2;
+                        requestMode = b;
                         requested.Set();
                     }
                 }
@@ -88,14 +101,14 @@ namespace Luxy.WindowsCapture
                     {
                         requested.WaitOne();
                         Interlocked.Exchange(ref lastRequestBegan, clock.ElapsedMilliseconds);
-                        DesktopGuard.Validate();
                         if (source == null)
                         {
+                            DesktopGuard.Validate();
                             DesktopEvents.Arm();
 #if CAPTURE_TEST
                             if (wireTest)
                             {
-                                IntPtr window = motionTest ? SyntheticTest.OpenMotionWindow() : SyntheticTest.OpenWireWindow();
+                                IntPtr window = motionTest ? SyntheticTest.OpenMotionWindow(visibleTest) : SyntheticTest.OpenWireWindow();
                                 source = FrameSource.ForOwnWindow(window);
                                 w = source.TestSize.Width; h = source.TestSize.Height;
                                 validate = motionTest ? SyntheticTest.ValidateTestMonitor(window) : DesktopGuard.Validate;
@@ -109,17 +122,27 @@ namespace Luxy.WindowsCapture
                             }
                         }
                         int width, height;
-                        var frame = source.Read(w, h, validate, out width, out height);
-                        validate();
+                        var frame = source.Read(w, h, validate, out width, out height, requestMode == 2 ? shared : null);
+                        // Read has just revalidated the desktop and monitor before releasing the frame.
                         // The next request can arrive as soon as the reader receives these bytes.
                         // It is processed only after this response is finished.
                         Interlocked.Exchange(ref pending, 0);
-                        output.Write(width); output.Write(height); output.Write(frame == null ? 0 : frame.Length);
-                        if (frame != null) output.Write(frame);
+                        output.Write(width); output.Write(height);
+                        if (frame != null && frame.Length == 0)
+                        {
+                            output.Write(0xf0000000u + (uint)shared.LastSlot);
+                            output.Write(shared.LastHandle.ToInt64());
+                            output.Write(source.FrameTimeMicroseconds);
+                        }
+                        else
+                        {
+                            output.Write(frame == null ? 0 : frame.Length);
+                            if (frame != null) output.Write(frame);
+                        }
                         output.Flush();
                     }
                 }
-                finally { if (source != null) source.Dispose(); }
+                finally { if (source != null) source.Dispose(); shared.Dispose(); }
             }
             catch (CaptureFailure problem) { Environment.Exit(problem.Code); }
             catch { Environment.Exit(5); }

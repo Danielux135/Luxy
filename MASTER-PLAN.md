@@ -347,6 +347,8 @@ Mobile reutiliza gateway y cola, no duplica la lógica del agente.
 
 ## Fase 8 — Luxy Remote
 
+El ensayo r7 de Windows aplica D-120. Incluye ventana propia, entrada y archivos consentidos, captura con autorización de Windows para prescindir del borde y medida de imágenes distintas. F8-REMOTE-001.8 continúa en curso. LA-094 reúne la aceptación en dos equipos y la medición física de 1080p60.
+
 Estado global: `in_progress` (D-116, D-117 y D-118, 24/11/2026).
 
 D-119 fija el criterio de aceptación de Internet. El usuario abre Luxy y elige un aparato emparejado en otra red. El gateway propio coordina la negociación y los dos extremos establecen una comunicación directa con la configuración habitual de sus redes. El producto excluye los repetidores y cualquier redirección o cambio manual o automático del router. D-118 rige el acceso desatendido por separado. La integración .5.4 de r6 conserva las candidatas nativas y añade el intento IPv4 bilateral. En LA-093 Daniel confirmó que la conexión y el vídeo funcionan entre casa y el portátil después de retirar la regla. Falta confirmar el corte desde el anfitrión.

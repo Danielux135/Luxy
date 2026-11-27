@@ -21,6 +21,8 @@ pruebas en equipos de Daniel y despliegues constan en LOCAL-ACTIONS.md.
 Las pruebas automáticas usan dobles. Una protección se comprueba retirándola,
 observando al menos una prueba fallida, restaurándola y repitiendo la prueba.
 
+**Ensayo r7 del 27/11/2026.** El ZIP de Windows x64 ya reúne la ventana propia de Electron, el control atendido, los archivos con aceptación y la captura con el permiso de Windows para prescindir de la franja. LA-094 indica cómo probarlos en dos equipos por sus redes habituales y medir las imágenes distintas que llegan al visor. En el portátil, el mejor resultado con H.264 fue 51,5 imágenes distintas/s a 1920 × 1080. Sigue pendiente alcanzar el mínimo de 60 y comprobar el borde en el Windows del PC de casa.
+
 ## 1. Base y evidencia
 
 Base de la reanudación: `main` en `6e1426b`. La fase 4c está en `2d1bd4d`;

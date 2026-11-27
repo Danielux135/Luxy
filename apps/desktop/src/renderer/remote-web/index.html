@@ -105,6 +105,13 @@
         <section id="monitor-tools" hidden>
           <label for="monitor">Pantalla del host</label>
           <select id="monitor"></select>
+          <details>
+            <summary>Probar fluidez a 1080p y 60 fps</summary>
+            <p>En el PC de casa, abre el menú de Luxy junto al reloj y elige Luxy Remote → Mostrar patrón de prueba.
+              Mantén ambos monitores visibles. Un refresco inferior a 60 Hz limita la medición.</p>
+            <button id="measure-pattern" type="button" class="secondary">Medir patrón de prueba</button>
+            <p id="pattern-result" role="status"></p>
+          </details>
         </section>
         <form id="remote-text" hidden autocomplete="off">
           <label for="remote-draft">Texto para el host</label>

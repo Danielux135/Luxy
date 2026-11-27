@@ -51,6 +51,7 @@ import { registerIpcHandlers, unregisterIpcHandlers } from './ipc/handlers.js';
 import { LuxyTray } from './tray.js';
 import { applyContentSecurityPolicy, createMainWindow, revealWindow } from './windows.js';
 import { IPC_EVENT } from '../shared/ipc.js';
+import { motionPatternMenu } from './remote-host/motion-pattern-window.js';
 import { RemoteViewerWindow } from './remote-viewer-window.js';
 import { RemoteViewerLauncher } from './remote-viewer-launcher.js';
 import { HostStartupDiagnostics } from './remote-host/startup-diagnostics.js';
@@ -484,7 +485,8 @@ async function bootstrap(): Promise<void> {
   // Tras una suspension con bloqueo, solo unlock-screen permite volver a aceptar.
   powerMonitor.on('resume', onRemoteResume);
   tray = new LuxyTray({
-    remoteMenuItems: () => [...(remoteReceiver?.menuItems() ?? []), directAccess.menuItem(reportRemote)],
+    remoteMenuItems: () => [...(remoteReceiver?.menuItems() ?? []), directAccess.menuItem(reportRemote),
+      motionPatternMenu(reportRemote)],
     onOpen: () => {
       if (mainWindow === null || mainWindow.isDestroyed()) openMainWindow();
       else revealWindow(mainWindow);

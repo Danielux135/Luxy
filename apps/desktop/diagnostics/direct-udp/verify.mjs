@@ -28,11 +28,12 @@ try {
   if (
     args.length &&
     (motion
-      ? args.slice(1).some((flag) => !['--r4', '--wgc'].includes(flag)) ||
+      ? args.slice(1).some((flag) => !['--r4', '--wgc', '--require-1080p60', '--visible', '--prefer-h264'].includes(flag)) ||
+        ((args.includes('--visible') || args.includes('--prefer-h264')) && (args.includes('--r4') || !args.includes('--wgc'))) ||
         new Set(args).size !== args.length
       : args.length !== 1 || !['--stun-local', '--bilateral-local'].includes(args[0]))
   ) {
-    throw Error('Opciones: --stun-local, --bilateral-local o --motion-local [--r4] [--wgc].');
+    throw Error('Opciones: --stun-local, --bilateral-local o --motion-local [--r4] [--wgc] [--visible] [--prefer-h264] [--require-1080p60].');
   }
   if (motion) {
     const { buildMotion } = await import('./motion-local.mjs');
@@ -74,6 +75,8 @@ try {
     'Falló el ensayo de conexión directa. Consulta la etapa del informe.',
   );
   assert.equal(report.ok, true);
+  if (args.includes('--require-1080p60'))
+    assert.equal(report.meets1080p60, true, 'Se exigen 60 imágenes distintas presentadas por segundo a 1920×1080.');
 } finally {
   await removeOwnProfile();
 }

@@ -21,7 +21,9 @@ import { QUALITY_PRESETS, statsSchema } from '@luxy/remote-protocol';
 export { CAPTURE_CHANNEL } from './channels.js';
 
 /** Límite común del lector IPC y de la cadencia de vídeo nativo. */
-export const NATIVE_CAPTURE_MAX_FPS = 30;
+export const NATIVE_CAPTURE_MAX_FPS = 60;
+/** A 60 fps encoder can sample the latest WGC frame between independent display clocks. */
+export const NATIVE_TEXTURE_POLL_HZ = 120;
 
 /** Fotograma local del monitor que eligió el host. Nunca viaja por la señalización. */
 export interface NativeCaptureFrame {
@@ -32,6 +34,12 @@ export interface NativeCaptureFrame {
 
 /** Respuesta privada del capturador. 'unchanged' conserva un fotograma autorizado; null invalida la fuente. */
 export type NativeFrameResult = NativeCaptureFrame | 'unchanged' | null;
+export interface PreparedTrackFrame { kind: 'native-track'; width: number; height: number }
+export interface NativeTrackBridge {
+  readTrackFrame(): Promise<PreparedTrackFrame | 'unchanged' | null>;
+  publishTrackFrame(repeat: boolean): Promise<void>;
+  releaseTrackFrames(scope: 'pending' | 'monitor' | 'stop'): void;
+}
 
 /**
  * limite del mensaje de control que cruza el IPC.

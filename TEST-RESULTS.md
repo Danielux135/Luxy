@@ -1,5 +1,17 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-27 — F8-REMOTE-001.8 — ZIP de ensayo para ambos Windows
+
+`scripts/package-remote-diagnostics.ps1 -DateStamp 20261127 -Revision 7` terminó con código 0. El ZIP de Windows x64 ocupa 148.876.831 bytes y su SHA-256 es `6f2f94e92667ee2e82375695ee40cfac2d701b0e2c416b081fa14ce312f46d1a`. El empaquetador comparó los binarios y recursos de vídeo y del visor con los compilados y leyó todas las entradas del ZIP. Se verificó el hash por segunda vez antes de abrirlo.
+
+Con el ejecutable y el ASAR extraídos del ZIP y un perfil aislado, se ejecutaron las funciones de apertura que usa el producto. La ventana del patrón cargó sus recursos, presentó el contador y la firma correctos a 1920 × 1080 y se cerró con Esc. La ventana del visor cargó el formulario y el preload del paquete. El botón de medida pidió esperar a la imagen al pulsarlo sin vídeo. La prueba no arrancó el agente personal. La conexión real, la aceptación local del permiso de Windows, el borde y la fluidez en dos equipos quedan en LA-094.
+
+### 2026-11-27 — F8-REMOTE-001.8.4.1 — rendimiento de la ruta de vídeo y control de regresiones
+
+`npm.cmd run check` terminó con código 0, con lint, tipos, pruebas y compilación. Pasaron 6716 pruebas y se omitieron 14 (314 archivos superados y uno omitido). El auxiliar superó el verificador nativo de ventana propia y pasaron las 80 pruebas focales del transporte de vídeo. Tres mutaciones independientes hicieron fallar sus pruebas al suprimir la revalidación justo antes de entregar la textura, la invalidación de una lectura tardía del monitor anterior o el consumo de la confirmación para repetir una imagen. Restaurados los controles, pasaron los cuatro ensayos focales de main y los once del preload. Ocho pruebas del patrón y del medidor pasaron. Omitir la comprobación de su firma o contar fotogramas repetidos hizo fallar sus pruebas.
+
+`node apps/desktop/diagnostics/direct-udp/verify.mjs --motion-local --wgc --visible --require-1080p60` terminó con código 1 por cadencia insuficiente. Con la pantalla de 144 Hz del portátil, una ventana sintética, WGC, dos pares WebRTC y el visor visible, VP8 automático presentó 358 imágenes distintas en 8,001 s (44,7/s) a 1920 × 1080. La fuente dibujó 465 cambios, WGC entregó 409 texturas, el codificador envió 376 imágenes y el visor decodificó 375. La primera imagen tardó 764 ms. En la mejor toma con `--prefer-h264` se presentaron 412 imágenes distintas en 8,001 s (51,5/s). La velocidad de la fuente también varió. LA-094 mide diez segundos en dos equipos separados. Sigue abierta la meta de 60 imágenes distintas/s.
+
 ### 2026-11-27 — F8-REMOTE-001.8.5 — permiso de Windows y paquete de captura
 
 `node apps/desktop/native/windows-capture/verify.mjs` pasó con la ventana sintética. El auxiliar ordinario sin identidad respondió con el código 20, y el inspector sin paquete registrado devolvió 10. En una compilación de prueba aislada, tres mutaciones (ignorar la denegación, conservar el borde, omitir la lectura de la propiedad tras solicitarlo) hicieron fallar el ensayo nativo con código 5. El control inicial y la restauración devolvieron 0. Cinco pruebas del anfitrión con `vitest run apps/desktop/src/main/remote-host/borderless-host.test.ts` pasaron. En el portátil, el alias privado de una aplicación de consola MSIX instalada conservó identidad, PID, los 256 valores de un byte por stdin/stdout y el código de salida. Falta instalar el capturador de Luxy, aceptar el diálogo de Windows y observar ambos escritorios de LA-094.

@@ -28,10 +28,12 @@ import {
   type CaptureDiagnosticStage,
   type FromCapture,
   type NativeFrameResult,
+  type NativeTrackBridge,
   type ToCapture,
 } from '../../shared/capture-ipc.js';
 
-interface CaptureBridge {
+interface CaptureBridge extends NativeTrackBridge {
+  textureBridge?: boolean;
   onCommand(handler: (message: unknown) => void): () => void;
   send(message: unknown): void;
   readNativeFrame(): Promise<NativeFrameResult>;
@@ -168,13 +170,14 @@ async function iniciar(orden: Extract<ToCapture, { type: 'start' }>): Promise<vo
 
   reached(owner, 'display_requested', 'display_failed');
   if (!puente) throw new Error('No está disponible el puente de captura.');
-  owner.video = new NativeVideo(() => puente.readNativeFrame(), () => current(owner), () => {
+  const read = puente.textureBridge ? () => puente.readTrackFrame() : () => puente.readNativeFrame();
+  owner.video = new NativeVideo(read, () => current(owner), () => {
     parar();
     enviar({ type: 'state', state: 'failed', detail: 'Se perdió la fuente de vídeo autorizada.' });
   }, (height) => {
     alturaFuente = height;
     if (sender) void aplicarCalidad();
-  });
+  }, puente.textureBridge === true, puente.textureBridge ? puente : undefined);
   const media = await owner.video.start();
   if (!media || !current(owner)) return;
   stream = media;
@@ -211,7 +214,8 @@ async function iniciar(orden: Extract<ToCapture, { type: 'start' }>): Promise<vo
 
   for (const audio of stream.getAudioTracks()) conexion.addTrack(audio, stream);
 
-  aplicarCodecs(transceptor);
+  await aplicarCodecs(transceptor);
+  if (!current(owner)) return;
   await aplicarCalidad();
   if (!current(owner)) return;
 
@@ -289,12 +293,20 @@ async function iniciar(orden: Extract<ToCapture, { type: 'start' }>): Promise<vo
  * afecta a la siguiente negociacion. Llamarlo despues no cambia nada y no da
  * ningun error.
  */
-function aplicarCodecs(transceptor: RTCRtpTransceiver): void {
+async function aplicarCodecs(transceptor: RTCRtpTransceiver): Promise<void> {
   const capacidades = RTCRtpSender.getCapabilities('video');
   if (capacidades === null) return;
 
+  let hardwareH264 = false;
+  if (capacidades.codecs.some(codec => codec.mimeType.toLowerCase() === 'video/h264')) {
+    try {
+      const support = await navigator.mediaCapabilities.encodingInfo({ type: 'webrtc',
+        video: { contentType: 'video/H264', width: 1920, height: 1080, bitrate: 18_000_000, framerate: 60 } });
+      hardwareH264 = support.supported && support.smooth && support.powerEfficient;
+    } catch { /* Older runtimes keep their compatible software codecs. */ }
+  }
   try {
-    transceptor.setCodecPreferences(orderCodecs(capacidades.codecs));
+    transceptor.setCodecPreferences(orderCodecs(capacidades.codecs, hardwareH264));
   } catch (error) {
     // no es mortal: sin preferencias se negocia el orden por defecto
     fallo('codecs_no_aplicados', error);

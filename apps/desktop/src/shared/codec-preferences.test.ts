@@ -26,10 +26,10 @@ function tipos(codecs: CodecLike[]): string[] {
 }
 
 describe('orden de codecs', () => {
-  it('AV1 primero, luego VP9, luego H.264, luego VP8', () => {
+  it('prefiere VP8 para movimiento y ofrece H.264, VP9 y AV1', () => {
     const orden = tipos(orderCodecs(DEL_NAVEGADOR));
-    expect(orden.slice(0, 2)).toEqual(['video/av1', 'video/vp9']);
-    expect(orden.indexOf('video/h264')).toBeLessThan(orden.indexOf('video/vp8'));
+    expect(orden.slice(0, 2)).toEqual(['video/vp8', 'video/h264']);
+    expect(orden.indexOf('video/vp9')).toBeLessThan(orden.indexOf('video/av1'));
   });
 
   it('NO ELIMINA NINGUN CODEC', () => {
@@ -39,6 +39,13 @@ describe('orden de codecs', () => {
     expect(orderCodecs(DEL_NAVEGADOR)).toHaveLength(DEL_NAVEGADOR.length);
     expect(tipos(orderCodecs(DEL_NAVEGADOR))).toContain('video/h264');
     expect(tipos(orderCodecs(DEL_NAVEGADOR))).toContain('video/vp8');
+  });
+
+  it('prioriza H.264 cuando el equipo informa de codificación acelerada y fluida a 1080p60', () => {
+    const ordered = orderCodecs(DEL_NAVEGADOR, true);
+    expect(ordered[0]?.mimeType).toBe('video/H264');
+    expect(ordered).toHaveLength(DEL_NAVEGADOR.length);
+    expect(tipos(ordered)).toContain('video/vp8');
   });
 
   it('rtx, red y ulpfec SIGUEN AHI, al final', () => {
@@ -93,9 +100,9 @@ describe('orden de codecs', () => {
   });
 });
 
-describe('lo que se optimiza es texto nitido', () => {
-  it('la pista del codificador es texto, no video', () => {
-    expect(CONTENT_HINT).toBe('text');
+describe('vídeo en movimiento a resolución completa', () => {
+  it('indica movimiento al codificador', () => {
+    expect(CONTENT_HINT).toBe('motion');
   });
 
   it('al faltar ancho de banda se sacrifican fotogramas, NO resolucion', () => {
@@ -116,8 +123,9 @@ describe('limites de codificacion', () => {
     expect(equilibrada.maxBitrate).toBeLessThan(alta.maxBitrate);
   });
 
-  it('auto tiene techo: sin el, una LAN de gigabit gasta 40 Mbps para nada', () => {
-    expect(encodingFor({ preset: 'auto' }, 1080).maxBitrate).toBeLessThanOrEqual(8_000_000);
+  it('auto y alta admiten 1080p60 con un límite de bitrate', () => {
+    expect(encodingFor({ preset: 'auto' }, 1080)).toEqual({ maxBitrate: 18_000_000, maxFramerate: 90, scaleResolutionDownBy: 1 });
+    expect(encodingFor({ preset: 'high' }, 1080).maxFramerate).toBe(90);
   });
 
   it('el modo ahorro sirve para no tocar la cuota de TURN', () => {

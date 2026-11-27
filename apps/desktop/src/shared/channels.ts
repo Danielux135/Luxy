@@ -208,12 +208,19 @@ export type IpcInvokeChannel = (typeof IPC_INVOKE)[keyof typeof IPC_INVOKE];
  * de la ventana oculta y ese archivo importa zod: ver la cabecera de este
  * archivo.
  */
+export const VIEWER_FILE_CHANNEL = {
+  action: 'luxy-viewer-file',
+  frame: 'luxy-viewer-file-frame',
+  progress: 'luxy-viewer-file-progress',
+} as const;
+
 export const CAPTURE_CHANNEL = {
   /** main -> renderer oculto */
   toCapture: 'luxy:capture:to',
   /** renderer oculto -> main */
   fromCapture: 'luxy:capture:from',
   readNativeFrame: 'luxy:capture:read-native-frame',
+  readNativeTexture: 'luxy:capture:read-native-texture',
 } as const;
 
 /**

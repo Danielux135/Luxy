@@ -36,7 +36,7 @@ it('pinta los bytes RGBA y obtiene una sola pista aunque cambien monitor y dimen
   f.video.switchMonitor();
   expect(f.context.clearRect).toHaveBeenCalledWith(0, 0, 2, 2);
   f.read.mockResolvedValueOnce(testFrame(4, 3, 27));
-  await vi.advanceTimersByTimeAsync(34);
+  await vi.advanceTimersByTimeAsync(18);
   const next = f.context.putImageData.mock.calls[1]![0];
   expect([next.width, next.height]).toEqual([4, 3]);
   expect(f.resized.mock.calls).toEqual([[2], [3]]);
@@ -47,24 +47,24 @@ it('pinta los bytes RGBA y obtiene una sola pista aunque cambien monitor y dimen
   expect([f.canvas.width, f.canvas.height]).toEqual([0, 0]);
 });
 
-it('incluye el coste de leer el fotograma en los treinta intervalos por segundo', async () => {
+it('incluye el coste de la lectura en los sesenta intervalos por segundo', async () => {
   const f = setup();
   const starts: number[] = [];
   f.read.mockImplementation(() => new Promise(resolve => {
     starts.push(performance.now());
-    setTimeout(() => resolve(testFrame()), 18);
+    setTimeout(() => resolve(testFrame()), 9);
   }));
   const opening = f.video.start();
-  await vi.advanceTimersByTimeAsync(1010);
+  await vi.advanceTimersByTimeAsync(999);
   await opening;
   f.video.stop();
   await vi.advanceTimersByTimeAsync(100);
-  expect(starts).toHaveLength(30);
-  expect(f.context.putImageData).toHaveBeenCalledTimes(30);
+  expect(starts).toHaveLength(60);
+  expect(f.context.putImageData).toHaveBeenCalledTimes(60);
   for (let i = 1; i < starts.length; ++i) {
     const interval = starts[i]! - starts[i - 1]!;
-    expect(interval).toBeGreaterThanOrEqual(1000 / 30);
-    expect(interval).toBeLessThanOrEqual(35);
+    expect(interval).toBeGreaterThanOrEqual(16);
+    expect(interval).toBeLessThanOrEqual(17);
   }
 });
 
@@ -77,10 +77,10 @@ it('una lectura lenta no acumula peticiones ni provoca una ráfaga al responder'
   expect(f.read).toHaveBeenCalledTimes(2);
   f.video.switchMonitor();
   held.resolve(testFrame(9, 9));
-  await vi.advanceTimersByTimeAsync(20);
+  await vi.advanceTimersByTimeAsync(2);
   expect(f.read).toHaveBeenCalledTimes(3);
   expect(f.context.putImageData).toHaveBeenCalledTimes(2);
-  await vi.advanceTimersByTimeAsync(20);
+  await vi.advanceTimersByTimeAsync(17);
   expect(f.read).toHaveBeenCalledTimes(4);
   f.video.stop();
   await vi.advanceTimersByTimeAsync(1000);

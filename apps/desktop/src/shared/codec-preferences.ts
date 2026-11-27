@@ -4,10 +4,7 @@
 // renderer oculto se limita a aplicarlo. Asi lo unico que queda sin prueba
 // automatica es la negociacion real, no la logica.
 //
-// LO QUE SE OPTIMIZA AQUI ES TEXTO NITIDO, NO VIDEO FLUIDO. Un escritorio remoto
-// se usa para leer codigo y menus: un fotograma borroso a 60 fps es inutil y uno
-// nitido a 15 fps sirve. De ahi salen las dos decisiones que atraviesan el
-// archivo: contentHint 'text' y degradationPreference 'maintain-resolution'.
+// La sesión atendida transporta también vídeo en movimiento a resolución completa.
 import type { QualityPreset } from '@luxy/remote-protocol';
 
 /** lo minimo de RTCRtpCodecCapability que hace falta para ordenar */
@@ -18,10 +15,9 @@ export interface CodecLike {
 }
 
 /**
- * pista para el codificador. 'text' hace que Chromium priorice nitidez sobre
- * suavidad: menos fotogramas antes que letras emborronadas.
+ * La pista puede contener vídeo en movimiento además de texto.
  */
-export const CONTENT_HINT = 'text' as const;
+export const CONTENT_HINT = 'motion' as const;
 
 /**
  * que sacrifica el codificador cuando falta ancho de banda.
@@ -33,16 +29,10 @@ export const CONTENT_HINT = 'text' as const;
 export const DEGRADATION_PREFERENCE = 'maintain-resolution' as const;
 
 /**
- * orden de preferencia. AV1 -> VP9 -> H.264 -> VP8.
- *
- * AV1 primero porque en contenido de escritorio -grandes zonas planas, texto
- * repetido- gana mucho mas que en video real: es donde su modo de pantalla
- * brilla. VP9 despues por lo mismo en menor medida. H.264 va tercero pese a
- * tener aceleracion por hardware casi siempre, porque su modo de alta calidad
- * para texto es peor; pero es el unico que TODOS los Android decodifican por
- * hardware, asi que nunca se elimina de la lista.
+ * Los ensayos locales de movimiento favorecen VP8. H.264 sigue disponible
+ * para clientes móviles y se conservan los demás códecs en la negociación.
  */
-const PRIORIDAD = ['video/av1', 'video/vp9', 'video/h264', 'video/vp8'];
+const PRIORIDAD = ['video/vp8', 'video/h264', 'video/vp9', 'video/av1'];
 
 /**
  * codecs auxiliares que NO son video y que hay que conservar.
@@ -86,10 +76,15 @@ function penalizacionH264(codec: CodecLike): number {
  * el otro extremo solo tiene el que se quito. Con un Android antiguo que solo
  * decodifique H.264, quitar H.264 significa pantalla negra para siempre.
  */
-export function orderCodecs<T extends CodecLike>(codecs: readonly T[]): T[] {
+export function orderCodecs<T extends CodecLike>(codecs: readonly T[], hardwareH264 = false): T[] {
   return [...codecs]
     .map((codec, indice) => ({ codec, indice }))
     .sort((a, b) => {
+      if (hardwareH264) {
+        const accelerated = Number(b.codec.mimeType.toLowerCase() === 'video/h264') -
+          Number(a.codec.mimeType.toLowerCase() === 'video/h264');
+        if (accelerated) return accelerated;
+      }
       const porTipo = rango(a.codec) - rango(b.codec);
       if (porTipo !== 0) return porTipo;
 
@@ -125,10 +120,10 @@ export interface EncodingLimits {
 const PERFILES: Record<Exclude<QualityPreset, 'custom'>, EncodingLimits> = {
   // auto deja que el estimador de ancho de banda decida, con un techo alto por
   // si acaso: sin techo, una LAN de gigabit gasta 40 Mbps para nada
-  auto: { maxBitrate: 8_000_000, maxFramerate: 30, scaleResolutionDownBy: 1 },
+  auto: { maxBitrate: 18_000_000, maxFramerate: 90, scaleResolutionDownBy: 1 },
   saver: { maxBitrate: 1_500_000, maxFramerate: 12, scaleResolutionDownBy: 1 },
   balanced: { maxBitrate: 4_000_000, maxFramerate: 24, scaleResolutionDownBy: 1 },
-  high: { maxBitrate: 12_000_000, maxFramerate: 30, scaleResolutionDownBy: 1 },
+  high: { maxBitrate: 24_000_000, maxFramerate: 90, scaleResolutionDownBy: 1 },
 };
 
 export interface QualityRequest {

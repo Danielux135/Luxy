@@ -1,15 +1,18 @@
-import { NATIVE_CAPTURE_MAX_FPS, type NativeFrameResult } from '../../shared/capture-ipc.js';
+import { NATIVE_CAPTURE_MAX_FPS, type NativeFrameResult, type NativeTrackBridge, type PreparedTrackFrame } from '../../shared/capture-ipc.js';
 
 const frameInterval = 1000 / NATIVE_CAPTURE_MAX_FPS;
-type ReadFrame = () => Promise<NativeFrameResult>;
+type CaptureFrame = NativeFrameResult | PreparedTrackFrame;
+type ReadFrame = () => Promise<CaptureFrame>;
 
 // Una lectura de la sesión anterior también cuenta hasta que responde el proceso principal.
-let reading: Promise<NativeFrameResult> | undefined;
+let reading: Promise<CaptureFrame> | undefined;
 
 export class NativeVideo {
   private readonly canvas = document.createElement('canvas');
   private readonly context = this.canvas.getContext('2d', { alpha: false });
   private pixels?: ImageData;
+  private frameHeight = 0;
+  private trackElement?: HTMLVideoElement;
   private lastPaint = 0;
   private nextReadAt = 0;
   private stream?: MediaStream;
@@ -22,6 +25,8 @@ export class NativeVideo {
     private readonly authorized: () => boolean,
     private readonly lost: () => void,
     private readonly resized?: (height: number) => void,
+    private readonly hostPacesReads = false,
+    private readonly nativeTrack?: NativeTrackBridge,
   ) {}
 
   private active(): boolean {
@@ -35,10 +40,11 @@ export class NativeVideo {
     if (!this.active()) return false;
     const generation = this.generation;
     // El intervalo empieza con la lectura e incluye el IPC y el dibujo de ese fotograma.
-    this.nextReadAt = performance.now() + frameInterval;
+    const now = performance.now();
+    this.nextReadAt = this.nextReadAt >= now - frameInterval / 2 ? this.nextReadAt + frameInterval : now + frameInterval;
     const pending = this.read();
     reading = pending;
-    let frame: NativeFrameResult;
+    let frame: CaptureFrame;
     try {
       frame = await pending;
     } catch (error) {
@@ -47,7 +53,32 @@ export class NativeVideo {
     } finally {
       reading = undefined;
     }
-    if (!this.active() || generation !== this.generation) return false;
+    if (!this.active() || generation !== this.generation) {
+      this.nativeTrack?.releaseTrackFrames('pending');
+      return false;
+    }
+    if (this.nativeTrack && frame && (frame === 'unchanged' || typeof frame === 'object' && 'kind' in frame)) {
+      if (frame === 'unchanged') {
+        if (!this.frameHeight) throw new DOMException('Sin imagen del monitor.', 'NotReadableError');
+        if (performance.now() - this.lastPaint < 1000) return true;
+      } else if (!this.trackElement) {
+        this.trackElement = document.createElement('video');
+        this.trackElement.id = 'luxy-native-video-track';
+        this.trackElement.hidden = true;
+        this.trackElement.preload = 'none';
+        document.body.append(this.trackElement);
+      }
+      await this.nativeTrack.publishTrackFrame(frame === 'unchanged');
+      if (!this.active() || generation !== this.generation) return false;
+      this.stream = this.trackElement!.srcObject as MediaStream;
+      if (frame !== 'unchanged' && this.frameHeight !== frame.height) {
+        this.frameHeight = frame.height;
+        this.resized?.(frame.height);
+      }
+      this.lastPaint = performance.now();
+      return true;
+    }
+    if (frame && typeof frame === 'object' && 'kind' in frame) throw new DOMException('Sin pista nativa.', 'NotReadableError');
     if (frame === 'unchanged' && this.pixels && this.context) {
       // ICE puede conectarse después del primer dibujo. Una imagen por segundo permite
       // empezar a codificar aun con el escritorio inmóvil. Main acaba de revalidar esta fuente.
@@ -86,15 +117,20 @@ export class NativeVideo {
 
   private schedule(): void {
     if (!this.active()) return;
-    this.timer = setTimeout(() => {
+    const readNext = () => {
       if (this.active()) void this.draw().then(() => this.schedule(), () => {
         if (this.active()) this.lost();
       });
-    }, Math.max(0, Math.ceil(this.nextReadAt - performance.now())));
+    };
+    // Main enforces the cadence for the real IPC. A second Windows timer here
+    // can add a compositor tick between two already-authorized reads.
+    if (this.hostPacesReads) readNext();
+    else this.timer = setTimeout(readNext, Math.max(0, Math.ceil(this.nextReadAt - performance.now())));
   }
 
   switchMonitor(): void {
     this.generation++;
+    this.nativeTrack?.releaseTrackFrames('monitor');
     this.clearPixels();
   }
 
@@ -104,12 +140,16 @@ export class NativeVideo {
     clearTimeout(this.timer);
     this.stream?.getTracks().forEach(track => track.stop());
     this.stream = undefined;
+    this.nativeTrack?.releaseTrackFrames('stop');
+    this.trackElement?.remove();
+    this.trackElement = undefined;
     this.clearPixels();
     this.canvas.width = this.canvas.height = 0;
   }
 
   private clearPixels(): void {
     this.pixels = undefined;
+    this.frameHeight = 0;
     this.context?.clearRect(0, 0, this.canvas.width, this.canvas.height);
   }
 }

@@ -14,8 +14,8 @@ import ts from 'typescript';
 
 function sequence(frame) {
   const { width, height, rgba } = frame;
-  assert.equal(width, 1280);
-  assert.equal(height, 720);
+  assert.equal(width, 1920);
+  assert.equal(height, 1080);
   let value = 0;
   for (let bit = 0; bit < 8; bit++) {
     const x = Math.floor(((bit + 0.5) * width) / 8);
@@ -65,8 +65,8 @@ async function measure(reader) {
     samples.sort((a, b) => a - b)[Math.floor((samples.length - 1) * fraction)];
   const elapsed = performance.now() - start;
   return {
-    width: 1280,
-    height: 720,
+    width: 1920,
+    height: 1080,
     distinctFrames: frames,
     measuredMs: Math.round(elapsed),
     distinctFps: Number(((frames * 1000) / elapsed).toFixed(2)),

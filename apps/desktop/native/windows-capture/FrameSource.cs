@@ -33,10 +33,13 @@ namespace Luxy.WindowsCapture
         private readonly GraphicsCaptureItem item;
         private readonly IDirect3DDevice device;
         private Direct3D11CaptureFramePool pool;
+        private readonly AutoResetEvent arrived = new AutoResetEvent(false);
+        private bool doubleBuffered;
         private GraphicsCaptureSession session;
         private long lastFrameTicks = -1;
+        internal long FrameTimeMicroseconds { get { return lastFrameTicks / 10; } }
         private volatile bool lost;
-        internal const int MaxWidth = 1280, MaxHeight = 720;
+        internal const int MaxWidth = 1920, MaxHeight = 1080;
 
         private FrameSource(GraphicsCaptureItem chosen)
         {
@@ -103,17 +106,31 @@ namespace Luxy.WindowsCapture
             finally { Marshal.Release(value); }
         }
 
-        internal byte[] Read(int expectedWidth, int expectedHeight, Action validate, out int width, out int height)
+        internal byte[] Read(int expectedWidth, int expectedHeight, Action validate, out int width, out int height, SharedFrames shared = null)
         {
             validate();
             var size = item.Size;
             if (lost || size.Width != expectedWidth || size.Height != expectedHeight) throw new CaptureFailure(3);
             if (size.Width < 1 || size.Height < 1 || size.Width > 16384 || size.Height > 16384 ||
                 (long)size.Width * size.Height > 36L * 1024 * 1024) throw new CaptureFailure(5);
+            bool recheck = session == null;
             if (session == null)
             {
-                pool = Direct3D11CaptureFramePool.CreateFreeThreaded(device, DirectXPixelFormat.B8G8R8A8UIntNormalized, 1, size);
+                doubleBuffered = shared != null && size.Width <= MaxWidth && size.Height <= MaxHeight;
+                pool = Direct3D11CaptureFramePool.CreateFreeThreaded(device, DirectXPixelFormat.B8G8R8A8UIntNormalized,
+                    doubleBuffered ? 2 : 1, size);
+                pool.FrameArrived += FrameArrived;
                 session = pool.CreateCaptureSession(item);
+                // 24H2+ exposes the minimum spacing between WGC updates. A short
+                // interval lets a 144 Hz compositor service a 60 Hz video sender.
+                // Reflection keeps the binary loadable on 23H2 and older WinMDs.
+                var interval = typeof(GraphicsCaptureSession).GetProperty("MinUpdateInterval");
+                if (interval != null)
+                {
+                    try { interval.SetValue(session, TimeSpan.FromMilliseconds(1), null); }
+                    catch (System.Reflection.TargetInvocationException) { }
+                    catch (NotSupportedException) { }
+                }
 #if CAPTURE_TEST
                 session.StartCapture();
 #else
@@ -121,14 +138,31 @@ namespace Luxy.WindowsCapture
 #endif
             }
             var clock = Stopwatch.StartNew();
+            bool waitForUpdate = doubleBuffered;
             while (clock.ElapsedMilliseconds < 2900)
             {
-                validate();
+                // The first check above precedes the read; repeat after opening, waiting or retrying.
+                if (recheck) validate();
+                recheck = true;
                 if (lost) throw new CaptureFailure(3);
-                using (var frame = pool.TryGetNextFrame())
+                // Keep WGC's newest frame queued while Chromium still owns every slot.
+                // The final repaint of a now-static desktop must reach the next free slot.
+                if (lastFrameTicks >= 0 && shared != null && !shared.Disabled && shared.AllInUse)
+                {
+                    validate();
+                    if (lost) throw new CaptureFailure(3);
+                    width = height = 0;
+                    return null;
+                }
+                using (var frame = LatestFrame())
                 {
                     if (frame == null && lastFrameTicks >= 0)
                     {
+                        if (waitForUpdate)
+                        {
+                            waitForUpdate = false;
+                            if (arrived.WaitOne(4)) continue;
+                        }
                         // WGC can stay silent on a static screen. No pixel bytes are cached or replayed.
                         // This signal is valid only for this item after a complete frame.
                         validate();
@@ -142,6 +176,25 @@ namespace Luxy.WindowsCapture
                             throw new CaptureFailure(3);
                         long renderedAt = frame.SystemRelativeTime.Ticks;
                         if (renderedAt <= lastFrameTicks) continue;
+                        if (shared != null)
+                        {
+                            bool full;
+                            if (shared.TryCopy(frame.Surface, size.Width, size.Height, clock, validate, out full))
+                            {
+                                validate();
+                                if (lost) throw new CaptureFailure(3);
+                                lastFrameTicks = renderedAt;
+                                width = size.Width; height = size.Height;
+                                return new byte[0]; // the wire response contains the slot and its handle
+                            }
+                            if (full)
+                            {
+                                validate();
+                                if (lost) throw new CaptureFailure(3);
+                                width = height = 0;
+                                return null;
+                            }
+                        }
                         using (var bitmap = CopySurface(frame.Surface, clock, validate))
                         {
                             if (bitmap.PixelWidth != size.Width || bitmap.PixelHeight != size.Height)
@@ -154,9 +207,24 @@ namespace Luxy.WindowsCapture
                         }
                     }
                 }
-                Thread.Sleep(10);
+                arrived.WaitOne(10);
             }
             throw new CaptureFailure(5);
+        }
+
+        private void FrameArrived(Direct3D11CaptureFramePool sender, object args)
+        {
+            try { arrived.Set(); } catch (ObjectDisposedException) { }
+        }
+
+        private Direct3D11CaptureFrame LatestFrame()
+        {
+            var first = pool.TryGetNextFrame();
+            if (first == null || !doubleBuffered) return first;
+            var next = pool.TryGetNextFrame();
+            if (next == null) return first;
+            first.Dispose();
+            return next;
         }
 
         private static SoftwareBitmap CopySurface(IDirect3DSurface surface, Stopwatch clock, Action validate)
@@ -240,8 +308,8 @@ namespace Luxy.WindowsCapture
             try { if (session != null) session.Dispose(); }
             finally
             {
-                try { if (pool != null) pool.Dispose(); }
-                finally { device.Dispose(); }
+                try { if (pool != null) { pool.FrameArrived -= FrameArrived; pool.Dispose(); } }
+                finally { arrived.Dispose(); device.Dispose(); }
             }
         }
     }

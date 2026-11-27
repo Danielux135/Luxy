@@ -6,7 +6,7 @@ import { NativeFrameReader } from './native-frame-reader.js';
 function fixture() {
   const stdin = new PassThrough();
   const stdout = new PassThrough();
-  const child = Object.assign(new EventEmitter(), { stdin, stdout, killed: false, exitCode: null, kill: vi.fn() });
+  const child = Object.assign(new EventEmitter(), { stdin, stdout, pid: 12345, killed: false, exitCode: null, kill: vi.fn() });
   return { stdin, stdout, child, reader: new NativeFrameReader(child as never) };
 }
 
@@ -32,7 +32,7 @@ describe('fotogramas del auxiliar de Windows', () => {
     expect(await reader.read()).toBeNull();
   });
 
-  it.each([[1281, 1, 5124], [1, 721, 2884], [0, 0, 0], [1, 1, 0xffffffff]])(
+  it.each([[1921, 1, 7684], [1, 1081, 4324], [0, 0, 0], [1, 1, 0xffffffff]])(
     'rechaza una cabecera fuera de contrato (%i, %i, %i)', async (width, height, length) => {
       const { reader, stdout, child } = fixture();
       const pending = reader.read();
@@ -41,6 +41,31 @@ describe('fotogramas del auxiliar de Windows', () => {
       expect(child.kill).toHaveBeenCalledOnce();
     },
   );
+
+  it('sólo acepta una textura pedida, dentro de los tres slots y con handle válido', async () => {
+    const accepted = fixture();
+    const pending = accepted.reader.read(true);
+    expect(accepted.stdin.read()).toEqual(Buffer.from([2]));
+    const handle = Buffer.alloc(16);
+    handle.writeBigUInt64LE(0x1234n);
+    handle.writeBigUInt64LE(2_345_678n, 8);
+    for (const byte of Buffer.concat([header(1920, 1080, 0xf0000002), handle]))
+      accepted.stdout.write(Buffer.from([byte]));
+    const lease = await pending;
+    if (!lease || typeof lease !== 'object' || !('kind' in lease)) throw Error('falta la textura');
+    expect(lease).toMatchObject({ width: 1920, height: 1080, childPid: 12345, handle: 0x1234n, timestamp: 2_345_678 });
+    lease.release(); lease.release();
+    expect(accepted.stdin.read()).toEqual(Buffer.from([6]));
+    accepted.reader.close();
+    for (const [textures, slot, value] of [[false, 0, 1], [true, 3, 1], [true, 2, 0]] as const) {
+      const f = fixture();
+      const result = f.reader.read(textures);
+      handle.writeBigUInt64LE(BigInt(value));
+      f.stdout.write(Buffer.concat([header(1920, 1080, 0xf0000000 + slot), handle]));
+      expect(await result).toBeNull();
+      expect(f.child.kill).toHaveBeenCalledOnce();
+    }
+  });
 
   it('admite una cabecera vacía sólo después de un fotograma y rechaza píxeles sobrantes', async () => {
     const { reader, stdout, child } = fixture();

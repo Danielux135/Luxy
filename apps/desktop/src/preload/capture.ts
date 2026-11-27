@@ -8,11 +8,13 @@
 // Como el de la interfaz, corre con sandbox:true: solo contextBridge e
 // ipcRenderer. Nada de zod aqui (ver shared/channels.ts).
 import { contextBridge, ipcRenderer } from 'electron';
-import type { NativeFrameResult } from '../shared/capture-ipc.js';
+import type { NativeFrameResult, NativeTrackBridge } from '../shared/capture-ipc.js';
+import { prepareNativeTrack, readTrackFrame, publishTrackFrame, releaseTrackFrames } from './native-track.js';
 import { CAPTURE_CHANNEL } from '../shared/channels.js';
 
 /** lo unico que la ventana oculta puede hacer con el main */
-export interface CaptureBridge {
+export interface CaptureBridge extends NativeTrackBridge {
+  textureBridge: boolean;
   /** se suscribe a las ordenes del main; devuelve la funcion para darse de baja */
   onCommand(handler: (message: unknown) => void): () => void;
   /** manda un mensaje al main; el main lo valida antes de mirarlo */
@@ -20,7 +22,13 @@ export interface CaptureBridge {
   readNativeFrame(): Promise<NativeFrameResult>;
 }
 
+const textureBridge = prepareNativeTrack();
+
 const bridge: CaptureBridge = {
+  textureBridge,
+  readTrackFrame,
+  publishTrackFrame,
+  releaseTrackFrames,
   onCommand: (handler) => {
     // el evento de ipcRenderer se descarta y solo se pasa el payload: si se
     // pasara entero, el renderer tendria acceso a event.sender y con el a otros

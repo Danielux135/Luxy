@@ -95,6 +95,14 @@ try {
         -not [IO.File]::ReadAllText($publishedMain).Contains($marker)) {
         throw 'El proceso principal empaquetado no corresponde al diagnostico compilado.'
     }
+    foreach ($asset in @('out\viewer-preload\viewer.cjs', 'out\renderer\patron-luxy\index.html', 'out\renderer\patron-luxy\paint.js')) {
+        & node $asarCli extract-file $asar $asset
+        if ($LASTEXITCODE -ne 0) { throw "Falta un recurso del visor o del patron: $asset" }
+        $packedAsset = Join-Path $stage ([IO.Path]::GetFileName($asset))
+        if ((Get-StreamDigest ([IO.File]::OpenRead($packedAsset))) -ne (Get-StreamDigest ([IO.File]::OpenRead((Join-Path $desktop $asset))))) {
+            throw "El recurso del visor o del patron difiere de la compilacion: $asset"
+        }
+    }
     $agent = Join-Path $resources 'agent\host-entry.js'
     $compiledAgent = Join-Path $desktop 'out\agent\host-entry.js'
     if ((Get-StreamDigest ([IO.File]::OpenRead($agent))) -ne (Get-StreamDigest ([IO.File]::OpenRead($compiledAgent)))) {

@@ -23,6 +23,7 @@ try {
     }
     $flags += @('/reference:System.Windows.Forms.dll','/reference:System.Drawing.dll')
     $sources = @('Program.cs','MonitorBinding.cs','DesktopEvents.cs','FrameSource.cs','BorderlessCapture.cs')
+    $sources += 'SharedFrames.cs'
     if ($SelfTest) {
         $flags += '/define:CAPTURE_TEST'
         $sources += 'SyntheticTest.cs'

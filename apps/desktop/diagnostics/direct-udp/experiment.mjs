@@ -61,21 +61,27 @@ async function makePeer(name, fixedPort, iceServers = [], motion) {
   );
   const window = new BrowserWindow({
     show: false,
+    ...(motion?.visible ? { width: 680, height: 420, skipTaskbar: true, focusable: false, autoHideMenuBar: true,
+      title: 'Luxy · Prueba temporal de vídeo' } : {}),
     webPreferences: {
       session: partition,
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
       backgroundThrottling: false,
-      ...(motion?.composite ? { offscreen: true } : {}),
+      ...(motion?.composite && !motion.visible ? { offscreen: { useSharedTexture: true } } : {}),
     },
   });
-  if (motion?.composite) {
+  if (motion?.composite && !motion.visible) {
     window.webContents.setFrameRate(60);
-    window.webContents.on('paint', () => {});
+    window.webContents.on('paint', (event) => event.texture?.release());
   }
   if (fixedPort) window.webContents.setWebRTCUDPPortRange({ min: fixedPort, max: fixedPort });
   await window.loadURL('data:text/html;charset=utf-8,<title>Luxy UDP</title><body></body>');
+  if (motion?.visible) {
+    await window.webContents.insertCSS('body{background:#15191e;margin:0}video{display:block;width:100%;max-height:95vh}');
+    window.showInactive();
+  }
   await window.webContents.executeJavaScript(
     'window.fixtureIceServers = ' + JSON.stringify(iceServers),
   );
@@ -207,6 +213,8 @@ app
         waitFor,
         profile,
         native: process.argv.includes('--wgc'),
+        visible: process.argv.includes('--visible'),
+        preferH264: process.argv.includes('--prefer-h264'),
         baseline: process.argv.includes('--r4'),
         stage: (name) => {
           phase = name;

@@ -1,5 +1,15 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-27 — Codex — F8-REMOTE-001.8.4.1, vídeo de 1080p y entrega de r7
+
+- Se actualizaron el auxiliar de Windows, la entrega de texturas D3D, los perfiles de WebRTC, el visor y el embalaje. `npm.cmd run check` pasó con 6716 pruebas, 14 omitidas. El verificador nativo y el arranque aislado del visor y el patrón del ZIP pasaron. El ZIP r7 de Windows x64 tiene SHA-256 `6f2f94e92667ee2e82375695ee40cfac2d701b0e2c416b081fa14ce312f46d1a`.
+- El ensayo estricto de cadencia con WGC y dos pares locales falló a 1920 × 1080. El visor presentó 44,7 imágenes distintas/s con VP8 automático y 51,5/s en la mejor muestra con H.264. Se conserva la negociación de códecs. En el portátil, Electron declaró compatibles ambos a 1080p60 sin marcar ninguno como energéticamente eficiente. La carga compartida de ambos extremos y la lectura de píxeles influyen en la medida.
+- Siguiente paso exacto: ejecutar LA-094 con el mismo ZIP en los dos Windows, observar la franja y Cortar, medir el patrón en el portátil y probar entrada y archivos. .8.4 sigue abierta hasta demostrar los 60 distintos/s y .8.5 espera la comprobación visual del sistema en casa.
+
+### 2026-11-27 — Codex — F8-REMOTE-001.8.4, medir la cadencia en el visor visible
+
+- El menú de la bandeja muestra un patrón local en el monitor seleccionado. El visor comprueba el contador y la firma durante diez segundos tras una acción explícita. Se informa de la media, del peor segundo y de cuantos alcanzan el mínimo. Se descartan sesiones cambiadas, ventanas ocultas y patrones inválidos. Las ocho pruebas del patrón y dos mutaciones pasaron sus criterios. La medición en los dos equipos de Daniel queda en LA-094.
+
 ### 2026-11-27 — Codex — F8-REMOTE-001.8.5, corrección de integración del auxiliar
 
 - La preparación parcial del commit desplazó varias condiciones del capturador respecto al árbol comprobado. Se reconstruyeron los cinco archivos afectados sobre su base y se verificaron las fuentes preparadas para commit. El auxiliar de producto devolvió 20 sin identidad y su prueba de consentimiento devolvió 0. Siguiente paso: LA-094 con el paquete final.

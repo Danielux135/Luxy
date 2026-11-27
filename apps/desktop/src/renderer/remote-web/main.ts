@@ -3,6 +3,7 @@ import { bindAdminEnrollment } from './admin-enrollment.js';
 import { bindAdminRequest } from './admin-request.js';
 import { bindEnrollmentMailbox } from './enrollment-mailbox.js';
 import { claimInvitation, finishPairing, loadViewerGateway, ViewerGatewayChanged, type Pending } from './gateway.js';
+import { bindPatternMeasurement } from './pattern-measure.js';
 import { bindInput } from './input.js';
 import { bindReceiptCheck } from './receipt.js';
 import { bindTextComposer } from './text-composer.js';
@@ -66,6 +67,7 @@ async function run() {
   let frames = 0;
   let stopRate: (() => void) | undefined;
   const rate = element('video-rate');
+  const stopPattern = bindPatternMeasurement(video, element<HTMLButtonElement>('measure-pattern'), element('pattern-result'));
   const textForm = element<HTMLFormElement>('remote-text');
   const textComposer = bindTextComposer(
     textForm,
@@ -200,13 +202,14 @@ async function run() {
           firstFrame();
           empty.hidden = true;
           stopRate = measureVideoRate(video, fps => {
-            rate.textContent = `Última medición del visor · ${fps} fps`;
+            rate.textContent = `Última medición del visor · ${video.videoWidth} × ${video.videoHeight} · ${fps} fps`;
             rate.hidden = false;
           });
         });
       },
       ended: (message) => {
         if (session !== current) return;
+        stopPattern();
         session = null;
         textComposer(false);
         if (frames) video.cancelVideoFrameCallback(frames);
@@ -228,6 +231,7 @@ async function run() {
   };
   disconnect.onclick = () => session?.close('Has desconectado la sesión.');
   monitor.onchange = () => {
+    stopPattern();
     const requested = monitor.value;
     monitor.value = activeMonitor;
     session?.send({ type: 'monitor.select', monitorId: requested });

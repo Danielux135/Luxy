@@ -1,5 +1,6 @@
 // Dos ventanas ocultas participan con identidades de prueba. El patrón se lee
 // del vídeo ya decodificado; el número de callbacks por sí solo no mide movimiento.
+import { decodeMotionByte } from '../../src/renderer/remote-web/pattern-code.js';
 import { NativeVideo } from '../../src/renderer/capture/native-video';
 import {
   CONTENT_HINT,
@@ -10,8 +11,9 @@ import {
 import type { NativeFrameResult } from '../../src/shared/capture-ipc';
 import { measureVideoRate } from '../../src/renderer/remote-web/video-rate';
 
-const width = 1280;
-const height = 720;
+declare const __MOTION_R4__: boolean;
+const width = __MOTION_R4__ ? 1280 : 1920;
+const height = __MOTION_R4__ ? 720 : 1080;
 const peer = new RTCPeerConnection({ iceServers: [], bundlePolicy: 'max-bundle' });
 const fixtureWindow = window as Window & {
   fixture?: unknown;
@@ -60,28 +62,37 @@ document.body.appendChild(video);
 const marker = document.createElement('canvas');
 marker.width = 8;
 marker.height = 4;
-const context = marker.getContext('2d', { willReadFrequently: true })!;
+// Let the GPU scale the decoded 1080p surface; only the 16 marker samples cross to JS.
+const context = marker.getContext('2d', { willReadFrequently: false })!;
 context.imageSmoothingEnabled = false;
 let first = false;
 let sampling = false;
 let validFrames = 0;
 let invalidFrames = 0;
 let repeats = 0;
+let firstPresented: number | undefined;
+let lastPresented = 0;
 let previousId: number | undefined;
 let times: number[] = [];
+let sampleMicros: number[] = [];
+let callbacksOnly = 0;
+let skipReadback = false;
 function inspect(_now: number, meta: VideoFrameCallbackMetadata): void {
+  if (skipReadback) {
+    callbacksOnly++;
+    if (authorized) video.requestVideoFrameCallback(inspect);
+    return;
+  }
+  const sampleStarted = performance.now();
   context.drawImage(video, 0, 0, 8, 4);
   const { data } = context.getImageData(0, 0, 8, 2);
-  let id = 0;
-  let valid = true;
-  for (let i = 0; i < 8; i++) {
-    const bright = data[4 * i]!;
-    const inverse = data[4 * (8 + i)]!;
-    if (Math.abs(bright - inverse) < 100) valid = false;
-    if (bright > inverse) id |= 1 << i;
-  }
+  const id = decodeMotionByte(data, 0, 1);
+  const valid = id !== null;
   if (valid) first = true;
   if (sampling) {
+    firstPresented ??= meta.presentedFrames;
+    lastPresented = meta.presentedFrames;
+    sampleMicros.push((performance.now() - sampleStarted) * 1000);
     if (!valid) invalidFrames++;
     else {
       validFrames++;
@@ -141,6 +152,11 @@ fixtureWindow.fixture = {
   first() {
     return first;
   },
+  async frameStatus() {
+    const inbound = [...(await peer.getStats()).values()].find(r => r.type === 'inbound-rtp' && r.kind === 'video');
+    return { width: video.videoWidth, height: video.videoHeight, ready: video.readyState,
+      decoded: inbound?.framesDecoded ?? 0, paused: video.paused, hidden: document.hidden };
+  },
   reads() {
     return reads;
   },
@@ -161,6 +177,8 @@ fixtureWindow.fixture = {
   },
   async measure(duration: number) {
     times = [];
+    firstPresented = undefined; lastPresented = 0;
+    sampleMicros = [];
     previousId = undefined;
     invalidFrames = validFrames = repeats = 0;
     const before = [...(await peer.getStats()).values()].find(
@@ -178,6 +196,7 @@ fixtureWindow.fixture = {
       .slice(1)
       .map((t, i) => t - times[i]!)
       .sort((a, b) => a - b);
+    sampleMicros.sort((a, b) => a - b);
     const stats = await peer.getStats();
     const after = [...stats.values()].find((r) => r.type === 'inbound-rtp' && r.kind === 'video');
     const transport = [...stats.values()].find((r) => r.type === 'transport');
@@ -195,6 +214,7 @@ fixtureWindow.fixture = {
       distinctFrames: times.length,
       fps: Math.round((times.length * 10000) / elapsedMs) / 10,
       callbacks: validFrames + invalidFrames,
+      submittedToCompositor: firstPresented === undefined ? 0 : lastPresented - firstPresented + 1,
       repeats,
       invalidFrames,
       viewerFps,
@@ -203,8 +223,17 @@ fixtureWindow.fixture = {
       medianGapMs: Math.round(gaps[Math.floor(gaps.length / 2)] ?? 0),
       p95GapMs: Math.round(gaps[Math.ceil(gaps.length * 0.95) - 1] ?? 0),
       maxGapMs: Math.round(Math.max(0, ...gaps)),
+      sampleReadbackP95Ms: Math.round(sampleMicros[Math.floor(sampleMicros.length * 0.95)] ?? 0) / 1000,
       selectedSameMachine,
     };
+  },
+  async callbackRateOnly(duration: number) {
+    callbacksOnly = 0;
+    skipReadback = true;
+    const start = performance.now();
+    await new Promise(resolve => setTimeout(resolve, duration));
+    skipReadback = false;
+    return Math.round(callbacksOnly * 10_000 / (performance.now() - start)) / 10;
   },
   stop() {
     authorized = false;

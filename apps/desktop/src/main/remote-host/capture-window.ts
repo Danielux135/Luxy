@@ -2,11 +2,13 @@ import { app, BrowserWindow, desktopCapturer, screen, session } from 'electron';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { NativeFrameReader, type NativeFrameSource } from './native-frame-reader.js';
+import { deliverTexture } from './shared-texture.js';
 import { DIRECT_UDP_PORT } from './direct-candidate.js';
 import type { PhysicalRect } from './monitors.js';
 import {
   CAPTURE_CHANNEL,
   NATIVE_CAPTURE_MAX_FPS,
+  NATIVE_TEXTURE_POLL_HZ,
   parseFromCapture,
   type FromCapture,
   type NativeFrameResult,
@@ -51,6 +53,7 @@ export class CaptureHost {
   private sourceRect: PhysicalRect | null = null;
   private generation = 0;
   private reading = false;
+  private pixelsOnly = false;
   private nextRead = 0;
   private window: BrowserWindow | null = null;
   private directPort: typeof DIRECT_UDP_PORT | null = null;
@@ -192,7 +195,7 @@ export class CaptureHost {
     return screen.dipToScreenRect(null, live.bounds);
   }
 
-  private async readFrame(event: Electron.IpcMainInvokeEvent, args: unknown[]): Promise<NativeFrameResult> {
+  private async readFrame(event: Electron.IpcMainInvokeEvent, args: unknown[], textures = false): Promise<NativeFrameResult | 'texture' | 'retry-pixels'> {
     const owner = this.window;
     const ownsFrame = () => owner !== null && owner === this.window && !owner.isDestroyed() &&
       event.sender === owner.webContents && event.senderFrame === owner.webContents.mainFrame;
@@ -212,7 +215,9 @@ export class CaptureHost {
         if (this.source) this.invalidateSource();
         return null;
       }
-      this.nextRead = performance.now() + 1000 / NATIVE_CAPTURE_MAX_FPS;
+      const interval = 1000 / (textures && !this.pixelsOnly ? NATIVE_TEXTURE_POLL_HZ : NATIVE_CAPTURE_MAX_FPS);
+      const now = performance.now();
+      this.nextRead = this.nextRead >= now - interval / 2 ? this.nextRead + interval : now + interval;
       if (this.sourceRect && !sameRectangle(this.sourceRect, rect)) {
         this.invalidateSource();
         return null;
@@ -228,12 +233,35 @@ export class CaptureHost {
         this.sourceRect = rect;
       }
       const source = this.source;
-      const frame = await source.read();
-      if (generation !== this.generation || !ownsFrame()) return null;
+      const frame = await source.read(textures && !this.pixelsOnly);
+      const lease = frame && typeof frame === 'object' && 'kind' in frame ? frame : null;
+      if (generation !== this.generation || !ownsFrame()) { lease?.release(); return null; }
       const after = this.physicalMonitor();
       if (!frame || !after || !sameRectangle(rect, after)) {
+        lease?.release();
         this.invalidateSource();
         return null;
+      }
+      if (typeof frame === 'object' && 'kind' in frame) {
+        const valid = () => {
+          if (generation !== this.generation || !ownsFrame()) return false;
+          const live = this.physicalMonitor();
+          return !!live && sameRectangle(live, rect);
+        };
+        try {
+          return await deliverTexture(frame, owner!.webContents.mainFrame, valid) ? 'texture' : null;
+        } catch (error) {
+          if (!valid()) return null;
+          const stage = error instanceof Error && ['gpu_binding', 'gpu_handle', 'gpu_import', 'gpu_delivery'].includes(error.message)
+            ? error.message : 'gpu_delivery';
+          this.options.onLog('Captura por píxeles de compatibilidad', { stage });
+          // Retry the first frame even on a still desktop if this GPU cannot import it.
+          this.pixelsOnly = true;
+          this.source?.close();
+          this.source = null;
+          this.sourceRect = null;
+          return 'retry-pixels';
+        }
       }
       return frame;
     } catch {
@@ -247,6 +275,7 @@ export class CaptureHost {
   /** escucha lo que manda el renderer oculto, validandolo antes de nada */
   attachListener(ipcMain: Electron.IpcMain): void {
     ipcMain.handle(CAPTURE_CHANNEL.readNativeFrame, (event, ...args: unknown[]) => this.readFrame(event, args));
+    ipcMain.handle(CAPTURE_CHANNEL.readNativeTexture, (event, ...args: unknown[]) => this.readFrame(event, args, true));
     ipcMain.on(CAPTURE_CHANNEL.fromCapture, (event, payload: unknown) => {
       // solo se acepta lo que venga de NUESTRA ventana: cualquier otro renderer
       // que conociera el nombre del canal podria hacerse pasar por ella
@@ -270,7 +299,7 @@ export class CaptureHost {
     if (message.type === 'start' || message.type === 'switch-monitor') {
       this.invalidateSource();
       this.monitor = message.monitorId;
-      if (message.type === 'start') this.activa = true;
+      if (message.type === 'start') { this.activa = true; this.pixelsOnly = false; }
     } else if (message.type === 'stop') {
       this.activa = false;
       this.invalidateSource();

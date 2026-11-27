@@ -115,7 +115,7 @@ describe('permiso de la ventana de captura', () => {
     },
   );
 
-  it('espera hasta el siguiente cuadro de 30 fps ante solicitudes inmediatas del renderer', async () => {
+  it('limita las solicitudes del renderer a la cadencia de 60 fps', async () => {
     const { request, event, read } = await setup();
     let now = 100;
     const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
@@ -130,7 +130,7 @@ describe('permiso de la ventana de captura', () => {
       now += 20;
       expect(await request(event)).toBe(frame);
       expect(await request(event)).toBe(frame);
-      expect(delays).toEqual([14, 34]);
+      expect(delays).toEqual([14]);
       expect(read).toHaveBeenCalledTimes(3);
     } finally {
       timer.mockReset();
