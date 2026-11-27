@@ -1,5 +1,10 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-27 — Codex — F8-REMOTE-001.5.1, resultado físico en LA-089/091
+
+- Segundo par de diagnósticos entregado por Daniel. El host confirmó la preparación del puerto fijo y el envío de su candidata. El visor empezó a comprobar rutas y comunicó la interrupción 15 s después, sin presentar ningún fotograma. Se revisó el significado de `rtcFailed` en `remote-web/session.ts` y se registró el resultado en los documentos de continuidad.
+- Daniel revisó el router y confirmó que la lista de redirecciones está vacía. Queda su decisión sobre una prueba temporal de LA-091 que sólo publicaría UDP 49352 al mismo puerto del PC. El destino y el acceso se comprobarán por separado.
+
 ### 2026-11-27 — Codex — F8-REMOTE-001.4.2.3, seguimiento de LA-089
 
 - Daniel devolvió los diagnósticos del visor y el anfitrión en dos redes distintas. La negociación llegó al intercambio de candidatos. El visor agotó el plazo sin imagen y el host recibió el cierre. Se contrastaron los hitos con el código de `ff503f9` y se actualizaron `TEST-RESULTS.md`, `LOCAL-ACTIONS.md`, `CURRENT-TASK.md`, `MASTER-PLAN.md` y `PROJECT-STATE.md`.

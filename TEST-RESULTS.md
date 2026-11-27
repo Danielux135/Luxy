@@ -1,5 +1,12 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-27 — LA-089/091 — segundo intento físico con puerto fijo a las 12:43:28
+
+- Anfitrión, desde aceptar: Electron aceptó configurar UDP 49352 a +398 ms, se adquirió la pantalla a +742 ms, la oferta salió a +795 ms y el envío del candidato IPv4 adicional obtuvo acuse del gateway a +819 ms. A +835 ms se verificó la respuesta y se solicitó su entrega al proceso de captura. El host recibió señalización ICE del visor a +856 ms y su fin de sesión a +15.888 ms (`viewer_ended`).
+- Portátil, desde solicitar: autorización a +4.684 ms, oferta autenticada a +5.461 ms, candidato del host aplicado a +5.513 ms, ICE comprobando rutas a +5.514 ms y cierre con «Se interrumpió la conexión WebRTC» a +20.521 ms. Transcurrieron 15.007 ms entre los dos últimos hitos. Daniel confirmó pantalla en negro todo el intento. El visor no registró un par confirmado ni primera imagen; la marca `rtcFailed` agrupa varios estados del navegador. El acuse de la candidata es de señalización y no mide la entrada de datagramas al PC. La causa concreta sigue sin determinar.
+- Daniel consultó el router de casa y encontró vacía la lista de redirecciones de puertos. Queda confirmada la ausencia de una regla manual entrante para UDP 49352. Esto por sí solo no identifica la causa exacta de la interrupción. Se propuso bajo LA-091 una redirección temporal para un único intento tras confirmar la IP local actual; la decisión de Daniel queda pendiente. También puede continuar la investigación de la conexión automática con la red existente.
+- `npm.cmd run check` pasó con 303 archivos aprobados y 1 omitido, 6.626 pruebas aprobadas y 14 omitidas.
+
 ### 2026-11-27 — LA-089 — intento de solo vista entre dos redes a las 12:33:43
 
 - En casa, tiempos desde la aceptación: captura adquirida a +689 ms, oferta enviada a +1.165 ms, respuesta verificada y entrega al proceso de captura solicitada a +1.248 ms, señalización ICE del visor recibida a +1.277 ms. El host recibió el cierre del visor a +90.623 ms. El diagnóstico no confirma que el proceso de captura aplicara respuesta y candidato. En este intento no constan hitos del puerto fijo.
