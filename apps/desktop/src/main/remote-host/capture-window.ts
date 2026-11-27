@@ -33,8 +33,8 @@ export interface CaptureHostOptions {
   /** URL del servidor de desarrollo de Vite, si lo hay */
   rendererUrl?: string | undefined;
   openFrameSource?: (rect: PhysicalRect) => NativeFrameSource;
-}
   captureExecutable?: () => string | null;
+}
 
 /**
  * dueno del renderer oculto.

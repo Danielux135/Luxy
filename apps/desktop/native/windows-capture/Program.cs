@@ -23,13 +23,13 @@ namespace Luxy.WindowsCapture
         {
             try
             {
-#if CAPTURE_TEST
-                if (args.Length == 1 && args[0] == "--self-test") return SyntheticTest.Run();
                 if (args.Length == 1 && args[0] == "--border-status") return BorderlessCapture.Status();
                 if (args.Length == 1 && args[0] == "--prepare-borderless") return BorderlessCapture.Request();
+#if CAPTURE_TEST
+                if (args.Length == 1 && args[0] == "--self-test") return SyntheticTest.Run();
+                if (args.Length == 1 && args[0] == "--test-border-consent") return SyntheticTest.CheckBorderConsent();
                 if (args.Length == 1 && args[0] == "--test-stalled-copy") return SyntheticTest.CheckInFlightRevocation();
                 if (args.Length == 1 && (args[0] == "--wire-self-test" || args[0] == "--wire-motion-test"))
-                if (args.Length == 1 && args[0] == "--test-border-consent") return SyntheticTest.CheckBorderConsent();
                 {
                     wireTest = true;
                     motionTest = args[0] == "--wire-motion-test";

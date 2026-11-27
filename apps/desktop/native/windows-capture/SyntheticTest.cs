@@ -155,14 +155,6 @@ namespace Luxy.WindowsCapture
             return ownHandle;
         }
 
-        internal static int Run()
-        {
-            Pattern window = null;
-            IntPtr handle = IntPtr.Zero;
-            var ready = new ManualResetEvent(false);
-            if (!MonitorBinding.SetProcessDpiAwarenessContext(new IntPtr(-4))) return 5;
-            var ui = new Thread(delegate()
-            {
         internal static int CheckBorderConsent()
         {
             foreach (int status in new int[] { 0, 20, 21, 22, 23 })
@@ -183,6 +175,14 @@ namespace Luxy.WindowsCapture
             return 0;
         }
 
+        internal static int Run()
+        {
+            Pattern window = null;
+            IntPtr handle = IntPtr.Zero;
+            var ready = new ManualResetEvent(false);
+            if (!MonitorBinding.SetProcessDpiAwarenessContext(new IntPtr(-4))) return 5;
+            var ui = new Thread(delegate()
+            {
                 window = new Pattern();
                 window.Shown += delegate { window.Refresh(); handle = window.Handle; ready.Set(); };
                 Application.Run(window);

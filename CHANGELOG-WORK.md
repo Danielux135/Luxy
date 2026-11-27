@@ -1,5 +1,9 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-27 — Codex — F8-REMOTE-001.8.5, corrección de integración del auxiliar
+
+- La preparación parcial del commit desplazó varias condiciones del capturador respecto al árbol comprobado. Se reconstruyeron los cinco archivos afectados sobre su base y se verificaron las fuentes preparadas para commit. El auxiliar de producto devolvió 20 sin identidad y su prueba de consentimiento devolvió 0. Siguiente paso: LA-094 con el paquete final.
+
 ### 2026-11-27 — Codex — F8-REMOTE-001.8.5, consentimiento de Windows para la captura sin borde
 
 - El anfitrión prepara el auxiliar desde «Recibir solicitudes de». El MSIX de ensayo contiene el ejecutable y declara `graphicsCaptureWithoutBorder`. Antes de iniciar WGC se exige el permiso local y se comprueba la propiedad de borde. El proceso de Luxy sigue como usuario. Se corrigió el primer manifiesto que Windows rechazaba y se verificó el empaquetado con la API de Windows. El indicador de sesión y el corte permanecen disponibles. La aceptación visual en casa y el consentimiento real están en LA-094.
