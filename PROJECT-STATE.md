@@ -1,5 +1,7 @@
 # Luxy — estado canónico del proyecto
 
+**27/11/2026 — Ventana propia de Remote.** D-120 aprueba Electron para Windows. Inicio abre el visor sin navegador instalado. El perfil de Electron persiste y requiere su primer emparejamiento. Las pruebas físicas del tramo con el PC de casa están en LA-094.
+
 **27/11/2026 — Conexión directa automática en r6 (.5.4).** El host y el visor ensayan las candidatas nativas y los destinos IPv4 adicionales a través de la señalización propia, con la red habitual de cada equipo. Dos Chromium y dos routers simulados confirmaron mensaje e imagen cuando ambos puertos se conservaron. Al traducirse los dos puertos, esos destinos quedaron sin ruta. Tras retirar la regla temporal, Daniel confirmó que la conexión entre casa y el portátil funciona y que ve el vídeo. Se verificó el proceso r6 del portátil. Queda comprobar el corte de LA-093. El par elegido por ICE y la versión que se ejecutó en casa quedan sin verificar.
 
 **27/11/2026 — Fluidez del vídeo en r5.** En .4.2.4 el anfitrión programa las lecturas desde el inicio de cada petición con un límite de 30 por segundo. Sigue admitiendo un solo fotograma en vuelo de hasta 1280 × 720, con revalidación del permiso y del monitor. El visor r5 permite ver los fps presentados en **Diagnóstico del último intento**. Las mediciones locales figuran en TEST-RESULTS.md. En la prueba de casa, Daniel vio más fluidez que en la versión anterior y menos que en Chrome Remote Desktop. LA-092 mantiene pendiente la cifra de fotogramas presentados.

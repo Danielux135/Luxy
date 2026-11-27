@@ -16,13 +16,13 @@ vi.mock('electron', () => ({
 }));
 
 describe('apertura local del visor', () => {
-  it.each(['localhost', '127.0.0.1'] as const)(
+  it.each(['window', 'localhost', '127.0.0.1'] as const)(
     'pasa sólo el origen fijo %s por el preload',
     async (origin) => {
       await import('./index.js');
       const [key, bridge] = electron.exposeInMainWorld.mock.calls[0]!;
       const args = { origin };
-      const value = { url: `http://${origin}:47831` };
+      const value = { url: `http://${origin === 'window' ? 'localhost' : origin}:47831` };
       expect(key).toBe('luxy');
       expect(remoteViewerOpenArgsSchema.parse(args)).toEqual(args);
       expect(remoteViewerOpenResultSchema.parse(value)).toEqual(value);

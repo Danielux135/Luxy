@@ -91,15 +91,15 @@ describe('Inicio · Escritorio remoto', () => {
       }),
     );
     button('Controlar otro PC').onClick!();
-    expect(openRemoteViewer.mock.calls).toEqual([['localhost']]);
+    expect(openRemoteViewer.mock.calls).toEqual([['window']]);
     expect(button('Controlar otro PC').disabled).toBe(true);
     expect(button('Abrir con 127.0.0.1').disabled).toBe(true);
     expect(markup()).toContain('Abriendo el visor');
     expect(markup()).not.toContain('Visor abierto');
     finish({ ok: true, value: { url: 'http://localhost:47831' } });
     await vi.waitFor(() => expect(markup()).toContain('Visor abierto'));
-    expect(markup()).toContain('<code>http://localhost:47831</code>');
-    expect(markup()).toContain('el perfil que usaste');
+    expect(markup()).toContain('Visor abierto en Luxy Remote.');
+    expect(markup()).toContain('empareja el PC una vez');
   });
 
   it('muestra el fallo concreto y reintenta el mismo origen del emparejamiento anterior', async () => {

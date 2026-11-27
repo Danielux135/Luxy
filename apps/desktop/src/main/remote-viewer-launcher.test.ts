@@ -25,12 +25,15 @@ function deferred<T>() {
 function fixture() {
   const state: { gateway: string | null } = { gateway: 'https://first.example/' };
   const openExternal = vi.fn(async (_address: string) => {});
+  const openWindow = vi.fn(async (_address: string) => {});
+  const closeWindow = vi.fn();
   const launcher = new RemoteViewerLauncher({
     gatewayUrl: () => state.gateway,
     assetsRoot: 'viewer-assets',
     openExternal,
+    window: { open: openWindow, close: closeWindow },
   });
-  return { state, openExternal, launcher };
+  return { state, openExternal, launcher, openWindow, closeWindow };
 }
 
 beforeEach(() => {
@@ -39,11 +42,25 @@ beforeEach(() => {
 });
 
 describe('lanzador local del visor', () => {
+  it('el botón principal abre Luxy y el cambio de gateway cierra su ventana antes de liberar el puerto', async () => {
+    const { launcher, state, openWindow, openExternal, closeWindow } = fixture();
+    expect(await launcher.open()).toBe(mainAddress);
+    expect(openWindow).toHaveBeenCalledWith(mainAddress);
+    expect(openExternal).not.toHaveBeenCalled();
+    state.gateway = 'https://second.example';
+    await launcher.configChanged();
+    expect(closeWindow).toHaveBeenCalledOnce();
+    expect(closeWindow.mock.invocationCallOrder[0]).toBeLessThan(stop.mock.invocationCallOrder[0]!);
+    await launcher.open();
+    await launcher.dispose();
+    expect(closeWindow).toHaveBeenCalledTimes(2);
+  });
+
   it('sólo inicia al pedir abrir y conserva los orígenes normal y anterior', async () => {
     const { launcher, openExternal } = fixture();
     await launcher.configChanged();
     expect(start).not.toHaveBeenCalled();
-    expect(await launcher.open()).toBe(mainAddress);
+    expect(await launcher.open('localhost')).toBe(mainAddress);
     expect(await launcher.open('127.0.0.1')).toBe(legacyAddress);
     expect(openExternal.mock.calls).toEqual([[mainAddress], [legacyAddress]]);
     expect(start.mock.calls).toEqual([['https://first.example', 'viewer-assets']]);
@@ -59,10 +76,10 @@ describe('lanzador local del visor', () => {
       opening.resolve();
       await release.promise;
     });
-    const first = launcher.open();
-    const second = launcher.open();
+    const first = launcher.open('localhost');
+    const second = launcher.open('localhost');
     await opening.promise;
-    const third = launcher.open();
+    const third = launcher.open('localhost');
     release.resolve();
     expect(await Promise.all([first, second, third])).toEqual([
       mainAddress,
@@ -71,7 +88,7 @@ describe('lanzador local del visor', () => {
     ]);
     expect(start).toHaveBeenCalledOnce();
     expect(openExternal).toHaveBeenCalledOnce();
-    expect(await launcher.open()).toBe(mainAddress);
+    expect(await launcher.open('localhost')).toBe(mainAddress);
     expect(openExternal).toHaveBeenCalledTimes(2);
     await launcher.dispose();
   });
@@ -85,9 +102,9 @@ describe('lanzador local del visor', () => {
     'rechaza un gateway ausente o inválido y cierra ambos listeners anteriores (%s)',
     async (gateway) => {
       const { launcher, state, openExternal } = fixture();
-      await launcher.open();
+      await launcher.open('localhost');
       state.gateway = gateway;
-      await expect(launcher.open()).rejects.toThrow(/origen HTTPS/);
+      await expect(launcher.open('localhost')).rejects.toThrow(/origen HTTPS/);
       expect(start).toHaveBeenCalledOnce();
       expect(openExternal).toHaveBeenCalledOnce();
       expect(stop.mock.calls).toEqual([[await start.mock.results[0]!.value]]);
@@ -106,17 +123,17 @@ describe('lanzador local del visor', () => {
   it('un puerto ocupado impide abrir el navegador y un gesto nuevo puede reintentar', async () => {
     const { launcher, openExternal } = fixture();
     start.mockRejectedValueOnce(Object.assign(new Error(), { code: 'EADDRINUSE' }));
-    await expect(launcher.open()).rejects.toThrow(/puerto.*en uso/);
+    await expect(launcher.open('localhost')).rejects.toThrow(/puerto.*en uso/);
     expect(openExternal).not.toHaveBeenCalled();
     expect(stop).not.toHaveBeenCalled();
-    expect(await launcher.open()).toBe(mainAddress);
+    expect(await launcher.open('localhost')).toBe(mainAddress);
     expect(start).toHaveBeenCalledTimes(2);
     await launcher.dispose();
   });
 
   it('espera el cierre del primer gateway antes de servir el segundo, sin reiniciar al guardar el mismo', async () => {
     const { launcher, state, openExternal } = fixture();
-    await launcher.open();
+    await launcher.open('localhost');
     state.gateway = 'https://first.example';
     await launcher.configChanged();
     expect(stop).not.toHaveBeenCalled();
@@ -128,7 +145,7 @@ describe('lanzador local del visor', () => {
     });
     state.gateway = 'https://second.example';
     const changed = launcher.configChanged();
-    const open = launcher.open();
+    const open = launcher.open('localhost');
     await closing.promise;
     expect(start).toHaveBeenCalledOnce();
     expect(openExternal).toHaveBeenCalledOnce();
@@ -150,7 +167,7 @@ describe('lanzador local del visor', () => {
         binding.resolve();
         return release.promise;
       });
-      const open = launcher.open();
+      const open = launcher.open('localhost');
       await binding.promise;
       state.gateway = 'https://second.example';
       const cleanup = reason === 'gateway' ? launcher.configChanged() : launcher.dispose();
@@ -160,7 +177,7 @@ describe('lanzador local del visor', () => {
       expect(openExternal).not.toHaveBeenCalled();
       expect(stop.mock.calls).toEqual([[servers]]);
       if (reason === 'salida') {
-        await expect(launcher.open()).rejects.toThrow(/cerrando/);
+        await expect(launcher.open('localhost')).rejects.toThrow(/cerrando/);
         await launcher.dispose();
         expect(stop).toHaveBeenCalledOnce();
       }
@@ -173,7 +190,7 @@ describe('lanzador local del visor', () => {
       state.gateway = null;
       return [createServer()];
     });
-    await expect(launcher.open()).rejects.toThrow();
+    await expect(launcher.open('localhost')).rejects.toThrow();
     expect(openExternal).not.toHaveBeenCalled();
     expect(stop).toHaveBeenCalledOnce();
   });
@@ -183,7 +200,7 @@ describe('lanzador local del visor', () => {
     openExternal.mockImplementationOnce(async () => {
       state.gateway = 'https://second.example';
     });
-    await expect(launcher.open()).rejects.toThrow(/gateway/);
+    await expect(launcher.open('localhost')).rejects.toThrow(/gateway/);
     expect(stop.mock.calls).toEqual([[await start.mock.results[0]!.value]]);
   });
 
@@ -195,7 +212,7 @@ describe('lanzador local del visor', () => {
       opening.resolve();
       await release.promise;
     });
-    const open = launcher.open();
+    const open = launcher.open('localhost');
     await opening.promise;
     await launcher.dispose();
     expect(stop).toHaveBeenCalledOnce();
@@ -206,8 +223,8 @@ describe('lanzador local del visor', () => {
   it('si Windows no abre el navegador, propaga el fallo y admite reintentar en el mismo servidor', async () => {
     const { launcher, openExternal } = fixture();
     openExternal.mockRejectedValueOnce(new Error('Sin navegador predeterminado'));
-    await expect(launcher.open()).rejects.toThrow(/navegador/);
-    expect(await launcher.open()).toBe(mainAddress);
+    await expect(launcher.open('localhost')).rejects.toThrow(/navegador/);
+    expect(await launcher.open('localhost')).toBe(mainAddress);
     expect(start).toHaveBeenCalledOnce();
     await launcher.dispose();
   });

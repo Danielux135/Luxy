@@ -25,6 +25,10 @@
 > cabecera `## LA-NNN` aquí o `## D-NNN` en `DECISIONS.md`. Un número nuevo
 > sigue al mayor número ya asignado.
 
+## LA-094 — comprobar la ventana, los archivos, la captura sin borde y 1080p60 entre las redes de Daniel
+
+Estado: abierta, pendiente del paquete del tramo .8. En el portátil, abrir «Controlar otro PC» y emparejar la ventana propia una vez. En casa, conceder localmente a Luxy el permiso de Windows para capturar sin borde. Con Google Remote Desktop abierto, iniciar en solo vista y comprobar imagen, ausencia de franja y botón Cortar. En otro intento autorizar control y comprobar clic, arrastre, rueda, texto y atajos en un documento de prueba. Enviar un archivo sin datos personales en cada sentido, aceptar en destino y cotejar integridad. Cancelar uno a medias y comprobar qué conserva el destinatario. Reproducir movimiento a 1080p y ≥60 Hz, recoger resolución y cadencia presentada, cortar desde casa y comprobar que cesan imagen, entrada y transferencia. Conservar los mensajes o cifras sin identidades ni claves.
+
 ## LA-093 — iniciar y cortar una conexión directa automática entre dos redes con r6
 
 **Conexión e imagen confirmadas por Daniel el 27/11.** Codex comprobó que r6 estaba en ejecución en el portátil. El último estado comunicado del router era con la regla retirada. El par ICE elegido y la versión del anfitrión quedan sin verificar. Para completar esta acción, cuando termine de usar la sesión, Daniel puede pulsar **Cortar** en casa y comprobar que cesa la imagen y que el visor vuelve a **Solicitar sesión atendida**. Daniel ya confirmó que la franja que ve desde Chrome Remote Desktop aparece sólo cuando conecta ambos equipos con Luxy.

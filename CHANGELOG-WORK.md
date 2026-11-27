@@ -1,5 +1,13 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-27 — Codex — F8-REMOTE-001.8.1, ventana propia de Luxy Remote
+
+- Cambios en el lanzador, el IPC de Inicio y el aislamiento de la ventana. Ensayo con Electron, clave de prueba y perfil temporal. Volver a abrir conservó la identidad. El cambio de gateway cierra la ventana y se rechazan navegaciones y ventanas externas. El primer emparejamiento del nuevo perfil corresponde a LA-094.
+
+### 2026-11-27 — Codex — F8-REMOTE-001.8.1 a .8.5, visor de Windows y captura sin borde
+
+- Daniel eligió Electron y autorizó el desarrollo en `main`, con base en `c85b578`. Revisados Git, D-119, LA-093, la implementación de captura y el visor. D-120 y ADR 0005 documentan la elección. En desarrollo la ventana e input del visor, el intercambio de archivos, el vídeo y el permiso de Windows. Las pruebas físicas se separan del banco local.
+
 ### 2026-11-27 — Codex — LA-092/093, conexión y fluidez observadas por Daniel
 
 - Daniel confirmó conexión e imagen tras la retirada de la redirección. Codex comprobó en el portátil el proceso de la copia r6. Daniel aprecia más fluidez que antes y menos que en Chrome Remote Desktop. El siguiente paso de LA-093 es confirmar el corte desde casa cuando termine de usar la sesión. En LA-092 queda medir la cadencia durante el movimiento.

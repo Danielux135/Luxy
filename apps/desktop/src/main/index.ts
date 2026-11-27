@@ -51,6 +51,7 @@ import { registerIpcHandlers, unregisterIpcHandlers } from './ipc/handlers.js';
 import { LuxyTray } from './tray.js';
 import { applyContentSecurityPolicy, createMainWindow, revealWindow } from './windows.js';
 import { IPC_EVENT } from '../shared/ipc.js';
+import { RemoteViewerWindow } from './remote-viewer-window.js';
 import { RemoteViewerLauncher } from './remote-viewer-launcher.js';
 import { HostStartupDiagnostics } from './remote-host/startup-diagnostics.js';
 import { DirectAccess } from './remote-host/direct-access.js';
@@ -426,6 +427,7 @@ async function bootstrap(): Promise<void> {
     openExternal: (url) => shell.openExternal(url),
   });
   registerIpcHandlers({
+    window: new RemoteViewerWindow(),
     controller,
     remoteViewer,
     configStore,

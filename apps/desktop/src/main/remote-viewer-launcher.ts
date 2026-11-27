@@ -2,15 +2,17 @@ import type { Server } from 'node:http';
 import { gatewayOrigin, startViewerServers, stopViewerServers } from '../../remote-web/serve.mjs';
 
 const addresses = {
+  window: 'http://localhost:47831',
   localhost: 'http://localhost:47831',
   '127.0.0.1': 'http://127.0.0.1:47831',
 } as const;
-type ViewerHost = keyof typeof addresses;
-type ViewerAddress = (typeof addresses)[ViewerHost];
+type ViewerTarget = keyof typeof addresses;
+type ViewerAddress = (typeof addresses)[ViewerTarget];
 
 interface Options {
   gatewayUrl: () => string | null;
   assetsRoot: string;
+  window: { open: (address: ViewerAddress) => Promise<void>; close: () => void };
   openExternal: (address: ViewerAddress) => Promise<unknown>;
 }
 
@@ -21,14 +23,14 @@ export class RemoteViewerLauncher {
   private active: { generation: number; servers: Server[] } | null = null;
   private lifecycle: Promise<void> = Promise.resolve();
   private readonly opening = new Map<
-    ViewerHost,
+    ViewerTarget,
     { generation: number; result: Promise<ViewerAddress> }
   >();
 
   constructor(private readonly options: Options) {}
 
-  async open(host: ViewerHost = 'localhost'): Promise<ViewerAddress> {
-    if (host !== 'localhost' && host !== '127.0.0.1')
+  async open(target: ViewerTarget = 'window'): Promise<ViewerAddress> {
+    if (target !== 'window' && target !== 'localhost' && target !== '127.0.0.1')
       throw new Error('Dirección de visor desconocida.');
     this.readGateway();
     if (this.disposed) throw new Error('Luxy se está cerrando.');
@@ -38,10 +40,10 @@ export class RemoteViewerLauncher {
     }
 
     const generation = this.generation;
-    const pending = this.opening.get(host);
+    const pending = this.opening.get(target);
     if (pending?.generation === generation) return pending.result;
     const gateway = this.gateway;
-    const address = addresses[host];
+    const address = addresses[target];
     const result = this.serialize(async () => {
       await this.closeObsolete();
       this.requireCurrent(generation);
@@ -72,15 +74,16 @@ export class RemoteViewerLauncher {
     }).then(async () => {
       // El navegador puede tardar en abrirse. La parada del servidor tiene su propia cola.
       this.requireCurrent(generation);
-      await this.options.openExternal(address);
+      if (target === 'window') await this.options.window.open(address);
+      else await this.options.openExternal(address);
       this.requireCurrent(generation);
       return address;
     });
-    this.opening.set(host, { generation, result });
+    this.opening.set(target, { generation, result });
     try {
       return await result;
     } finally {
-      if (this.opening.get(host)?.result === result) this.opening.delete(host);
+      if (this.opening.get(target)?.result === result) this.opening.delete(target);
       if (this.active && (this.disposed || this.active.generation !== this.generation)) {
         await this.serialize(() => this.closeObsolete());
       }
@@ -130,6 +133,7 @@ export class RemoteViewerLauncher {
     if (!this.active || (!this.disposed && this.active.generation === this.generation)) return;
     const { servers } = this.active;
     this.active = null;
+    this.options.window.close();
     await stopViewerServers(servers);
   }
 }

@@ -65,7 +65,7 @@ export * from './channels.js';
 export const emptyArgsSchema = z.undefined().or(z.null()).or(z.object({}).strict());
 
 export const remoteViewerOpenArgsSchema = z
-  .object({ origin: z.enum(['localhost', '127.0.0.1']) })
+  .object({ origin: z.enum(['window', 'localhost', '127.0.0.1']) })
   .strict();
 export type RemoteViewerOrigin = z.infer<typeof remoteViewerOpenArgsSchema>['origin'];
 

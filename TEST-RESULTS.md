@@ -1,5 +1,9 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-27 — F8-REMOTE-001.8.1 y .8.2 — visor y entrada de prueba
+
+Con Electron 43.2.0, un perfil aislado y los componentes de Vite, la ventana mostró el formulario, conservó la clave no exportable al reabrir y bloqueó nuevas ventanas y la navegación externa. Con un campo sintético se comprobaron clic, arrastre, rueda, escritura, Ctrl+V como pulsación y liberación por F6. Vitest pasó 265 pruebas de 16 archivos. Cuatro mutaciones aisladas de las guardas de ventana, cambio de gateway, solo vista y liberación por F6 ocasionaron cinco fallos en el lote de 51 pruebas. Pendiente la ejecución en los equipos de Daniel.
+
 ### 2026-11-27 — LA-092/093 — conexión entre casa y el portátil con r6 y observación del vídeo
 
 Daniel confirmó que la conexión funciona y que ve el vídeo mejor que antes. Al compararlo con Chrome Remote Desktop, apreció en este último mayor fluidez y dejó abierta la comparación de calidad de imagen. En el portátil se comprobó el proceso `Luxy.exe` de la carpeta r6. El último estado comunicado del router era con la redirección retirada. En casa queda sin verificar la versión exacta del anfitrión. Tampoco se registraron estadísticas del par ICE elegido, de la resolución recibida o de los fps en estas redes. LA-093 queda abierta para confirmar el corte desde casa y la vuelta del visor al estado inicial. LA-092 queda abierta para las lecturas de fps con movimiento. Daniel observó una franja amarilla al abrir Luxy mientras miraba el PC de casa mediante Chrome Remote Desktop. R6 conserva el indicador de captura de Windows. Daniel confirmó que la franja aparece exclusivamente al conectar los dos equipos con Luxy. La correlación que observa en casa concuerda con el borde que dibuja Windows Graphics Capture. La comprobación funcional del botón **Cortar** se registra por separado.

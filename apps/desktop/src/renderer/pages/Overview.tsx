@@ -54,7 +54,7 @@ export function RemoteViewerPanel({
     if (!hasGateway || busy) return;
     setAttempt({ origin, result: null });
     const response = await callBridge(() => window.luxy.openRemoteViewer(origin));
-    if (response.ok && response.value?.url !== `http://${origin}:47831`) {
+    if (response.ok && response.value?.url !== `http://${origin === 'window' ? 'localhost' : origin}:47831`) {
       setAttempt({
         origin,
         result: {
@@ -87,15 +87,15 @@ export function RemoteViewerPanel({
     <Panel
       title="Escritorio remoto"
       actions={
-        <button className="btn btn--primary" disabled={busy} onClick={() => void open('localhost')}>
-          {result?.ok === false && attempt?.origin === 'localhost'
+        <button className="btn btn--primary" disabled={busy} onClick={() => void open('window')}>
+          {result?.ok === false && attempt?.origin === 'window'
             ? 'Reintentar'
             : 'Controlar otro PC'}
         </button>
       }
     >
       <div className="stack">
-        <p>El visor se abre en tu navegador. Al conectar, el otro PC te pedirá permiso.</p>
+        <p>Se abre una ventana de Luxy Remote. El otro PC te pedirá permiso para conectar.</p>
         {busy && <p role="status">Abriendo el visor…</p>}
         {result?.ok === false && (
           <Notice tone="fault">
@@ -105,13 +105,20 @@ export function RemoteViewerPanel({
         )}
         {result?.ok && (
           <p role="status">
-            Visor abierto. Si ya emparejaste este equipo, abre <code>{result.value.url}</code> en el
-            navegador y el perfil que usaste entonces.
+            {attempt?.origin === 'window'
+              ? 'Visor abierto en Luxy Remote.'
+              : <>Visor abierto en el navegador. Usa <code>{result.value.url}</code> con el perfil que emparejaste.</>}
           </p>
         )}
         <details>
-          <summary>Ya usaba el visor en 127.0.0.1</summary>
-          <p>Abre esa dirección para conservar el emparejamiento de tu navegador.</p>
+          <summary>Ya tenía este PC emparejado en un navegador</summary>
+          <p>Para usar la ventana de Luxy, empareja el PC una vez con una invitación nueva.
+            Para continuar con el emparejamiento anterior, abre la dirección que usabas en ese navegador.</p>
+          <button className="btn" disabled={busy} onClick={() => void open('localhost')}>
+            {result?.ok === false && attempt?.origin === 'localhost'
+              ? 'Reintentar con localhost'
+              : 'Abrir con localhost'}
+          </button>
           <button className="btn" disabled={busy} onClick={() => void open('127.0.0.1')}>
             {result?.ok === false && attempt?.origin === '127.0.0.1'
               ? 'Reintentar con 127.0.0.1'
