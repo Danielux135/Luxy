@@ -11,7 +11,7 @@ Ver la pantalla, cambiar de monitor y manejar teclado, ratón y Luxy debe funcio
 también por Internet y sin nadie delante, incluso tras bloqueo o reinicio.
 Tras el tramo común (.1–.4), Daniel aprobó en D-118 el diseño del acceso
 desatendido. El servicio, la aceptación en pantalla bloqueada y el arranque
-antes de iniciar sesión siguen pendientes. Daniel completó LA-080 y LA-084. La elección del repetidor en D-119 requiere su aprobación.
+antes de iniciar sesión siguen pendientes. Daniel completó LA-080 y LA-084. D-119 fija la conexión directa por Internet entre el controlador y el anfitrión. La prueba de aceptación mantiene a cada uno en su propia red.
 Controlar un Android queda para después.
 
 Coste cero, sin tarjeta, VPS ni tiendas de pago. Migraciones, instalaciones,
@@ -52,41 +52,35 @@ que releerlas:
 | Decisión                                                    | Motivo en una línea                                                                                                                                                                                    |
 | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **P-256**, no Ed25519                                       | Única curva con respaldo hardware en Android StrongBox. Ed25519 dejaría la clave en software.                                                                                                          |
-| **Gateway de Luxy** para señalización propia por WebSocket | Se harán salas de señalización por pareja y sesión en el Worker existente. El vídeo no circula por estas salas.                                                                                                            |
-| **Repetidor de Internet** | Propuesta D-119 pendiente. WebRTC directo con IPv6 o IPv4 y, si hace falta, TURN propio en un equipo Luxy compatible, autorizado y alcanzable. El encendido previo se investiga en LA-087. |
+| **Gateway de Luxy** para señalización propia por WebSocket | Las salas del Worker intercambian la autorización, las descripciones y los candidatos ICE de la sesión. El vídeo y el control viajan cifrados entre los dos aparatos.                                                                                                            |
+| **Conexión por Internet (D-119)** | Los dos extremos necesitan una ruta UDP directa. Luxy informa del fallo cuando ninguna ruta está disponible. El encendido previo se investiga en LA-087. |
 | **React Native + Expo**, no Flutter                         | Permite compartir `packages/remote-protocol` (Zod) literalmente. Flutter obligaría a duplicar el protocolo en Dart, y ahí es donde se desincroniza en silencio. Y EAS Build compila iOS desde Windows. |
 | **Captura Windows y vídeo WebRTC** | Windows Graphics Capture fija el monitor en casa. El renderer oculto codifica la pista que reciben los visores. |
 | **Proceso auxiliar** para la entrada, no addon              | El DPI awareness **no se puede cambiar** una vez creadas las ventanas. Un addon hereda el de Electron y no puede corregirlo.                                                                           |
 
-### Encendido y rutas de Internet en estudio para D-119 (25/11/2026)
+### Encendido y conexión directa por Internet
 
-Propuesta pendiente de Daniel para cumplir D-117. Sustituiría la elección de TURN gestionado de ADR 0003. D-118 sigue rigiendo la autorización y el corte de la sesión. LA-087 recoge el inventario y la prueba de encendido.
+D-119 sustituye la propuesta de repetidor de noviembre y la elección de TURN gestionado de ADR 0003. El gateway coordina el encuentro. El anfitrión y el controlador son los dos extremos del tráfico WebRTC. D-118 sigue rigiendo la autorización y el corte. LA-087 recoge el inventario y la prueba de encendido.
 
 #### Antes de conectar, ¿responde el PC?
 
-Si el host tiene presencia autenticada reciente, Luxy empieza la conexión. Si está ausente, un controlador con permiso de encendido podrá pedir a un equipo Luxy que ya esté despierto en la misma red de casa que le envíe un paquete Wake-on-LAN. El emisor recibe esa petición por una conexión saliente autenticada. La orden identifica un único PC emparejado, caduca y sólo admite un uso. Sirven un segundo PC, un NAS u otro aparato existente si puede prestar esa función. Un repetidor situado en otra red sólo puede retransmitir tráfico una vez que el host haya arrancado. Si el objetivo fuera otro PC que siga encendido, podrá usar cualquiera de los repetidores disponibles.
+Si el host tiene presencia autenticada reciente, Luxy empieza la conexión. Si está ausente, un controlador con permiso de encendido podrá pedir a un equipo Luxy que ya esté despierto en la misma red de casa que le envíe un paquete Wake-on-LAN. El emisor recibe esa petición por una conexión saliente autenticada. La orden identifica un único PC emparejado, caduca y sólo admite un uso. Sirven un segundo PC, un NAS u otro aparato existente si puede prestar esa función. El posible emisor WoL sólo interviene en el encendido. Una vez disponible, el PC de casa se conecta directamente al controlador. Para un PC que está encendido se pasa de inmediato a la negociación de la sesión.
 
 La alternativa manual es la función WoL autenticada del propio router o de su app desde datos móviles, si el modelo y el firmware la ofrecen. La documentación española de Mi Vodafone describe encender la señal Wi-Fi y gestionar dispositivos. El encendido de un PC desde Internet queda **sin comprobar**. Para esta propuesta se excluyen la administración del router expuesta a Internet y la redirección pública de paquetes mágicos. Tras el aviso, Luxy espera un tiempo limitado la presencia firmada del host. Si no llega, termina en «el PC no reapareció». [Funciones de Mi Vodafone](https://ayudacliente.vodafone.es/particulares/internet-y-fijo/super-wifi-6/que-opciones-de-uso-tiene-la-app-super-wifi-6/)
 
 En LA-084 el PC carecía de suspensión, hibernación e inicio rápido disponibles. Para probar desde apagado completo (S5) debe conservar corriente de espera y enlace Ethernet. El manual de la ASUS Z170 PRO GAMING documenta encendido por PCI-E/PCI y alarma RTC. En LA-087 la Intel I219-V figura en las dos listas de reactivación de Windows y el controlador tiene PME habilitado y paquete mágico deshabilitado. Quedan sin comprobar los ajustes reales de UEFI y el encendido desde S5. El router es el único aparato que queda encendido en casa. Si no hay una vía de despertar y el equipo sigue apagado, sólo puede esperarse al arranque programado o presencial. La autorización para controlar Windows se comprueba después del arranque. Un PIN de prearranque, si lo hubiera, sigue requiriendo su procedimiento habitual. [Microsoft](https://learn.microsoft.com/en-us/windows/win32/power/system-power-states#wake-on-lan-behavior) · [Intel](https://www.intel.com/content/www/us/en/support/articles/000005793/ethernet-products.html) · [Manual ASUS Z170 PRO GAMING, sección 2.6.8](https://dlcdnets.asus.com/pub/ASUS/mb/LGA1151/Z170-PRO-GAMING/E10719_Z170_PRO_GAMING_UM_V2_WEB.pdf)
 
-#### Orden de conexión con el host disponible
+#### Conexión directa con el host disponible
 
-1. **WebRTC directo.** Comprobar la ruta local si comparten red. Por Internet, dar preferencia a IPv6 y alternar sus comprobaciones con IPv4 sin esperar a que cada candidato IPv6 agote el tiempo. En LA-080 Ethernet tenía cero direcciones IPv6 globales en estado `Preferred` y la IPv4 WAN coincidía con la de salida. Una IPv6 en el móvil no basta para una ruta IPv6 de extremo a extremo. La prueba desde datos móviles deberá identificar el par ICE seleccionado y comprobar vídeo y control. [RFC 8835](https://www.rfc-editor.org/rfc/rfc8835.html#section-3.2) · [RFC 8421](https://www.rfc-editor.org/rfc/rfc8421.html) · [Estadísticas WebRTC](https://www.w3.org/TR/webrtc-stats/#dom-rtctransportstats-selectedcandidatepairid)
-2. **TURN de Luxy en un equipo disponible.** Puede ofrecerse cualquier equipo que Daniel habilite expresamente si su plataforma permite ejecutar el proceso, mantenerse despierto y recibir tráfico. Una pestaña de navegador puede usar TURN como cliente. En móviles y tabletas habría que demostrar la escucha, la ejecución en segundo plano y el alcance en esa red antes de admitirlos como repetidores. [TURN, RFC 8656](https://www.rfc-editor.org/rfc/rfc8656.html) · [Android](https://developer.android.com/training/monitoring-device-state/doze-standby) · [Apple](https://developer.apple.com/documentation/xcode/configuring-background-execution-modes)
-3. **Siguiente repetidor autorizado, o fin.** Ante un fallo de transporte, probar el siguiente candidato compatible dentro de un plazo limitado. Vídeo y control conservan el cifrado entre extremos. Cada repetidor usa credenciales temporales, permisos por par y límites de capacidad. Una denegación o revocación detiene todos los intentos.
+El PC de casa sigue en su conexión de casa y el portátil utiliza otra conexión a Internet. Ambos se emparejan, autentican la negociación y comprueban sus candidatos con ICE. La primera imagen, el control autorizado y el corte deben observarse en estos dos equipos.
 
-Cada repetidor anunciaría al gateway su identidad, las direcciones y puertos actuales, la familia IP, el transporte y la capacidad libre. El anuncio es firmado, se renueva mientras el proceso vive y caduca. Sólo la identidad se configura de forma permanente. Al cambiar la IP de casa o de otro equipo, se retira del directorio la dirección antigua y se comprueba la nueva. Para ofrecerlo, el gateway requiere habilitación, anuncio vigente y un ensayo externo reciente por la familia y el transporte ofrecidos. La prueba pertenece a dos equipos autorizados y verifica un reto del repetidor en ese destino. El anuncio o la conexión saliente por sí solos no demuestran alcance desde Internet.
+- **IPv6.** Probar la ruta si ambos extremos tienen IPv6 global utilizable y el tráfico UDP puede llegar al anfitrión. En LA-080 Ethernet tenía cero direcciones IPv6 globales en estado `Preferred`. La IPv6 del móvil por sí sola no habilita esta ruta. [ICE, RFC 8445](https://www.rfc-editor.org/rfc/rfc8445.html)
+- **IPv4.** Probar los candidatos directos disponibles. La revisión r4 permite usar UDP 49352 en el anfitrión desde la bandeja. Tras aceptar la sesión, consulta por IPv4 la dirección observada por el gateway configurado y propone esa dirección únicamente si WebRTC dispone de una candidata local apropiada en ese puerto. Para atravesar el router de casa por esta vía se precisa el mapeo directo de LA-091. Un cambio de IP requiere actualizar ese anuncio. LA-080 confirmó que la IPv4 WAN coincidía con la IPv4 de salida en el momento de la consulta. Falta demostrar con tráfico WebRTC entrante desde el portátil que la ruta alcanza ese puerto. Toda apertura o modificación de puertos, router o firewall requiere una LA separada, aprobada por Daniel, que detalle su alcance y reversión.
+- **Resultado.** La prueba comienza en modo «Solo ver». Se confirma que el visor presenta y actualiza la pantalla de casa, se comprueba la ruta directa elegida y se corta desde casa. El ensayo con ratón, teclado y cambio de monitor sigue en LA-081. Al agotarse la negociación, se conservan la última etapa del visor y la del anfitrión. Un acuse de señalización por sí solo no demuestra que haya ruta de vídeo. Si la red impide el acceso directo, la sesión termina y Luxy indica la etapa observada. [Estadísticas WebRTC](https://www.w3.org/TR/webrtc-stats/#dom-rtctransportstats-selectedcandidatepairid)
 
-El gateway priorizaría compatibilidad con los dos extremos, coste permitido, calidad medida y carga. Los extremos confirmarían con ICE la ruta utilizable en su red actual. El ensayo de aceptación forzaría cada repetidor por separado desde una red independiente y contrastaría el par seleccionado con tráfico efectivo. Se ensayarían también retirada del anuncio, cambio de dirección, revocación y caída del primer repetidor.
+El presupuesto sigue siendo 0 €. La sesión no usa TURN, un repetidor en un tercer equipo ni retransmisión por Cloudflare.
 
-#### Si ninguna ruta sirve
-
-**Vídeo por el gateway gratuito de Cloudflare: descartado en la propuesta.** A 25/11/2026 no está confirmado que el contrato permita sostener este relé privado por WebSocket. El contrato restringe determinados proxies y la CDN impone condiciones específicas al vídeo. El gateway conservaría sus funciones de señalización y coordinación. [Contrato de Cloudflare, §2.2.1](https://www.cloudflare.com/terms/) · [Condiciones del CDN](https://www.cloudflare.com/service-specific-terms-application-services/) · [Condiciones de Developer Platform](https://www.cloudflare.com/service-specific-terms-developer-platform/)
-
-El visor mostraría por etapa lo intentado, lo omitido y el resultado observado. Por ejemplo, «despertar enviado, el PC no reapareció», «IPv6 directa omitida porque al host le falta un candidato», «IPv4 directa sin respuesta» o «repetidor del portátil: anuncio caducado». Un tiempo de espera por sí solo deja la causa sin determinar. Para cada fallo se ofrecería el siguiente paso, con nombres de equipo y categorías que se puedan compartir sin revelar direcciones ni credenciales.
-
-Se mantienen el coste de 0 €, los equipos existentes y la exclusión de cuotas, tarjetas y VPS. Antes de depender de un emisor o repetidor encendido hay que comprobar si añade gasto eléctrico o de datos. **Cualquier cambio del router, de puertos o del firewall requiere una LA previa** con alcance, autorización y reversión.
+**Referencia de AnyDesk, consultada el 27/11/2026.** En registros anteriores de este portátil, AnyDesk identificó sesiones como directas. Su documentación indica cómo reconocer ese estado en la barra de la sesión y da TCP 7070 como puerto local predeterminado. Las observaciones no identificaron cómo se abrió la ruta de esos intentos ni si atravesaron el router de casa o una red móvil. Para Luxy el indicio válido de ruta es el par que selecciona WebRTC, junto con imagen recibida. La prueba entre redes empieza con la configuración existente. La opción del puerto fijo y la redirección de LA-091 se reservan para cuando haga falta. [AnyDesk, configuración de conexiones](https://support.anydesk.com/docs/settings) · [AnyDesk, indicador de sesión directa](https://support.anydesk.com/docs/contact-us).
 
 ### Datos técnicos de la implementación original (julio de 2026)
 
@@ -112,8 +106,7 @@ La adquisición de pantalla descrita en esta sección se sustituyó en .4.2.2. E
 - **Bloqueo y reinicio del PC de casa:** el diseño está aprobado en D-118. El
   host atendido sólo funciona en el escritorio ordinario. Falta la prueba del
   servicio antes del inicio de sesión y la del aviso y el corte en la consola.
-- **Internet:** la proporción de conexiones directas o retransmitidas del PC de
-  casa está sin medir. Daniel completó LA-080. La IPv4 del campo Internet/WAN del router era pública (categoría «otra») y sus cuatro octetos coincidieron con la salida que mostró el gateway propio al consultarlo con `curl -4` desde el PC de casa. Ethernet tenía cero direcciones IPv6 globales en estado `Preferred`. Queda por probar una conexión entrante desde otra red.
+- **Internet:** la conexión directa de vídeo entre el portátil y el PC de casa queda pendiente de medición física. Daniel completó LA-080. La IPv4 del campo Internet/WAN del router era pública (categoría «otra») y sus cuatro octetos coincidieron con la salida que mostró el gateway propio al consultarlo con `curl -4` desde el PC de casa. Ethernet tenía cero direcciones IPv6 globales en estado `Preferred`. Queda por probar una conexión entrante desde otra red.
 - Librerías: `react-native-webrtc` oficial está anclado a libwebrtc M124
   (jun-2024). Usar **`@stream-io/react-native-webrtc`** (M145, MIT) y aislar
   WebRTC tras interfaz propia.
@@ -213,7 +206,7 @@ Desde F8-REMOTE-001.2, `web` identifica al controlador de navegador y se
 conservan los pares `desktop` y `android`. El host ancla la clave cotejada
 en ambos órdenes de confirmación. El adaptador WebCrypto firma sin extraer la
 clave. La migración aditiva 0009 serializa las dos confirmaciones en la base
-de datos. La 0010 declara los permisos de los objetos Remote. En el ensayo pasaron los 37 controles y la confirmación SQL con ambos órdenes como `service_role`. Con autorización expresa de Daniel, el paso 4 aplicó 0004, 0009 y 0010 en una transacción en producción. Se verificaron los 37 controles antes de confirmar y en una segunda llamada posterior. El historial registra las tres migraciones bajo `luxy_remote_0004_0009_0010`, versión `20261125122433`. LA-079 también está completada. Falta probar vista, control y corte en la sesión física de LA-081, con los dos Windows en la misma red.
+de datos. La 0010 declara los permisos de los objetos Remote. En el ensayo pasaron los 37 controles y la confirmación SQL con ambos órdenes como `service_role`. Con autorización expresa de Daniel, el paso 4 aplicó 0004, 0009 y 0010 en una transacción en producción. Se verificaron los 37 controles antes de confirmar y en una segunda llamada posterior. El historial registra las tres migraciones bajo `luxy_remote_0004_0009_0010`, versión `20261125122433`. LA-079 también está completada. Falta probar vista, control y corte en la sesión física de LA-081 entre los dos Windows conectados a Internet desde redes distintas.
 
 ## 4. Fallos ya encontrados y corregidos — NO reintroducir
 
@@ -283,7 +276,7 @@ seguridad. Son las trampas reales de este dominio.
 13. **`setCodecPreferences` reemplaza la lista entera.** Filtrar dejando sólo los
     códecs de vídeo elimina `rtx`, es decir la retransmisión, y cada paquete
     perdido pasa a ser un bloque congelado hasta el siguiente fotograma clave.
-    Justo en la ruta por TURN desde 4G, que es la habitual. → Se **ordena**, no
+    Esto importa cuando la red móvil pierde paquetes. → Se **ordena**, no
     se filtra: nada se elimina nunca.
 
 ---
@@ -360,7 +353,7 @@ originar `session.request` en Desktop.
 | .1 Continuidad | Decisiones aprobadas, registros y reglas de worktrees coherentes. |
 | .2 Emparejamiento e identidad | Ambos órdenes de confirmación, claves ancladas, compatibilidad de firmas y tipos de controlador. |
 | .3 Señalización privada | Solicitud real, oferta, respuesta e ICE entre pares autorizados, aislamiento de terceros y cierre al revocar. |
-| .4 Control atendido | Cliente web en otro Windows, aviso local, vídeo, ratón, teclado, cambio de monitor y corte; sólo vista rechaza entrada. |
+| .4 Control atendido | Cliente web en otro Windows conectado a Internet desde otra red. Verificar aviso local, vídeo, ratón, teclado, cambio de monitor, corte y rechazo de entrada en modo de sólo vista. |
 
 La transferencia de archivos en ambos sentidos sigue prevista para un tramo
 posterior. Existen los permisos `file_send` y `file_receive`. Todavía no hay
@@ -372,11 +365,11 @@ En Windows, la versión de .4.1.2 abre el visor desde **Inicio → Escritorio re
 
 En .4.1.3, **Luxy Remote** aparece dentro del menú contextual del icono del anfitrión y muestra los pares vigentes al abrirlo. El instalador de .4.1.3 era `Luxy-Remote-Host-20261126.exe`. El ensayo del 27/11 en casa usó el ZIP r2 de LA-089. En los tres intentos de LA-081 el anfitrión aceptó solo vista y la conexión terminó antes del primer fotograma. LA-088 confirmó la denegación en el host antes de crear la oferta. En LA-089 la revisión r2 usa Windows Graphics Capture para el monitor seleccionado y conserva el visor y el transporte existentes. En la bandeja, **Luxy Remote → Diagnóstico del último arranque…** muestra las etapas de aceptación, captura y oferta con tiempos relativos y el primer fallo. El acuse del gateway indica que terminó su parte del envío. La recepción por el visor se comprueba en el otro extremo.
 
-El 27/11, con los equipos en redes distintas, r2 registró `display_acquired`, `offer_sent` y, unos 94 s después del acuse, `session_closed`. El visor recibió la autorización y agotó su plazo antes de conectar. En .4.2.3, **Diagnóstico del último intento**, bajo el estado del visor, distingue oferta recibida, respuesta, candidatos ICE, conexión y primer fotograma presentado. En el anfitrión, `answer_verified` acredita la firma y `answer_dispatch_requested` la solicitud de entrega al renderer. La ausencia de una dirección alcanzable en común requiere otra ruta. Esta versión intenta ICE directo y D-119 sigue pendiente. Para repetir la prueba física en la misma red, seguir LA-089.
+El 27/11, con los equipos en redes distintas, r2 registró `display_acquired`, `offer_sent` y, unos 94 s después del acuse, `session_closed`. El visor recibió la autorización y agotó su plazo antes de conectar. En .4.2.3, **Diagnóstico del último intento**, bajo el estado del visor, distingue oferta recibida, respuesta, candidatos ICE, conexión y primer fotograma presentado. En el anfitrión, `answer_verified` acredita la firma y `answer_dispatch_requested` la solicitud de entrega al renderer. Esta versión intenta ICE directo. La siguiente prueba de LA-089 mantiene el portátil y el PC de casa en sus redes distintas. La revisión r4 comprueba un puerto UDP fijo entre dos peers en un ensayo aislado. LA-091 recoge la preparación opcional y reversible de la entrada IPv4 en casa. Quedan su autorización y la verificación desde otra red.
 
 Visor local: `npm.cmd run desktop:build` genera la distribución en
 `apps/desktop/out/remote-web`. Las instrucciones de puesta en marcha están
-en `apps/desktop/remote-web/LEEME.txt` y los pasos físicos en LA-081. El 25/11 se cotejaron las huellas SHA-256 de los ZIP locales del host y del visor con `SHA256.txt`. Los instaladores para la prueba actual en la misma red figuran en LA-081.
+en `apps/desktop/remote-web/LEEME.txt` y los pasos físicos en LA-081. El 25/11 se cotejaron las huellas SHA-256 de los ZIP locales del host y del visor con `SHA256.txt`. Las copias que deben usarse en el ensayo por Internet figuran en LA-089.
 Dos ensayos con el renderer de captura real y el visor mostraron cuatro y tres
 fotogramas de dos pantallas sintéticas, cambiaron de monitor y despacharon clic y liberación
 al backend de prueba. El WebRTC eligió loopback. El puente de captura y el
@@ -386,8 +379,7 @@ Los dos canales de datos los crea el host. El controlador los recibe y usa
 secuencias independientes. Una sesión de prueba atendida no cierra el objetivo
 de acceso desatendido. El registro local se consulta en la bandeja de Luxy.
 El diagnóstico WebAuthn de LA-085 funciona por separado y no concede permisos.
-D-118 ya fija el diseño. Quedan el repetidor, las pruebas
-entre redes y la comprobación en los dispositivos reales.
+D-118 fija el diseño de acceso desatendido y D-119 fija la ruta directa. Quedan las pruebas entre redes y la comprobación en los dispositivos reales.
 
 ### Corte y revocación desde otro aparato según D-118
 
@@ -503,4 +495,4 @@ pruebas y tener pruebas que sirven.
 
 Leer el bloque F8-REMOTE-001 de CURRENT-TASK.md, el último resultado real de
 TEST-RESULTS.md y la entrada del subpaso en CHANGELOG-WORK.md. Contrastar con
-la rama activa. D-118 está aprobada. Con los resultados de red de LA-080 y el inventario de LA-084 entregados, D-119 está pendiente de aprobación por Daniel.
+la rama activa. D-118 está aprobada. LA-080 y LA-084 están entregadas. D-119 fija la conexión directa. El siguiente paso físico de LA-089 usa el portátil en su propia red y el PC de casa en la suya. Para configurar el acceso UDP en el router o el firewall hace falta una LA separada.

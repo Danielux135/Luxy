@@ -1,6 +1,6 @@
 # ADR 0003 — Transporte WebRTC, señalización sobre Supabase Realtime, TURN de Cloudflare
 
-- **Estado:** aceptada parcialmente. El 24/11/2026 D-117 sustituye la señalización Realtime por WebSocket propio en el gateway de Luxy. La elección de un repetidor de medios está pendiente de decisión separada de Daniel. Las alternativas de julio se conservan como fundamento de la decisión original.
+- **Estado:** aceptada parcialmente. El 24/11/2026 D-117 sustituye la señalización Realtime por WebSocket propio en el gateway de Luxy. El 27/11/2026 D-119 sustituye la elección de TURN y la propuesta de repetidor propio. El vídeo y los canales de datos WebRTC viajan directamente entre los dos equipos. Las alternativas de julio se conservan como fundamento de la decisión original.
 - **Fecha:** 2026-07-31
 - **Fase:** 0 (investigación) → 2 (señalización)
 
@@ -31,7 +31,7 @@ hasta la retransmisión. TCP nunca descarta, así que el retraso **se acumula y 
 se recupera**. En escritorio remoto es preferible perder un frame que retrasar
 todos. Sirve para visualización a 300-800 ms, no para control interactivo.
 
-## Señalización: Supabase Realtime, no Durable Objects
+## Señalización de julio (sustituida por D-117)
 
 **Decisión: canal de broadcast de Supabase Realtime.**
 
@@ -63,7 +63,7 @@ La interfaz de señalización queda aislada para poder cambiar a Durable Objects
 si algún día hace falta coordinación con estado fuerte (lista de dispositivos en
 línea, cola de comandos, wake-on-LAN).
 
-## TURN: Cloudflare Realtime
+## Propuesta de TURN de julio (sustituida por D-119)
 
 **Decisión: Cloudflare Realtime TURN, con credenciales efímeras generadas por el
 Worker que ya existe. STUN en `stun.cloudflare.com`.**

@@ -25,17 +25,72 @@
 > cabecera `## LA-NNN` aquí o `## D-NNN` en `DECISIONS.md`. Un número nuevo
 > sigue al mayor número ya asignado.
 
+## LA-091 — autorizar y comprobar la entrada UDP directa al PC de casa
+
+**Pendiente de Daniel.** D-119 y LA-081 prevén dos equipos en redes distintas. Esta acción prepara la ruta IPv4 al propio anfitrión Windows. Daniel puede hacer ahora la lectura previa. Para cambiar algo en el router o en el cortafuegos se requiere su aprobación expresa de LA-091 y de los ajustes concretos de los pasos 1 a 3. La prueba física de conexión sigue pendiente. La reserva DHCP corresponde a la dirección local del PC. La dirección pública puede cambiar.
+
+**Lectura previa en el PC de casa.** En la Vodafone Station consulta las reservas DHCP y las redirecciones existentes. Anota en privado si ya existe cada ajuste y su valor original. Repite la comparación de la WAN con la IPv4 pública de salida de LA-080. Si difieren o el puerto UDP externo 49352 ya tiene otro destino, detén esta acción e indica el motivo. La coincidencia de direcciones por sí sola sólo confirma la salida observada.
+
+Abre Windows PowerShell 5.1 como administrador en el PC de casa. Conserva esa consola para los pasos siguientes. En el Explorador, localiza el `Luxy.exe` de la copia de prueba que incorpora el puerto fijo, pulsa **Mayús + clic derecho → Copiar como ruta** y pega la ruta cuando se solicite. En esa consola ejecuta:
+
+```powershell
+$nic = 'Ethernet'
+$nombre = 'LuxyRemote-LA091-UDP49352'
+$exe = (Get-Item -LiteralPath ((Read-Host 'Ruta del Luxy.exe de prueba').Trim('"')) -ErrorAction Stop).FullName
+if ([IO.Path]::GetFileName($exe) -ne 'Luxy.exe') { throw 'Comprueba el ejecutable de prueba.' }
+Get-NetAdapter -Name $nic | Select-Object Name,InterfaceDescription,Status,MacAddress
+Get-NetIPInterface -InterfaceAlias $nic -AddressFamily IPv4 | Select-Object InterfaceAlias,Dhcp
+$direcciones = @(Get-NetIPAddress -InterfaceAlias $nic -AddressFamily IPv4 -AddressState Preferred -ErrorAction Stop)
+if ($direcciones.Count -ne 1 -or $direcciones[0].PrefixOrigin -ne 'Dhcp') { throw 'Revisar la direccion local y la concesion DHCP.' }
+$lan = $direcciones[0].IPAddress
+$perfil = [string](Get-NetConnectionProfile -InterfaceAlias $nic -ErrorAction Stop).NetworkCategory
+if ($perfil -notin @('Private','Public')) { throw 'Revisar el perfil efectivo de Ethernet.' }
+[pscustomobject]@{ DireccionLocal = $lan; Perfil = $perfil; Ejecutable = $exe }
+Get-NetFirewallRule -Name $nombre -PolicyStore ActiveStore -ErrorAction SilentlyContinue
+```
+
+Comprueba que la tarjeta Intel de casa figura activa y que su dirección MAC e IPv4 identifican el mismo PC en el router. En la copia r4 del PC de casa, abre el icono de bandeja con clic derecho y marca **Luxy Remote → Usar puerto UDP fijo de este PC (49352)**. Esta preferencia se aplica a partir del siguiente intento aceptado. Mantén abiertas tus herramientas de asistencia. Durante un intento atendido **Solo ver**, después de que el host envíe la oferta, ejecuta en esa misma consola:
+
+```powershell
+$oyentes = @(Get-NetUDPEndpoint -LocalPort 49352 -ErrorAction SilentlyContinue)
+$oyentes | Select-Object LocalAddress,LocalPort,OwningProcess
+$oyentes | ForEach-Object { Get-Process -Id $_.OwningProcess -ErrorAction Stop } | Select-Object Id,Path
+```
+
+Continúa si aparece un socket IPv4 en `$lan` o `0.0.0.0` con el ejecutable exacto de prueba, y todos los propietarios de ese puerto están identificados como esa copia. El socket puede desaparecer al terminar el intento. Si sólo hay otra aplicación, falta el socket o la regla nombrada ya existía, detente antes de modificar nada y comunica lo observado. Revisa en **Firewall de Windows Defender con seguridad avanzada → Reglas de entrada** si hay permisos más amplios para esa copia o bloqueos que afecten al puerto. Si los hay, consúltalo antes de crear una excepción adicional.
+
+**Sólo tras la aprobación de Daniel para LA-091**, aplica únicamente los ajustes autorizados, desde el PC de casa:
+
+1. En **Modo experto → Configuración → LAN → DHCP estático - Red Local** reserva para la MAC de Ethernet la misma IPv4 que indica `$lan`. Si ya existe la misma reserva, consérvala. Si la dirección está asignada a otro dispositivo, detente. Guarda la nueva reserva y anota si la creaste.
+2. En **Internet**, localiza la redirección de puertos IPv4 (el nombre exacto depende del firmware). Crea una sola entrada llamada `LuxyRemote-LA091`, protocolo **UDP**, puerto externo inicial y final **49352**, destino la IPv4 local reservada del PC de casa, puerto interno inicial y final **49352**. Conserva una regla idéntica preexistente y anota su estado. Si el panel sólo ofrece DMZ, UPnP, administración desde Internet o una redirección con otro destino, detente. Mantén el cortafuegos del router activo.
+3. En la misma consola elevada crea la regla de entrada para el ejecutable, dirección local, interfaz Ethernet y perfil que acabas de comprobar. Consérvala sólo durante el periodo autorizado. Si cambias de carpeta de prueba, revisa la ruta antes de otra autorización.
+
+   ```powershell
+   if (Get-NetFirewallRule -Name $nombre -PolicyStore ActiveStore -ErrorAction SilentlyContinue) { throw 'La regla ya existe. Revisa su origen.' }
+   New-NetFirewallRule -PolicyStore PersistentStore -Name $nombre -DisplayName $nombre -Direction Inbound -Action Allow -Enabled True -Protocol UDP -LocalPort 49352 -LocalAddress $lan -InterfaceAlias $nic -Profile $perfil -Program $exe -ErrorAction Stop
+   $regla = Get-NetFirewallRule -PolicyStore ActiveStore -Name $nombre -ErrorAction Stop
+   $regla | Select-Object Name,Enabled,Profile,Direction,Action
+   $regla | Get-NetFirewallPortFilter | Select-Object Protocol,LocalPort
+   $regla | Get-NetFirewallAddressFilter | Select-Object LocalAddress
+   $regla | Get-NetFirewallInterfaceFilter | Select-Object InterfaceAlias
+   $regla | Get-NetFirewallApplicationFilter | Select-Object Program
+   ```
+
+**Prueba desde otra red.** Con el portátil fuera de la red doméstica, solicita una sesión atendida y acepta **Solo ver** en casa. Comprueba que el visor presenta la imagen, que cambia al mover una ventana en casa y que **Desconectar** corta la sesión. Registra la ruta IPv4 directa si el diagnóstico identifica el par seleccionado. Si sólo se ve la imagen y la familia de direcciones queda sin determinar, registra «imagen recibida, ruta IPv4 sin confirmar». Un fallo se informa con el último hito del visor y del anfitrión. Devuelve sólo los ajustes creados o preexistentes, el resultado y si se revirtieron. Conserva en casa direcciones, MAC y rutas personales.
+
+**Cómo revertir.** En la bandeja del anfitrión, desmarca **Usar puerto UDP fijo de este PC (49352)** para futuros intentos. En el router elimina sólo la redirección creada en el paso 2. En la consola elevada, si creaste la regla del paso 3, usa `Remove-NetFirewallRule -PolicyStore PersistentStore -Name 'LuxyRemote-LA091-UDP49352' -ErrorAction Stop` y comprueba que ya no aparece con la consulta de lectura previa. Si creaste la reserva del paso 1, elimínala del apartado DHCP estático. Verifica en el panel que las entradas preexistentes conservan su estado original.
+
 ## LA-089 — comprobar el primer fotograma de la revisión nativa en casa
 
 **Resultado parcial del 27/11.** Daniel probó desde otra red. En casa, `display_acquired` a +828 ms, `offer_sent` a +1.377 ms y `session_closed` a +95.627 ms. En el portátil se vio la autorización y caducó la conexión sin imagen. Se observó un borde amarillo intermitente. La r2 carecía de hitos posteriores al envío de la oferta en ambos extremos. La prueba física sigue abierta.
 
-**Siguiente prueba física de Daniel, F8-REMOTE-001.4.2.3, dentro de LA-081.** Usar el portátil y el PC de casa en la misma red doméstica cuando sea posible. r3 está abierta en el portátil y el visor reconoce el emparejamiento con casa. Para redes sin ruta directa queda D-119. SHA-256 del ZIP r3 `384d99e1e62a8d93caa92cf6af5a4f2175a037fb6496bb88726a479b96e4a755`.
+**Siguiente prueba física de Daniel, F8-REMOTE-001.4.2.3, dentro de LA-081.** Mantener el portátil en su red actual y el PC de casa en la suya. La prueba debe cruzar Internet. Conserva el perfil del visor que ya reconoce al equipo de casa. El portátil ya tiene abierta la revisión r4 con el botón **Inicio → Controlar otro PC** y el perfil habitual. Esta revisión permite comprobar qué par UDP seleccionó el visor. D-119 exige una ruta directa. Si el intercambio ICE termina sin ruta, guardar los hitos y comprobar la preparación de LA-091 antes de repetir. El paquete actual es r4. Comprueba su SHA-256 en TEST-RESULTS.md.
 
-1. Copia por tu medio privado `apps/desktop/release/Luxy-Remote-Diagnostico-20261127-r3/Luxy-Remote-Diagnostico-Windows-x64-20261127-r3.zip` al PC de casa y elige **Extraer todo** en una carpeta nueva.
-2. Cuando Luxy esté libre de trabajos en casa, pulsa **Salir completamente** en su icono de la bandeja. Desde la carpeta extraída abre **Luxy-Remote-Diagnostico-r3 → Luxy.exe** y conserva tu perfil. Sólo se abre esta copia de prueba.
+1. Copia por tu medio privado `apps/desktop/release/Luxy-Remote-Diagnostico-20261127-r4/Luxy-Remote-Diagnostico-Windows-x64-20261127-r4.zip` al PC de casa y elige **Extraer todo** en una carpeta nueva.
+2. Cuando Luxy esté libre de trabajos en casa, pulsa **Salir completamente** en su icono de la bandeja. Desde la carpeta extraída abre **Luxy-Remote-Diagnostico-r4 → Luxy.exe** y conserva tu perfil. Sólo se abre esta copia de prueba.
 3. En casa elige **Luxy Remote → Recibir solicitudes de → portátil** y permite **Solo ver**. En el visor habitual del portátil deja desmarcado **Solicitar ratón y teclado** y pulsa **Solicitar sesión atendida**. Acepta **Solo ver** en la nueva solicitud que aparece en casa.
 4. Di si llegó la imagen y si viste moverse una ventana de prueba del PC de casa. Si hay dos monitores disponibles, cambia de monitor en el visor y confirma que la imagen corresponde al elegido. Corta desde casa y confirma que dejó de actualizarse. Observa también si el aviso de captura de Windows permanece estable. Si falla, abre **Diagnóstico del último intento** en el visor y **Luxy Remote → Diagnóstico del último arranque…** en el anfitrión antes de otro intento. Devuelve ambos cuadros.
-5. Al terminar la prueba, sal completamente de la copia r3 de casa y vuelve a abrir el Luxy habitual. LA-081 conserva la prueba separada con control, el teclado y el corte físico.
+5. Al terminar la prueba, sal completamente de la copia r4 de casa y vuelve a abrir el Luxy habitual. LA-081 conserva la prueba separada con control, el teclado y el corte físico.
 
 ## LA-088 — obtener la primera causa del fallo de arranque atendido en el PC de casa
 
@@ -147,11 +202,11 @@ Diseño aprobado en D-118. El ensayo local de las órdenes se reproduce con `npm
 
 Estado: pendiente. Responsable: Daniel. Tarea: `F8-REMOTE-001`.
 
-Con el esquema y el gateway comprobados en LA-078 y LA-079, usar Chrome en el Android y en el portátil con ambos equipos en la misma red que el host. Seguir «Prueba con Chrome de Android por USB» en `apps/desktop/remote-web/LEEME.txt`. El reenvío USB sirve la página del controlador; el Android debe alcanzar por su propia red el gateway y el host. Emparejar ese navegador como aparato nuevo y comparar las palabras.
+Con el esquema y el gateway comprobados en LA-078 y LA-079, usar el Android como visor desde una conexión a Internet distinta de la de casa, por ejemplo con los datos móviles ya incluidos en su tarifa. Seguir «Prueba con Chrome de Android por USB» en `apps/desktop/remote-web/LEEME.txt`. El reenvío USB sirve la página del controlador; el Android debe alcanzar por su propia red el gateway y el host. Emparejar ese navegador como aparato nuevo y comparar las palabras.
 
 Probar primero sólo vista y luego control concedido por el host. En «Texto para el host» escribir `pingüino €` con el teclado virtual. Comprobar que sólo llega una copia al documento de prueba después de pulsar Enviar. Anotar modelo, versión del sistema y de Chrome, primer fotograma, control y resultado del texto. Al terminar, cerrar el visor y devolver la depuración USB a su estado anterior.
 
-La guía cubre la instalación de prueba para Chrome en Android. La validación en Safari del iPhone/iPad queda para cuando exista una distribución de confianza en ese aparato. La prueba forzada del repetidor espera D-119.
+La guía cubre la instalación de prueba para Chrome en Android. La validación en Safari del iPhone/iPad queda para cuando exista una distribución de confianza en ese aparato. La prueba de Internet se cierra cuando se verifica la conexión directa entre el móvil y el PC y se presenta el primer fotograma.
 
 ## LA-081 — probar dos Windows y dos monitores
 
@@ -159,9 +214,9 @@ Estado: en prueba. Responsable: Daniel. Tarea: `F8-REMOTE-001`.
 
 El 26/11/2026 hubo tres aceptaciones de solo vista en casa y ninguna sesión alcanzó el estado conectado. La última se aceptó a las 16:31:49 y terminó 355 ms después con `transport_failed`. El visor mostró «Se ha perdido la señalización». Daniel buscó el puerto del visor en WebRTC Internals del mismo perfil y obtuvo 0/0. La primera etapa fallida se comprobará con la copia de diagnóstico.
 
-LA-088 localizó el fallo en la adquisición de pantalla. La prueba de solo vista con la revisión nativa r2 se detalla en LA-089.
+LA-088 localizó el fallo en la adquisición de pantalla. El resultado de r2 y la prueba exterior de solo vista se detallan en LA-089.
 
-LA-078 y LA-079 están completadas. Conecta el portátil y el PC de casa encendido a la misma red. El instalador para el portátil está en `apps/desktop/release/Luxy-Remote-20261126/Luxy Setup 0.1.0.exe`. Una vez actualizado Luxy, pulsa **Inicio → Escritorio remoto → Controlar otro PC**. Luxy abre el visor en el navegador predeterminado con el gateway guardado. Si ya hay un perfil de Luxy configurado, consérvalo.
+LA-078 y LA-079 están completadas. Mantén el PC de casa encendido y el portátil en otra conexión a Internet. Las copias para el ensayo actual figuran en LA-089. Una vez actualizado Luxy, pulsa **Inicio → Escritorio remoto → Controlar otro PC**. Luxy abre el visor en el navegador predeterminado con el gateway guardado. Si ya hay un perfil de Luxy configurado, consérvalo.
 
 El instalador del anfitrión de .4.1.3 se conserva en `apps/desktop/release/Luxy-Remote-Host-20261126/Luxy-Remote-Host-20261126.exe`. Para un par nuevo, desde la bandeja de casa elige **Luxy Remote → Emparejar un aparato… → Copiar invitación** y en el visor pulsa **Comparar palabras**. Para recuperar un par existente, usa el mismo navegador y perfil. Si se emparejó con `127.0.0.1`, elige en Inicio «Ya usaba el visor en 127.0.0.1».
 
@@ -175,13 +230,11 @@ monitor y cortar desde el botón local mientras hay el botón primario del rató
 
 Devolver para cada caso: versión instalada, si hubo aceptación, primer
 fotograma visible, control concedido o denegado, monitores/escalas, corte
-local y si el botón quedó suelto. En «Historial local de Remote…», elegir «Copiar un recibo…» y seleccionar el de la sesión. En la misma pestaña del visor abrir «Verificar un corte local» y comprobar aparato, sesión, captura y liberación. Si se abre otra pestaña, aparece como histórico. Devolver sólo el resultado que muestra, sin mandar el comprobante. Las teclas del visor se envían como pulsaciones completas. Probar primero en una misma red con
-ambos equipos; el tramo común sólo incluye conexión directa. Si se usa
-asistencia externa para preparar los equipos, cerrarla antes de medir Luxy.
+local y si el botón quedó suelto. En «Historial local de Remote…», elegir «Copiar un recibo…» y seleccionar el de la sesión. En la misma pestaña del visor abrir «Verificar un corte local» y comprobar aparato, sesión, captura y liberación. Si se abre otra pestaña, aparece como histórico. Devolver sólo el resultado que muestra, sin mandar el comprobante. Las teclas del visor se envían como pulsaciones completas. Comprueba que la imagen y la entrada se reciben en el visor de Luxy desde la red externa. Si se usa asistencia externa para preparar el PC de casa, distingue su ventana del visor que se está verificando.
 
 ## LA-080 — comprobar si el PC de casa puede alojar el repetidor
 
-Estado: completada por Daniel el 25/11/2026. En el panel del router, la IPv4 de Internet está en la categoría pública «otra». Los cuatro octetos coincidieron con la IPv4 de salida devuelta por el gateway de Luxy desde el PC de casa mediante `curl.exe -4`. Ethernet tenía `0` direcciones IPv6 globales en estado `Preferred`. La comparación acredita la situación observada en ese momento. La recepción de tráfico entrante desde una red externa y la estabilidad de la IPv4 con el tiempo quedan sin comprobar. D-119 está pendiente de la aprobación de Daniel.
+Estado: completada por Daniel el 25/11/2026. En el panel del router, la IPv4 de Internet está en la categoría pública «otra». Los cuatro octetos coincidieron con la IPv4 de salida devuelta por el gateway de Luxy desde el PC de casa mediante `curl.exe -4`. Ethernet tenía `0` direcciones IPv6 globales en estado `Preferred`. La comparación acredita la situación observada en ese momento. La recepción de tráfico entrante desde una red externa y la estabilidad de la IPv4 con el tiempo quedan sin comprobar. D-119 recoge la decisión posterior sobre conexión directa. LA-091 comprueba el alcance entrante del propio PC.
 
 Para reproducir las comprobaciones, usar la red habitual de casa, sin VPN. No abrir puertos ni tocar el firewall.
 

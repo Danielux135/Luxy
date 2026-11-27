@@ -66,6 +66,7 @@ export class AttendedReceiver {
     private readonly report: (message: string) => void,
     private readonly audit = new SessionAudit(dataDir),
     private readonly diagnostics?: Pick<HostStartupDiagnostics, 'newAttempt' | 'describe'>,
+    private readonly getDirectAddress?: () => Promise<string | null>,
   ) {
     this.identity = new RemoteIdentityStore(remoteIdentityPath(dataDir), safeStorage);
     this.cutStore = new AdminCutStore(dataDir, safeStorage);
@@ -517,6 +518,7 @@ export class AttendedReceiver {
         signaling,
         diagnostic: this.diagnostics?.newAttempt(),
         captureHost: this.capture,
+        getDirectAddress: this.getDirectAddress,
         dispatcher,
         indicator: new SessionIndicator(() => this.run(() => host.cutFromIndicator())),
         isDeviceActive: active,

@@ -61,7 +61,8 @@ Prueba con Chrome de Android por USB (LA-082)
    como un controlador nuevo. El origen y el perfil pertenecen al Android.
    El USB lleva la página y sus peticiones HTTP locales hasta el portátil.
    El Android necesita por separado acceso al gateway y una ruta WebRTC al host
-   para ver vídeo o controlarlo. Empieza con los equipos en la misma red.
+   para ver vídeo o controlarlo. Mantén el PC en su red de casa y usa en el
+   Android una conexión distinta, por ejemplo datos móviles.
 4. Tras la prueba desactiva el reenvío y restaura la depuración USB a su estado
    anterior. Registra navegador y versión, si hubo imagen y si el teclado
    virtual envió exactamente el texto confirmado. Falta la validación física.
@@ -76,6 +77,16 @@ https://developer.chrome.com/docs/devtools/remote-debugging/local-server
 
 Para un administrador emparejado, «Pedir un reto al host» permite enviar un aviso de corte o revocación. El UUID se copia en la bandeja del host con «Peticiones de administración» y «Copiar referencia de destino». El aviso caduca a los dos minutos y se puede retirar. «Consultar recepción» comprueba si el host firmó su lectura. Para probar el efecto de una orden de forma aislada, el repositorio ofrece npm.cmd run test:remote-admin.
 
-Esta versión intenta una conexión WebRTC directa, sin servidores ICE externos.
-El vídeo empieza cuando se establece una ruta entre los equipos. En redes con
-NAT o cortafuegos restrictivos la solicitud puede llegar sin que haya vídeo.
+Prueba desde fuera de casa
+
+Deja el PC de casa encendido en su red habitual. Desde otra conexión a Internet,
+abre el visor en el portátil y solicita una sesión de solo vista. Cuando se acepte
+en casa, comprueba que el visor muestra el escritorio y que la imagen se actualiza
+al mover una ventana en el PC de casa. Después corta la sesión desde el anfitrión.
+
+El gateway coordina la conexión. El vídeo y los controles viajan directamente
+entre los dos aparatos mediante WebRTC. Si la sesión caduca sin imagen, abre
+«Diagnóstico del último intento» en el visor y «Luxy Remote → Diagnóstico del
+último arranque…» en la copia de diagnóstico del PC. La autorización puede llegar
+aunque las redes impidan establecer una ruta directa. Cualquier cambio en el
+router o el firewall de casa se tramita aparte con Daniel.

@@ -2,6 +2,7 @@ import { app, BrowserWindow, desktopCapturer, screen, session } from 'electron';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { NativeFrameReader, type NativeFrameSource } from './native-frame-reader.js';
+import { DIRECT_UDP_PORT } from './direct-candidate.js';
 import type { PhysicalRect } from './monitors.js';
 import {
   CAPTURE_CHANNEL,
@@ -50,6 +51,7 @@ export class CaptureHost {
   private reading = false;
   private nextRead = 0;
   private window: BrowserWindow | null = null;
+  private directPort: typeof DIRECT_UDP_PORT | null = null;
   private displays: CapturableDisplay[] = [];
   /** true entre 'start' y 'stop': evita mandar ordenes a una ventana muerta */
   private activa = false;
@@ -103,8 +105,8 @@ export class CaptureHost {
    * encontrarsela en la barra de tareas. El aviso de que hay una sesion activa
    * lo da el indicador, que es visible a proposito: ver session-indicator.ts.
    */
-  async ensureWindow(): Promise<BrowserWindow> {
-    if (this.window !== null && !this.window.isDestroyed()) return this.window;
+  async ensureWindow(port?: typeof DIRECT_UDP_PORT): Promise<typeof DIRECT_UDP_PORT | null> {
+    if (this.window !== null && !this.window.isDestroyed()) return this.directPort;
 
     const particion = session.fromPartition('luxy-capture');
     // El renderer sólo codifica los píxeles concedidos por main. Ninguna API de medios abre dispositivos.
@@ -134,6 +136,14 @@ export class CaptureHost {
       },
     });
 
+    this.directPort = null;
+    if (port === DIRECT_UDP_PORT) {
+      try {
+        ventana.webContents.setWebRTCUDPPortRange({ min: port, max: port });
+        this.directPort = port;
+      } catch { /* Las candidatas normales siguen disponibles si Electron no admite el rango. */ }
+    }
+
     // esta ventana no navega a ningun sitio, nunca
     ventana.webContents.on('will-navigate', (event) => event.preventDefault());
     ventana.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -153,7 +163,7 @@ export class CaptureHost {
       await ventana.loadFile(outDir('renderer', 'capture.html'));
     }
 
-    return ventana;
+    return this.directPort;
   }
 
   bindCaptureSession(selected: () => string | null, authorized: () => boolean): void {

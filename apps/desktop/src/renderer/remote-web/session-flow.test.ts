@@ -13,6 +13,7 @@ import {
   type SignalingMessage,
 } from '@luxy/remote-protocol';
 import { ViewerSession } from './session.js';
+import { ViewerConnectionTrace } from './connection-trace.js';
 import type { ViewerIdentity } from './store.js';
 
 const wire = vi.hoisted(() => ({
@@ -57,6 +58,7 @@ class TestPeer {
   onconnectionstatechange: (() => void) | null = null;
   close = vi.fn();
   addIceCandidate = vi.fn();
+  getStats = vi.fn(async () => new Map<string, object>());
   constructor() {
     TestPeer.current = this;
   }
@@ -120,6 +122,46 @@ const deliver = (sid: string, kind: SignalingMessage['kind'], data: unknown, fro
 };
 const offer = (sid: string) => signSdp(host.privateKey, 'offer', sid, sdp);
 
+function selectedRouteStats() {
+  return new Map<string, Record<string, unknown>>([
+    ['transporte', { type: 'transport', selectedCandidatePairId: 'pareja-privada' }],
+    ['pareja-privada', { type: 'candidate-pair', state: 'succeeded', nominated: true,
+      localCandidateId: 'local', remoteCandidateId: 'remota' }],
+    ['local', { type: 'local-candidate', candidateType: 'host', protocol: 'udp' }],
+    ['remota', { type: 'remote-candidate', candidateType: 'srflx', protocol: 'udp',
+      address: '198.51.100.1', port: 49352 }],
+  ]);
+}
+
+describe('ruta seleccionada en el diagnóstico del visor', () => {
+  it.each([
+    ['pareja nominada de reserva', 'transporte', { selectedCandidatePairId: 'distinta' }],
+    ['pareja sin éxito', 'pareja-privada', { state: 'in-progress' }],
+    ['IPv6', 'remota', { address: '2001:db8::2' }],
+    ['dirección oculta', 'remota', { address: null }],
+    ['candidato mDNS', 'remota', { address: 'oculta.local' }],
+    ['candidata del propio host', 'remota', { candidateType: 'host' }],
+    ['protocolo TCP', 'remota', { protocol: 'tcp' }],
+    ['cliente con repetidor', 'local', { candidateType: 'relay' }],
+    ['varios transportes', 'otro-transporte', { type: 'transport', selectedCandidatePairId: 'otra' }],
+  ] as const)('omite el hito ante %s', async (_case, key, change) => {
+    const stats = selectedRouteStats();
+    stats.set(key, { ...stats.get(key), ...change });
+    const trace = new ViewerConnectionTrace(diagnostic);
+    await trace.inspectSelectedRoute({ getStats: async () => stats } as unknown as RTCPeerConnection);
+    expect(diagnostic).not.toHaveBeenCalled();
+  });
+
+  it('un puerto distinto confirma sólo la ruta UDP IPv4', async () => {
+    const stats = selectedRouteStats();
+    stats.get('remota')!.port = 59567;
+    const trace = new ViewerConnectionTrace(diagnostic);
+    await trace.inspectSelectedRoute({ getStats: async () => stats } as unknown as RTCPeerConnection);
+    expect(diagnostic.mock.lastCall?.[0]).toContain('ICE usa UDP hacia la IPv4 reflejada del host');
+    expect(diagnostic.mock.lastCall?.[0]).not.toContain('por el puerto preparado');
+  });
+});
+
 describe('negociación atendida del visor', () => {
   it('distingue el plazo de aceptación del plazo sin oferta incluso en el borde', async () => {
     vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
@@ -169,6 +211,29 @@ describe('negociación atendida del visor', () => {
     session.close('contenido privado posterior');
     peer.onconnectionstatechange?.();
     expect(diagnostic.mock.lastCall?.[0]).toBe(report);
+  });
+
+  it('consulta la ruta al conectar y la confirma al primer fotograma si antes faltaban datos', async () => {
+    const sid = await start(false);
+    vi.stubGlobal('MediaStream', class {});
+    deliver(sid, 'session.accept', {granted: ['view']});
+    deliver(sid, 'sdp.offer', offer(sid));
+    await vi.waitFor(() => expect(wire.publish).toHaveBeenCalled());
+    const peer = TestPeer.current!;
+    peer.getStats.mockRejectedValueOnce(new Error('texto privado del navegador'));
+    peer.onconnectionstatechange?.();
+    expect(peer.getStats).toHaveBeenCalledTimes(1);
+    expect(status.mock.lastCall?.[0]).toBe('Conectado en modo de visualización.');
+    peer.getStats.mockResolvedValueOnce(selectedRouteStats());
+    peer.ontrack?.({track: {kind: 'video'}});
+    media.mock.lastCall?.[1]();
+    await vi.waitFor(() => expect(diagnostic.mock.lastCall?.[0]).toContain('por el puerto preparado'));
+    expect(peer.getStats).toHaveBeenCalledTimes(2);
+    expect(ended).not.toHaveBeenCalled();
+    const report = diagnostic.mock.lastCall![0];
+    for (const secret of ['198.51.100.1', '49352', 'pareja-privada', 'texto privado', sid]) {
+      expect(report).not.toContain(secret);
+    }
   });
 
   it('registra la primera imagen al presentarla, no al recibir una pista o conectar el peer', async () => {

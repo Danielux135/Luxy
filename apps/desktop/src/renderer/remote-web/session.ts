@@ -285,7 +285,10 @@ export class ViewerSession {
     peer.ontrack = ({ track }) => {
       if (this.closed || track.kind !== 'video') return;
       this.trace.mark('videoTrack');
-      this.hooks.media(new MediaStream([track]), () => this.trace.mark('firstFrame'));
+      this.hooks.media(new MediaStream([track]), () => {
+        this.trace.mark('firstFrame');
+        void this.trace.inspectSelectedRoute(peer);
+      });
     };
     peer.oniceconnectionstatechange = () => {
       if (this.closed) return;
@@ -302,6 +305,7 @@ export class ViewerSession {
       if (peer.connectionState === 'connected') {
         this.trace.mark('connected');
         clearTimeout(this.timer);
+        void this.trace.inspectSelectedRoute(peer);
         if (this.inputPaused) return;
         this.hooks.status(
           this.granted.includes('control')

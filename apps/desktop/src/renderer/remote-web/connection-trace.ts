@@ -1,3 +1,8 @@
+import { z } from 'zod';
+import { DIRECT_UDP_PORT } from '../../shared/remote-udp.js';
+
+const ipv4 = z.string().ip({ version: 'v4' });
+
 const endings = {
   iceFailed: 'ICE no pudo establecer la ruta',
   rtcFailed: 'Se interrumpió la conexión WebRTC',
@@ -32,6 +37,8 @@ const labels = {
   connected: 'WebRTC conectado',
   videoTrack: 'Pista de vídeo recibida',
   firstFrame: 'Primera imagen presentada',
+  mappedIPv4: 'ICE usa UDP hacia la IPv4 reflejada del host',
+  preparedIPv4: 'ICE usa UDP hacia la IPv4 reflejada del host por el puerto preparado',
   ...endings,
 } as const;
 
@@ -50,15 +57,36 @@ export class ViewerConnectionTrace {
     this.display?.([...this.steps].map(([key, ms]) => '+' + ms + ' ms · ' + labels[key]).join('\n'));
   }
 
+  async inspectSelectedRoute(peer: RTCPeerConnection): Promise<void> {
+    if (!this.display || this.finished) return;
+    try {
+      const report = await peer.getStats();
+      // Luxy agrupa vídeo y datos en un transporte. Si aparecen varios, la ruta es ambigua.
+      const transports = [...report.values()].filter(row => row.type === 'transport');
+      if (transports.length !== 1) return;
+      const pair = report.get(transports[0].selectedCandidatePairId);
+      if (pair?.type !== 'candidate-pair' || pair.state !== 'succeeded') return;
+      const local = report.get(pair.localCandidateId);
+      const remote = report.get(pair.remoteCandidateId);
+      if (local?.type !== 'local-candidate' || local.protocol !== 'udp' ||
+          !['host', 'srflx', 'prflx'].includes(local.candidateType) ||
+          remote?.type !== 'remote-candidate' || remote.protocol !== 'udp' ||
+          remote.candidateType !== 'srflx' || !ipv4.safeParse(remote.address).success) return;
+      this.mark(remote.port === DIRECT_UDP_PORT ? 'preparedIPv4' : 'mappedIPv4');
+    } catch {
+      // Las estadísticas son opcionales y el navegador puede cerrar el transporte durante la consulta.
+    }
+  }
+
   finish(step: ViewerEnd): void {
     this.mark(step);
     this.finished = true;
   }
 
   timeoutMessage(ice?: RTCIceConnectionState): string {
-    if (ice === 'failed') return 'ICE no pudo establecer una ruta directa entre los equipos. Esta versión no tiene repetidor.';
+    if (ice === 'failed') return 'ICE no pudo establecer una ruta directa entre los equipos. Consulta el diagnóstico de Luxy Remote en el PC que intentas ver.';
     if (this.steps.has('iceConnected')) return 'El plazo terminó tras confirmar ICE, antes de que WebRTC conectara.';
-    if (this.steps.has('answerAck')) return 'El visor respondió, pero el plazo terminó sin confirmar una ruta ICE directa entre los equipos. Esta versión no tiene repetidor.';
+    if (this.steps.has('answerAck')) return 'El visor respondió, pero el plazo terminó sin confirmar una ruta ICE directa entre los equipos. Comprueba si la red del PC permite la entrada de UDP.';
     if (this.steps.has('answerSending')) return 'El plazo terminó sin recibir el acuse de la respuesta del gateway.';
     if (this.steps.has('offer')) return 'El plazo terminó durante la negociación de la oferta.';
     if (this.steps.has('accepted')) return 'El plazo terminó sin recibir la oferta del host.';

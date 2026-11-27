@@ -12,7 +12,9 @@ const stageSchema = z.enum([
   'allowed', 'accept_sending', 'accept_sent', 'displays_requested', 'displays_ready',
   'window_requested', 'window_ready', 'capture_start_requested', 'offer_received',
   'offer_sending', 'offer_sent', 'answer_received', 'answer_verified', 'answer_dispatch_requested',
-  'remote_ice_received', 'local_ice_sent', 'connected', ...captureDiagnosticStageSchema.extract(captureProgress).options,
+  'remote_ice_received', 'local_ice_sent', 'direct_ipv4_address_unavailable', 'direct_ipv4_port_ready',
+  'direct_ipv4_port_unavailable', 'direct_ipv4_candidate_sent', 'connected',
+  ...captureDiagnosticStageSchema.extract(captureProgress).options,
 ]);
 const causeSchema = z.enum([
   'accept_send_failed', 'transport_closed', 'transport_failed', 'permission_expired',

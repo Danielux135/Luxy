@@ -1,5 +1,10 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-27 — Codex — F8-REMOTE-001.5.1 completado
+
+- Se corrige la indicación de reunir los equipos en una LAN. Daniel confirma que se mantienen en redes distintas. La D-119 provisional sobre el repetidor queda sustituida por la instrucción más reciente de usar una conexión directa entre dos extremos. La copia r4 ofrece el puerto directo UDP 49352 tras la aceptación atendida. El host y el visor identifican la preparación del puerto y la ruta usada. Se verificaron imagen, datos y corte entre dos peers locales y se comprobó el ZIP x64. Las pruebas y mutaciones se detallan en TEST-RESULTS.md.
+- Punto de partida `6717196`. LA-080 observó IPv4 pública en el router e IPv6 global ausente en el host. Falta comprobar que los datagramas puedan entrar en el PC desde Internet. Cualquier cambio en redes de Daniel precisa autorización aparte. Siguiente paso exacto: con ambas máquinas en sus redes habituales, extraer r4 en una carpeta separada en casa, conservar el perfil y abrir la bandeja de Luxy Remote. Recoger los hitos de LA-089. Si hace falta preparar la entrada IPv4, consultar LA-091 y acordar únicamente los ajustes concretos de esa acción.
+
 ### 2026-11-27 — Codex — F8-REMOTE-001.4.2.3 completado
 
 - Se modificaron el auxiliar nativo y su lectura IPC, el canvas del anfitrión, la traza y el estado del visor, sus pruebas y los documentos de continuidad. Una sola sesión de captura por monitor conserva el indicador normal de Windows. Se descarta la imagen al perder el permiso o cambiar de monitor. Si el escritorio sigue igual, se revalida antes de cada refresco.

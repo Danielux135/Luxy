@@ -119,6 +119,7 @@ function setup(
   getOrigin: () => string = () => 'https://test.invalid',
   capture = {} as CaptureHostPort,
   diagnostics?: ConstructorParameters<typeof AttendedReceiver>[6],
+  getDirectAddress?: ConstructorParameters<typeof AttendedReceiver>[7],
 ) {
   vi.clearAllMocks();
   mock.menu.mockReturnValue({ popup: vi.fn() });
@@ -136,6 +137,7 @@ function setup(
     report,
     audit,
     diagnostics,
+    getDirectAddress,
   );
   const menu = receiver.menuItems() as TestMenuItem[];
   expect(mock.menu).not.toHaveBeenCalled();
@@ -167,9 +169,10 @@ describe('acceso local al diagnóstico', () => {
       };
       const capture = {
         refreshDisplays: async () => [display], resolveSource: () => display,
-        bindCaptureSession: vi.fn(), ensureWindow: async () => {}, send: vi.fn(), dispose: async () => {},
+        bindCaptureSession: vi.fn(), ensureWindow: vi.fn(async () => 49352 as const), send: vi.fn(), dispose: async () => {},
       };
-      const { receiver, menu, report, slot } = setup(async () => {}, true, undefined, capture, diagnostics);
+      const getDirectAddress = vi.fn(async () => '82.12.34.56');
+      const { receiver, menu, report, slot } = setup(async () => {}, true, undefined, capture, diagnostics, getDirectAddress);
       let decide: ((result: { response: number }) => void) | undefined;
       mock.ask.mockResolvedValueOnce({ response: 1 }).mockImplementationOnce(
         () => new Promise<{ response: number }>((resolve) => { decide = resolve; }),
@@ -193,12 +196,15 @@ describe('acceso local al diagnóstico', () => {
       clickMenu(menu, 'Diagnóstico del último arranque…');
       await vi.waitFor(() => expect(report).toHaveBeenCalledWith('Todavía no se ha registrado un intento aceptado.'));
       expect(capture.send).not.toHaveBeenCalled();
+      expect(getDirectAddress).not.toHaveBeenCalled();
 
       decide!({ response: 1 });
       await vi.waitFor(() => expect(capture.send).toHaveBeenCalledWith(
         expect.objectContaining({ type: 'start', sessionId, diagnostics: true }),
       ));
       expect(send).toHaveBeenCalledWith(expect.objectContaining({ kind: 'session.accept', sessionId }));
+      expect(getDirectAddress).toHaveBeenCalledOnce();
+      expect(capture.ensureWindow).toHaveBeenCalledWith(49352);
       await slot.handleCaptureMessage({ type: 'diagnostic', stage: 'display_requested' });
       await slot.handleCaptureMessage({ type: 'diagnostic', stage: 'display_denied' });
       await slot.handleCaptureMessage({ type: 'error', code: 'orden_fallida', detail: 'detalle privado de Windows' });
@@ -207,7 +213,8 @@ describe('acceso local al diagnóstico', () => {
       await vi.waitFor(() => expect(report.mock.lastCall?.[0]).toContain('display_denied'));
       const text = report.mock.lastCall![0] as string;
       expect(text).toMatch(/· allowed\n[\s\S]*· accept_sent\n[\s\S]*· capture_start_requested\n[\s\S]*· display_requested\nPrimer fallo · \+\d+ ms · display_denied$/);
-      for (const privateValue of [peerId, sessionId, peers[0]!.name, 'detalle privado de Windows']) {
+      expect(text).toContain('direct_ipv4_port_ready');
+      for (const privateValue of [peerId, sessionId, peers[0]!.name, 'detalle privado de Windows', '82.12.34.56']) {
         expect(text).not.toContain(privateValue);
       }
       await diagnostics.drain();

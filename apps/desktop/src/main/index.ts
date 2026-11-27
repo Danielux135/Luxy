@@ -53,6 +53,7 @@ import { applyContentSecurityPolicy, createMainWindow, revealWindow } from './wi
 import { IPC_EVENT } from '../shared/ipc.js';
 import { RemoteViewerLauncher } from './remote-viewer-launcher.js';
 import { HostStartupDiagnostics } from './remote-host/startup-diagnostics.js';
+import { DirectAccess } from './remote-host/direct-access.js';
 import { AttendedReceiver } from './remote-host/attended-receiver.js';
 import { CaptureHost } from './remote-host/capture-window.js';
 import { SessionHostSlot } from './remote-host/session-host.js';
@@ -464,18 +465,21 @@ async function bootstrap(): Promise<void> {
   });
 
   startupDiagnostics = HostStartupDiagnostics.forPackage(app.isPackaged, process.resourcesPath, logsDirectory());
+  const directAccess = new DirectAccess(join(luxyConfigDir(), 'remote-direct-gateway.txt'),
+    () => configStore?.load()?.gatewayUrl ?? null);
+  const reportRemote = (message: string): void => {
+    void dialog.showMessageBox({ title: 'Luxy Remote', message, buttons: ['Cerrar'] })
+      .catch(() => log('no se pudo mostrar el aviso local de Remote'));
+  };
   remoteReceiver = new AttendedReceiver(luxyConfigDir(), () => configStore?.load() ?? null,
-    remoteSessions, captureHost, message => {
-      void dialog.showMessageBox({ title: 'Luxy Remote', message, buttons: ['Cerrar'] })
-        .catch(() => log('no se pudo mostrar el aviso local de Remote'));
-    }, undefined, startupDiagnostics);
+    remoteSessions, captureHost, reportRemote, undefined, startupDiagnostics, () => directAccess.address());
   powerMonitor.on('lock-screen', stopRemoteOnLock);
   powerMonitor.on('suspend', stopRemoteOnSuspend);
   powerMonitor.on('unlock-screen', allowAttendedRemote);
   // Tras una suspension con bloqueo, solo unlock-screen permite volver a aceptar.
   powerMonitor.on('resume', onRemoteResume);
   tray = new LuxyTray({
-    remoteMenuItems: () => remoteReceiver?.menuItems() ?? [],
+    remoteMenuItems: () => [...(remoteReceiver?.menuItems() ?? []), directAccess.menuItem(reportRemote)],
     onOpen: () => {
       if (mainWindow === null || mainWindow.isDestroyed()) openMainWindow();
       else revealWindow(mainWindow);

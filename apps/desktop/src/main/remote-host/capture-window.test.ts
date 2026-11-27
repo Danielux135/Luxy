@@ -4,7 +4,8 @@ import { CAPTURE_CHANNEL } from '../../shared/channels.js';
 
 const api = vi.hoisted(() => ({
   displayMedia: vi.fn(), permissions: vi.fn(), check: vi.fn(), sources: vi.fn(), destroy: vi.fn(),
-  contents: { mainFrame: {}, on: vi.fn(), setWindowOpenHandler: vi.fn(), send: vi.fn() },
+  load: vi.fn(),
+  contents: { mainFrame: {}, on: vi.fn(), setWindowOpenHandler: vi.fn(), send: vi.fn(), setWebRTCUDPPortRange: vi.fn() },
   rect: vi.fn((_: null, r: { x: number; y: number; width: number; height: number }) => ({ ...r })),
 }));
 vi.mock('electron', () => ({
@@ -15,7 +16,7 @@ vi.mock('electron', () => ({
     on() {}
     isDestroyed() { return this.closed; }
     destroy() { this.closed = true; api.destroy(); }
-    async loadURL() {}
+    async loadURL() { api.load(); }
   },
   session: { fromPartition: () => ({ setDisplayMediaRequestHandler: api.displayMedia,
     setPermissionRequestHandler: api.permissions, setPermissionCheckHandler: api.check }) },
@@ -27,6 +28,7 @@ vi.mock('electron', () => ({
 }));
 
 import { CaptureHost } from './capture-window.js';
+import { DIRECT_UDP_PORT } from './direct-candidate.js';
 
 const frame = { width: 1, height: 1, rgba: new Uint8Array([33, 44, 55, 255]) };
 const sources = [1, 2].map(id => ({ id: 'screen:'+id+':0', name: 'Monitor '+id, display_id: String(id) }));
@@ -51,6 +53,23 @@ async function setup(authorized = () => true, started = true) {
 }
 
 describe('permiso de la ventana de captura', () => {
+  it('sólo fija el puerto UDP de la ventana de prueba cuando lo solicita el anfitrión', async () => {
+    await setup();
+    expect(api.contents.setWebRTCUDPPortRange).not.toHaveBeenCalled();
+    const host = new CaptureHost({ onLog: vi.fn(), onMessage: vi.fn(), rendererUrl: 'http://localhost' });
+    expect(await host.ensureWindow(DIRECT_UDP_PORT)).toBe(DIRECT_UDP_PORT);
+    expect(api.contents.setWebRTCUDPPortRange).toHaveBeenCalledWith({ min: 49352, max: 49352 });
+    expect(api.contents.setWebRTCUDPPortRange.mock.invocationCallOrder[0]!).toBeLessThan(api.load.mock.invocationCallOrder[1]!);
+  });
+
+  it('continúa cargando la captura y descarta el mapeo si Electron rechaza el rango', async () => {
+    vi.clearAllMocks();
+    api.contents.setWebRTCUDPPortRange.mockImplementationOnce(() => { throw new Error('fixture'); });
+    const host = new CaptureHost({ onLog: vi.fn(), onMessage: vi.fn(), rendererUrl: 'http://localhost' });
+    expect(await host.ensureWindow(DIRECT_UDP_PORT)).toBeNull();
+    expect(api.load).toHaveBeenCalledOnce();
+  });
+
   it('entrega el monitor que eligió main sólo a su propio frame y sin argumento de destino', async () => {
     const { request, event, openFrameSource } = await setup();
     expect(await request({ ...event, sender: {} })).toBeNull();

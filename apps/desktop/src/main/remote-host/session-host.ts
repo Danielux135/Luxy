@@ -42,6 +42,7 @@ import {
   type ToCapture,
 } from '../../shared/capture-ipc.js';
 import type { CapturableDisplay } from './display-sources.js';
+import { DIRECT_UDP_PORT, isPublicDirectIPv4, mappedDirectCandidate } from './direct-candidate.js';
 import type { DispatchResult } from './input-dispatcher.js';
 import { toPhysical } from './monitors.js';
 import type { IndicatorState } from './session-indicator.js';
@@ -87,7 +88,7 @@ export interface CaptureHostPort {
   refreshDisplays(): Promise<CapturableDisplay[]>;
   resolveSource(monitorId: string | null): CapturableDisplay | null;
   bindCaptureSession(getSelectedMonitorId: () => string | null, authorized: () => boolean): void;
-  ensureWindow(): Promise<unknown>;
+  ensureWindow(port?: typeof DIRECT_UDP_PORT): Promise<typeof DIRECT_UDP_PORT | null | void>;
   send(message: ToCapture): void;
   dispose(reason: string): Promise<void>;
 }
@@ -131,6 +132,7 @@ export interface SessionHostOptions {
   scheduler?: SessionScheduler;
   quality?: Extract<ToCapture, { type: 'start' }>['quality'];
   iceServers?: Extract<ToCapture, { type: 'start' }>['iceServers'];
+  getDirectAddress?: (() => Promise<string | null>) | undefined;
   audio?: boolean;
   onLog?: (message: string, fields?: Record<string, unknown>) => void;
   diagnostic?: HostStartupTrace;
@@ -164,6 +166,9 @@ export class SessionHost {
 
   isReleased(): boolean { return this.released; }
   private captureStarted = false;
+  private directAddress: string | null = null;
+  private readonly advertisedMids = new Set<string>();
+  private localIceQueue: Promise<void> = Promise.resolve();
   private acceptedPermission: 'view' | 'control' | null = null;
   private inputPaused = false;
   private displays: readonly CapturableDisplay[] = [];
@@ -317,13 +322,10 @@ export class SessionHost {
         return;
       }
       case 'ice': {
-        const sent = await this.send('ice.candidate', {
-          candidate: message.candidate,
-          sdpMid: message.sdpMid,
-          sdpMLineIndex: message.sdpMLineIndex,
-        });
-        if (sent && message.candidate) this.markStartup('local_ice_sent');
-        return;
+        if (this.directAddress === null) return this.sendLocalIce(message);
+        // El fin de candidatas no puede adelantarse al mapeo mientras se espera el acuse de su base.
+        this.localIceQueue = this.localIceQueue.then(() => this.sendLocalIce(message));
+        return this.localIceQueue;
       }
       case 'state':
         if (message.state === 'connected') this.activate();
@@ -433,6 +435,8 @@ export class SessionHost {
   private async finish(cause: SessionEndCause, auditCause: AuditEndCause, fromIndicator: boolean): Promise<void> {
     if (this.ending !== null) return this.ending;
     this.session?.end(cause, this.now());
+    this.directAddress = null;
+    this.advertisedMids.clear();
     this.ending = this.cleanup(cause, fromIndicator).finally(() => { this.released = true; });
     if (cause === 'permission_expired') this.failStartup('permission_expired');
     else if (cause === 'transport_failed') {
@@ -444,6 +448,23 @@ export class SessionHost {
 
   snapshot(): ReturnType<RemoteSession['snapshot']> | null {
     return this.session?.snapshot() ?? null;
+  }
+
+  private async sendLocalIce(message: Extract<FromCapture, { type: 'ice' }>): Promise<void> {
+    if (!this.authorized()) return;
+    const { candidate, sdpMid, sdpMLineIndex } = message;
+    if (!await this.send('ice.candidate', { candidate, sdpMid, sdpMLineIndex }) || !candidate) return;
+    this.markStartup('local_ice_sent');
+    if (!this.directAddress || !this.authorized() || (sdpMid === null && sdpMLineIndex === null)) return;
+    const mid = sdpMid !== null ? 'mid:' + sdpMid : 'index:' + sdpMLineIndex;
+    if (this.advertisedMids.has(mid) || this.advertisedMids.size >= 65) return;
+    const mapped = mappedDirectCandidate(candidate, this.directAddress);
+    if (mapped) {
+      this.advertisedMids.add(mid);
+      if (await this.send('ice.candidate', { candidate: mapped, sdpMid, sdpMLineIndex })) {
+        this.markStartup('direct_ipv4_candidate_sent');
+      }
+    }
   }
 
   private async prepareCapture(sessionId: string): Promise<void> {
@@ -465,7 +486,23 @@ export class SessionHost {
 
       failure = 'window_failed';
       this.markStartup('window_requested');
-      await this.options.captureHost.ensureWindow();
+      let address: string | null = null;
+      try { address = await this.options.getDirectAddress?.() ?? null; }
+      catch { this.markStartup('direct_ipv4_address_unavailable'); }
+      if (!this.authorized()) throw new Error('la solicitud ha terminado');
+      if (address && isPublicDirectIPv4(address)) {
+        const port = await this.options.captureHost.ensureWindow(DIRECT_UDP_PORT);
+        if (!this.authorized()) throw new Error('la solicitud ha terminado');
+        if (port === DIRECT_UDP_PORT) {
+          this.directAddress = address;
+          this.markStartup('direct_ipv4_port_ready');
+        } else {
+          this.markStartup('direct_ipv4_port_unavailable');
+        }
+      } else {
+        if (address !== null) this.markStartup('direct_ipv4_address_unavailable');
+        await this.options.captureHost.ensureWindow();
+      }
       if (!this.authorized()) throw new Error('la solicitud ha terminado');
       this.markStartup('window_ready');
       const deadline = this.deadline();
