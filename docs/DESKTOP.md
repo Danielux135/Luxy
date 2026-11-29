@@ -7,6 +7,14 @@ Telegram permanece como canal secundario.
 
 ## Moverse por el escritorio
 
+Desde **Inicio → Probar «Antes de enviar»** puedes probar el inspector con un encargo de imprenta. La expresión «azul cobalto» aparece en dos turnos de ejemplo. Elige uno y pulsa **Retirar del envío**. El otro sigue aportando el color. Retira los dos y abre **Texto completo** para leer la pregunta que queda. **Volver a incluir** recupera el turno. Puedes cerrar y repetir el ejemplo sin cuenta y sin gastar una generación.
+
+En **Conversaciones**, escribe tu mensaje y pulsa **Antes de enviar** junto al editor. Cada hoja del sobre corresponde a una fuente del contexto. Pulsa una hoja o su fila para leerla. Puedes retirar turnos y memorias para ese envío. Puedes ir a otro hilo y volver a tu borrador. Si el historial cambia entre la revisión y el envío, Luxy te muestra la nueva composición antes de continuar.
+
+Después, **Ver fuentes** en una respuesta permite buscar una frase en la petición guardada por Studio. Si seleccionas palabras de la respuesta antes de pulsarlo, la búsqueda se abre con esas palabras. Una coincidencia indica dónde estaba escrita la frase. El equipo guarda el desglose de los últimos 80 envíos públicos que registró aquí. Los demás se pueden consultar como una sola petición.
+
+En **Privado**, la vista previa permite leer el borrador y retirar los últimos mensajes. La bóveda incorpora las instrucciones, los recuerdos y los datos del personaje que correspondan cuando prepara el envío. Una memoria puede mencionar algo que también figuraba en un mensaje retirado. **Ver fuentes** enseña los bloques preparados para la última respuesta mientras el hilo y la bóveda siguen abiertos. Ese recibo vive en memoria y se descarta si supera su límite de tamaño.
+
 **Buscar y citar** abre el corte del hilo que estás leyendo en Conversaciones o en Privado. Escribe una frase para localizarla en tus mensajes y en las respuestas. Arrastra la aguja o usa las flechas para recorrer las coincidencias. Cada columna sitúa un turno en el tiempo; la mitad superior representa tus mensajes y la inferior, las respuestas. El texto se lee debajo del gráfico. **Ir al mensaje** abre la fuente. **Citar en borrador** añade el pasaje con su turno y autor. Puedes seleccionar sólo una frase o usar **Acortar cita** con el teclado. **Deshacer cita** conserva lo que añadiste después si la cita sigue intacta. En los hilos archivados puedes consultar las fuentes. En Privado la búsqueda dura lo que la sesión abierta.
 
 **Explorar** (Ctrl+K) reúne los accesos directos y agrupa los destinos por uso. Puedes limitar una búsqueda a conversaciones o proyectos y trabajos. La vista previa enseña la procedencia y el fragmento encontrado. Una coincidencia en la respuesta abre su pregunta, incluso en un hilo archivado. La búsqueda usa los proyectos configurados y los últimos 100 registros de Studio. Las flechas eligen el resultado. Alt+Izquierda y Alt+Derecha recorren los destinos visitados.

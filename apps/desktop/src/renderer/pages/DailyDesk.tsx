@@ -1,5 +1,6 @@
 import { useMemo, useState, type CSSProperties, type JSX, type KeyboardEvent } from 'react';
 import { Icon } from '../ui/Icon.js';
+import { PromptSourceExample } from './PromptSourceExample.js';
 import { atlasDay } from './project-atlas.js';
 import { deskThreads, type DeskOperation, type threadTimeline } from './daily-desk.js';
 
@@ -18,6 +19,7 @@ export function DeskMast({ onNewConversation, onNewJob }: { onNewConversation: (
     <div className="daily-actions">
       <button type="button" className="btn btn--primary" onClick={onNewConversation}><Icon name="plus" size={16}/>Nueva conversación</button>
       <button type="button" className="btn" onClick={onNewJob}><Icon name="plus" size={16}/>Nueva tarea</button>
+      <PromptSourceExample/>
     </div>
   </header>;
 }

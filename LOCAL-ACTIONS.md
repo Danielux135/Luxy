@@ -1,5 +1,7 @@
 # Luxy — acciones locales de Daniel
 
+**29/11/2026 · F38-FUENTES-001.** Abre **Inicio → Probar «Antes de enviar»** y retira las dos fuentes que mencionan «azul cobalto». En **Texto completo** queda el encargo de imprenta. Para repetirlo con un borrador propio, abre **Antes de enviar** en el compositor de Conversaciones o de Privado.
+
 **29/11/2026 · F38-CORTE-001.** En una conversación con mensajes, pulsa «Buscar y citar». Escribe una frase, compara en qué turnos aparece y selecciona un pasaje. El borrador se edita en esa misma ventana. La acción «Ir al mensaje» vuelve al lector y sitúa el foco en la fuente.
 
 **29/11/2026 · F38-RELIEVE-001.** En Inicio arrastra el tablero, pulsa una bandeja y abre una de sus fichas. En Conversaciones pulsa el título para abrir el fichero. En Ajustes → Apariencia, «Probar movimiento» indica si Windows o Luxy han reducido las animaciones. [Moverse por el escritorio](docs/DESKTOP.md#moverse-por-el-escritorio).

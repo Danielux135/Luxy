@@ -11,6 +11,7 @@ import { useAgent } from './useAgent.js';
 import { useConfig } from './useConfig.js';
 import { HomePage, RemoteViewerPanel } from './pages/Overview.js';
 import { ConversationsPage } from './pages/Conversations.js';
+import { StudioDraftReviews } from './studio-draft-review.js';
 import { StudioPage } from './pages/Studio.js';
 import { ConnectionsPage, ModelsPage, ProjectsPage } from './pages/Config.js';
 import { SettingsPage } from './pages/System.js';
@@ -39,6 +40,7 @@ export function App(): JSX.Element {
   const direction = useRef<'forward' | 'back'>('forward');
   const trashAccess = useVerifiedTrashOwner(vault, origin);
   const draftCache = useMemo(() => new Map<string,string>(), [origin]);
+  const sourceReviews = useMemo(() => new StudioDraftReviews(draftCache), [draftCache]);
   const [desk, setDesk] = useState<{ origin: string; items: DeskClip[]; notice: string }>({ origin, items: [], notice: '' });
   const [deskOpen, setDeskOpen] = useState(false);
   const [entryEpoch, returnToEntry] = useReducer((n: number) => n + 1, 0);
@@ -184,7 +186,7 @@ export function App(): JSX.Element {
               summary={summary}
               initialConversationId={recordId}
               initialArchived={navigation.current.intent === 'archive'}
-              initialTurnId={navigation.current.turnId ?? null} initialNew={navigation.current.intent==='compose'} draftCache={draftCache}
+              initialTurnId={navigation.current.turnId ?? null} initialNew={navigation.current.intent==='compose'} draftCache={draftCache} sourceReviews={sourceReviews}
               onClip={clip} onTrashed={(id) => setDesk((value) => ({...value,notice:'',items:value.items.filter((item) => item.conversationId!==id)}))}
               trashAccess={trashAccess}
               onOpenPrivate={() => navigate({ section: 'privado', projectScope: null, recordId: null, intent: 'trash' })}

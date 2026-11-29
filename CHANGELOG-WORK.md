@@ -1,5 +1,15 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-29 — Codex — F38-FUENTES-001 completado
+
+Se revisaron la composición real de Studio, el envío privado y su tratamiento de la memoria. La vista se integrará en los dos compositores y en la lectura de respuestas con los datos que conserve cada recorrido. Los casos de aceptación incluyen buscar una misma expresión en dos fuentes, retirar una fuente sin perder el borrador, comparar con el mensaje preparado y comprobar el cierre de la bóveda.
+
+Se integraron PromptSources, el sobre animado, el ejemplo de Inicio y los controles del compositor y del lector. La búsqueda devuelve el texto original con el pasaje marcado. Los ensayos focales confirmaron la omisión real del historial privado. La revisión encontró diferencias entre la ventana usada por el contador de autocopia y la usada al retirar el historial, y una carrera al desbloquear de nuevo durante un envío. Se ajustaron ambas en el manejador privado. La primera comprobación de tipos detectó dos lecturas opcionales en las pruebas de búsqueda y tipos incompletos en el doble de Studio. Se registrará el resultado de la verificación completa y del paquete.
+
+Una segunda revisión detectó que abrir otro borrador podía perder la selección anterior y que un sondeo podía cambiar el contexto tras cerrar el inspector. Studio conserva las revisiones por borrador y compara el contexto antes de despachar. Si caduca una de las 80 fichas, sólo ese borrador vuelve a pedir revisión. El índice de recibos comprueba también el tipo y número de turno asociados al texto. Pasaron las 96 pruebas focales de Studio y 45 del recorrido privado. En la inspección visual se corrigieron la concordancia del recuento de coincidencias y el borde doble del campo de búsqueda.
+
+Se ejecutaron `npm run lint`, `npm run typecheck`, `npm test -- --maxWorkers=4 --minWorkers=1` y `npm run build`. La suite final aprobó 6970 pruebas, con 14 omitidas. Se empaquetó la compilación mediante electron-builder, se comparó su contenido con la salida compilada y se actualizó el ZIP portátil. Se verificó el ejemplo dentro de Luxy instalada. Los detalles de uso están en docs/DESKTOP.md. El inspector funciona con el gateway actual. El ensayo físico independiente de Remote continúa en LA-094.
+
 ### 2026-11-29 — Codex — F38-CORTE-001 · Cierre en Git
 
 El usuario autorizó guardar todos los cambios versionables pendientes en un commit local al cerrar cada tarea de desarrollo de Luxy. Se actualizan AGENTS.md, CLAUDE.md y AI-WORK-PROTOCOL.md para los siguientes relevos. La entrega reúne el escritorio, los lectores de Studio y Privado, los cambios de la papelera y su sincronización, las migraciones, la documentación y sus pruebas. La ejecución completa de este estado de la aplicación aprobó 6942 pruebas con 14 omitidas.

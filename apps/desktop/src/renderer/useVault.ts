@@ -24,6 +24,7 @@ import type {
   VaultReplyGuidance,
 } from '@luxy/shared';
 import type { OwnerChangePreview, OwnerView } from './vault-character-link.js';
+import type { PrivatePromptReceipt } from '../shared/private-prompt-receipt.js';
 import type { HordeQueueProgress } from '../shared/horde-progress.js';
 import type { LocalCliProvider } from '@luxy/shared';
 import { callBridge } from './bridge-call.js';
@@ -647,6 +648,7 @@ export interface VaultController {
   conversationReadError: { message: string; canRead: boolean; canSeeFiles: boolean } | null;
   openConversationId: string | null;
   turns: PrivateTurn[];
+  sourceReceipt: PrivatePromptReceipt | null;
   /** instrucciones fijas de la conversación abierta; null si no tiene */
   instructions: string | null;
   /** personaje que gobierna las imágenes de la conversación abierta */
@@ -1003,6 +1005,7 @@ export interface VaultController {
   /** devuelve `true` si el mensaje llego a formar parte de la conversacion */
   send: (input: {
     message: string;
+    omitRecentHistory?: boolean;
     provider: string;
     /** `null` deja que decida la conexion; con valor, manda este */
     model: string | null;
@@ -1154,6 +1157,7 @@ export function useVault(): VaultController {
   const openTarget = useRef(openConversationId);
   openTarget.current = openConversationId;
   const [turns, setTurns] = useState<PrivateTurn[]>([]);
+  const [sourceReceipt, setSourceReceipt] = useState<PrivatePromptReceipt | null>(null);
   const [instructions, setInstructions] = useState<string | null>(null);
   const [characterId, setCharacterId] = useState<string | null>(null);
   const [characterDescription, setCharacterDescription] = useState<string | null>(null);
@@ -1303,6 +1307,7 @@ export function useVault(): VaultController {
         setReadingLibrary(false);
       },
       turns: () => setTurns([]),
+      sourceReceipt: () => setSourceReceipt(null),
       media: () => setMedia([]),
       probes: () => setProbes([]),
       instructions: () => setInstructions(null),
@@ -2227,6 +2232,7 @@ export function useVault(): VaultController {
       }
       conversationTicket.current += 1;
       const valid = purgeTicket(conversationTicket);
+      setSourceReceipt(null);
       setReadingConversation(conversationId !== null);
       setConversationReadError(null);
       setOpenConversationId(conversationId);
@@ -2535,6 +2541,7 @@ export function useVault(): VaultController {
   const send = useCallback(
     async (input: {
       message: string;
+      omitRecentHistory?: boolean;
       provider: string;
       model: string | null;
       effort: ReasoningEffort | null;
@@ -2549,6 +2556,7 @@ export function useVault(): VaultController {
       try {
         const result = await window.luxy.sendVaultMessage({
           conversationId: openConversationId,
+          requestSources: true,
           ...input,
         });
         if (!mounted.current || !valid()) return false;
@@ -2587,6 +2595,7 @@ export function useVault(): VaultController {
         }
         setOpenConversationId(result.value.conversationId);
         setTurns(result.value.turns);
+        if (result.value.sourceReceipt) setSourceReceipt(result.value.sourceReceipt);
         setInstructions(result.value.instructions);
         setCharacterId(result.value.characterId);
         setCharacterDescription(result.value.characterDescription);
@@ -3339,6 +3348,7 @@ export function useVault(): VaultController {
     conversationReadError,
     openConversationId,
     turns,
+    sourceReceipt,
     instructions,
     characterId,
     characterDescription,

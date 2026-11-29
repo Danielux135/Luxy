@@ -6,7 +6,7 @@ import {
   CONVERSATION_OPTIONS_TTL_MS,
   STUDIO_LIBRARY_LIMIT,
   activeJobsAreLocal,
-  buildConversationPrompt,
+  composeConversationPrompt,
   conversationDetailsToFetch,
   conversationPollDelayMs,
   conversationTitleFrom,
@@ -20,7 +20,24 @@ import {
   type LocalJobStreams,
 } from './conversation.js';
 import { historyNeedsScopeFallback, jobsForProject } from './project-context.js';
+import { saveStudioReceipt } from './studio-source-receipt.js';
 import { initialLibrarySelection, type LibraryLocation } from './conversation-library.js';
+
+type CreateStudioJob = typeof window.luxy.createStudioJob;
+type ConversationJobFields = Omit<Parameters<CreateStudioJob>[0], 'provider' | 'model' | 'prompt' | 'comparisonIndex'>;
+
+/** los dos destinos de una comparación comparten exactamente el contexto que se revisó. */
+export function queueConversationTurn(
+  create: CreateStudioJob,
+  request: Pick<SendConversationRequest, 'targets' | 'expectedPrompt'>,
+  fields: ConversationJobFields,
+  prompt: string,
+): Promise<Awaited<ReturnType<CreateStudioJob>>[]> | null {
+  if (request.expectedPrompt !== undefined && request.expectedPrompt !== prompt) return null;
+  return Promise.all(request.targets.map((target, comparisonIndex) =>
+    create({ ...fields, ...target, comparisonIndex, prompt }),
+  ));
+}
 
 export interface ConversationDetail {
   job: StudioJob;
@@ -43,6 +60,8 @@ export interface SendConversationRequest {
   recall?: string[];
   /** elegidas que no estan cargadas: no entran en el prompt, pero no se borran */
   keepRecall?: string[];
+  excludedSourceIds?: readonly string[];
+  expectedPrompt?: string;
 }
 
 /** una continuación enlazada sólo puede volver a su proyecto, máquina y modelo originales */
@@ -425,34 +444,26 @@ export function useConversations(
         }
         const recall = request.recall ?? [];
         const stored = recallToStore(recall, request.keepRecall ?? [], conversationId);
-        const prompt = buildConversationPrompt(
+        const plan = composeConversationPrompt(
           existingJobs,
           request.message,
           projectJobs,
           continued?.resultSummary ?? null,
           recall,
+          request.excludedSourceIds,
         );
-
-        const results = await Promise.all(
-          request.targets.map((target, comparisonIndex) =>
-            window.luxy.createStudioJob({
-              targetMachineId: request.machineId,
-              provider: target.provider,
-              model: target.model,
-              projectAlias: request.projectAlias,
-              prompt,
-              priority: 0,
-              mode: 'conversation',
-              conversationId,
-              conversationTurnId: turnId,
-              conversationTitle: title,
-              conversationUserMessage: request.message.trim(),
-              comparisonIndex,
-              ...(continued === null ? {} : { continuesJobId: continued.id }),
-              ...(stored.length === 0 ? {} : { conversationRecall: stored }),
-            }),
-          ),
-        );
+        const pending = queueConversationTurn(window.luxy.createStudioJob, request, {
+          targetMachineId: request.machineId, projectAlias: request.projectAlias,
+          priority: 0, mode: 'conversation', conversationId, conversationTurnId: turnId,
+          conversationTitle: title, conversationUserMessage: request.message.trim(),
+          ...(continued === null ? {} : { continuesJobId: continued.id }),
+          ...(stored.length === 0 ? {} : { conversationRecall: stored }),
+        }, plan.prompt);
+        if (pending === null) {
+          setError('El contexto del hilo ha cambiado. Revisa sus fuentes antes de volver a enviar.');
+          return false;
+        }
+        const results = await pending;
         const failures = results.filter((result) => !result.ok);
         if (failures.length > 0) {
           setError(
@@ -493,6 +504,10 @@ export function useConversations(
         // el historial de un sondeo ya en vuelo puede ser anterior a la creación del primer turno
         libraryRevision.current += 1;
         const accepted = results.flatMap((result) => result.ok ? [result.value.job] : []);
+        const receipts = await Promise.all(accepted.map((job) => saveStudioReceipt(job, plan)));
+        if (receipts.includes(false)) {
+          setRecallWarning('El envío se ha registrado. Ver fuentes mostrará la petición íntegra cuando falte su desglose local.');
+        }
         const knownJobs = new Map(jobsRef.current.map((job) => [job.id, job]));
         for (const job of accepted) if (!knownJobs.has(job.id)) knownJobs.set(job.id, job);
         jobsRef.current = [...knownJobs.values()];

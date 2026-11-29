@@ -30,6 +30,8 @@ import type {
   StudioJobEvent,
 } from '@luxy/shared';
 
+import { STUDIO_PROMPT_SEPARATOR, studioPromptLayer, type StudioPromptLayer } from './studio-prompt-layers.js';
+
 export interface ConversationMetadata {
   conversationId: string;
   turnId: string;
@@ -646,12 +648,13 @@ function recallBlock(candidate: RecallCandidate, form: 'full' | 'summary'): stri
 }
 
 /** como entra una conversacion elegida: entera, resumida o, si no cabe, nada */
-export type RecallForm = 'full' | 'summary' | 'omitted';
+export type RecallForm = 'full' | 'summary' | 'omitted' | 'excluded';
 
 export const RECALL_FORM_LABELS: Record<RecallForm, string> = {
   full: 'entra entera',
   summary: 'entra resumida',
   omitted: 'no cabe',
+  excluded: 'fuera de este envío',
 };
 
 export interface RecallPlanEntry {
@@ -662,6 +665,7 @@ export interface RecallPlanEntry {
 
 export interface ConversationPromptPlan {
   prompt: string;
+  layers: StudioPromptLayer[];
   /** las elegidas y como entran: lo que la lista enseña antes de enviar */
   recall: RecallPlanEntry[];
 }
@@ -697,17 +701,17 @@ export function composeConversationPrompt(
   continuedPartial: string | null = null,
   /** otras conversaciones que esta eligio recordar; sin ninguna, el prompt de siempre */
   recallIds: readonly string[] = [],
+  excludedSourceIds: readonly string[] = [],
 ): ConversationPromptPlan {
-  const previous = groupConversationTurns(jobs)
-    .map((turn) => {
-      const answer = canonicalConversationJob(turn.jobs)?.resultSummary ?? null;
-      return answer === null
-        ? null
-        : `Usuario:\n${turn.userMessage}\n\nAsistente:\n${answer.trim()}`;
-    })
-    .filter((entry): entry is string => entry !== null);
-
-  const current = `Usuario:\n${nextMessage.trim()}\n\nAsistente:`;
+  const excluded = new Set(excludedSourceIds);
+  const turns = groupConversationTurns(jobs).flatMap((turn, index) => {
+    const answer = canonicalConversationJob(turn.jobs)?.resultSummary;
+    if (answer == null) return [];
+    const text = `Usuario:\n${turn.userMessage}\n\nAsistente:\n${answer.trim()}`;
+    return [studioPromptLayer('turn', `turn:${turn.id}`, text, index + 1)];
+  });
+  const previous = turns.filter((layer) => !excluded.has(layer.id));
+  const current = studioPromptLayer('draft', 'draft', clipAtWord(`Usuario:\n${nextMessage.trim()}\n\nAsistente:`, MAX_PROMPT_LENGTH));
   const currentId = jobs
     .map(parseConversationMetadata)
     .find((item) => item !== null)?.conversationId;
@@ -715,9 +719,21 @@ export function composeConversationPrompt(
   // por su identificador y en el orden pedido: la eleccion es explicita, asi
   // que no hace falta ni el alias del proyecto ni ningun parecido con el mensaje
   const candidates = recallIds.length === 0 ? [] : recallCandidates(projectJobs, currentId ?? null);
-  const chosen = [...new Set(recallIds)].flatMap((id) =>
+  const requested = [...new Set(recallIds)].flatMap((id) =>
     candidates.filter((candidate) => candidate.conversationId === id).slice(0, 1),
   );
+
+  const chosen = requested.filter((item) => !excluded.has(`recall:${item.conversationId}`));
+  const recallLayers = requested.map((item) =>
+    studioPromptLayer('recall', `recall:${item.conversationId}`, recallBlock(item, 'full'), undefined, item.title),
+  );
+  const recalledById = new Map(recallLayers.map((layer) => [layer.id, layer]));
+  const include = (layer: StudioPromptLayer, text = layer.text): StudioPromptLayer => {
+    if (text !== layer.text) layer.detail = 'Fragmento ajustado al espacio disponible';
+    layer.text = text;
+    layer.included = true;
+    return layer;
+  };
 
   // La pregunta actual nunca se recorta. El fragmento a continuar va justo
   // detras: sin el, el modelo no sabe donde retomar. Despues, por este orden:
@@ -726,12 +742,12 @@ export function composeConversationPrompt(
   // intercambios anteriores con lo que quede. Las elegidas iban detras de TODOS
   // los turnos y en una charla normal salian «no cabe»: el sitio que Daniel
   // quiso darles se lo llevaba un intercambio viejo que la memoria ya resume.
-  const separator = '\n\n---\n\n';
-  let remaining = Math.max(0, MAX_PROMPT_LENGTH - current.length - separator.length);
+  const separator = STUDIO_PROMPT_SEPARATOR;
+  let remaining = Math.max(0, MAX_PROMPT_LENGTH - current.text.length - separator.length);
 
   // el parcial es texto que escribio un modelo: entra marcado como dato, igual
   // que la memoria o el contexto de otra conversacion. Nunca como instruccion.
-  const continuation: string[] = [];
+  const continuation: StudioPromptLayer[] = [];
   const tail = continuedPartial === null ? '' : continuationTail(continuedPartial).trim();
   if (tail.length > 0) {
     const block = [
@@ -739,8 +755,10 @@ export function composeConversationPrompt(
       tail,
       'Retoma exactamente despues de la ultima linea de ese bloque. No lo repitas, no lo resumas y no vuelvas a empezar.',
     ].join('\n');
+    const layer = studioPromptLayer('continuation', 'continuation', block);
+    continuation.push(layer);
     if (block.length + separator.length <= remaining) {
-      continuation.push(block);
+      include(layer);
       remaining -= block.length + separator.length;
     }
   }
@@ -754,18 +772,17 @@ export function composeConversationPrompt(
     return clipped;
   };
 
-  const ownBlock =
-    ownMemory === null
-      ? null
-      : fit(
-          `MEMORIA ACUMULATIVA DE ESTA CONVERSACION (DATOS):\n${formatConversationMemory(ownMemory.memory)}`,
-          120,
-        );
+  const own = ownMemory === null ? null : studioPromptLayer('own', 'own',
+    `MEMORIA ACUMULATIVA DE ESTA CONVERSACION (DATOS):\n${formatConversationMemory(ownMemory.memory)}`);
+  if (own && !excluded.has(own.id)) {
+    const text = fit(own.text, 120);
+    if (text !== null) include(own, text);
+  }
   // lo minimo que necesitan las elegidas para entrar resumidas. El ultimo
   // intercambio entra entero si cabe; si hay que recortarlo, se recorta dejando
   // ese minimo: uno muy largo, recortado a todo lo que quedaba, las dejaba fuera
   // aunque la conversacion tuviera un solo turno
-  const full = chosen.map((candidate) => recallBlock(candidate, 'full'));
+  const full = chosen.map((candidate) => recalledById.get(`recall:${candidate.conversationId}`)?.text ?? '');
   const fullSize = full.reduce((size, block) => size + block.length + separator.length, 0);
   const summaries = chosen.map((candidate) => recallBlock(candidate, 'summary'));
   const minimumNeed = (index: number): number =>
@@ -783,27 +800,27 @@ export function composeConversationPrompt(
   let latestWhole = false;
   if (latest !== undefined) {
     const room = remaining - reserve;
-    if (latest.length + separator.length <= remaining) {
-      latestBlock = latest;
+    if (latest.text.length + separator.length <= remaining) {
+      latestBlock = latest.text;
       latestWhole = true;
-      remaining -= latest.length + separator.length;
+      remaining -= latest.text.length + separator.length;
     } else if (room >= 600) {
       // el ultimo intercambio entra aunque sea recortado: sin el, su sitio se lo
       // llevaba entera la memoria de otras conversaciones. Pasa en cada
       // continuacion de una respuesta larga, y ahi el final ya viaja aparte.
       // Con elegidas, su separador sale de su sitio y no del apartado para
       // ellas; sin elegidas, el corte de siempre
-      latestBlock = clipAtWord(latest, reserve === 0 ? room : room - separator.length);
+      latestBlock = clipAtWord(latest.text, reserve === 0 ? room : room - separator.length);
       remaining -= latestBlock.length + separator.length;
     }
   }
 
   // las elegidas: enteras si caben todas; si no, todas resumidas. Todas o
   // ninguna entera, para que una no se coma el sitio de las demas
-  const recallBlocks: string[] = [];
+  const recallBlocks = new Map<string, string>();
   const recall: RecallPlanEntry[] = [];
   if (chosen.length > 0 && fullSize <= remaining) {
-    recallBlocks.push(...full);
+    chosen.forEach((candidate, index) => recallBlocks.set(candidate.conversationId, full[index]!));
     remaining -= fullSize;
     for (const candidate of chosen) {
       recall.push({
@@ -838,7 +855,7 @@ export function composeConversationPrompt(
         recall.push({ ...entry, form: 'omitted' });
         return;
       }
-      recallBlocks.push(block);
+      recallBlocks.set(candidate.conversationId, block);
       recall.push({ ...entry, form: 'summary' });
     });
   }
@@ -846,29 +863,32 @@ export function composeConversationPrompt(
   // los intercambios anteriores, con lo que quede y de mas nuevo a mas viejo.
   // Si el ultimo no entro entero no entra ninguno: saltarlo dejaria una charla
   // con un hueco en medio
-  const older: string[] = [];
+  if (latest !== undefined && latestBlock !== null) include(latest, latestBlock);
   if (latestWhole) {
     for (const entry of newestFirst.slice(1)) {
-      const extra = entry.length + separator.length;
+      const extra = entry.text.length + separator.length;
       if (extra > remaining) break;
-      older.unshift(entry);
+      include(entry);
       remaining -= extra;
     }
   }
-  const selected = [...older, ...(latestBlock === null ? [] : [latestBlock])];
+  for (const item of requested) {
+    const layer = recalledById.get(`recall:${item.conversationId}`);
+    const text = recallBlocks.get(item.conversationId);
+    if (layer && text !== undefined) include(layer, text);
+    if (layer && excluded.has(layer.id)) recall.push({ conversationId: item.conversationId, title: item.title, form: 'excluded' });
+  }
 
   // lo ajeno va lo primero y la memoria propia pegada a sus turnos, como en
   // Privado: lo mas cercano al mensaje es lo de esta conversacion
-  const prompt = [
-    ...recallBlocks,
-    ...(ownBlock === null ? [] : [ownBlock]),
-    ...selected,
-    ...continuation,
-    current,
-  ]
-    .join(separator)
-    .slice(0, MAX_PROMPT_LENGTH);
-  return { prompt, recall };
+  const layers = [...recallLayers, ...(own ? [own] : []), ...turns, ...continuation, include(current)];
+  for (const layer of layers) {
+    if (layer.included) continue;
+    layer.detail = excluded.has(layer.id) ? 'Retirada para este envío' : 'Fuera por el límite de contexto';
+    layer.optional = excluded.has(layer.id);
+  }
+  const prompt = layers.filter((layer) => layer.included).map((layer) => layer.text).join(separator);
+  return { prompt, recall, layers };
 }
 
 function taskAffinity(provider: ProviderId, message: string): number {

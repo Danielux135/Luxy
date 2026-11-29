@@ -1,14 +1,15 @@
-import { describe, expect, it } from 'vitest';
-import type { StudioJob } from '@luxy/shared';
+import { describe, expect, it, vi } from 'vitest';
+import type { ProviderId, StudioJob } from '@luxy/shared';
 import {
   canSendToReader,
+  queueConversationTurn,
   matchesContinuation,
   selectionAfterHistory,
   replaceConversationDetail,
   replaceConversationJob,
   type ConversationDetail,
 } from './useConversations.js';
-import { groupConversations } from './conversation.js';
+import { composeConversationPrompt, groupConversations } from './conversation.js';
 
 function job(overrides: Partial<StudioJob> = {}): StudioJob {
   return {
@@ -39,6 +40,26 @@ function job(overrides: Partial<StudioJob> = {}): StudioJob {
     ...overrides,
   };
 }
+
+it('envía el plan revisado a los dos modelos y detiene el envío si cambió la petición', async () => {
+  const existing = job({ resultSummary: 'azul cobalto' });
+  const draft = '¿Qué acordamos?';
+  const complete = composeConversationPrompt([existing], draft);
+  const sourceId = complete.layers.find((layer) => layer.kind === 'turn')?.id;
+  expect(sourceId).toBeDefined();
+  const reviewed = composeConversationPrompt([existing], draft, [existing], null, [], [sourceId ?? '']);
+  const queued = vi.fn<typeof window.luxy.createStudioJob>(async () => ({ ok: false, error: 'mock', hint: null }));
+  const fields = { projectAlias: 'demo', priority: 0, targetMachineId: existing.targetMachineId!, mode: 'conversation' as const };
+  const targets: { provider: ProviderId; model: string | null }[] = [{ provider: 'kimi', model: null }, { provider: 'codex', model: null }];
+  const options = { expectedPrompt: reviewed.prompt, targets };
+  expect(queueConversationTurn(queued, options, fields, complete.prompt)).toBeNull();
+  expect(queued).not.toHaveBeenCalled();
+  await queueConversationTurn(queued, options, fields, reviewed.prompt);
+  expect(queued.mock.calls.map(([input]) => [input.provider, input.comparisonIndex, input.prompt])).toEqual([
+    ['kimi', 0, `Usuario:\n${draft}\n\nAsistente:`], ['codex', 1, reviewed.prompt],
+  ]);
+  expect(reviewed.prompt).not.toContain('cobalto');
+});
 
 describe('estado local de feedback de Conversaciones', () => {
   it('refleja el trabajo confirmado por el gateway sin esperar otra recarga', () => {

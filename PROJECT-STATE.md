@@ -1,5 +1,7 @@
 # Luxy — estado canónico del proyecto
 
+**29/11/2026 · F38-FUENTES-001.** Inicio permite probar la inspección de las fuentes con un encargo de imprenta. Los compositores de Conversaciones y Privado usan el mismo inspector. Studio conserva un índice local de los textos que registró el gateway. La bóveda sólo conserva en memoria el desglose de la última respuesta del hilo abierto. La entrega y las verificaciones constan en CURRENT-TASK.md y TEST-RESULTS.md.
+
 **29/11/2026 · F38-CORTE-001.** Studio y Privado comparten un buscador por mensaje con dos bandas por turno, lectura del contexto, salto a la fuente y cita con atribución. El borrador del corte es el mismo del compositor. El flujo privado permanece dentro del lector desbloqueado. Entrega y comprobaciones en CURRENT-TASK.md y TEST-RESULTS.md.
 
 **29/11/2026 · F38-RELIEVE-001.** La mesa representa actividad pública con tres bandejas tridimensionales que se pueden girar, desplegar y recorrer. La biblioteca permite hojear sin cambiar de conversación hasta abrir una ficha. El nombre de la sección en la cabecera abre el recorrido de visitas. Laboratorio reproduce los tiempos medidos del par guardado. Ajustes indica la preferencia efectiva de movimiento. El estado de entrega y las comprobaciones están en CURRENT-TASK.md y TEST-RESULTS.md.

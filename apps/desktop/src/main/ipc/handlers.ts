@@ -7,6 +7,7 @@ import { type BrowserWindow, dialog, ipcMain, safeStorage, shell, app } from 'el
 import { readFileSync, existsSync, mkdirSync, realpathSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { z } from 'zod';
+import { privatePromptReceipt } from '../../shared/private-prompt-receipt.js';
 import {
   buildVaultPrompt,
   composeVaultPrompt,
@@ -504,6 +505,8 @@ type RecapListRow = z.infer<typeof vaultRecapListResultSchema>['rows'][number];
  * a guardarse, no se puede dejar la conversacion entera ni decirle la verdad.
  */
 interface PrivateTurnProgress {
+  verifySourceSession?: () => void;
+  sourceReceipt?: VaultConversationSendResult['sourceReceipt'];
   /** hay en disco un mensaje suyo sin contestar que retirar */
   userTurnWritten: boolean;
   /**
@@ -6341,6 +6344,7 @@ export function registerIpcHandlers(context: HandlerContext): void {
     // trabajo de fondo NO puede costar un turno de pago (`D-088`); sin relleno
     // el prompt queda con la memoria de siempre —o sin ninguna, con su aviso de
     // turnos omitidos—, que es el lado seguro.
+    const recentTurns = args.omitRecentHistory ? 0 : VAULT_RECENT_TURNS;
     let memoriaElegida: ChosenMemory = { memory: sealedMemory, source: 'turn', gaps: 0 };
     try {
       memoriaElegida = chooseConversationMemory({
@@ -6350,6 +6354,8 @@ export function registerIpcHandlers(context: HandlerContext): void {
         // invariante de cobertura se mide contra la cola literal que viaja en
         // este prompt, no contra la que viajaba cuando se escribio la ficha
         turns: history,
+        // al quitar el historial solo viaja literal el mensaje nuevo, ya en history.
+        recentTurns: Math.max(1, recentTurns),
       });
     } catch {
       // el motivo NO se registra. Un error de validacion trae dentro el dato que
@@ -6388,7 +6394,7 @@ export function registerIpcHandlers(context: HandlerContext): void {
     );
     // los turnos que ya viajan como historial reciente no se transcriben otra
     // vez: estarian dos veces en el mismo prompt
-    const oldestRecent = history.slice(-1 - VAULT_RECENT_TURNS)[0]?.sequence;
+    const oldestRecent = history.slice(-1 - recentTurns)[0]?.sequence;
 
     // el reloj y la zona se leen AQUI y se pasan como dato: lo que fecha el
     // turno —los recuerdos y los pendientes— es puro en esa parte, y asi se
@@ -6731,6 +6737,7 @@ export function registerIpcHandlers(context: HandlerContext): void {
       pending: pendientes?.lines ?? [],
       // el ultimo es el que se acaba de guardar: va aparte como mensaje nuevo
       turns: history.slice(0, -1).map((turn) => ({ role: turn.role, text: turn.text })),
+      recentTurns,
       message: args.message,
       instructions: instructions === null || instructions.length === 0 ? null : instructions,
       character:
@@ -6929,6 +6936,7 @@ export function registerIpcHandlers(context: HandlerContext): void {
       imagenEsperando,
     });
 
+    progress.verifySourceSession?.();
     const result = await context.controller.runLocalTurn({
       localTurnId: randomUUID(),
       provider: args.provider,
@@ -6939,6 +6947,7 @@ export function registerIpcHandlers(context: HandlerContext): void {
       // existiria y no haria nada, que es como se perdio el modelo una vez
       ...(args.effort === null ? {} : { effort: args.effort }),
     });
+    progress.verifySourceSession?.();
     // si lo contesto su CLI, el trabajo de fondo lo sabe: la espera de ese
     // lanzamiento —y la de una cuenta sin sesion— se acaba, y una conversacion
     // que falla sola ve al CLI contestar a otra (duodecima ronda). Solo enums
@@ -7238,7 +7247,7 @@ export function registerIpcHandlers(context: HandlerContext): void {
       // la misma guardia que para su mensaje: el papel pudo decidirse mientras
       // contestaba, y una replica no sella nada
       await sync?.assertMayWrite(conversationId);
-      await store.appendTurn(
+      const savedReply = await store.appendTurn(
         context.vault,
         conversationId,
         {
@@ -7261,6 +7270,10 @@ export function registerIpcHandlers(context: HandlerContext): void {
         memoryStatus,
         image,
       };
+      if (progress.verifySourceSession) {
+        progress.verifySourceSession();
+        progress.sourceReceipt = privatePromptReceipt(conversationId, savedReply.sequence, bloques);
+      }
 
       // y ahora, con su texto a salvo, la imagen. Un cierre de la boveda a mitad
       // tira solo esto: el `catch` lo trata como cualquier generacion fallida y
@@ -7407,7 +7420,7 @@ export function registerIpcHandlers(context: HandlerContext): void {
           // lo mismo que recibio el compositor: sin el mensaje nuevo y con la
           // misma cola, para que la ventana sea la que viajo
           history.slice(0, -1),
-          VAULT_RECENT_TURNS,
+          recentTurns,
           // sus turnos dentro de un recuerdo citado viajan literales aunque sean
           // anteriores a la ventana: en el control mentirian
           (recall.quoted?.conversation ?? [])
@@ -7681,6 +7694,7 @@ export function registerIpcHandlers(context: HandlerContext): void {
     const releaseReply = context.vault.beginUserWait('reply');
     let releaseImage: () => void = () => undefined;
     const progress: PrivateTurnProgress = {
+      ...(args.requestSources ? { verifySourceSession: context.vault.guardSession() } : {}),
       userTurnWritten: false,
       userRecordId: null,
       userTurnRetired: false,
@@ -7704,7 +7718,7 @@ export function registerIpcHandlers(context: HandlerContext): void {
         retireUnansweredTurn(conversationId, progress);
         throw error;
       }
-      turn = turnCutByLock(args, conversationId, progress);
+      return turnCutByLock(args, conversationId, progress);
     } finally {
       // soltar dos veces no hace nada: vale haya o no habido imagen
       releaseReply();
@@ -7713,7 +7727,12 @@ export function registerIpcHandlers(context: HandlerContext): void {
     }
 
     // cerrada no hay llave con la que apuntar nada
-    if (!context.vault.isUnlocked()) return turn;
+    if (!context.vault.isUnlocked()) {
+      // soltar la espera puede cerrar Privado justo después de leer los turnos.
+      return turnCutByLock(args, conversationId, progress);
+    }
+    // también una respuesta fallida puede devolver historial o datos del personaje.
+    progress.verifySourceSession?.();
 
     // y con el envio ya cerrado se apunta lo que se haya prometido. Sin esperar:
     // la respuesta de Lia no puede depender de que Codex arranque, y un fallo de
@@ -7749,6 +7768,9 @@ export function registerIpcHandlers(context: HandlerContext): void {
       })();
     }
 
+    if (progress.sourceReceipt) {
+      return { ...turn, sourceReceipt: progress.sourceReceipt };
+    }
     return turn;
   });
 }

@@ -428,7 +428,7 @@ describe('contrato local de Conversaciones', () => {
       );
       expect(
         composeConversationPrompt([actual], 'sigue con Supabase', [actual, ...otras], null, []),
-      ).toEqual({ prompt: sola, recall: [] });
+      ).toMatchObject({ prompt: sola, recall: [] });
     });
 
     it('ofrece las demas con memoria, sin la actual ni las archivadas, la mas reciente primero', () => {
@@ -545,6 +545,30 @@ describe('contrato local de Conversaciones', () => {
           },
         }),
       );
+
+    it('retirar una fuente recompone el espacio libre, conserva el borrador y se puede deshacer', () => {
+      const turns = charla('Un intercambio de unas líneas. '.repeat(47), 6);
+      const external = otra(A, 'Proyecto externo', memoria('Referencia de fuera.'));
+      const draft = '  ¿Cuáles eran los acuerdos?  ';
+      const project = [...turns, external];
+      const original = composeConversationPrompt(turns, draft, project, null, [A]);
+      const latest = original.layers.find((layer) => layer.ordinal === 6);
+      expect(latest).toMatchObject({ included: true, optional: true });
+      const removed = composeConversationPrompt(turns, draft, project, null, [A], [latest?.id ?? '', 'own', `recall:${A}`, 'draft']);
+      const included = removed.layers.filter((layer) => layer.included);
+      expect(removed.prompt).toBe(included.map((layer) => layer.text).join('\n\n---\n\n'));
+      expect(removed.prompt).toContain('pregunta 1');
+      expect(original.prompt).not.toContain('pregunta 1');
+      expect(removed.prompt).not.toContain('pregunta 6');
+      expect(removed.prompt).not.toContain('Referencia de fuera');
+      expect(removed.prompt).not.toContain('Resumen propio');
+      expect(removed.recall).toMatchObject([{ conversationId: A, form: 'excluded' }]);
+      expect(removed.layers.find((layer) => layer.id === 'draft')).toMatchObject({
+        included: true, optional: false, text: `Usuario:\n${draft.trim()}\n\nAsistente:`,
+      });
+      expect(removed.prompt.length).toBeLessThanOrEqual(8000);
+      expect(composeConversationPrompt(turns, draft, project, null, [A], [])).toEqual(original);
+    });
 
     it('la elegida no cede su sitio a los turnos viejos de esta', () => {
       const turnos = charla('Respuesta de un turno. '.repeat(56).trim(), 6);

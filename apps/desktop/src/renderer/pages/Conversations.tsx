@@ -54,7 +54,12 @@ import {
   MoveToTrashDialog,
 } from './ConversationLibrary.js';
 
+import { PromptSources } from '../ui/PromptSources.js';
+import { StudioSavedSources } from './StudioSavedSources.js';
+import { reviewedContextMatches, StudioDraftReviews } from '../studio-draft-review.js';
+
 const ChatResponseText = memo(FormattedResponse);
+const NO_SOURCE_EXCLUSIONS: readonly string[] = [];
 
 const STATUS: Record<JobStatus, string> = {
   queued: 'En cola',
@@ -220,6 +225,7 @@ function ResponseCard({
         </p>
       )}
       {showsText && <ChatResponseText text={text} />}
+      <StudioSavedSources job={current} />
       {onClipText && partial && (
         <div className="chat-clip">
           <button
@@ -467,6 +473,7 @@ export function ConversationsPage({
   initialNew = false,
   initialArchived = false,
   draftCache,
+  sourceReviews,
   onClip,
   onTrashed,
   projectScope = null,
@@ -481,6 +488,7 @@ export function ConversationsPage({
   initialNew?: boolean;
   initialArchived?: boolean;
   draftCache?: Map<string, string>;
+  sourceReviews?: StudioDraftReviews;
   onClip?: (source: ClipSource) => void;
   onTrashed?: (conversationId: string) => void;
   projectScope?: string | null;
@@ -538,6 +546,15 @@ export function ConversationsPage({
   const keyFor = (item: ConversationSummary | null): string =>
     chatDraftKey(item?.jobs.at(-1)?.projectAlias ?? projectScope ?? projectAlias, item?.id ?? null);
   const draftKey = keyFor(selected);
+  const [localReviews] = useState(() => new StudioDraftReviews(localDrafts));
+  const reviews = sourceReviews ?? localReviews;
+  const approved = reviews.get(draftKey);
+  const needsFreshReview = reviews.needsFreshReview(draftKey);
+  const [sourceReview, setSourceReview] = useState<{
+    scope: string; excluded: readonly string[]; changed: boolean;
+  } | null>(null);
+  const reviewing = sourceReview?.scope === draftKey ? sourceReview : null;
+  const excludedSourceIds = reviewing?.excluded ?? approved?.excluded ?? NO_SOURCE_EXCLUSIONS;
   const message = drafts.get(draftKey) ?? '';
   const setMessage = (value: string): void => {
     if (value) drafts.set(draftKey, value);
@@ -666,18 +683,19 @@ export function ConversationsPage({
       ? null
       : (conversations.selected?.jobs.find((job) => job.id === continuesJobId)?.resultSummary ??
         null);
-  const recallPlan = useMemo(
+  const sourcePlan = useMemo(
     () =>
-      recall.length === 0
-        ? []
+      recall.length === 0 && reviewing === null && !approved && !needsFreshReview
+        ? null
         : composeConversationPrompt(
             conversations.selected?.jobs ?? [],
             message,
             projectHistory,
             continuedPartial,
             recall,
-          ).recall,
-    [conversations.selected?.jobs, continuedPartial, message, projectHistory, recall],
+            excludedSourceIds,
+          ),
+    [conversations.selected?.jobs, continuedPartial, message, projectHistory, recall, reviewing, approved, needsFreshReview, excludedSourceIds],
   );
   const recallSuggestions = useMemo(
     () =>
@@ -714,6 +732,10 @@ export function ConversationsPage({
 
   const send = async (): Promise<void> => {
     if (!canSend || machine === null) return;
+    if (sourcePlan && (needsFreshReview || (approved && !reviewedContextMatches(approved, sourcePlan.layers)))) {
+      setSourceReview({ scope: draftKey, excluded: reviews.initialExclusions(draftKey, sourcePlan.layers), changed: true });
+      return;
+    }
     const targets = [
       { provider: providerA, model: modelA.trim().length === 0 ? null : modelA.trim() },
       ...(compare && providerB !== ''
@@ -728,9 +750,13 @@ export function ConversationsPage({
       continuesJobId,
       recall,
       keepRecall: unloadedRecall,
+      excludedSourceIds,
+      ...(sourcePlan === null ? {} : { expectedPrompt: sourcePlan.prompt }),
     });
     if (sent) {
       setSentRevision((revision) => revision + 1);
+      if (reviews.get(draftKey) === approved) reviews.delete(draftKey);
+      setSourceReview((value) => value?.scope === draftKey ? null : value);
       if (drafts.get(draftKey) === message) setMessage('');
       setContinuesJobId(null);
     }
@@ -750,6 +776,7 @@ export function ConversationsPage({
 
   const newConversation = (): void => {
     if (conversations.busy) return;
+    setSourceReview(null);
     setFocusedId(null);
     setDestinationOpen(false);
     setHistoryQuery('');
@@ -785,6 +812,7 @@ export function ConversationsPage({
       return;
     }
     onTrashed?.(selected.id);
+    reviews.delete(draftKey);
     setMessage('');
     setDeleteId(null);
     setOrganizing(false);
@@ -1162,6 +1190,11 @@ export function ConversationsPage({
                     </button>
                   </div>
                   <div className="chat-composer-tools">
+                    <button type="button" className="chat-compose-options" aria-haspopup="dialog"
+                      onClick={() => setSourceReview({ scope: draftKey, excluded: reviews.initialExclusions(draftKey, sourcePlan?.layers ?? []), changed: false })}>
+                      <Icon name="models" size={16} /> Antes de enviar
+                      {excludedSourceIds.length > 0 && <small>· {excludedSourceIds.length} fuera</small>}
+                    </button>
                     {selected === null && insertion && (
                       <button
                         type="button"
@@ -1189,6 +1222,19 @@ export function ConversationsPage({
                 </div>
               )}
             </section>
+          )}
+          {reviewing && sourcePlan && (
+            <PromptSources mode="before" layers={sourcePlan.layers} promptText={sourcePlan.prompt}
+              notice={needsFreshReview ? 'Este borrador necesita una revisión nueva porque se alcanzó el límite de revisiones de la sesión. Elige qué fuentes opcionales volver a incluir.' : reviewing.changed ? 'El contexto ha cambiado desde tu revisión. Comprueba las fuentes y cierra esta vista para poder enviar.' : 'Los cambios se aplican solo a este envío.'}
+              onToggle={(id) => setSourceReview((value) => {
+                if (value?.scope !== draftKey || !sourcePlan.layers.some((layer) => layer.id === id && layer.optional)) return value;
+                const excluded = value.excluded.includes(id) ? value.excluded.filter((item) => item !== id) : [...value.excluded, id];
+                return { ...value, excluded };
+              })}
+              onClose={() => {
+                reviews.approve(draftKey, reviewing.excluded, sourcePlan.layers);
+                setSourceReview(null);
+              }} />
           )}
           {destinationOpen && (
             <StudioDialog
@@ -1379,7 +1425,7 @@ export function ConversationsPage({
                     candidates={recallOptions}
                     selected={recall}
                     unloaded={unloadedRecall}
-                    plan={recallPlan}
+                    plan={sourcePlan?.recall ?? []}
                     suggestions={recallSuggestions}
                     warning={conversations.recallWarning}
                     disabled={conversations.busy}

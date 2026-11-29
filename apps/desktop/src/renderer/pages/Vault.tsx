@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'rea
 import { Empty, Explica, Field, Notice, Panel, Readout, Skeleton, Tag } from '../ui/primitives.js';
 import { CliLoginButton } from '../ui/CliAccountsPanel.js';
 import { Icon } from '../ui/Icon.js';
+import { PrivateDraftEntry, PrivateReceiptEntry } from './vault/PrivatePromptSources.js';
 import { catalogFor, useCliAccounts } from '../cli-accounts.js';
 import { ProviderSelect } from '../ui/ProviderSelect.js';
 import { ProviderModelField } from '../ui/ProviderModelField.js';
@@ -253,6 +254,9 @@ function ConversationPanel({
   };
   const [options, setOptions] = useState(false);
   const [optionsVisited, setOptionsVisited] = useState(false);
+  const [omitHistoryFor, setOmitHistoryFor] = useState<string | null | undefined>(undefined);
+  const omitHistory = omitHistoryFor === vault.openConversationId;
+  useEffect(() => setOmitHistoryFor(undefined), [vault.openConversationId]);
   useEffect(() => setOptions(false), [vault.openConversationId]);
   const transcript = usePrivateTranscript(vault.openConversationId, vault.turns.at(-1)?.sequence ?? null,
     visible && !files && !options && !vault.readingConversation);
@@ -363,6 +367,7 @@ function ConversationPanel({
     void vault
       .send({
         message: message.trim(),
+        omitRecentHistory: omitHistory,
         provider,
         model: model.length === 0 ? null : model,
         effort,
@@ -378,6 +383,7 @@ function ConversationPanel({
         // solo si el turno llegó a existir. Si el modelo no contestó, el
         // mensaje vuelve al compositor y limpiarlo aquí lo perdería
         if (!kept) return;
+        setOmitHistoryFor(undefined);
         // ya están guardados con el turno: los borradores dejan de ser
         // necesarios y el panel vuelve a leer lo que hay de verdad
         vault.setComposer({
@@ -486,6 +492,10 @@ function ConversationPanel({
                     de antes de engancharla (`D-108`) */}
                     <span className="vault-turn__who">{replySpeaker(turn, owner)}</span>
                     <p className="vault-turn__text">{turn.text}</p>
+                    {visible && !files && !options && turn.role === 'assistant' && vault.sourceReceipt &&
+                      vault.sourceReceipt.conversationId === vault.openConversationId &&
+                      vault.sourceReceipt.sequence === turn.sequence &&
+                      <PrivateReceiptEntry receipt={vault.sourceReceipt} />}
                   </div>
                   {separator !== null && turn.sequence === owner?.signedAfter && (
                     <p className="field__hint">{separator}</p>
@@ -872,6 +882,9 @@ function ConversationPanel({
             }}
           />
           <div className="private-dock__actions">
+            {visible && <PrivateDraftEntry key={vault.openConversationId} turns={vault.turns} message={message}
+              disabled={vault.sending || vault.readingConversation || vault.conversationReadError !== null}
+              omitHistory={omitHistory} onToggle={() => setOmitHistoryFor(omitHistory ? undefined : vault.openConversationId)} />}
             <button
               type="button"
               className="btn btn--quiet"

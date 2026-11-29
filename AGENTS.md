@@ -492,6 +492,13 @@ La pagina Conversaciones lleva `studio-chat`, con un `system` propio que nombra
 el modelo, y la memoria de otras conversaciones solo entra si se elige en la
 lista (`D-114`).
 
+«Antes de enviar» usa el mismo compositor que el envío. En Studio, el índice
+local guarda el identificador del trabajo, la huella del texto y, por fuente,
+su tipo, longitud y número de turno cuando corresponde. El lector verifica la
+huella frente al texto del trabajo. En Privado, el desglose
+sale de los bloques entregados al agente y sólo vive en memoria de la sesión
+para el hilo y la respuesta correspondientes. No se registra ni se sincroniza.
+
 **Una respuesta tiene seis finales posibles**, no dos: `completed`, `truncated`,
 `interrupted`, `timed_out`, `cancelled` y `failed`. Los decide
 `classifyResponseOutcome` (`packages/shared/src/response-outcome.ts`) a partir

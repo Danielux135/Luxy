@@ -292,9 +292,10 @@ async function invocar<T = Record<string, unknown>>(canal: string, args: unknown
 
 const cambiar = (conversationId: string, characterId: string | null) =>
   invocar(IPC_INVOKE.vaultConversationOwnerSet, { conversationId, characterId, projectAlias: 'luxy' });
-const enviar = (conversationId: string) =>
+const enviar = (conversationId: string, omitRecentHistory = false) =>
   invocar(IPC_INVOKE.vaultConversationSend, {
     conversationId,
+    omitRecentHistory,
     message: 'mensaje inventado nuevo',
     provider: 'conexion-inventada',
     model: 'modelo-inventado',
@@ -657,6 +658,19 @@ describe('la memoria de una enganchada, reescrita con su ficha', LENTA, () => {
     expect((await cambiar(HUERFANA, NORA)).ok).toBe(true);
     expect((await enviar(HUERFANA)).ok).toBe(true);
     expect(montaje.prompts.at(-1)).not.toContain('La IA vive en un faro inventado');
+  });
+
+  it.each([true, false])('la cobertura de una ficha respeta la elección de retirar historial=%s', async (omitRecentHistory) => {
+    for (let index = 0; index < 4; index++) {
+      await montaje.store.appendTurn(montaje.vault, HUERFANA, turno(
+        `lámina de prueba ${index}`, index % 2 === 0 ? 'user' : 'assistant', `2026-09-10T10:0${index}:00.000Z`,
+      ));
+    }
+    montaje.fichas.set(HUERFANA, fichaCli({ approved: true }));
+    expect((await enviar(HUERFANA, omitRecentHistory)).ok).toBe(true);
+    const prompt = montaje.prompts.at(-1);
+    expect(prompt?.includes('La IA vive en un faro inventado')).toBe(!omitRecentHistory);
+    expect(prompt?.includes('lámina de prueba 3')).toBe(!omitRecentHistory);
   });
 
   // si volver a apuntar una `applied` falla, el turno iba con la sellada vieja y

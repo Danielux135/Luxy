@@ -1,5 +1,17 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-29 — F38-FUENTES-001 · Seguir una frase hasta el envío
+
+Pasaron `npm run lint`, `npm run typecheck`, `npm run build` y la suite completa con `npm test -- --maxWorkers=4 --minWorkers=1`. La ejecución final aprobó 6970 pruebas en 370 archivos, con 14 pruebas omitidas.
+
+En el renderer de Electron, el ejemplo de imprenta pasó de dos coincidencias a una y a cero al retirar sus turnos. El borrador seguía en **Texto completo**. Se repuso una fuente, se cerró con Escape y el foco volvió al botón de Inicio. La ventana y sus controles cupieron a 1366 × 850 y 390 × 844. Se comprobó también la preferencia de movimiento reducido de Electron.
+
+En Conversaciones se retiró un turno de un hilo ficticio. El texto mostrado antes del envío coincidió exactamente con el que recibió el doble de `createStudioJob` y con el que abrió **Ver fuentes** en la respuesta. Seleccionar una palabra de la respuesta inició la búsqueda con esa palabra. En un envío antiguo se mostró el texto registrado como una sola fuente. Los ensayos utilizaron datos ficticios y ninguna conexión de red.
+
+En Privado se probaron el selector de últimos mensajes, la persistencia de esa elección hasta enviar y el bloqueo del inspector. Las pruebas del manejador comparan los bloques del recibo con el texto entregado a `runLocalTurn`, cubren el cambio de sesión durante la espera y comprueban que el recibo no se añade al registro ni a los turnos que se guardan. Se verificaron el límite de tamaño del recibo, el retiro del texto al cambiar de hilo y la ventana efectiva de historial al medir autocopia y recuperar una ficha.
+
+La compilación definitiva se empaquetó para Windows x64. Veintidós archivos del paquete coincidieron byte a byte con la compilación, y se verificaron también el agente, el capturador y el marcador de Remote. Se cerró la edición anterior por su menú, se conservó su carpeta y se abrió la nueva desde el destino del acceso habitual. En la ventana instalada se abrió la demostración y se comprobaron la frase, las dos fuentes y el control de retirada. El ZIP portátil contiene 149 archivos verificados, ocupa 153951640 bytes y tiene SHA-256 `e3d9e2d8223e7fb74b64bf09cbbc2705d0cb09268158011537e75d42fa7c54f7`.
+
 ### 2026-11-29 — F38-CORTE-001 · Localizar y citar desde el lector
 
 Se reprodujo en Electron el defecto original de las fichas que atravesaban el título. En el nuevo flujo se usó un hilo ficticio de 18 turnos para encontrar una frase en ambos lados del intercambio, mover la aguja, citar el texto completo y una selección, ir a su turno y comprobar la integridad del borrador al deshacer. En Privado se usaron 36 mensajes ficticios para localizar una respuesta por su secuencia y comprobar que bloquear la bóveda desmonta el diálogo y retira el texto. Los ensayos se hicieron sin llamadas a modelos.

@@ -150,6 +150,22 @@ describe('lo que llega despues de la purga', () => {
     expect(valida()).toBe(false);
   });
 
+  it('al cerrar Privado se descarta el recibo y la petición anterior pierde su turno', async () => {
+    const ticket = { current: 0 };
+    const valid = purgeTicket(ticket);
+    let receipt: string | null = 'testigo del envío anterior';
+    const pending = Promise.resolve('respuesta tardía').then((returned) => {
+      if (valid()) receipt = returned;
+    });
+    const reset = Object.fromEntries(DECRYPTED_RENDERER_STATE.map((key) => [key, () => {
+      if (key === 'openConversation') ticket.current += 1;
+      if (key === 'sourceReceipt') receipt = null;
+    }])) as Record<DecryptedRendererState, () => void>;
+    discardDecrypted(reset);
+    await pending;
+    expect(receipt).toBeNull();
+  });
+
   it('la que sale despues de la purga si vale', () => {
     const contador = { current: 3 };
     const valida = purgeTicket(contador);

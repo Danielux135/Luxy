@@ -32,6 +32,7 @@ export const DECRYPTED_RENDERER_STATE = [
   /** los titulos de las conversaciones, que ya son contenido */
   'conversations',
   'turns',
+  'sourceReceipt',
   /** las imagenes descifradas que se esten mirando */
   'media',
   /** las pruebas de vision no salen de la boveda, pero son imagenes descifradas */

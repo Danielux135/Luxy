@@ -8,6 +8,7 @@
 // igual que la entrada de telegram en el gateway.
 import { z } from 'zod';
 import { PRIVATE_MESSAGE_LIMIT } from './private-message-limit.js';
+import { privatePromptReceiptSchema } from './private-prompt-receipt.js';
 import type { HordeQueueProgress } from './horde-progress.js';
 import type { TrashOwnerCheck } from './trash-access.js';
 // el vocabulario de la sonda de compatibilidad: es puro y no toca electron ni
@@ -369,6 +370,8 @@ export const vaultCreateResultSchema = z.object({
 const conversationIdSchema = z.string().uuid();
 
 export const vaultConversationSendArgsSchema = z.object({
+  requestSources: z.boolean().optional(),
+  omitRecentHistory: z.boolean().optional(),
   /** null para empezar una conversacion nueva */
   conversationId: conversationIdSchema.nullable(),
   /** texto en claro: el usuario lo acaba de escribir en la ventana */
@@ -561,6 +564,7 @@ export const VAULT_IMAGE_TURN_STATES = ['done', 'pending', 'malformed'] as const
 export type VaultImageTurnState = (typeof VAULT_IMAGE_TURN_STATES)[number];
 
 export const vaultConversationSendResultSchema = z.object({
+  sourceReceipt: privatePromptReceiptSchema.optional(),
   conversationId: z.string(),
   outcome: z.enum(['completed', 'failed', 'cancelled']),
   /**

@@ -6,6 +6,7 @@
 // conversacion no puede quedar con un mensaje suyo sin contestar, ni la pantalla
 // puede decirle algo falso de donde esta su texto. Todo el texto es INVENTADO.
 import { describe, it, expect, vi } from 'vitest';
+import type { PrivatePromptReceipt } from '../../shared/private-prompt-receipt.js';
 
 const canales = vi.hoisted(
   () => new Map<string, (event: unknown, args: unknown) => Promise<unknown>>(),
@@ -54,6 +55,7 @@ interface Huella {
   boveda: { abierta: boolean };
   /** veces que se llamo al modelo */
   llamadas: number;
+  prompts: string[];
   /** lo que llego a borrarse: medios y archivo de la conversacion */
   borrados: string[];
 }
@@ -73,6 +75,8 @@ interface Montaje {
   historial?: { role: 'user' | 'assistant'; text: string }[];
   /** la llamada al modelo no vuelve hasta que esto se resuelve */
   pausa?: Promise<void>;
+  replaceSessionOnRelease?: boolean;
+  lockOnRelease?: boolean;
 }
 
 function montar(montaje: Montaje): Huella {
@@ -91,6 +95,7 @@ function montar(montaje: Montaje): Huella {
     toques: 0,
     boveda: { abierta: montaje.cierre !== 'antes-de-empezar' },
     llamadas: 0,
+    prompts: [],
     borrados: [],
   };
   // como el almacen de verdad: todo lo que descifra o sella exige la llave
@@ -98,9 +103,17 @@ function montar(montaje: Montaje): Huella {
     if (!huella.boveda.abierta) throw new VaultError('la boveda esta bloqueada');
   };
 
+  let session = 0;
   const context = {
     vault: {
       isUnlocked: () => huella.boveda.abierta,
+      guardSession: () => {
+        const start = session;
+        return () => {
+          if (session !== start) throw new VaultError('La sesión privada cambió.');
+          llave();
+        };
+      },
       onLock: () => () => undefined,
       touch: () => {
         huella.toques += 1;
@@ -109,6 +122,8 @@ function montar(montaje: Montaje): Huella {
         huella.esperas.empezadas += 1;
         return () => {
           huella.esperas.soltadas += 1;
+          if (montaje.replaceSessionOnRelease) session += 1;
+          if (montaje.lockOnRelease) huella.boveda.abierta = false;
         };
       },
     },
@@ -147,7 +162,7 @@ function montar(montaje: Montaje): Huella {
         if (turno.role === 'assistant' && montaje.cierre === 'tras-guardar-la-respuesta') {
           huella.boveda.abierta = false;
         }
-        return { recordId };
+        return { recordId, sequence: huella.turnos.length - 1 };
       },
       // no necesita la llave, como el de verdad (`conversation-store.ts`), y con
       // un registro concreto solo quita la ultima linea si es esa
@@ -220,7 +235,8 @@ function montar(montaje: Montaje): Huella {
       excluded: () => new Set([CONV]),
     },
     controller: {
-      runLocalTurn: async () => {
+      runLocalTurn: async (input: { prompt: string }) => {
+        huella.prompts.push(input.prompt);
         huella.llamadas += 1;
         if (montaje.pausa !== undefined) await montaje.pausa;
         // Win+L, la X o suspender mientras el modelo contesta
@@ -275,7 +291,7 @@ function montar(montaje: Montaje): Huella {
 type Respuesta =
   | {
       ok: true;
-      value: { userTurnKept: boolean; turns: unknown[]; error: string | null; image: unknown };
+      value: { userTurnKept: boolean; turns: unknown[]; error: string | null; image: unknown; sourceReceipt?: PrivatePromptReceipt };
     }
   | { ok: false; error: string; hint: string | null };
 
@@ -285,10 +301,11 @@ async function invocar(canal: string, args: unknown): Promise<unknown> {
   return handler(null, args);
 }
 
-async function enviar(mensaje: string): Promise<Respuesta> {
+async function enviar(mensaje: string, sources: { requestSources?: boolean; omitRecentHistory?: boolean } = {}): Promise<Respuesta> {
   return (await invocar(IPC_INVOKE.vaultConversationSend, {
     conversationId: CONV,
     message: mensaje,
+    ...sources,
     provider: 'hcnsec',
     model: 'deepseek-v4-flash',
     projectAlias: 'luxy',
@@ -296,6 +313,64 @@ async function enviar(mensaje: string): Promise<Respuesta> {
 }
 
 describe('un envio que corta el cierre de la boveda', () => {
+  it.each([true, false])('el recibo reproduce el despacho y respeta omitir historial=%s', async (omitRecentHistory) => {
+    const historyText = 'El reloj de cristal se paró a las once.';
+    const message = '¿Qué oíste?';
+    const trace = montar({ cierre: 'nunca', historial: [{ role: 'assistant', text: historyText }] });
+    const reply = await enviar(message, { requestSources: true, omitRecentHistory });
+    expect(reply.ok).toBe(true);
+    if (!reply.ok) return;
+    const receipt = reply.value.sourceReceipt;
+    expect(receipt).toMatchObject({ conversationId: CONV, sequence: 2 });
+    expect(receipt?.blocks?.map((block) => block.text).join('\n\n')).toBe(trace.prompts[0]);
+    expect(trace.prompts[0]).toContain(message);
+    expect(trace.prompts[0]?.includes(historyText)).toBe(!omitRecentHistory);
+    expect(trace.campos('copia de sus respuestas')).toMatchObject({
+      ventana: { respuestas: omitRecentHistory ? 0 : 1 },
+    });
+    expect(trace.llamadas).toBe(1);
+    expect(trace.toques).toBe(0);
+    expect(JSON.stringify(trace.registros)).not.toContain(message);
+    expect(JSON.stringify(trace.registros)).not.toContain(historyText);
+    expect(JSON.stringify(trace.turnos)).not.toContain('ULTIMOS TURNOS');
+  });
+
+  it('si cambia la sesión al soltar la espera, el recibo ya compuesto tampoco cruza el IPC', async () => {
+    montar({ cierre: 'nunca', replaceSessionOnRelease: true });
+    const reply = await enviar('El testigo del recibo es la granada de cristal.', { requestSources: true });
+    expect(reply.ok).toBe(false);
+    expect(JSON.stringify(reply)).not.toContain('granada');
+    expect(JSON.stringify(reply)).not.toContain('sourceReceipt');
+  });
+
+  it('si la espera aplaza el candado hasta después de leer el hilo, no devuelve texto ni fuentes', async () => {
+    montar({ cierre: 'nunca', lockOnRelease: true });
+    const reply = await enviar('Mensaje testigo del cierre aplazado', { requestSources: true });
+    expect(reply.ok).toBe(true);
+    if (!reply.ok) return;
+    expect(reply.value.userTurnKept).toBe(true);
+    expect(reply.value.turns).toEqual([]);
+    expect(reply.value.sourceReceipt).toBeUndefined();
+    expect(JSON.stringify(reply)).not.toContain('Mensaje testigo');
+  });
+
+  it('si falla la respuesta y se abre otra sesión, el historial del hilo anterior tampoco cruza el IPC', async () => {
+    const secretPhrase = 'La primera lámina de prueba tenía una ventana verde.';
+    montar({ cierre: 'nunca', llamada: 'falla', replaceSessionOnRelease: true,
+      historial: [{ role: 'user', text: secretPhrase }] });
+    const reply = await enviar('Sigue con la prueba.', { requestSources: true });
+    expect(reply.ok).toBe(false);
+    expect(JSON.stringify(reply)).not.toContain(secretPhrase);
+    expect(JSON.stringify(reply)).not.toContain('personaje inventado');
+  });
+
+  it('si el candado llega tras fallar un primer envío, tampoco viaja la ficha del personaje', async () => {
+    montar({ cierre: 'nunca', llamada: 'falla', lockOnRelease: true });
+    const reply = await enviar('Primer mensaje de prueba.', { requestSources: true });
+    expect(reply.ok).toBe(false);
+    expect(JSON.stringify(reply)).not.toContain('personaje inventado');
+  });
+
   it('si se cierra durante la llamada, retira su mensaje y le dice donde sigue el texto', async () => {
     const huella = montar({ cierre: 'durante-la-llamada' });
     const respuesta = await enviar('MENSAJE_INVENTADO_TESTIGO');
@@ -385,13 +460,14 @@ describe('un envio que corta el cierre de la boveda', () => {
 
   it('si se cierra justo despues de guardar la respuesta, el turno cuenta y no viaja nada descifrado', async () => {
     const huella = montar({ cierre: 'tras-guardar-la-respuesta' });
-    const respuesta = await enviar('otro mensaje inventado');
+    const respuesta = await enviar('otro mensaje inventado', { requestSources: true });
 
     expect(respuesta.ok).toBe(true);
     if (!respuesta.ok) return;
     // `userTurnKept` vacia el cuadro de texto: no se reenvia un duplicado
     expect(respuesta.value.userTurnKept).toBe(true);
     expect(respuesta.value.turns).toEqual([]);
+    expect(respuesta.value.sourceReceipt).toBeUndefined();
     expect(respuesta.value.error).toBe(SEND_CUT_BY_LOCK.savedReply);
     expect(huella.turnos.map((turno) => turno.role)).toEqual(['user', 'assistant']);
     expect(huella.campos('turno privado cortado por el cierre de la boveda')).toEqual({

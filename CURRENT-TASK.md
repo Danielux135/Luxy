@@ -1,5 +1,9 @@
 # Luxy — tarea activa
 
+## F38-FUENTES-001 — Ver qué información se envía al modelo (29/11/2026)
+
+Estado: `done`. La edición instalada de Luxy quedó abierta en **Inicio → Probar «Antes de enviar»** con el ejemplo de imprenta. En Studio se comprobó que retirar un turno cambia tanto el texto que se despacha como el que vuelve a mostrar el recibo. En Privado se verificaron la retirada del historial y el cierre del inspector al bloquear la bóveda. Pasaron lint, tipos, compilación y la suite completa con 6970 pruebas aprobadas y 14 omitidas. El ZIP portátil está verificado. El ensayo físico de Remote en LA-094 sigue siendo independiente de esta entrega.
+
 ## F38-CORTE-001 — Encontrar y citar un mensaje del hilo (29/11/2026)
 
 Estado: `done`. La edición está instalada y abierta desde el destino del acceso habitual. Conversaciones y Privado permiten buscar entre mensajes, saltar al origen, editar el borrador y citar una selección. Se verificaron los controles, la geometría, el movimiento reducido y la retirada del contenido al bloquear Privado. Pasaron tipos, lint, compilación y 6942 pruebas, con 14 omitidas. El ZIP portátil está actualizado. La verificación física de Remote sigue en LA-094.

@@ -9,6 +9,8 @@
 >
 > **Para saber qué se hace ahora, ve a la cabecera de `CURRENT-TASK.md`.**
 >
+> F38-FUENTES-001 completado (29/11/2026). Inspección por fuentes antes y después de enviar, retirada de contexto opcional, recibo privado en memoria y demostración interactiva desde Inicio. Se verificaron los envíos simulados, el bloqueo de la bóveda y el ejemplo en la aplicación instalada.
+>
 > F38-CORTE-001 (29/11/2026). Localizar y citar texto por turno y autor desde los dos lectores. La selección conserva el borrador, respeta los límites de cada compositor y vuelve al mensaje de origen.
 >
 > F38-RELIEVE-001 (29/11/2026). Inicio debe permitir inspeccionar y abrir registros reales desde la geometría de la mesa. La biblioteca debe poder hojearse sin cambiar la conversación activa. El recorrido de la sesión debe permitir regresar varios pasos y conservar la rama de avance. Se exige evidencia de movimiento en Electron, incluyendo el modo reducido, destinos correctos en ventana estrecha y apertura del paquete de Windows.

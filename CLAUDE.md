@@ -97,6 +97,13 @@ ajena (`D-114`). En las conexiones HTTP, Conversaciones lleva su propio `system`
 recomendaciones de proveedor usan resultados y feedback guardados, y siempre se
 aceptan de forma explicita: no hay sustituciones silenciosas.
 
+«Antes de enviar» usa el mismo compositor que el envío. En Studio, el índice
+local guarda el identificador del trabajo, la huella del texto y, por fuente,
+su tipo, longitud y número de turno cuando corresponde. El lector verifica la
+huella frente al texto del trabajo. En Privado, el desglose
+sale de los bloques entregados al agente y sólo vive en memoria de la sesión
+para el hilo y la respuesta correspondientes. No se registra ni se sincroniza.
+
 ### Finales de una respuesta
 
 Una respuesta no termina «bien o mal»: termina de una de seis formas —
