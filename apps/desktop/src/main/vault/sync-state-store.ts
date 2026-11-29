@@ -49,7 +49,7 @@ export function syncStateFilePath(configDirectory: string): string {
 export const SYNC_ROLES = ['origin', 'replica'] as const;
 export type SyncRole = (typeof SYNC_ROLES)[number];
 
-const conversationStateSchema = z
+export const conversationStateSchema = z
   .object({
     /** en dos versiones: ni sube ni baja hasta que F3 traiga como separarla */
     frozen: z.boolean().default(false),

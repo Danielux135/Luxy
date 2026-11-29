@@ -4,7 +4,7 @@
     16px/1.5 'Segoe UI',
     system-ui,
     sans-serif;
-  background: #11171d;
+  background: #19232c;
   color: #eff3f4;
 }
 * {
@@ -19,13 +19,14 @@ header {
   justify-content: space-between;
   padding: 1.3rem 3vw;
   border-bottom: 1px solid #33424a;
+  background: #202d37;
 }
 header strong {
   font-size: 1.8rem;
   letter-spacing: -0.05em;
 }
 header strong span {
-  color: #82d5ba;
+  color: #a4cfff;
 }
 header > span {
   color: #bac7ce;
@@ -33,12 +34,13 @@ header > span {
 }
 main {
   display: grid;
-  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
+  grid-template-columns: minmax(250px, 325px) minmax(0, 1fr);
   gap: 2rem;
   padding: 2rem 3vw;
 }
 h1 {
-  font-size: 1.45rem;
+  font-size: clamp(1.55rem, 2.8vw, 2.25rem);
+  letter-spacing: -.035em;
   line-height: 1.25;
   overflow-wrap: anywhere;
   margin: 0 0 1.5rem;
@@ -75,8 +77,8 @@ button {
   display: block;
   border: 1px solid transparent;
   padding: 0.55rem 0.9rem;
-  background: #8ddbbf;
-  color: #11221c;
+  background: #a4cfff;
+  color: #112230;
   border-radius: 0.35rem;
   cursor: pointer;
   font-weight: 600;
@@ -87,6 +89,22 @@ button.secondary {
   color: inherit;
   border-color: #596b75;
 }
+.session-permissions {
+  margin: .9rem 0;
+  padding: .8rem 1rem;
+  border: 1px solid #445664;
+  border-radius: .65rem;
+  background: #202d37;
+}
+.session-permissions legend { padding: 0 .35rem; font-weight: 650; }
+.session-permissions p { font-size: .9rem; margin: 0; color: #bccad2; }
+.session-permissions input { accent-color: #a4cfff; }
+aside { min-width: 0; }
+aside details { margin-top: .85rem; border-top: 1px solid #445664; padding-top: .65rem; }
+aside summary { cursor: pointer; }
+#connect, #disconnect { width: 100%; }
+#disconnect { border-color: #dfb3a2; color: #ffcfb9; }
+.screen { min-width: 0; }
 button.link {
   padding: 0.2rem 0;
   background: transparent;

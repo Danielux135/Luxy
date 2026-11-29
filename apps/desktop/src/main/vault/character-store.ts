@@ -299,6 +299,24 @@ export class VaultCharacterStore {
     }
   }
 
+  async snapshotAvatar(objectKey: string): Promise<Buffer> {
+    return Buffer.from(await this.blobs.get(objectKey));
+  }
+
+  async restoreAvatar(objectKey: string, bytes: Buffer): Promise<void> {
+    if (!(await this.blobs.has(objectKey))) await this.blobs.put(objectKey, bytes);
+    else if (!bytes.equals(await this.blobs.get(objectKey))) throw new VaultError('El avatar del destino ha cambiado.');
+  }
+
+  async removeForTrash(vault: VaultService, characterId: string): Promise<VaultCharacter[]> {
+    const item = (await this.list(vault)).find((entry) => entry.characterId === characterId);
+    if (!item) throw new VaultError('El personaje ya no está en esta bóveda.');
+    const remaining = await this.remove(vault, characterId);
+    const key = item.avatarObjectKey;
+    if (key && remaining.every((row) => row.avatarObjectKey !== key)) await this.blobs.delete(key);
+    return remaining;
+  }
+
   async list(vault: VaultService): Promise<VaultCharacter[]> {
     if (!existsSync(this.file)) return [];
 

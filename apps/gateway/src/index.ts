@@ -49,6 +49,15 @@ import {
   handleStudioOptions,
 } from './handlers/studio.js';
 import {
+  closedPermanentDelete, handleStudioTrashPrepare, handleStudioTrashMove, handleStudioTrashList,
+  handleStudioTrashRead, handleStudioTrashRestore, purgeExpiredStudioTrash,
+} from './handlers/studio-trash.js';
+import {
+  handleTrashBegin, handleTrashChunk, handleTrashCommit, handleTrashList, handleTrashRead,
+  handleTrashRestored, purgeExpiredAppTrash, handleBackedDiscard, handleTrashHideSource,
+  handleTrashVaultFeed, purgeExpiredVaultSources,
+} from './handlers/app-trash.js';
+import {
   handleVaultChangePassword,
   handleVaultLoginFinish,
   handleVaultLoginStart,
@@ -120,6 +129,22 @@ const router = new Router<Deps>()
   .post('/api/studio/jobs/:jobId/conversation', (request, deps, params) =>
     handleStudioConversationUpdate(request, deps, params),
   )
+  .post('/api/studio/conversations/delete', closedPermanentDelete)
+  .post('/api/studio/trash/prepare', handleStudioTrashPrepare)
+  .post('/api/studio/trash/move', handleStudioTrashMove)
+  .post('/api/vault/studio-trash/list', handleStudioTrashList)
+  .post('/api/vault/studio-trash/read', handleStudioTrashRead)
+  .post('/api/vault/studio-trash/restore', handleStudioTrashRestore)
+  .post('/api/vault/trash/begin', handleTrashBegin)
+  .put('/api/vault/trash/chunks/:itemId/:index', handleTrashChunk)
+  .get('/api/vault/trash/chunks/:itemId/:index', handleTrashChunk)
+  .post('/api/vault/trash/commit', handleTrashCommit)
+  .post('/api/vault/trash/list', handleTrashList)
+  .post('/api/vault/trash/read', handleTrashRead)
+  .post('/api/vault/trash/restored', handleTrashRestored)
+  .post('/api/vault/trash/hide-source', handleTrashHideSource)
+  .post('/api/vault/trash/vault-feed', handleTrashVaultFeed)
+  .post('/api/studio/jobs/:jobId/discard-backed', handleBackedDiscard)
   // cuentas de boveda: registro y login no exigen sesion previa
   .post('/api/vault/register', (request, deps) => handleVaultRegister(request, deps))
   .post('/api/vault/login/start', (request, deps) => handleVaultLoginStart(request, deps))
@@ -262,6 +287,9 @@ export default {
       if (response) return response;
       return errorResponse('ruta no encontrada', 404);
     } catch (error) {
+      if (error instanceof SupabaseError && error.code === 'PT410') {
+        return errorResponse('Esta conversación se ha eliminado. Abre una conversación nueva.', 410);
+      }
       const described = describeError(error);
       // el detalle de Supabase dice QUE columna o filtro sobra; sin el, un 400
       // solo decia «supabase respondio 400» y habia que adivinar. Va al log del
@@ -298,6 +326,7 @@ export default {
       return;
     }
 
+    const purge = Promise.all([purgeExpiredStudioTrash(deps), purgeExpiredAppTrash(deps), purgeExpiredVaultSources(deps)]);
     try {
       const result = await deps.repo.expireLeases();
       if (result.requeued > 0 || result.interrupted > 0) {
@@ -306,5 +335,6 @@ export default {
     } catch (error) {
       deps.logger.error('fallo el barrido de leases', describeError(error));
     }
+    await purge;
   },
 };

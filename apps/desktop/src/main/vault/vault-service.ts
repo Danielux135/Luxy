@@ -52,6 +52,7 @@ import { existsSync, readdirSync, renameSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import type { VaultLockReason, VaultUnlockVia } from '../../shared/vault-lock.js';
 import { LOCAL_VAULT_CONFLICT } from '../../shared/vault-local-conflict.js';
+import type { TrashAccessIssue } from '../../shared/trash-access.js';
 import { SyncAnchorStore, syncAnchorFilePath } from './sync-anchor-store.js';
 
 export { LOCAL_VAULT_CONFLICT };
@@ -101,6 +102,7 @@ export class VaultError extends Error {
   constructor(
     message: string,
     readonly hint: string | null = null,
+    readonly trashIssue?: TrashAccessIssue,
   ) {
     super(message);
     this.name = 'VaultError';
@@ -153,6 +155,8 @@ export class VaultService {
   private readonly unlockListeners = new Set<(via: VaultUnlockVia) => void>();
 
   private masterKey: Uint8Array | null = null;
+  private sessionRevision = 0;
+  private unlockMethod: VaultUnlockVia | null = null;
   private lastActivityAt = 0;
   /** cuando se abrio esta sesion; `null` con la boveda cerrada */
   private unlockedAt: number | null = null;
@@ -240,6 +244,22 @@ export class VaultService {
 
   isUnlocked(): boolean {
     return this.masterKey !== null;
+  }
+
+  /** una comprobación pendiente de contraseña no debe reabrir después de Win+L o de un cambio de sesión */
+  guardSession(): () => void {
+    const revision = this.sessionRevision;
+    return () => {
+      if (this.sessionRevision !== revision)
+        throw new VaultError('La sesión de Privado ha cambiado. Vuelve a verificar tu identidad.');
+    };
+  }
+
+  /** una sesión rápida de Windows no acredita a la persona ante la papelera */
+  requirePersonalUnlock(): void {
+    if (!this.isUnlocked() || this.unlockMethod === null || this.unlockMethod === 'device') {
+      throw new VaultError('Confirma tu identidad con la contraseña o la clave de recuperación de Privado.', null, 'personal');
+    }
   }
 
   /** minutos configurados; 0 significa que no se cierra sola */
@@ -347,7 +367,7 @@ export class VaultService {
      * boveda vacia, este equipo es una replica desde ya (`SYNC-F1-07`)
      */
     joiningExistingAccount?: boolean;
-  }): Promise<void> {
+  }, check = this.guardSession()): Promise<void> {
     if (input.masterKey.length !== KEY_BYTES) {
       throw new VaultError('la llave de la cuenta no es valida');
     }
@@ -415,6 +435,7 @@ export class VaultService {
     // vault.json y fuera del estado sellado, para que no haya ningun momento en
     // que este equipo pueda escribir: ni antes de su primera pasada, ni despues
     // de perder ese estado (F1-R1-01). Si no se puede apuntar, no se entra
+    check();
     const anchor = new SyncAnchorStore(syncAnchorFilePath(dirname(this.file)));
     if (joinsAsReplica) anchor.record('replica', 'account-login');
     try {
@@ -650,6 +671,7 @@ export class VaultService {
   }
 
   private async unlockWith(method: 'password' | 'recovery', secret: string): Promise<void> {
+    const check = this.guardSession();
     const contents = this.requireContents();
     const wrap = findWrap(contents, method);
     if (wrap === undefined) {
@@ -661,7 +683,7 @@ export class VaultService {
     }
 
     try {
-      this.adopt(await unwrapMasterKey(wrap, secret), method);
+      this.adopt(await unwrapMasterKey(wrap, secret), method, check);
     } catch (error) {
       if (error instanceof VaultCryptoError) {
         // no se distingue "contraseña incorrecta" de "archivo alterado": decirlo
@@ -678,6 +700,7 @@ export class VaultService {
 
   /** desbloqueo rapido con la cuenta de Windows, si esta activado */
   async unlockWithDevice(): Promise<void> {
+    const check = this.guardSession();
     const contents = this.requireContents();
     const wrap = findWrap(contents, 'device');
     const stored = this.deviceKeys.get();
@@ -690,7 +713,7 @@ export class VaultService {
 
     const deviceKey = fromBase64Url(stored);
     try {
-      this.adopt(await unwrapMasterKeyFromDevice(wrap, deviceKey), 'device');
+      this.adopt(await unwrapMasterKeyFromDevice(wrap, deviceKey), 'device', check);
     } catch (error) {
       if (error instanceof VaultCryptoError) {
         throw new VaultError(
@@ -733,6 +756,7 @@ export class VaultService {
    * cierre a mano.
    */
   lock(reason: VaultLockReason): void {
+    this.sessionRevision += 1;
     const wasUnlocked = this.masterKey !== null;
     // se mide ANTES de borrar: despues ya no queda de cuando se abrio
     const event: VaultLockEvent = {
@@ -744,6 +768,7 @@ export class VaultService {
     };
     wipe(this.masterKey);
     this.masterKey = null;
+    this.unlockMethod = null;
     this.lastActivityAt = 0;
     this.unlockedAt = null;
     this.derivations = 0;
@@ -764,10 +789,16 @@ export class VaultService {
     if (failure !== null) throw failure;
   }
 
-  private adopt(masterKey: Uint8Array, via: VaultUnlockVia): void {
+  private adopt(masterKey: Uint8Array, via: VaultUnlockVia, check?: () => void): void {
+    try { check?.(); } catch (error) {
+      wipe(masterKey);
+      throw error;
+    }
+    this.sessionRevision += 1;
     // si ya habia una abierta, la anterior se borra en vez de quedar suelta
     wipe(this.masterKey);
     this.masterKey = masterKey;
+    this.unlockMethod = via;
     this.unlockedAt = this.now();
     this.derivations = 0;
     this.touch();

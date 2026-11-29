@@ -1,5 +1,5 @@
 // Proyectos, Conexiones y Modelos.
-import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import {
   ALLOWED_TEST_EXECUTABLES,
   ModelRegistry,
@@ -10,19 +10,18 @@ import {
   buildDefaultCatalog,
   catalogDialectFor,
   connectionProfileSchema,
-  guessDisplayGroup,
   type CatalogSnapshot,
-  type CatalogSource,
   type ConnectionProfile,
-  type ModelFamily,
   type ProjectType,
   type ResolvedModel,
   type SkippedModel,
   type StoredAgentConfig,
 } from '@luxy/shared';
+import { CatalogDirectory } from './CatalogDirectory.js';
+import { ConnectionDirectory, ConnectionInspector } from './ConnectionDirectory.js';
 import { connectionSecretName } from '../../shared/ipc.js';
+import { ProjectShelf } from './ProjectShelf.js';
 import {
-  describeModelEvidence,
   loadModelEvidenceHistory,
   summarizeModelEvidence,
 } from '../model-evidence.js';
@@ -33,7 +32,6 @@ import {
   projectToDraft,
   type ProjectDraft,
 } from '../project-profile.js';
-import { callBridge } from '../bridge-call.js';
 import {
   buildHttpProvider,
   catalogDateLabel,
@@ -66,36 +64,13 @@ import {
 import { Empty, Explica, Field, Notice, Panel, Tag } from '../ui/primitives.js';
 import type { ConfigSummary } from '../useConfig.js';
 import {
-  catalogChanged,
+  refreshModelCatalog,
   catalogOriginKey,
   catalogOriginsOf,
   useStoredCatalog,
   type CatalogOrigin,
   type StoredCatalog,
 } from '../useCatalog.js';
-
-/**
- * banderas que significan «acepta imágenes», con los nombres que usan las
- * pasarelas. Se resaltan porque es la pregunta que de verdad se hace uno
- * delante de esta lista: cuál puede describir una foto.
- */
-const VISION_FLAGS = ['vision', 'image_input', 'multimodal'];
-
-const FAMILIA: Record<ModelFamily, string> = {
-  deepseek: 'DeepSeek',
-  glm: 'GLM',
-  kat: 'KAT',
-  kimi: 'Kimi',
-  minimax: 'MiniMax',
-  mistral: 'Mistral',
-  other: 'Otros',
-  qwen: 'Qwen',
-  sensenova: 'SenseNova',
-  step: 'Step',
-  stepaudio: 'StepAudio',
-  stepimage: 'Step Image',
-  router: 'Enrutado',
-};
 
 /**
  * construye el registro a partir de la configuracion y del estado de secretos.
@@ -122,6 +97,7 @@ function buildRegistry(
       : (connectionProfileSchema.safeParse({
           id: origin.id,
           displayName: origin.displayName,
+          enabled: summary.config?.providers.http.find((provider) => provider.id === origin.id)?.enabled ?? false,
           baseUrl:
             summary.config?.providers.http.find((provider) => provider.id === origin.id)?.baseUrl ??
             'https://example.invalid',
@@ -192,45 +168,19 @@ function buildRegistry(
  * preguntarle a ningun otro: «Actualizar modelos» volvia a interrogar siempre
  * al mismo y el resto quedaba invisible.
  */
-function useCatalogSnapshot(summary: ConfigSummary): {
+function useCatalogSnapshot(summary: ConfigSummary, initialOriginKey: string | null): {
+  loading: boolean;
   snapshot: CatalogSnapshot | null;
-  setSnapshot: (value: CatalogSnapshot) => void;
   origins: CatalogOrigin[];
   origin: CatalogOrigin | null;
   setOriginKey: (value: string) => void;
 } {
-  const origins = catalogOriginsOf(summary.config);
-  const [originKey, setOriginKey] = useState<string | null>(null);
+  const origins = useMemo(() => catalogOriginsOf(summary.config), [summary.config]);
+  const [originKey, setOriginKey] = useState<string | null>(initialOriginKey);
   const origin =
     origins.find((entry) => catalogOriginKey(entry) === originKey) ?? origins[0] ?? null;
-  const [snapshot, setSnapshot] = useState<CatalogSnapshot | null>(null);
-  // la clave, no el objeto: se construye nuevo en cada render y como
-  // dependencia dispararia la lectura sin parar
-  const clave = origin === null ? null : catalogOriginKey(origin);
-
-  useEffect(() => {
-    if (clave === null) return;
-    let active = true;
-    // al cambiar de origen se suelta el anterior: dejarlo puesto enseñaria los
-    // modelos de una conexion bajo el nombre de otra
-    setSnapshot(null);
-    // el origen se reconstruye desde la clave y no se toma de fuera: el objeto
-    // nace nuevo en cada render, y como dependencia repetiria la lectura sin
-    // parar. Ni los identificadores de conexion ni los de proveedor admiten
-    // dos puntos, asi que la clave se parte sin ambiguedad
-    const corte = clave.indexOf(':');
-    const source = clave.slice(0, corte) as CatalogSource;
-    const id = clave.slice(corte + 1);
-    void window.luxy.readCatalog({ connectionId: id, source }).then((result) => {
-      if (!active) return;
-      if (result.ok && result.value.snapshot !== null) setSnapshot(result.value.snapshot);
-    });
-    return () => {
-      active = false;
-    };
-  }, [clave]);
-
-  return { snapshot, setSnapshot, origins, origin, setOriginKey };
+  const { snapshot, loading } = useStoredCatalog(origin?.id ?? '', origin?.source ?? 'http', origin !== null);
+  return { snapshot, origins, origin, setOriginKey, loading: origin !== null && loading };
 }
 
 /** lee una vez el historial reciente; no sondea ni ejecuta modelos */
@@ -433,11 +383,12 @@ export function ProjectsPage({
         <Tag>{projects.length}</Tag>
       </div>
       <p className="page__lede">
-        Carpetas sobre las que Luxy puede trabajar. Cada trabajo de edicion ocurre en un worktree
-        aislado; tu carpeta no se toca.
+        Abre los trabajos o las conversaciones de un proyecto. En su ficha puedes elegir las herramientas y los permisos.
       </p>
 
-      <Panel title="Añadir proyecto">
+      <details className="desk-disclosure" open={projects.length === 0}>
+        <summary>Añadir proyecto</summary>
+      <Panel>
         {error !== null && <Notice tone="fault">{error}</Notice>}
         <Field label="Alias" hint="Es lo que escribes en Telegram: /deepseek mi-alias arregla algo">
           <input
@@ -460,6 +411,7 @@ export function ProjectsPage({
           Añadir proyecto
         </button>
       </Panel>
+      </details>
 
       {editingAlias !== null && draft !== null && (
         <Panel
@@ -745,55 +697,7 @@ export function ProjectsPage({
           Las comprobaciones se ejecutan en Windows y pueden cargar codigo modificado por el modelo.
           Permanecen desactivadas por proyecto hasta que revises y aceptes ese riesgo.
         </Notice>
-        {projects.length === 0 ? (
-          <Empty title="Ningun proyecto">
-            Añade una carpeta arriba para que Luxy pueda trabajar sobre ella.
-          </Empty>
-        ) : (
-          <ul className="list project-list">
-            {projects.map(([clave, proyecto]) => (
-              <li key={clave}>
-                <div className="list__main">
-                  <div className="list__name">{proyecto.displayName?.trim() || clave}</div>
-                  <div className="list__meta scroller">
-                    {proyecto.displayName?.trim() ? `${clave} · ` : ''}
-                    {proyecto.path}
-                  </div>
-                  {(proyecto.stack?.length ?? 0) > 0 && (
-                    <div className="list__meta">{proyecto.stack?.join(' · ')}</div>
-                  )}
-                </div>
-                <Tag>{proyecto.type}</Tag>
-                {proyecto.allowEdits && <Tag tone="busy">edita</Tag>}
-                {proyecto.allowCommit && <Tag tone="warn">commit</Tag>}
-                {proyecto.allowPush ? <Tag tone="fault">push</Tag> : <Tag>sin push</Tag>}
-                {proyecto.testCommands.length > 0 && (
-                  <Tag>{proyecto.testCommands.length} checks</Tag>
-                )}
-                <button
-                  className="btn btn--quiet"
-                  type="button"
-                  onClick={() => onOpenProject(clave, 'conversaciones')}
-                >
-                  Conversaciones
-                </button>
-                <button
-                  className="btn btn--quiet"
-                  type="button"
-                  onClick={() => onOpenProject(clave, 'trabajos')}
-                >
-                  Trabajos
-                </button>
-                <button className="btn btn--quiet" onClick={() => editar(clave, proyecto)}>
-                  Editar ficha
-                </button>
-                <button className="btn btn--danger btn--quiet" onClick={() => void quitar(clave)}>
-                  Quitar
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+        <ProjectShelf projects={projects} open={onOpenProject} edit={editar} trash={(key) => void quitar(key)} />
       </Panel>
     </>
   );
@@ -1949,9 +1853,7 @@ function ProviderModelSection({
     setRefreshError(null);
     // por `callBridge`: un rechazo del puente dejaria el boton en
     // «Actualizando…» para siempre
-    const result = await callBridge(() =>
-      window.luxy.refreshCatalog({ connectionId: provider.id, source: 'http' }),
-    );
+    const result = await refreshModelCatalog({ id: provider.id, source: 'http' });
     setRefreshing(false);
     if (!result.ok) {
       // el error ya trae el codigo HTTP, si se conserva el catalogo anterior y
@@ -1959,9 +1861,6 @@ function ProviderModelSection({
       setRefreshError(result.hint === null ? result.error : `${result.error} ${result.hint}`);
       return;
     }
-    // es lo que hace que se enteren el selector de aqui al lado, que vuelve a
-    // leer el disco, y el de modelo de Privado
-    catalogChanged();
   };
 
   // al cerrarse el editor se va tambien el error de la ultima actualizacion: la
@@ -2041,15 +1940,26 @@ export function ConnectionsPage({
   onSave,
   onSetSecret,
   onDeleteSecret,
+  onOpenCatalog,
 }: {
   summary: ConfigSummary;
   onSave: (config: unknown, providerSecret?: { name: string; value: string }) => Promise<boolean>;
   onSetSecret: (name: string, value: string) => Promise<boolean>;
   onDeleteSecret: (name: string) => Promise<boolean>;
+  onOpenCatalog: (key: string) => void;
 }): JSX.Element {
   const connections = (summary.config?.connections ?? []) as ConnectionProfile[];
   const httpProviders = summary.config?.providers.http ?? [];
   const [editing, setEditing] = useState<string | null>(null);
+  const [inspected, setInspected] = useState<string | null>(null);
+  const sources = [...connections.map((item) => ({
+    key: catalogOriginKey({source:'connection', id:item.id}), name:item.displayName, type:'Conexión',
+    host:hostOfBaseUrl(item.baseUrl) ?? 'Servidor sin identificar', enabled:item.enabled, configured:summary.secrets.configured[connectionSecretName(item.id)] === true,
+  })), ...httpProviders.map((item) => ({
+    key: catalogOriginKey({source:'http', id:item.id}), name:item.displayName, type:'Proveedor HTTP',
+    host:hostOfBaseUrl(item.baseUrl) ?? 'Servidor sin identificar', enabled:item.enabled, configured:summary.secrets.configured[item.apiKeyEnv] === true,
+  }))];
+  const activeSource = sources.find((item) => item.key === inspected)?.key ?? sources[0]?.key ?? null;
   const [value, setValue] = useState('');
   const [editingProviderId, setEditingProviderId] = useState<string | null>(null);
   const [providerDraft, setProviderDraft] = useState<HttpProviderDraft | null>(null);
@@ -2174,7 +2084,7 @@ export function ConnectionsPage({
       nextConfig,
       key.length === 0 ? undefined : { name: built.provider.apiKeyEnv, value: key },
     );
-    if (saved) cancelarProveedor();
+    if (saved) { setInspected(catalogOriginKey({ source: 'http', id: built.provider.id })); cancelarProveedor(); }
   };
 
   const quitarProveedor = async (provider: HttpProviderConfig): Promise<void> => {
@@ -2196,12 +2106,12 @@ export function ConnectionsPage({
     <>
       <div className="page__head">
         <h1 className="page__title">Conexiones</h1>
-        <Tag>{connections.length}</Tag>
+        <Tag>{sources.length} fuentes</Tag>
       </div>
-      <p className="page__lede">
-        Endpoints de API y sus claves. Las claves se guardan cifradas con tu cuenta de Windows y no
-        vuelven a mostrarse: para cambiarlas se introduce una nueva.
-      </p>
+      <ConnectionDirectory entries={sources} selected={activeSource} select={setInspected}
+        editing={providerDraft !== null}
+        canAdd={summary.secrets.encryptionAvailable && providerDraft === null}
+        add={() => { setEditingProviderId(null); setProviderDraft(emptyHttpProviderDraft()); setProviderSecret(''); setProviderError(null); setProviderNote(null); }}/>
 
       {!summary.secrets.encryptionAvailable && (
         <Notice tone="fault">
@@ -2210,22 +2120,16 @@ export function ConnectionsPage({
         </Notice>
       )}
 
-      {connections.length === 0 ? (
-        <Panel flush>
-          <Empty title="Ninguna conexion">
-            Completa la configuracion inicial en Ajustes para crear tu primera conexion de API.
-          </Empty>
-        </Panel>
-      ) : (
+      {connections.length > 0 && (
         connections.map((connection) => {
           const secretName = connectionSecretName(connection.id);
           const configured = summary.secrets.configured[secretName] === true;
           return (
-            <Panel
-              key={connection.id}
+            <ConnectionInspector key={connection.id} active={activeSource === catalogOriginKey({source:'connection', id:connection.id}) && !providerDraft}><Panel
               title={connection.displayName}
               actions={
                 <>
+                  <button type="button" className="btn btn--quiet" onClick={() => onOpenCatalog(catalogOriginKey({ id: connection.id, source: 'connection' }))}>Ver modelos</button>
                   <Tag tone={connection.enabled ? 'ok' : undefined}>
                     {connection.enabled ? 'activa' : 'desactivada'}
                   </Tag>
@@ -2301,35 +2205,11 @@ export function ConnectionsPage({
               </Field>
 
               <ConnectionSamplingSection connection={connection} onSave={guardarConexion} />
-            </Panel>
+            </Panel></ConnectionInspector>
           );
         })
       )}
 
-      <div className="page__head">
-        <h1 className="page__title">Proveedores HTTP</h1>
-        <div className="row">
-          <Tag>{httpProviders.length}</Tag>
-          <button
-            className="btn btn--primary"
-            type="button"
-            disabled={!summary.secrets.encryptionAvailable || providerDraft !== null}
-            onClick={() => {
-              setEditingProviderId(null);
-              setProviderDraft(emptyHttpProviderDraft());
-              setProviderSecret('');
-              setProviderError(null);
-              setProviderNote(null);
-            }}
-          >
-            Añadir proveedor
-          </button>
-        </div>
-      </div>
-      <p className="page__lede">
-        APIs compatibles con chat completions. Luxy cifra la clave, añade `/chat/completions` a la
-        URL base y aplica los cambios al agente sin exigir un reinicio manual.
-      </p>
 
       <div ref={anclaFormularioProveedor} aria-hidden="true" />
 
@@ -2612,21 +2492,15 @@ export function ConnectionsPage({
         </Panel>
       )}
 
-      {httpProviders.length === 0 ? (
-        <Panel flush>
-          <Empty title="Ningun proveedor http">
-            Añade desde aquí una API compatible y quedará disponible en Trabajos y Conversaciones.
-          </Empty>
-        </Panel>
-      ) : (
+      {httpProviders.length > 0 && (
         httpProviders.map((provider) => {
           const configured = summary.secrets.configured[provider.apiKeyEnv] === true;
           return (
-            <Panel
-              key={provider.id}
+            <ConnectionInspector key={provider.id} active={activeSource === catalogOriginKey({source:'http', id:provider.id}) && !providerDraft}><Panel
               title={provider.displayName}
               actions={
                 <>
+                  <button type="button" className="btn btn--quiet" onClick={() => onOpenCatalog(catalogOriginKey({ id: provider.id, source: 'http' }))}>Ver modelos</button>
                   <Tag tone={provider.enabled ? 'ok' : undefined}>
                     {provider.enabled ? 'activo' : 'desactivado'}
                   </Tag>
@@ -2653,12 +2527,12 @@ export function ConnectionsPage({
                   type="button"
                   onClick={() => setPendingProviderDelete(provider)}
                 >
-                  Eliminar
+                  Mover a la papelera
                 </button>
               </div>
 
               <ProviderModelSection provider={provider} onSave={guardarAjustesProveedor} />
-            </Panel>
+            </Panel></ConnectionInspector>
           );
         })
       )}
@@ -2672,11 +2546,10 @@ export function ConnectionsPage({
             aria-labelledby="provider-delete-title"
           >
             <div className="silk" id="provider-delete-title">
-              Eliminar proveedor
+              Mover proveedor a la papelera
             </div>
             <p>
-              ¿Eliminar <strong>{pendingProviderDelete.displayName}</strong> y su clave cifrada?
-              Dejará de aparecer en Trabajos y Conversaciones.
+              Podrás recuperar la ficha de <strong>{pendingProviderDelete.displayName}</strong> desde Privado → Papelera durante siete días. Al restaurarla tendrás que volver a introducir su clave.
             </p>
             <div className="confirm-dialog__actions">
               <button className="btn" type="button" onClick={() => setPendingProviderDelete(null)}>
@@ -2687,7 +2560,7 @@ export function ConnectionsPage({
                 type="button"
                 onClick={() => void quitarProveedor(pendingProviderDelete)}
               >
-                Eliminar
+                Mover a la papelera
               </button>
             </div>
           </section>
@@ -2701,270 +2574,74 @@ export function ConnectionsPage({
 // Modelos
 // -----------------------------------------------------------------------------
 
-/**
- * catalogo REAL leido de la pasarela, frente al que Luxy trae escrito.
- *
- * lo de abajo es lo que Luxy cree; esto es lo que la conexion dice servir de
- * verdad, con su fecha. Cuando no coinciden, manda este.
- */
-function CatalogoReal({
-  origin,
-  origins,
-  onOrigin,
-  snapshot,
-  onSnapshot,
-  gateway,
-}: {
-  origin: CatalogOrigin | null;
+/** el selector se identifica por clase e id porque una conexión y un proveedor pueden compartir nombre */
+function OriginCatalog({ origin, origins, onOrigin, snapshot, loading, gateway, resolved, evidence }: {
+  origin: CatalogOrigin;
   origins: CatalogOrigin[];
-  onOrigin: (value: string) => void;
+  onOrigin: (key: string) => void;
   snapshot: CatalogSnapshot | null;
-  onSnapshot: (value: CatalogSnapshot) => void;
-  /** el nombre de la pasarela si su host tiene dialecto de catalogo, o null */
+  loading: boolean;
   gateway: string | null;
-}): JSX.Element | null {
+  resolved: ResolvedModel[];
+  evidence: ReturnType<typeof useModelEvidence>;
+}): JSX.Element {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  if (origin === null) return null;
-
-  const refrescar = async (): Promise<void> => {
+  async function refresh(): Promise<void> {
     setBusy(true);
     setError(null);
-    const result = await window.luxy.refreshCatalog({
-      connectionId: origin.id,
-      source: origin.source,
-    });
+    const result = await refreshModelCatalog(origin);
     setBusy(false);
-    if (!result.ok) {
-      setError(result.error);
-      return;
-    }
-    onSnapshot(result.value);
-    // sin esto el catálogo nuevo se quedaba en esta pantalla: el selector de
-    // modelo de Privado seguía vacío hasta reiniciar Luxy
-    catalogChanged();
-  };
-
-  const porFamiliaReal = new Map<string, CatalogSnapshot['models']>();
-  for (const model of snapshot?.models ?? []) {
-    const familia = guessDisplayGroup(model.apiModel);
-    porFamiliaReal.set(familia, [...(porFamiliaReal.get(familia) ?? []), model]);
+    if (!result.ok) setError([result.error, result.hint].filter(Boolean).join(' '));
   }
-
-  return (
-    <Panel
-      title="Catalogo real de la conexion"
-      actions={
-        <>
-          {snapshot !== null && <Tag tone="ok">{snapshot.models.length} modelos</Tag>}
-          <button
-            className="btn btn--primary btn--quiet"
-            disabled={busy}
-            onClick={() => void refrescar()}
-          >
-            {busy ? 'Actualizando…' : 'Actualizar modelos'}
-          </button>
-        </>
-      }
-    >
-      {origins.length > 1 && (
-        <Field
-          label="A quién se le pregunta"
-          hint="Cada conexión y cada proveedor HTTP sirve sus propios modelos; se consultan por separado."
-        >
-          <select
-            value={catalogOriginKey(origin)}
-            onChange={(event) => onOrigin(event.target.value)}
-          >
-            {origins.map((entry) => (
-              <option key={catalogOriginKey(entry)} value={catalogOriginKey(entry)}>
-                {entry.displayName}
-                {entry.source === 'http' ? ' · proveedor HTTP' : ' · conexión'}
-              </option>
-            ))}
-          </select>
-        </Field>
-      )}
-      {error !== null && <Notice tone="fault">{error}</Notice>}
-      {snapshot === null ? (
-        <Empty title="Sin consultar todavia">
-          Pulsa para preguntarle a {origin.displayName} qué modelos sirve de verdad.
-        </Empty>
-      ) : (
-        <>
-          <p className="list__meta">{catalogReadLine(snapshot, gateway)}</p>
-          {/* el aviso guardado CON el catalogo, no un texto fijo: de un host a
-              otro cambia lo que se puede decir de sus precios, y es donde queda
-              por que se leyo sin detalle */}
-          <Notice tone="idle">{catalogNoticeText(snapshot, gateway)}</Notice>
-          {[...porFamiliaReal.entries()].map(([familia, modelos]) => (
-            <section key={familia} className="model-catalog-family model-catalog-family--inline">
-              <div className="silk">
-                {familia} · {modelos.length}
-              </div>
-              <ul className="model-catalog-list">
-                {modelos.map((model) => {
-                  // lo que declara de su razonamiento va en UNA etiqueta propia,
-                  // con sus tres estados y sus niveles; la bandera suelta
-                  // `reasoning` diria lo mismo a medias, asi que cede el sitio
-                  const razonamiento = declaredReasoningTag(model, gateway);
-                  const declaradas = (model.declaredCapabilities ?? []).filter(
-                    (capacidad) => razonamiento === null || capacidad !== 'reasoning',
-                  );
-                  return (
-                    <li key={model.apiModel}>
-                      <div className="list__main">
-                        <div className="list__name mono scroller">{model.apiModel}</div>
-                        {(declaradas.length > 0 || razonamiento !== null) && (
-                          /* lo que dice la pasarela, con SUS nombres y sin
-                             traducir: es un dato suyo, no una deducción nuestra.
-                             Sin esto había que adivinar por el nombre cuál sabe
-                             mirar una imagen */
-                          <div className="row row--tight">
-                            {razonamiento !== null && (
-                              <Tag tone={model.reasoning === false ? 'idle' : 'busy'}>
-                                {razonamiento}
-                              </Tag>
-                            )}
-                            {declaradas.map((capacidad) => (
-                              <Tag
-                                key={capacidad}
-                                tone={VISION_FLAGS.includes(capacidad) ? 'ok' : 'idle'}
-                              >
-                                {capacidad === 'vision' ? 've imágenes' : capacidad}
-                              </Tag>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          ))}
-        </>
-      )}
-    </Panel>
-  );
+  const type = origin.source === 'http' ? 'Proveedor HTTP' : 'Conexión';
+  return <Panel title={origin.displayName}
+    actions={<><Tag>{type}</Tag><button type="button" className="btn btn--primary" disabled={busy}
+      onClick={() => void refresh()}>{busy ? 'Actualizando…' : 'Actualizar modelos'}</button></>}>
+    {origins.length > 1 && <Field label="Origen del catálogo">
+      <select value={catalogOriginKey(origin)} onChange={(event) => onOrigin(event.currentTarget.value)}>
+        {origins.map((item) => <option key={catalogOriginKey(item)} value={catalogOriginKey(item)}>
+          {item.displayName} · {item.source === 'http' ? 'Proveedor HTTP' : 'Conexión'} · {item.id}
+        </option>)}
+      </select>
+    </Field>}
+    {error && <Notice tone="fault">{error}</Notice>}
+    {loading ? <p role="status">Leyendo el catálogo guardado…</p> : <>
+      {snapshot ? <details className="catalog-read">
+        <summary>{snapshot.models.length} modelos declarados · {catalogReadLine(snapshot, gateway)}</summary>
+        <p>{catalogNoticeText(snapshot, gateway)}</p>
+      </details> : <Notice tone="idle">Todavía no hay un catálogo guardado de {origin.displayName}.
+        {resolved.length > 0 ? ' Se muestran las definiciones de fábrica de Luxy.' : ' Pulsa «Actualizar modelos» para consultar el origen.'}
+      </Notice>}
+      <CatalogDirectory snapshot={snapshot} resolved={resolved} origin={origin.displayName}
+        readAt={snapshot ? catalogDateLabel(snapshot.fetchedAt) : null} evidence={evidence}
+        reasoningLabel={(row) => declaredReasoningTag(row, gateway)}/>
+    </>}
+  </Panel>;
 }
 
-export function ModelsPage({ summary }: { summary: ConfigSummary }): JSX.Element {
-  const { snapshot, setSnapshot, origins, origin, setOriginKey } = useCatalogSnapshot(summary);
-  const localEvidence = useModelEvidence();
-  const { registry, skipped, unreadable } = buildRegistry(summary, snapshot, origin);
-  const resolved = registry.resolveAll();
-  // lo que la pasarela sirvio y no pudo entrar en el catalogo. Se dice en vez
-  // de callarlo: un modelo que falta sin explicacion se busca durante un rato.
-  // Los tres sumandos son tres sitios distintos donde se pierde un modelo —al
-  // leer la respuesta, al construir el catalogo y al meterlo en el registro— y
-  // hacen falta los tres: contando solo el de en medio, una pasarela con seis
-  // filas raras dejaba dos modelos y el aviso decia que faltaba uno
-  const descartados = unreadable + skipped.length + registry.conflicts.length;
-
-  const porFamilia = new Map<ModelFamily, ResolvedModel[]>();
-  for (const model of resolved) {
-    const familia = model.definition.family;
-    porFamilia.set(familia, [...(porFamilia.get(familia) ?? []), model]);
-  }
-
-  return (
-    <>
-      <div className="page__head">
-        <h1 className="page__title">Modelos</h1>
-        <Tag>{resolved.length} en el catalogo</Tag>
-      </div>
-      <p className="page__lede">
-        Catalogo agrupado por familia. Un modelo declarado no es un modelo disponible: hace falta
-        conexion activa, clave guardada y que la conexion confirme que lo sirve.
-      </p>
-
-      <CatalogoReal
-        origin={origin}
-        origins={origins}
-        onOrigin={setOriginKey}
-        snapshot={snapshot}
-        onSnapshot={setSnapshot}
-        gateway={catalogGatewayLabel(summary.config, origin)}
-      />
-
-      {descartados > 0 && (
-        <Notice tone="warn">
-          {descartados === 1
-            ? 'Un modelo servido se quedo fuera del catalogo'
-            : `${descartados} modelos servidos se quedaron fuera del catalogo`}
-          : su entrada no se pudo leer, o el nombre esta repetido, vacio o no cabe. El resto de la
-          lista es correcto.
-        </Notice>
-      )}
-      {localEvidence.error !== null && (
-        <Notice tone="warn">No se pudo leer la evidencia local: {localEvidence.error}</Notice>
-      )}
-      {!localEvidence.loading && localEvidence.error === null && (
-        <Notice tone={localEvidence.capped ? 'warn' : 'idle'}>
-          Evidencia local: {localEvidence.sampleSize} trabajos revisados
-          {localEvidence.paginationStalled
-            ? '; el gateway no avanzo al paginar y debe actualizarse para leer el resto.'
-            : localEvidence.capped
-              ? '; hay mas historial y la muestra se limita a los 1.000 mas recientes.'
-              : '; historial reciente completo.'}
-        </Notice>
-      )}
-
-      {resolved.length === 0 ? (
-        <Panel flush>
-          <Empty title="Catalogo vacio">
-            Crea una conexion de API en Ajustes y el catalogo aparecera aqui.
-          </Empty>
-        </Panel>
-      ) : (
-        [...porFamilia.entries()].map(([familia, modelos]) => (
-          <div key={familia} className="model-catalog-family">
-            <Panel title={FAMILIA[familia]} flush>
-              <ul className="model-catalog-list">
-                {modelos.map(({ definition, usable, unavailableReason, servedByConnection }) => (
-                  <li key={definition.id}>
-                    <div className="list__main">
-                      <div className="list__name">
-                        {definition.displayName}{' '}
-                        {definition.defaultForFamily && <Tag tone="busy">predeterminado</Tag>}
-                      </div>
-                      <div className="list__meta mono scroller">{definition.apiModel}</div>
-                      <div className="list__meta">
-                        {definition.telegramAliases.length === 0
-                          ? 'sin comando de Telegram'
-                          : definition.telegramAliases.map((alias) => `/${alias}`).join('  ')}
-                      </div>
-                      <div className="list__meta">
-                        {localEvidence.loading
-                          ? 'leyendo ejecuciones recientes…'
-                          : localEvidence.evidence.has(definition.apiModel)
-                            ? describeModelEvidence(
-                                localEvidence.evidence.get(definition.apiModel)!,
-                              )
-                            : 'sin ejecuciones atribuibles en el historial revisado'}
-                      </div>
-                      {!usable && unavailableReason !== null && (
-                        <div className="list__meta">{unavailableReason}</div>
-                      )}
-                    </div>
-                    {definition.agentic && <Tag tone="busy">herramientas</Tag>}
-                    <Tag>{definition.category}</Tag>
-                    <Tag tone={usable ? 'ok' : servedByConnection === null ? 'warn' : 'fault'}>
-                      {usable
-                        ? 'disponible'
-                        : servedByConnection === null
-                          ? 'sin comprobar'
-                          : 'no disponible'}
-                    </Tag>
-                  </li>
-                ))}
-              </ul>
-            </Panel>
-          </div>
-        ))
-      )}
-    </>
-  );
+export function ModelsPage({ summary, initialOriginKey = null }: {
+  summary: ConfigSummary; initialOriginKey?: string | null;
+}): JSX.Element {
+  const { snapshot, origins, origin, setOriginKey, loading } = useCatalogSnapshot(summary, initialOriginKey);
+  const evidence = useModelEvidence();
+  const { registry, skipped, unreadable } = useMemo(() => buildRegistry(summary, snapshot, origin), [summary, snapshot, origin]);
+  const resolved = useMemo(() => registry.resolveAll(), [registry]);
+  // cuenta por separado las filas ilegibles, los modelos sin definición y los conflictos del registro.
+  const discarded = unreadable + skipped.length + registry.conflicts.length;
+  return <>
+    <div className="page__head"><h1 className="page__title">Modelos</h1></div>
+    {origin ? <OriginCatalog key={catalogOriginKey(origin)} origin={origin} origins={origins} onOrigin={setOriginKey}
+      snapshot={snapshot} loading={loading} gateway={catalogGatewayLabel(summary.config, origin)} resolved={resolved} evidence={evidence}/>
+      : <Panel flush><Empty title="Sin orígenes de modelos">Configura una conexión o un proveedor HTTP en Conexiones.</Empty></Panel>}
+    {discarded > 0 && <Notice tone="warn">El catálogo contiene {discarded} {discarded === 1 ? 'incidencia' : 'incidencias'}:
+      hay entradas ilegibles, nombres que no caben o identificadores y alias repetidos. Se conservan los modelos válidos.</Notice>}
+    {evidence.error && <Notice tone="warn">No se pudo leer el historial de ejecuciones: {evidence.error}</Notice>}
+    {!evidence.loading && !evidence.error && <details className="catalog-sample">
+      <summary>Muestra local de ejecuciones · {evidence.sampleSize} trabajos revisados</summary>
+      <p>{evidence.paginationStalled ? 'El gateway no avanzó al paginar. Actualízalo para leer el resto.'
+        : evidence.capped ? 'Hay más historial. La muestra se limita a los 1.000 trabajos más recientes.'
+        : 'Se revisó el historial reciente completo.'} Las ejecuciones se agrupan por el identificador exacto del modelo.</p>
+    </details>}
+  </>;
 }

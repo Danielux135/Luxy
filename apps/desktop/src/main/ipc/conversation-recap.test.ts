@@ -211,6 +211,7 @@ class FakeRecaps {
 interface Huella {
   /** cada prompt que se le mando a un proveedor, en orden */
   prompts: string[];
+  turnPrompts: string[];
   registros: { mensaje: string; campos: Record<string, unknown> | undefined }[];
   campos: (mensaje: string) => Record<string, unknown> | undefined;
   recaps: FakeRecaps;
@@ -256,6 +257,7 @@ interface Montaje {
 function montar(montaje: Montaje = {}): Huella {
   const huella: Huella = {
     prompts: [],
+    turnPrompts: [],
     registros: [],
     campos: (mensaje) => huella.registros.find((r) => r.mensaje === mensaje)?.campos,
     recaps: new FakeRecaps(montaje.entries ?? []),
@@ -376,8 +378,9 @@ function montar(montaje: Montaje = {}): Huella {
       excluded: () => new Set(montaje.excluidas ?? [CONV, OTRA]),
     },
     controller: {
-      runLocalTurn: async (request: { prompt: string }) => {
+      runLocalTurn: async (request: { prompt: string; provider: string }) => {
         huella.prompts.push(request.prompt);
+        if (request.provider === 'deepseek') huella.turnPrompts.push(request.prompt);
         if (montaje.pausarCli !== undefined) await montaje.pausarCli();
         return {
           outcome: montaje.finalCli ?? 'completed',
@@ -420,14 +423,11 @@ async function enviar(mensaje: string): Promise<Respuesta> {
 }
 
 /**
- * el ULTIMO prompt que salio hacia un proveedor.
- *
- * El ultimo y no el primero porque el CLI de fondo y el turno de pago comparten
- * el mismo controlador falso: en una prueba que dispara la pasada antes de
- * enviar, el primero es el de la ficha y el que interesa es el del turno.
+ * El CLI de fondo comparte controlador y puede terminar después del turno.
+ * Aquí interesa el prompt enviado al proveedor elegido por enviar().
  */
 function promptDelTurno(huella: Huella): string {
-  return huella.prompts[huella.prompts.length - 1] ?? '';
+  return huella.turnPrompts.at(-1) ?? '';
 }
 
 const AVISO_SIN_MEMORIA = 'todavia no hay memoria acumulativa';
@@ -580,7 +580,7 @@ describe('la memoria retroactiva dentro del turno privado', () => {
     })) as { ok: boolean };
 
     expect(resultado.ok).toBe(true);
-    expect(promptDelTurno(huella)).toContain(RESUMEN_RECAP);
+    expect(huella.prompts.at(-1)).toContain(RESUMEN_RECAP);
   });
 });
 
@@ -1314,3 +1314,9 @@ describe('la pasada, disparada desde su canal', () => {
     expect(huella.recaps.writes).toBe(0);
   });
 });
+// These tests exercise the mutation after a backup was confirmed. The real
+// five content formats and a rejected backup are covered in private-trash-content.test.
+vi.mock(import('../vault/private-trash-content.js'), async (original) => ({
+  ...(await original()),
+  savePrivateContent: vi.fn(async () => undefined),
+}));

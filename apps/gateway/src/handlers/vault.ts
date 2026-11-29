@@ -261,6 +261,9 @@ export const handleVaultMediaUpload = withVaultAuth(async (request, deps, user, 
   }
 
   try {
+    const access = await deps.db.rpc<{status:string}>('luxy_trash_vault_object_access',{p_owner_id:user.id,p_key:objectKey});
+    if(access.status==='hidden') return errorResponse('El archivo está en la papelera.',409);
+    if(access.status!=='ok') return errorResponse('No se pudo comprobar la disponibilidad del archivo.',503);
     await deps.objects.put(user.id, objectKey, bytes);
   } catch (error) {
     if (error instanceof ObjectStoreError) {
@@ -299,10 +302,13 @@ export const handleVaultMediaDownload = withVaultAuth(async (_request, deps, use
   if (owned === null) return errorResponse('ese archivo no existe', 404);
 
   try {
+    const access = await deps.db.rpc<{status:string}>('luxy_trash_vault_object_access',{p_owner_id:user.id,p_key:objectKey});
+    if(access.status==='hidden') return errorResponse('ese archivo no existe',404);
+    if(access.status!=='ok') return errorResponse('No se pudo comprobar la disponibilidad del archivo.',503);
     const bytes = await deps.objects.get(user.id, objectKey);
     return new Response(bytes, {
       status: 200,
-      headers: { 'Content-Type': 'application/octet-stream' },
+      headers: { 'Content-Type': 'application/octet-stream', 'Cache-Control':'no-store' },
     });
   } catch (error) {
     if (error instanceof ObjectStoreError) return errorResponse(error.message, error.status);

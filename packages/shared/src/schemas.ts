@@ -932,6 +932,14 @@ export const studioConversationUpdateRequestSchema = z
     message: 'indica un titulo o el estado de archivo',
   });
 
+export const studioConversationDeleteRequestSchema = z.object({
+  conversationId: z.string().uuid(),
+  projectAlias: projectAliasSchema.nullable(),
+  confirmed: z.literal(true),
+});
+export const studioConversationDeleteResponseSchema = z.object({ deleted: z.literal(true) });
+export type StudioConversationDeleteRequest = z.infer<typeof studioConversationDeleteRequestSchema>;
+
 export const studioJobSchema = z.object({
   id: z.string().uuid(),
   shortId: z.string().min(1).max(32),

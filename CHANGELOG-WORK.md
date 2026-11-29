@@ -1,5 +1,65 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-29 — Codex — F38-CORTE-001 · Cierre en Git
+
+El usuario autorizó guardar todos los cambios versionables pendientes en un commit local al cerrar cada tarea de desarrollo de Luxy. Se actualizan AGENTS.md, CLAUDE.md y AI-WORK-PROTOCOL.md para los siguientes relevos. La entrega reúne el escritorio, los lectores de Studio y Privado, los cambios de la papelera y su sincronización, las migraciones, la documentación y sus pruebas. La ejecución completa de este estado de la aplicación aprobó 6942 pruebas con 14 omitidas.
+
+### 2026-11-29 — Codex — F38-CORTE-001 completado
+
+Se examinó la pila de hojas de la propuesta, el lector de Studio, el buscador privado y la gestión de borradores. El gráfico anterior separaba las hojas mediante transformaciones, ocultaba el texto de las vecinas y desactivaba el puntero sobre todas. El nuevo recorrido debe poder resolverse desde la pregunta o la respuesta, con lectura plana y cita dirigida al borrador del mismo hilo.
+
+Se integraron ThreadLens, ThreadSpectrum y el recorte de citas en ConversationReader y PrivateTurnSearch. La primera verificación de tipos detectó una selección inicial que podía devolver un booleano. En la prueba de fuentes hubo identificadores de ejemplo que no cumplían el esquema UUID. Se corrigieron ambos y se volvió a ejecutar la comprobación. La primera orden de electron-builder interpretó la abreviatura del directorio como una ruta de configuración y terminó antes de empaquetar. Se repitió con la opción completa.
+
+En Electron se sustituyeron las columnas rectangulares por relieves que distinguen el lado del mensaje encontrado. Se incorporaron lectura del contexto, selección accesible y edición del borrador junto a la fuente. Se corrigieron la alineación en Privado y la posición del cursor después de citar. Una captura fuera de pantalla mostraba la aguja antigua; tras invalidar la superficie se verificó la posición en píxeles y el estado real. Una verificación prematura del paquete coincidió con su escritura; se detuvo esa comprobación y se repitió sobre el paquete cerrado con comparación binaria de memoria acotada. Pasaron `npm run lint`, `npm run typecheck`, `npm test -- --maxWorkers=4 --minWorkers=1` y `npm run build`. Se conservaron la edición anterior y el acceso del menú Inicio. Se instaló, se abrió Conversaciones y se verificó el control «Buscar y citar». El recorrido de escritura se probó únicamente con datos ficticios. LA-094 sigue como ensayo independiente de Remote.
+
+### 2026-11-29 — Codex — F38-RELIEVE-001 completado
+
+Se comprobó el checkpoint de la mesa anterior y se leyeron Workbench, ConversationLibrary, la navegación y los estilos de movimiento. La animación más visible exigía cambiar la fecha; la portada carecía de volumen. Se usaron las skills frontend-design y animate. Se integrarán escenarios con información navegable y se comprobará el render dentro de Electron, incluido el movimiento reducido y la selección por teclado.
+
+Se integraron DeskRelief, ReliefDrawer, el fichero de conversaciones, VisitMap y EvaluationReplay con la actividad y los controles de apertura existentes. La mesa representa cantidades acotadas, enfoca la bandeja, pagina las fichas y conserva acceso a las listas. La preferencia de movimiento se lee también en los desplazamientos programáticos de Privado y en la muestra de Ajustes. Las primeras comprobaciones focales y los recorridos sintéticos detectaron una superficie del fichero demasiado clara en oscuro; se cambió a cartulina mate. Se verificaron el giro, el umbral de arrastre, los saltos por visita y el retorno de foco. En Laboratorio se contrastó el primer texto con el reloj del agente y la duración del resultado. Las mediciones ausentes conservan su estado.
+
+Pasaron `npm run lint`, `npm run typecheck`, `npm run build` y `npm test -- --maxWorkers=4 --minWorkers=1`. Se generó el paquete de Windows con electron-builder, se verificó su contenido y se mantuvo una copia de la edición anterior. El ejecutable del acceso habitual abrió Inicio, cambió a vista cenital, regresó a la vista inclinada y desplegó y recogió una bandeja. La grabación usa el renderer final con contenido ficticio. El ZIP portátil quedó verificado. La siguiente comprobación física de Remote sigue en LA-094.
+
+### 2026-11-29 — Codex — F38-PUESTO-001 completado
+
+La edición Flujo está instalada. Se revisaron la portada, el explorador, Config, System y los lectores. El nuevo bloque debe dejar ver varios frentes de trabajo a la vez, orientar sin una lista plana y permitir tomar decisiones entre registros sin recorrerlos de uno en uno. El escritorio seguirá usando los servicios y permisos ya configurados.
+
+Se integraron DailyDesk, WorkspaceFinder, JobQueue, el diseño de evaluaciones y los lectores, incluidas las vistas de permisos, fuentes, diferencias y contexto de registros. Se verificó sobre el renderer integrado la apertura de un turno, los filtros por origen, el contexto de un evento y la lectura a 21 px con datos sintéticos. Ante el fallo de borrado se contrastaron requirePersonalUnlock, personalTrashToken y el canal isTrashOwner. Main devolvía el mismo falso para causas distintas y la pantalla abandonaba el hilo. La comprobación conserva el motivo y el diálogo puede elevar la apertura local o renovar la sesión de la cuenta vinculada. Las pruebas usan un objetivo simulado y comprueban que autenticar nunca lo mueve por sí solo.
+
+Se corrigió el espacio de la barra inferior a 390 px y se limitó el desplazamiento al lector al saltar a un mensaje. El bloqueo de la bóveda invalida verificaciones en curso. Pasaron lint, tipos y compilación. El primer recorrido completo de Vitest superó los 20 s en un caso de herramientas del agente. Hubo además un fallo de limpieza de su carpeta temporal después de ese timeout. Se inició una repetición completa con cuatro procesos y el plazo original.
+
+Se empaquetó Windows x64 con electron-builder. Se verificaron los archivos, se conservó la distribución anterior y se abrió la edición nueva desde el destino del acceso habitual. En la sesión del equipo se confirmó el caso de bóveda abierta y sesión de cuenta caducada. En el ejecutable instalado se abrió el diálogo, que ofreció «Verificar identidad» dentro del hilo. Se canceló y se volvió a Activas y Archivadas. El ZIP portátil se reconstruyó y verificó.
+
+La repetición completa pasó con `npm test -- --maxWorkers=4 --minWorkers=1`, incluidas las dos pruebas de bloqueo durante la verificación. Los comandos restantes fueron `npm run lint`, `npm run typecheck`, `npm run build` y la reconstrucción del renderer final tras medir la barra inferior. No hubo cambios en el servicio ni en sus migraciones en este bloque. Siguiente comprobación independiente de escritorio remoto en LA-094.
+
+### 2026-11-29 — Codex — F38-FLUJO-001 completado
+
+Se contrastó la edición entregada con los recorridos señalados por el usuario. En App, DesktopNavigation y Conversations el índice global era permanente y el compositor venía después de las respuestas y los ajustes. Se inicia el trabajo sobre la ventana, la portada y los lectores de Studio y Privado. La aceptación incluye abrir una pregunta desde el buscador y comprobar las posiciones del editor con un hilo largo, tanto antes como después de desplazarse.
+
+Se integraron la carta en Overview, Workbench y OrbitMap, los dos lectores con borradores por hilo, el explorador en DesktopNavigation y la mesa de Studio en ClipDesk. Se añadió la preferencia de movimiento en Apariencia y se consultaron frontend-design, web-design-guidelines y animate. Las coincidencias entre recortes se calculan localmente y conservan el texto original. Los accesos a Archivadas y Papelera conducen a sus vistas existentes. La aplicación relee la fuente para reutilizar una cita. Se actualizaron DESKTOP y PAPELERA.
+
+Los recorridos de Electron a 390 y 1366 píxeles probaron navegación, teclado y retorno de foco, lectura y escritura, el archivo y el acceso protegido. Se corrigió la comprobación de Escritorio remoto para que despliegue «Equipo y conexiones» como hace el usuario antes de buscar el visor. El primer recorrido completo de Vitest había detectado esa expectativa obsoleta. Las pruebas asociadas al visor siguen comprobando que el gateway basta aunque el agente esté detenido. Comprobación final y cifras en TEST-RESULTS.md.
+
+Se ejecutaron `npm run lint`, `npm run typecheck`, `npm test -- --maxWorkers=6 --minWorkers=1` y `npm run build`, seguidos de electron-builder para Windows x64. Se verificó el paquete, se cerró la edición anterior mediante Salir con el editor vacío y se conservó su distribución antes de abrir la nueva. El acceso habitual coincide con el ejecutable en marcha. Se regeneró el ZIP y se verificaron todas sus entradas. Siguiente paso de Remote ya registrado en LA-094.
+
+### 2026-11-29 — Codex — F38-MESA-001 completado
+
+La edición instalada aún mostraba el diseño anterior. El usuario eligió Mesa de trabajo en la comparación interactiva. Se contrastaron el árbol activo y el renderer de escritorio para llevar esa propuesta a la aplicación y conservar sus operaciones y sus datos.
+
+El usuario precisó que la organización de botones no bastaba. El bloque incorpora exploración de actividad por proyecto, un lector con índice de turnos y un inspector de cambios y pruebas. El primer ensayo de escritorio reprodujo una portada duplicada al recibir la configuración y una pérdida de foco tras Escape. Se corrigieron la clave de React y la devolución de foco.
+
+Se integraron los espacios de trabajo en App, Overview, Conversations, Studio, Config, Laboratory y Vault. El atlas agrupa los turnos de una comparación en un solo hilo y avisa si la consulta está limitada. El cuaderno conserva el detalle original de Git, incluidos los binarios. El laboratorio reúne resultados por identificador de grupo y trabajo. Los permisos de los proyectos y la procedencia de los modelos se consultan en sus fichas. Se consultaron frontend-design y web-design-guidelines. Las pruebas de interacción usan perfiles locales de ensayo en Electron con la red bloqueada.
+
+Se ejecutaron `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` y el empaquetado de Windows con electron-builder. El resultado final fue de 6824 pruebas aprobadas y 14 omitidas. Se guardó la distribución previa, se comprobó el nuevo paquete y se abrió Luxy. El destino del acceso del menú Inicio y la ventana en ejecución coincidieron. Siguiente comprobación externa ya prevista para Remote en LA-094.
+
+### 2026-11-29 — Codex — F38-HISTORIAL-001
+
+Se partió de una copia local que conserva el trabajo de catálogo pendiente del árbol principal. La antigua fila de búsqueda ocultaba «Archivadas». El menú, los componentes comunes, el lector y su confirmación se han reorganizado. Se añadió el bloque Apariencia en Ajustes, con preferencias locales y tipografías disponibles en Windows.
+
+Durante el rediseño se reemplazó el primer contrato de borrado con una papelera de siete días. La migración 0012 retiró los permisos de la operación permanente. El despliegue de 0013 vinculó la papelera Studio al ID personal existente, 0014 añadió almacenamiento privado cifrado por fragmentos y 0015 incorporó la cuarentena sincronizada de conversaciones y medios. La interfaz reúne hilos, adjuntos, fichas y carpetas de trabajo en Privado. Las pruebas de recuperación se realizan con material de ensayo.
+
+0016 ordena la papelera por fecha y 0017 extiende la cuarentena a la memoria de los turnos. Se comprobaron PDF, ZIP, fotos, vídeos, conservación de los archivos de Studio y del trabajo de Git, reposición selectiva, cierre de sesión y caducidad. El acceso Luxy del menú Inicio se actualizó al nuevo ejecutable y se conservó la distribución r7. El ZIP portátil verificado sirve para instalar esta edición en otros equipos. El conector oficial de Cloudflare quedó configurado para Codex.
+
 ### 2026-11-27 — Codex — F8-REMOTE-001.8.4.1, conservar la referencia histórica r4
 
 - `--motion-local --wgc --r4` vuelve a usar el generador y la lectura de píxeles de la referencia histórica, incluido el temporizador. Se comprobó ese camino de diagnóstico al cerrar el ensayo r7. El cambio se limita a los ejecutables de prueba y conserva el ZIP ya verificado. El siguiente ensayo entre equipos figura en LA-094.
@@ -100,6 +160,35 @@
 - En el intento atendido de LA-089, el anfitrión r2 adquirió la pantalla a +828 ms, obtuvo acuse de la oferta a +1.377 ms y registró `session_closed` a +95.627 ms. El portátil mostraba la autorización recibida. Daniel confirmó que los equipos estaban en redes distintas y observó un borde amarillo intermitente.
 - Se recompiló el árbol de trabajo con Remote y la interfaz de Trabajos, Conversaciones y Privado. La nueva ventana del portátil abrió con el perfil existente. Se revisaron el emisor, el visor, el auxiliar de captura y el transporte del gateway. Ambos extremos usan ICE directo. D-119 sigue pendiente.
 - Este subpaso corrige el ciclo de vida de la captura y permite distinguir hasta dónde llegó la negociación. La prueba de casa y la del primer fotograma entre dos equipos siguen abiertas en LA-089.
+
+### 2026-11-27 — Codex — F38-LISTA-MODELOS-003 completado
+
+- `npm run check` terminó con código 0 e incluyó lint, tipos, suite completa y build. El escritorio compilado contiene la corrección. Se actualizan el checkpoint, el plan y LA-090 con la evidencia de Daniel. Mantener la selección externa evita cambiar el modelo de una continuación. El alcance es la presentación de Luxy; el acceso lo decide el proveedor. No se envió ninguna petición de generación. Para la comprobación visual opcional basta reabrir esta compilación con el mismo borrador.
+
+### 2026-11-27 — Codex — F38-LISTA-MODELOS-003 reproducido y corregido
+
+- En `provider-catalog.test.ts` las dos variantes del campo compartido fallaron antes del cambio. React pintaba «Buscar entre 49 modelos» al recibir 48 y un nombre externo. `ProviderModelField.tsx` conserva la etiqueta de ese nombre y `ModelPicker.tsx` la muestra como opción aparte. `model-picker.test.ts` comprueba la búsqueda antes y después de incorporar ese nombre al catálogo.
+- `npm exec -- vitest run` con los dos archivos y `model-picker-usage.test.ts` pasó las 41 pruebas. `git diff --check` limpio. Siguiente paso: lint, tipos, suite completa y build.
+
+### 2026-11-27 — Codex — F38-LISTA-MODELOS-003 en curso
+
+- Daniel observa una coincidencia entre 49 opciones junto a un catálogo que declara 48. Se contrastaron el estado de git, `ModelInput`, `ModelPicker` y sus pruebas. El campo añadía la selección ausente antes de construir el buscador. El siguiente paso es reproducirlo en el control compartido y corregir su presentación conservando el valor de envío.
+
+### 2026-11-27 — Codex — F38-LISTA-MODELOS-002 completado
+
+- **Entrega.** Conversaciones A/B, Privado, prueba de visión y Trabajos usan el mismo selector de proveedor y modelo. Se puede buscar por palabras, conservar los nombres exactos admitidos y pedir el refresco HTTP o CLI desde el campo. La sonda y el Laboratorio usan el mismo catálogo y conservan sus restricciones de selección. Todos los lectores recogen el refresco correcto. Una elección privada retirada queda visible hasta que el usuario elige un sustituto.
+- **Archivos.** En el renderer: App, las cinco páginas afectadas, `provider-catalog.ts`, `project-context.ts`, `useCatalog.ts`, `useConversations.ts`, `useStudio.ts`, `model-picker.ts`, los controles de `ui/` y sus pruebas. En Desktop compartido: `studio-machines.ts`, su prueba y los tipos genéricos de `model-selection.ts`. Se actualizó la guarda `model-picker-usage.test.ts`, los seis documentos de continuidad y las reglas equivalentes en AGENTS.md, CLAUDE.md, REGLAS-CODIGO.md y PROMPT-BASE.md.
+- **Decisión.** Los proveedores locales se leen del anuncio vivo, también mientras las opciones del gateway están en caché. Se da preferencia al equipo local conectado y compatible con el proyecto. Para otra máquina se mantienen sus proveedores y se identifica como local el catálogo de sugerencias. La validación de una continuación comprueba el destino completo antes de crear el trabajo.
+- **Verificación.** Dos ejecuciones de `npm run check` terminaron con código 0. En la última, 6.520 pruebas pasaron y 14 quedaron omitidas, 173,27 s de Vitest. Se comprobó la igualdad de los valores renderizados con los catálogos existentes de los siete proveedores identificados en las capturas. `git diff --check` limpio.
+- **Límite y relevo.** No se invocaron modelos reales. La prueba con la ventana y las conexiones de Daniel se recoge en LA-090. El cambio está en la carpeta de trabajo, sin commit; la siguiente acción de Remote sigue siendo LA-089.
+
+### 2026-11-27 — Codex — F38-LISTA-MODELOS-002, comprobación integrada
+
+El primer `npm run check` completó lint, tipos, 6.519 pruebas y build. Vitest omitió 14 pruebas y tardó 154,36 s. La revisión de los selectores identificó dos bordes: el anuncio local debe llegar aunque Studio reutilice una respuesta del gateway, y Privado debe conservar visible una elección que salga del catálogo durante el refresco. Se conectó la selección al estado vivo del agente y se añadió una prueba de cambio de catálogo. Se leyeron únicamente catálogos operativos ya guardados de los siete proveedores adicionales de las capturas. Entre ellos, la copia de NanoGPT del 14/10/2026 tiene 652 entradas y 646 pasan el filtro de chat. Para Ollama y OVH Nemo no se encontró catálogo guardado. Siguiente paso: repetir la comprobación completa con estos dos bordes.
+
+### 2026-11-27 — Codex — F38-LISTA-MODELOS-002 en curso
+
+Las dos capturas muestran 16 y nueve proveedores. En `App.tsx` Privado recibía el agente local y en `Conversations.tsx` y `Studio.tsx` se elegía la primera máquina disponible del gateway. No consta qué máquina estaba seleccionada en las capturas. Se consultaron las reglas de continuidad, el estado Git limpio, la cadena agente/gateway y los selectores existentes. Se comparte el catálogo y la selección de proveedor/modelo, con actualización por origen y búsqueda en ambas ramas de una comparación. La máquina remota conserva su propio anuncio. El primer `npm run typecheck` detectó que los ids del agente requerían validación y que el formulario podía contener una cadena vacía. Se incorporaron la validación del contrato de Studio y la comprobación del proveedor seleccionado. La repetición pasó. La primera ejecución de lint pasó. Vitest focal pasó en cinco archivos, 54 pruebas, 3,54 s. Siguiente paso: comprobar refrescos, continuaciones y la suite completa. Sin operaciones externas.
 
 ### 2026-11-26 — Codex — F8-REMOTE-001.4.2.2 — captura del monitor Windows y ZIP r2
 

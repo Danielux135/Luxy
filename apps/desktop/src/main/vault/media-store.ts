@@ -30,6 +30,7 @@ import { sealText, wipe } from '@luxy/vault-crypto';
 import { openMedia, openMediaMetadata, openMediaThumbnail, sealMedia } from './private-store.js';
 import { VaultError, type VaultService } from './vault-service.js';
 import type { BlobStore } from './blob-store.js';
+import type { SyncTrashHolds } from './sync-trash-holds.js';
 
 const CONVERSATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -47,6 +48,7 @@ export class PrivateMediaStore {
   constructor(
     private readonly indexDirectory: string,
     private readonly blobs: BlobStore,
+    private readonly trashHolds?: SyncTrashHolds,
   ) {}
 
   private indexFile(conversationId: string): string {
@@ -87,6 +89,7 @@ export class PrivateMediaStore {
     metadata: Omit<VaultMediaPayload, 'v' | 'createdAt'>,
     thumbnail?: Uint8Array,
   ): Promise<StoredMedia> {
+    if (this.trashHolds?.hidesConversation(conversationId)) throw new VaultError('Esta conversación está en la papelera.');
     const sealed = await sealMedia(vault, {
       conversationId,
       bytes,
@@ -94,6 +97,7 @@ export class PrivateMediaStore {
       ...(thumbnail === undefined ? {} : { thumbnail }),
     });
 
+    if (this.trashHolds?.hidesConversation(conversationId)) throw new VaultError('Esta conversación está en la papelera.');
     // los bytes primero: un huerfano se limpia, un registro roto no se detecta
     await this.blobs.put(sealed.record.objectKey, sealed.blob);
     if (sealed.thumbnailBlob !== null && sealed.record.thumbnailObjectKey !== null) {
@@ -122,7 +126,80 @@ export class PrivateMediaStore {
    * conversaciones.
    */
   rawRecords(conversationId: string): PrivateMedia[] {
-    return this.readRecords(conversationId);
+    return this.readRecords(conversationId).filter((record) => !this.trashHolds?.hidesMedia(conversationId, record.mediaId));
+  }
+
+  /** A snapshot must account for every line before any original bytes are removed. */
+  trashRecords(conversationId: string): PrivateMedia[] {
+    const file = this.indexFile(conversationId);
+    if (!existsSync(file)) return [];
+    return readFileSync(file, 'utf8').split('\n').filter((line) => line.trim()).map((line) => {
+      const record = privateMediaSchema.passthrough().parse(JSON.parse(line));
+      if (record.conversationId !== conversationId) throw new VaultError('El índice contiene un archivo de otra conversación.');
+      return record;
+    });
+  }
+
+  private removedIds(conversationId: string): string[] {
+    const file = this.indexFile(conversationId) + '.removed';
+    if (!existsSync(file)) return [];
+    const ids: unknown = JSON.parse(readFileSync(file, 'utf8'));
+    if (!Array.isArray(ids) || !ids.every((id) => typeof id === 'string' && CONVERSATION_ID.test(id))) {
+      throw new VaultError('No se pueden comprobar los archivos retirados de este equipo.');
+    }
+    return ids as string[];
+  }
+
+  isRemoved(conversationId: string, mediaId: string): boolean {
+    return this.trashHolds?.hidesMedia(conversationId, mediaId) === true || this.removedIds(conversationId).includes(mediaId);
+  }
+
+  restoreSyncedMarker(conversationId: string, mediaId: string): void {
+    this.setRemoved(conversationId, mediaId, false);
+  }
+
+  private setRemoved(conversationId: string, mediaId: string, removed: boolean): void {
+    const ids = new Set(this.removedIds(conversationId));
+    if (ids.has(mediaId) === removed) return;
+    if (removed) ids.add(mediaId);
+    else ids.delete(mediaId);
+    const file = this.indexFile(conversationId) + '.removed';
+    mkdirSync(this.indexDirectory, { recursive: true });
+    writeFileSync(file + '.tmp', JSON.stringify([...ids]), { flush: true });
+    renameSync(file + '.tmp', file);
+  }
+
+  async removeForTrash(conversationId: string, captured: PrivateMedia): Promise<void> {
+    const records = this.trashRecords(conversationId);
+    const record = records.find((item) => item.mediaId === captured.mediaId);
+    if (!record || JSON.stringify(record) !== JSON.stringify(captured)) {
+      throw new VaultError('El archivo ha cambiado. Vuelve a abrirlo.');
+    }
+    this.setRemoved(conversationId, record.mediaId, true);
+    const file = this.indexFile(conversationId);
+    const lines = records.filter((item) => item.mediaId !== record.mediaId).map((item) => JSON.stringify(item));
+    writeFileSync(file + '.tmp', lines.join('\n') + '\n', { flush: true });
+    renameSync(file + '.tmp', file);
+    await this.blobs.delete(record.objectKey);
+    if (record.thumbnailObjectKey) await this.blobs.delete(record.thumbnailObjectKey);
+  }
+
+  async restoreFromTrash(vault: VaultService, record: PrivateMedia, blob: Buffer, thumbnail: Buffer | null): Promise<void> {
+    const existing = this.trashRecords(record.conversationId).find((item) => item.mediaId === record.mediaId);
+    if (existing && JSON.stringify(existing) !== JSON.stringify(record)) throw new VaultError('Ya existe una versión distinta del archivo.');
+    await openMediaMetadata(vault, record);
+    const put = async (key: string, bytes: Buffer): Promise<void> => {
+      if (await this.blobs.has(key)) {
+        if (!bytes.equals(await this.blobs.get(key))) throw new VaultError('El archivo de destino ha cambiado.');
+      } else await this.blobs.put(key, bytes);
+    };
+    await put(record.objectKey, blob);
+    if (record.thumbnailObjectKey && thumbnail) await put(record.thumbnailObjectKey, thumbnail);
+    if (!existing) {
+      mkdirSync(this.indexDirectory, { recursive: true });
+      appendFileSync(this.indexFile(record.conversationId), JSON.stringify(record) + '\n', { flush: true });
+    }
+    this.setRemoved(record.conversationId, record.mediaId, false);
   }
 
   /** conversaciones con medios en este equipo */
@@ -160,6 +237,7 @@ export class PrivateMediaStore {
     blob: Uint8Array,
     thumbnailBlob: Uint8Array | null,
   ): Promise<void> {
+    if (this.trashHolds?.hidesMedia(record.conversationId, record.mediaId)) throw new VaultError('Este archivo está en la papelera.');
     await openMediaMetadata(vault, record);
 
     await this.blobs.put(record.objectKey, blob);
@@ -194,7 +272,7 @@ export class PrivateMediaStore {
     conversationId: string,
   ): Promise<{ mediaId: string; metadata: VaultMediaPayload; hasThumbnail: boolean }[]> {
     const out: { mediaId: string; metadata: VaultMediaPayload; hasThumbnail: boolean }[] = [];
-    for (const record of this.readRecords(conversationId)) {
+    for (const record of this.rawRecords(conversationId)) {
       out.push({
         mediaId: record.mediaId,
         metadata: await openMediaMetadata(vault, record),
@@ -210,6 +288,7 @@ export class PrivateMediaStore {
   }
 
   private find(conversationId: string, mediaId: string): PrivateMedia {
+    if (this.trashHolds?.hidesMedia(conversationId, mediaId)) throw new VaultError('Este archivo está en la papelera.');
     const record = this.readRecords(conversationId).find((entry) => entry.mediaId === mediaId);
     if (record === undefined) throw new VaultError('ese archivo no existe en esta conversacion');
     return record;
@@ -265,6 +344,7 @@ export class PrivateMediaStore {
     mediaId: string,
     caption: string | null,
   ): Promise<void> {
+    if (this.trashHolds?.hidesMedia(conversationId, mediaId)) throw new VaultError('Este archivo está en la papelera.');
     const records = this.readRecords(conversationId);
     const index = records.findIndex((entry) => entry.mediaId === mediaId);
     // un identificador que no esta es un error, no un no-op silencioso: quien
@@ -315,6 +395,33 @@ export class PrivateMediaStore {
     const file = this.indexFile(conversationId);
     if (existsSync(file)) unlinkSync(file);
     return records.length;
+  }
+
+  async purgeSyncedCopy(vault: VaultService, conversationId: string, mediaId?: string): Promise<void> {
+    const records = this.trashRecords(conversationId);
+    const selected = records.filter((row) => mediaId === undefined || row.mediaId === mediaId);
+    if (!selected.length) return;
+    for (const row of selected) await openMediaMetadata(vault, row);
+    if (!vault.isUnlocked() || JSON.stringify(records) !== JSON.stringify(this.trashRecords(conversationId))) {
+      throw new VaultError('Los archivos cambiaron durante la limpieza.');
+    }
+    const ids = new Set(selected.map((row) => row.mediaId));
+    const kept = records.filter((row) => !ids.has(row.mediaId));
+    const keys = new Set(selected.flatMap((row) => [row.objectKey, ...(row.thumbnailObjectKey ? [row.thumbnailObjectKey] : [])]));
+    // Una miniatura puede seguir asociada a otro medio, incluso a otro hilo.
+    for (const id of this.listConversationIds()) {
+      for (const row of id === conversationId ? kept : this.trashRecords(id)) {
+        keys.delete(row.objectKey);
+        if (row.thumbnailObjectKey) keys.delete(row.thumbnailObjectKey);
+      }
+    }
+    for (const key of keys) await this.blobs.delete(key);
+    if (!vault.isUnlocked() || JSON.stringify(records) !== JSON.stringify(this.trashRecords(conversationId))) {
+      throw new VaultError('Los archivos cambiaron durante la limpieza.');
+    }
+    const file = this.indexFile(conversationId);
+    writeFileSync(file + '.tmp', kept.map((row) => JSON.stringify(row)).join('\n') + '\n', {flush:true});
+    renameSync(file + '.tmp', file);
   }
 
   /** espacio que ocupan los medios cifrados en este equipo */

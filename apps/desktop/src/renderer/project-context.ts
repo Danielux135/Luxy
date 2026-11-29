@@ -1,3 +1,4 @@
+import { isLocalMachine, type MachineIdentity } from '../shared/studio-machines.js';
 import type { StudioJob, StudioMachine } from '@luxy/shared';
 
 export function jobsForProject(
@@ -20,6 +21,7 @@ export function preferredMachineForProject(
   machines: readonly StudioMachine[],
   currentMachineId: string,
   projectAlias: string | null,
+  local: MachineIdentity | null = null,
 ): StudioMachine | null {
   const supportsProject = (machine: StudioMachine): boolean =>
     machine.enabled && (projectAlias === null || machine.projects.includes(projectAlias));
@@ -29,6 +31,9 @@ export function preferredMachineForProject(
   if (current !== undefined) return current;
 
   return (
+    machines.find(
+      (machine) => isLocalMachine(machine, local) && supportsProject(machine) && machine.online,
+    ) ??
     machines.find((machine) => supportsProject(machine) && machine.online) ??
     machines.find(supportsProject) ??
     null

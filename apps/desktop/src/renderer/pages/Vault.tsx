@@ -7,13 +7,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { Empty, Explica, Field, Notice, Panel, Readout, Skeleton, Tag } from '../ui/primitives.js';
 import { CliLoginButton } from '../ui/CliAccountsPanel.js';
+import { Icon } from '../ui/Icon.js';
 import { catalogFor, useCliAccounts } from '../cli-accounts.js';
-import { ModelPicker } from '../ui/ModelPicker.js';
-import { isLongModelList } from '../model-picker.js';
-import {
-  describeWhen,
-  groupConversationsByCharacter,
-} from '../vault-conversation-groups.js';
+import { ProviderSelect } from '../ui/ProviderSelect.js';
+import { ProviderModelField } from '../ui/ProviderModelField.js';
+import { CatalogOriginRefresh } from '../ui/CatalogRefresh.js';
+import { savedModelChoice, useExecutionCatalog, useProviderCatalog } from '../provider-catalog.js';
+import { filterModelPicker, isLongModelList, modelPickerLayout } from '../model-picker.js';
 import {
   PENDING_DECISION_HINTS,
   PENDING_DECISION_LABELS,
@@ -36,7 +36,6 @@ import { describeKudosBreakdown } from '../vault-kudos-breakdown.js';
 import { vaultNoticeFor } from '../vault-notice.js';
 import {
   CAPTION_DOES_NOT_TRAVEL,
-  DELETE_KEEPS_SERVER_COPY,
   NOT_TRAVELING_YET,
   summarizeDiagnosis,
   summarizeSync,
@@ -62,7 +61,7 @@ import {
   backgroundAuxiliary,
   describeAuxiliaryFailure,
 } from '../vault-auxiliary.js';
-import { effectiveModelSettingsLine, modelsWithOwnSettings } from '../http-provider-config.js';
+import { effectiveModelSettingsLine } from '../http-provider-config.js';
 import type { ConfigSummary } from '../useConfig.js';
 import type { VaultErrorArea } from '../useVault.js';
 import {
@@ -78,14 +77,19 @@ import {
   type VaultController,
 } from '../useVault.js';
 import { ImagePlanPanel } from './vault/ImagePlanPanel.js';
+import { VaultWorkspace } from './vault/VaultWorkspace.js';
+import { usePrivateTranscript } from './vault/usePrivateTranscript.js';
+import { PrivateTurnSearch } from './vault/PrivateTurnSearch.js';
+import { revealThreadMessage } from '../ui/reveal-thread-message.js';
+import { browsePrivateFiles, FILE_TYPES } from './vault/private-library.js';
+import { StudioTrashPanel, type TrashAuthorization } from './vault/StudioTrashPanel.js';
+import { TrashAccessForm } from './vault/TrashAccessForm.js';
+import { TrashAction } from './vault/TrashAction.js';
 import { imageBlockReason } from '../../shared/vault-image-capability.js';
 import { describeQueue, type HordeQueueProgress } from '../../shared/horde-progress.js';
 import {
-  modelSuggestionsFor,
   effortsFor,
   missingProviderReason,
-  modelForProvider,
-  modelsForProvider,
   providerForModel,
 } from '../../shared/model-selection.js';
 import {
@@ -106,7 +110,6 @@ import {
   type HordeRecipe,
   type ImageAttempt,
   type LocalCliProvider,
-  type ModelDefinition,
   type ReasoningEffort,
   resolveAuxiliaryTarget,
 } from '@luxy/shared';
@@ -146,117 +149,17 @@ const MIN_PASSWORD_LENGTH = 10;
 /** ocho grupos de cuatro, sin los separadores. Debe coincidir con vault-crypto */
 const RECOVERY_KEY_LENGTH = 32;
 
-/** lo que se elige en el desplegable para escribir un modelo que no esta listado */
-const OTRO_MODELO = '::otro::';
-
-/**
- * lo que se lee en una opcion del selector de modelo de un catalogo.
- *
- * «ve imágenes» va marcado aquí y no en un aviso aparte: describir una imagen
- * necesita un modelo que sepa mirarla, y elegir uno que no lo hace gasta la
- * llamada para nada. Sólo sale si la conexión lo declara: en silencio significa
- * «no lo dice», no «no puede».
- */
-function modelOptionLabel(definition: ModelDefinition): string {
-  return definition.capabilities.includes('image_input')
-    ? `${definition.displayName} · ve imágenes`
-    : definition.displayName;
-}
-
-/**
- * el modelo de un proveedor NATIVO —los CLI locales— como lista de verdad.
- *
- * Claude y Codex no salen en `/v1/models`: no son conexiones HTTP, son
- * programas que ya estan instalados aqui. Antes esto era una caja de texto con
- * un `datalist` detras, y un `datalist` es una lista que casi nadie ve: hay
- * que ponerse a escribir para que aparezca. En la practica era escribir el
- * nombre del modelo de memoria, y en el banco de pruebas de vision ni siquiera
- * habia sugerencias.
- *
- * Ahora es un `select`, y la lista lleva tres cosas:
- *
- * 1. **por defecto**, que es dejarselo al CLI. Para Codex eso significa el
- *    `model` de su `config.toml`, o sea lo que el usuario ya tenia puesto;
- * 2. **las sugerencias comprobadas** de ese proveedor, si las hay;
- * 3. **el valor en uso**, aunque no sea una sugerencia. Sin esto, un modelo
- *    escrito a mano desaparecia de la lista en cuanto se volvia a mirar, y
- *    parecia que se habia perdido.
- *
- * Y **«otro…»**, que devuelve la caja de texto. No es un adorno: la lista de
- * sugerencias es corta a proposito —`CLAUDE.md` prohibe inventarse los valores
- * de un CLI sin comprobarlos contra su `--help`, y el de Codex declara
- * `--model <MODEL>` sin enumerar ninguno— asi que cerrar la lista dejaria
- * fuera modelos que existen de verdad.
- */
-function NativeModelField({
-  provider,
-  value,
-  onChange,
-}: {
-  provider: string;
-  value: string;
-  onChange: (model: string) => void;
-}): JSX.Element {
-  // la version instalada de cada CLI manda sobre las listas fijas (`D-115`)
-  const cliAccounts = useCliAccounts().accounts;
-  const [escribiendo, setEscribiendo] = useState(false);
-  const sugerencias = modelSuggestionsFor(provider, catalogFor(cliAccounts, provider));
-  const opciones =
-    value.length > 0 && !sugerencias.includes(value) ? [...sugerencias, value] : sugerencias;
-
-  if (escribiendo) {
-    return (
-      <Field label="Modelo" hint={`Se manda tal cual. Sin nada usa el de ${provider}.`}>
-        <input
-          value={value}
-          placeholder="por defecto"
-          onChange={(event) => onChange(event.target.value)}
-        />
-        <button className="btn btn--quiet" onClick={() => setEscribiendo(false)}>
-          Volver a la lista
-        </button>
-      </Field>
-    );
-  }
-
-  return (
-    <Field label="Modelo" hint={`Sin elegir usa el que trae ${provider} por defecto.`}>
-      <select
-        value={value}
-        onChange={(event) => {
-          // «otro…» no es un modelo: abre la caja de texto y deja lo que
-          // hubiera elegido, para poder corregirlo en vez de empezar de cero
-          if (event.target.value === OTRO_MODELO) setEscribiendo(true);
-          else onChange(event.target.value);
-        }}
-      >
-        <option value="">por defecto</option>
-        {opciones.map((opcion) => (
-          <option key={opcion} value={opcion}>
-            {opcion}
-          </option>
-        ))}
-        <option value={OTRO_MODELO}>otro…</option>
-      </select>
-    </Field>
-  );
-}
-
 export function VaultPage({
   vault,
+  trashAccess,
+  initialTrash = false,
   summary,
   providers,
-  models,
 }: {
   vault: VaultController;
+  trashAccess: TrashAuthorization;
+  initialTrash?: boolean;
   summary: ConfigSummary;
-  /**
-   * catalogo real de TODOS los origenes configurados, junto.
-   *
-   * Quien lo consume filtra por proveedor con `modelsForProvider`, que no es lo
-   * mismo que filtrar por familia: ver `providerCandidatesForModel`.
-   */
-  models: ModelDefinition[];
   /**
    * proveedores que el agente tiene EN MARCHA, tal y como los anuncia.
    *
@@ -276,24 +179,36 @@ export function VaultPage({
   if (!vault.status.configured) return <AccountPanel vault={vault} />;
   // con la boveda cerrada no se muestra NADA de su contenido: ni la lista de
   // conversaciones, ni cuantas hay. El renderer ni siquiera las tiene.
-  if (!vault.status.unlocked) return <UnlockPanel vault={vault} />;
+  if (!vault.status.unlocked) return (
+    <div className="desk-vault-door">
+      <div className="desk-vault-seal" aria-hidden="true"><Icon name="lock" size={42} /></div>
+      {initialTrash && <p>Desbloquea Privado con tu cuenta para abrir la papelera.</p>}
+      <UnlockPanel vault={vault} />
+    </div>
+  );
   return (
-    <>
-      <ConversationPanel
+    <VaultWorkspace key={vault.status.account.email ?? 'local'} vault={vault} initialTrash={initialTrash}
+      trash={<>
+      {trashAccess.owner && vault.status.account.expiresAt !== null
+        ? <StudioTrashPanel key={trashAccess.owner} initialOpen={initialTrash} expiresAt={vault.status.account.expiresAt} onRestored={(kind) => { void vault.refreshAfterRestore(kind); }} />
+        : <TrashAccessForm key={JSON.stringify([trashAccess.scope, trashAccess.state])} access={trashAccess}/>}
+      </>}
+      reader={(files, showFiles, visible) => <ConversationPanel
         vault={vault}
         summary={summary}
         providers={providers}
-        models={models}
-      />
-      <VisionBench
+        files={files}
+        showFiles={showFiles}
+        visible={visible}
+      />}
+      vision={<VisionBench
         vault={vault}
         providers={providers}
-        models={models}
         project={vault.composer.project ?? Object.keys(summary.config?.projects ?? {})[0] ?? ''}
         conversationProvider={vault.composer.provider ?? providers[0] ?? 'claude'}
-      />
-      <UnlockedPanel vault={vault} />
-    </>
+      />}
+      account={<UnlockedPanel vault={vault} />}
+    />
   );
 }
 
@@ -305,12 +220,16 @@ function ConversationPanel({
   vault,
   summary,
   providers,
-  models,
+  files,
+  showFiles,
+  visible,
 }: {
   vault: VaultController;
   summary: ConfigSummary;
   providers: string[];
-  models: ModelDefinition[];
+  files: boolean;
+  showFiles: () => void;
+  visible: boolean;
 }): JSX.Element {
   // la version instalada de cada CLI manda sobre las listas fijas (`D-115`)
   const cliAccounts = useCliAccounts().accounts;
@@ -328,8 +247,18 @@ function ConversationPanel({
   const [revealedMedia, setRevealedMedia] = useState<{ mediaId: string; nonce: number } | null>(
     null,
   );
-  const revealMedia = (mediaId: string): void =>
+  const revealMedia = (mediaId: string): void => {
     setRevealedMedia((previous) => ({ mediaId, nonce: (previous?.nonce ?? 0) + 1 }));
+    showFiles();
+  };
+  const [options, setOptions] = useState(false);
+  const [optionsVisited, setOptionsVisited] = useState(false);
+  useEffect(() => setOptions(false), [vault.openConversationId]);
+  const transcript = usePrivateTranscript(vault.openConversationId, vault.turns.at(-1)?.sequence ?? null,
+    visible && !files && !options && !vault.readingConversation);
+  useEffect(() => {
+    if (options) transcript.port.current?.scrollTo({ top: 0, behavior: 'instant' });
+  }, [options, transcript.port]);
   /**
    * el cambio de dueño que se esta confirmando: con un personaje es enganchar,
    * con `null` es soltar. `undefined` es que no hay ninguno abierto.
@@ -375,37 +304,9 @@ function ConversationPanel({
   // pero una elección suya se conserva aunque la lista cambie de orden
   const project = composer.project ?? projects[0] ?? '';
   const provider = composer.provider ?? providers[0] ?? 'claude';
-  // los que ejecuta ESTE proveedor, que no es «los de su familia»: ver
-  // `providerCandidatesForModel`. Se le pasa la lista de proveedores en marcha
-  // para que un modelo con un ejecutor mas exacto no se cuele aqui —el selector
-  // de `mistral` ofrecia uno que solo sirve `ovh-nemo`—
-  //
-  // Memoizado: Privado se repinta con cada tecla del mensaje y el selector
-  // ordena y agrupa esta lista. La clave y no el array: App.tsx entrega uno
-  // nuevo en cada render con los mismos proveedores
-  const providersKey = providers.join(',');
-  const providerModels = useMemo(
-    () => modelsForProvider(models, provider, providers) as ModelDefinition[],
-    [models, provider, providersKey],
-  );
-  // cadena vacia = «el de la conexion». Es lo que hacia siempre, y ahora es una
-  // eleccion visible en vez de la unica posibilidad.
-  //
-  // Y se comprueba que lo ejecute ESTE proveedor: el modelo se recuerda por
-  // conversacion y viaja al cambiar de proveedor, asi que uno guardado puede no
-  // existir para el proveedor actual. Mandarlo gasta la llamada y devuelve
-  // `unrecognized_model`. Contra la lista ENTERA, nunca contra lo que deja ver
-  // el buscador del selector: buscar no cambia lo elegido
-  const model = useMemo(
-    () => modelForProvider(models, provider, composer.model, providers) ?? '',
-    [models, provider, composer.model, providersKey],
-  );
-  // los que tienen ajustes propios en Conexiones suben arriba del selector: son
-  // los que se configuran a mano, y entre cientos quedaban perdidos
-  const ownSettings = useMemo(
-    () => modelsWithOwnSettings(summary.config, provider, summary.secrets.configured),
-    [summary.config, provider, summary.secrets.configured],
-  );
+  const catalog = useProviderCatalog(provider, providers);
+  const { model, issue } = useMemo(() => savedModelChoice(catalog, composer.model),
+    [catalog.models, catalog.provider, catalog.loading, composer.model]);
   // estable para que el selector, que va con `memo`, no se repinte por tecla
   const chooseModel = useCallback(
     (elegido: string): void => vault.setComposer({ model: elegido }),
@@ -442,7 +343,7 @@ function ConversationPanel({
   // va debajo de la fila quedaba bajo «Proyecto», como si hablase de el: ahi
   // la linea va dentro del campo, pegada al selector que describe. Con la corta
   // sigue debajo de la fila, donde no descuadra los demas campos
-  const settingsInsideField = isLongModelList(providerModels.length);
+  const settingsInsideField = isLongModelList(catalog.models.length);
 
   // con la confirmacion del enganche abierta no se envia: un turno en medio
   // dejaba su texto desfasado —«tambien sus N mensajes anteriores», «no tiene
@@ -451,11 +352,14 @@ function ConversationPanel({
   const canSend =
     message.trim().length > 0 &&
     project.length > 0 &&
-    provider.length > 0 &&
+    providers.includes(provider) && issue === null &&
     !vault.sending &&
     ownerChange === undefined;
 
   const submit = (): void => {
+    if (!canSend) return;
+    setOptions(false);
+    transcript.followReply();
     void vault
       .send({
         message: message.trim(),
@@ -548,372 +452,417 @@ function ConversationPanel({
     .filter((entry): entry is VaultCharacterView => entry !== undefined);
 
   return (
-    <Panel
-      title={ownerTitle(owner, draftLabel)}
-      actions={
-        vault.openConversationId !== null && (
-          <>
-            {/* sin proyectos la confirmacion no se pinta —vive en la rama que los
-                tiene—, y el boton se quedaba desactivado sin nada a la vista */}
-            {ownerless && vault.characters.length > 0 && projects.length > 0 && (
-              <button
-                className="btn btn--quiet"
-                disabled={vault.sending || ownerChange !== undefined}
-                // desactivado y sin explicacion parecia roto: la confirmacion
-                // puede estar varias pantallas mas abajo (revision del 28/09)
-                title={
-                  ownerChange !== undefined
-                    ? 'Ya hay un cambio de personaje esperando: confírmalo o déjalo estar más abajo, encima del selector de personaje'
-                    : vault.sending
-                      ? 'Espera a que llegue la respuesta'
-                      : undefined
-                }
-                onClick={() => {
-                  if (vault.openConversationId === null) return;
-                  setOwnerAck(null);
-                  setOwnerChange({
-                    conversationId: vault.openConversationId,
-                    characterId: vault.characters[0]!.characterId,
-                  });
-                }}
-              >
-                Enganchar a un personaje
-              </button>
-            )}
-            <button className="btn btn--quiet" onClick={() => void vault.openConversation(null)}>
-              Nueva
-            </button>
-          </>
-        )
-      }
-    >
-      {vault.conversations.length > 0 && <ConversationList vault={vault} />}
-
-      {vault.turns.length === 0 ? (
-        <Empty title="Nada todavía">
-          Escribe abajo para empezar. El mensaje se cifra en este equipo antes de
-          guardarse, y la respuesta la genera el proveedor que elijas: él sí ve
-          el texto que le envías.
-        </Empty>
-      ) : (
-        <div className="vault-thread">
-          {vault.turns.map((turn) => (
-            <div key={turn.sequence}>
-              <div className={`vault-turn vault-turn--${turn.role}`}>
-                {/* con dueño, todas sus respuestas con su nombre, tambien las
+    <Panel>
+      {visible && !files && !options && !vault.readingConversation && <PrivateTurnSearch key={vault.openConversationId}
+        turns={vault.turns} owner={owner} draft={message}
+        setDraft={vault.sending ? undefined : (value) => vault.setComposer({message:value})} open={(sequence) => {
+        requestAnimationFrame(() => {
+          const port = transcript.port.current;
+          const target = port?.querySelector<HTMLElement>(`[data-private-sequence="${sequence}"]`);
+          revealThreadMessage(port, target);
+          transcript.track();
+        });
+      }}/>}
+      <div
+        className="private-scroll"
+        ref={transcript.port}
+        onScroll={transcript.track}
+        tabIndex={0}
+        role="region"
+        aria-label={files ? 'Archivos del hilo' : options ? 'Opciones del hilo' : 'Mensajes del hilo'}
+      >
+        <div className="private-reading-text" hidden={files || options}>
+          {vault.turns.length === 0 ? (
+            <Empty title="Nada todavía">
+              Escribe abajo para empezar. El mensaje se cifra en este equipo antes de guardarse, y la
+              respuesta la genera el proveedor que elijas: él sí ve el texto que le envías.
+            </Empty>
+          ) : (
+            <div className="vault-thread">
+              {vault.turns.map((turn) => (
+                <div key={turn.sequence} data-private-sequence={turn.sequence} tabIndex={-1}>
+                  <div className={`vault-turn vault-turn--${turn.role}`}>
+                    {/* con dueño, todas sus respuestas con su nombre, tambien las
                     de antes de engancharla (`D-108`) */}
-                <span className="vault-turn__who">{replySpeaker(turn, owner)}</span>
-                <p className="vault-turn__text">{turn.text}</p>
-              </div>
-              {separator !== null && turn.sequence === owner?.signedAfter && (
-                <p className="field__hint">{separator}</p>
-              )}
+                    <span className="vault-turn__who">{replySpeaker(turn, owner)}</span>
+                    <p className="vault-turn__text">{turn.text}</p>
+                  </div>
+                  {separator !== null && turn.sequence === owner?.signedAfter && (
+                    <p className="field__hint">{separator}</p>
+                  )}
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-      )}
+          )}
 
-      {/* el aviso de la imagen del turno va JUSTO debajo del hilo y encima de la
+          {/* el aviso de la imagen del turno va JUSTO debajo del hilo y encima de la
           lista de archivos (F40): decia «está abajo» y la lista estaba encima.
           La imagen NO se pinta aqui: se ve solo desde la lista, al pulsarla */}
-      {vault.lastImage !== null && (
-        <ImageOutcome
-          vault={vault}
-          image={vault.lastImage}
-          onReview={setReviewingAttempt}
-          onReveal={revealMedia}
-        />
-      )}
+          {vault.lastImage !== null && (
+            <ImageOutcome
+              vault={vault}
+              image={vault.lastImage}
+              onReview={setReviewingAttempt}
+              onReveal={revealMedia}
+            />
+          )}
 
-      {/* y lo que quedó esperando, venga del turno de ahora o del registro
+          {/* y lo que quedó esperando, venga del turno de ahora o del registro
           cifrado. `lastImage` es estado de esta ventana y se pierde al cambiar
           de conversación o al cerrar Studio; el plan sigue guardado. Sin esta
           tarjeta no había forma de llegar al panel —el único botón que lo abre
           está dentro— y el pendiente quedaba inalcanzable: ni verlo, ni
           generarlo, ni descartarlo */}
-      {pendingCard !== null && (
-        <ImageOutcome
-          vault={vault}
-          image={pendingCard}
-          onReview={setReviewingAttempt}
-          onReveal={revealMedia}
-        />
-      )}
+          {pendingCard !== null && (
+            <ImageOutcome
+              vault={vault}
+              image={pendingCard}
+              onReview={setReviewingAttempt}
+              onReveal={revealMedia}
+            />
+          )}
 
-      {/* y el panel SOLO cuando se ha pedido mirar ese intento en concreto. Se
+          {/* y el panel SOLO cuando se ha pedido mirar ese intento en concreto. Se
           compara el identificador y no un booleano porque el pendiente cambia
           al cambiar de conversacion: con un booleano, abrir otro hilo habria
           desplegado encima el plan del nuevo sin que nadie lo pidiera */}
-      {vault.pendingImagePlan !== null &&
-        vault.pendingImagePlan.attemptId === reviewingAttempt && (
-          <ImagePlanPanel
-            vault={vault}
-            attempt={vault.pendingImagePlan}
-            onClose={() => setReviewingAttempt(null)}
-          />
-        )}
-
-      {vault.media.length > 0 && (
-        /* la clave es la conversacion a proposito: al cambiar de hilo se
+          {vault.pendingImagePlan !== null && vault.pendingImagePlan.attemptId === reviewingAttempt && (
+            <ImagePlanPanel
+              vault={vault}
+              attempt={vault.pendingImagePlan}
+              onClose={() => setReviewingAttempt(null)}
+            />
+          )}
+          {vault.lastMemoryStatus !== null && vault.lastMemoryStatus !== 'structured' && (
+            <Notice tone="warn">
+              {/* la frase de `describeConversationMemoryStatus` ya termina en «se
+              conserva la anterior»: repetirlo aqui la duplicaba en pantalla */}
+              {describeConversationMemoryStatus(vault.lastMemoryStatus)} La conversación sigue igual; pero si
+              se repite, ese modelo no está escribiendo bien el bloque de memoria.
+            </Notice>
+          )}
+        </div>
+        <section hidden={!files} className="private-reader__archive" aria-label="Archivo de la conversación">
+          {files && vault.media.length === 0 && (
+            <p className="private-catalog__empty">Esta conversación aún no tiene archivos.</p>
+          )}
+          {vault.media.length > 0 && (
+            /* la clave es la conversacion a proposito: al cambiar de hilo se
            remonta, asi que se cierra la imagen que hubiera abierta y la lista
            vuelve a estar plegada. Sin esto, el visor de una conversacion
            seguia encima al abrir otra */
-        <MediaGallery
-          key={vault.openConversationId ?? ''}
-          vault={vault}
-          provider={provider}
-          model={model}
-          effort={effort}
-          project={project}
-          turnMediaId={turnImageToShow(vault.lastImage, vault.media)?.mediaId ?? null}
-          revealed={revealedMedia}
-        />
-      )}
-
-      {vault.lastMemoryStatus !== null && vault.lastMemoryStatus !== 'structured' && (
-        <Notice tone="warn">
-          {/* la frase de `describeConversationMemoryStatus` ya termina en «se
-              conserva la anterior»: repetirlo aqui la duplicaba en pantalla */}
-          {describeConversationMemoryStatus(vault.lastMemoryStatus)} La conversación
-          sigue igual; pero si se repite, ese modelo no está escribiendo bien el
-          bloque de memoria.
-        </Notice>
-      )}
-
-      <InstructionsPanel
-        vault={vault}
-        draft={draftInstructions}
-        onChange={(value) => vault.setComposer({ instructions: value })}
-        draftCharacter={vault.openConversationId === null ? draftCharacter : null}
-      />
-
-      {/* «Usar» pasa por la misma eleccion que el selector, pero solo decide en
-          una conversacion NUEVA: en una empezada elige para generar y el
-          enganche se pide desde el selector. Sus instrucciones ya no las carga
-          la pantalla por su cuenta, las pone main al nacer la conversacion o al
-          engancharla (`D-103`) */}
-      <GeneratePanel
-        vault={vault}
-        activeCharacterId={draftCharacter ?? vault.characterId}
-        onCharacterReady={(id) => chooseCharacter(id, 'gallery')}
-      />
-
-      <MemoryPanel
-        vault={vault}
-        provider={provider}
-        model={model}
-        effort={effort}
-        project={project}
-      />
-
-      <CompatibilityPanel
-        vault={vault}
-        models={models}
-        providers={providers}
-        effort={effort}
-        project={project}
-      />
-
-      {/* el aviso general de la página: recoge lo que no es de ninguna sección
+            <MediaGallery
+              key={vault.openConversationId ?? ''}
+              vault={vault}
+              provider={provider}
+              model={model}
+              effort={effort}
+              project={project}
+              turnMediaId={turnImageToShow(vault.lastImage, vault.media)?.mediaId ?? null}
+              revealed={revealedMedia}
+              files={files}
+            />
+          )}
+        </section>
+        <div hidden={files}>
+          {/* el aviso general de la página: recoge lo que no es de ninguna sección
           —enviar, adjuntar, generar— y nada más. Lo que sí tiene dueño se pinta
           donde se pulsó, y repetirlo aquí era lo que llenaba la pantalla del
           mismo texto cuatro o cinco veces */}
-      {vault.error !== null && vault.errorArea === null && (
-        <Notice tone="fault">{vault.error}</Notice>
-      )}
-      {/* un fallo de sesion se arregla aqui mismo, sin ir a Inicio (`D-115`) */}
-      {vault.loginShortcut !== null && vault.errorArea === null && (
-        <CliLoginButton provider={vault.loginShortcut} />
-      )}
-
-      {providers.length === 0 && (
-        <Notice tone="warn">
-          El agente todavía no anuncia ningún proveedor. Arráncalo desde Inicio;
-          si ya está en marcha, comprueba que la conexión tenga clave guardada.
-        </Notice>
-      )}
-
-      {projects.length === 0 ? (
-        <Notice tone="warn">
-          No hay ningún proyecto configurado en esta máquina. Añade uno en
-          Proyectos: el turno se ejecuta dentro de uno, en solo lectura.
-        </Notice>
-      ) : (
-        <>
-          {ownerChange !== undefined && vault.openConversationId !== null && (
-            <OwnerChangePanel
-              key={`${vault.openConversationId}:${ownerChange.characterId ?? 'soltar'}`}
-              vault={vault}
-              characterId={ownerChange.characterId}
-              project={project}
-              scrollOnMount={ownerChange.shown !== true}
-              onShown={() =>
-                setOwnerChange((previous) =>
-                  previous === undefined || previous.shown === true
-                    ? previous
-                    : { ...previous, shown: true },
-                )
-              }
-              onDone={(text) => {
-                if (text !== null && vault.openConversationId !== null) {
-                  setOwnerAck({ conversationId: vault.openConversationId, text });
-                }
-                setOwnerChange(undefined);
-              }}
-            />
-          )}
-          {ownerAck !== null && ownerAck.conversationId === vault.openConversationId && (
-            <Notice tone="ok">{ownerAck.text}</Notice>
+          {vault.error !== null && vault.errorArea === null && <Notice tone="fault">{vault.error}</Notice>}
+          {/* un fallo de sesion se arregla aqui mismo, sin ir a Inicio (`D-115`) */}
+          {vault.loginShortcut !== null && vault.errorArea === null && (
+            <CliLoginButton provider={vault.loginShortcut} />
           )}
 
-          <div className="row">
-            <CharacterSelector
-              vault={vault}
-              draftCharacter={draftCharacter}
-              disabled={vault.sending || ownerChange !== undefined}
-              onChoose={(id) => {
-                if (id === null) vault.setComposer({ characterId: null, characterDescription: null });
-                else chooseCharacter(id);
-              }}
-              onUnlink={() => {
-                if (vault.openConversationId === null) return;
-                setOwnerAck(null);
-                setOwnerChange({ conversationId: vault.openConversationId, characterId: null });
-              }}
-            />
-            <Field label="Proveedor">
-              <select
-                value={provider}
-                onChange={(event) =>
-                  // el modelo se suelta al cambiar de proveedor: uno de otra
-                  // familia no existe para el nuevo, y mandarlo produce un
-                  // `unrecognized_model` que gasta la llamada igual
-                  vault.setComposer({ provider: event.target.value, model: null })
-                }
-              >
-                {providers.map((id) => (
-                  <option key={id} value={id}>
-                    {id}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            {providerModels.length > 0 ? (
-              <Field
-                label="Modelo"
-                hint="Sin elegir usa el de la conexión, que suele ser el mayor de la familia."
-              >
-                {/* con muchos modelos lleva buscador, orden y grupos; con pocos
-                    es el <select> de siempre. La `key` vacia la busqueda al
-                    cambiar de proveedor */}
-                <ModelPicker
-                  key={provider}
-                  models={providerModels}
-                  value={model}
-                  valueField="apiModel"
-                  onChange={chooseModel}
-                  optionLabel={modelOptionLabel}
-                  emptyOption="por defecto de la conexión"
-                  pinned={ownSettings}
-                  scope={`de ${provider} en esta lista`}
+          {providers.length === 0 && (
+            <Notice tone="warn">
+              El agente todavía no anuncia ningún proveedor. Arráncalo desde Inicio; si ya está en marcha,
+              comprueba que la conexión tenga clave guardada.
+            </Notice>
+          )}
+          {projects.length === 0 && (
+            <Notice tone="warn">
+              No hay ningún proyecto configurado en esta máquina. Añade uno en Proyectos: el turno se ejecuta
+              dentro de uno, en solo lectura.
+            </Notice>
+          )}
+          {projects.length > 0 && (
+            <>
+              {ownerChange !== undefined && vault.openConversationId !== null && (
+                <OwnerChangePanel
+                  key={`${vault.openConversationId}:${ownerChange.characterId ?? 'soltar'}`}
+                  vault={vault}
+                  characterId={ownerChange.characterId}
+                  project={project}
+                  scrollOnMount={ownerChange.shown !== true}
+                  onShown={() =>
+                    setOwnerChange((previous) =>
+                      previous === undefined || previous.shown === true
+                        ? previous
+                        : { ...previous, shown: true },
+                    )
+                  }
+                  onDone={(text) => {
+                    if (text !== null && vault.openConversationId !== null) {
+                      setOwnerAck({ conversationId: vault.openConversationId, text });
+                    }
+                    setOwnerChange(undefined);
+                  }}
                 />
-                {settingsInsideField && modelSettingsLine !== null && (
-                  <p className="field__hint">{modelSettingsLine}</p>
+              )}
+              {ownerAck !== null && ownerAck.conversationId === vault.openConversationId && (
+                <Notice tone="ok">{ownerAck.text}</Notice>
+              )}
+              {suggestedCharacters.length > 0 && (
+                <Notice tone="idle">
+                  {ownerHintQuestion(suggestedCharacters.map((entry) => entry.label))}{' '}
+                  {suggestedCharacters.length === 1 ? (
+                    <button
+                      className="btn btn--quiet"
+                      disabled={vault.sending}
+                      onClick={() => chooseCharacter(suggestedCharacters[0]!.characterId)}
+                    >
+                      Sí, es suya
+                    </button>
+                  ) : (
+                    suggestedCharacters.map((entry) => (
+                      <button
+                        key={entry.characterId}
+                        className="btn btn--quiet"
+                        disabled={vault.sending}
+                        onClick={() => chooseCharacter(entry.characterId)}
+                      >
+                        Es de {entry.label}
+                      </button>
+                    ))
+                  )}{' '}
+                  <button
+                    className="btn btn--quiet"
+                    onClick={() => vault.dismissOwnerHint(vault.openConversationId)}
+                  >
+                    No, esta no
+                  </button>
+                </Notice>
+              )}
+            </>
+          )}
+        </div>
+        <div className="private-thread-options" id="private-thread-options" hidden={files || !options}>
+          {optionsVisited && (
+            <>
+              <h3>Opciones del hilo</h3>
+              <div className="row">
+                <strong>{ownerTitle(owner, draftLabel)}</strong>
+                {vault.openConversationId !== null && (
+                  <>
+                    {/* sin proyectos la confirmacion no se pinta —vive en la rama que los
+                tiene—, y el boton se quedaba desactivado sin nada a la vista */}
+                    {ownerless && vault.characters.length > 0 && projects.length > 0 && (
+                      <button
+                        className="btn btn--quiet"
+                        disabled={vault.sending || ownerChange !== undefined}
+                        // desactivado y sin explicacion parecia roto: la confirmacion
+                        // puede estar varias pantallas mas abajo (revision del 28/09)
+                        title={
+                          ownerChange !== undefined
+                            ? 'Ya hay un cambio de personaje esperando: confírmalo o déjalo estar encima del selector de personaje'
+                            : vault.sending
+                              ? 'Espera a que llegue la respuesta'
+                              : undefined
+                        }
+                        onClick={() => {
+                          if (vault.openConversationId === null) return;
+                          setOwnerAck(null);
+                          setOwnerChange({
+                            conversationId: vault.openConversationId,
+                            characterId: vault.characters[0]!.characterId,
+                          });
+                        }}
+                      >
+                        Enganchar a un personaje
+                      </button>
+                    )}
+                  </>
                 )}
-              </Field>
-            ) : (
-              // los CLI locales no salen en /v1/models, asi que no hay catalogo
-              // que pedir: la lista la ponemos nosotros, con salida a texto libre
-              <NativeModelField
-                provider={provider}
-                value={model}
-                onChange={(elegido) => vault.setComposer({ model: elegido })}
-              />
-            )}
-            {/* solo donde significa algo: el esfuerzo POR TURNO es de los CLI.
+              </div>
+              {projects.length > 0 && (
+                <>
+                  <div className="row">
+                    <CharacterSelector
+                      vault={vault}
+                      draftCharacter={draftCharacter}
+                      disabled={vault.sending || ownerChange !== undefined}
+                      onChoose={(id) => {
+                        if (id === null) vault.setComposer({ characterId: null, characterDescription: null });
+                        else chooseCharacter(id);
+                      }}
+                      onUnlink={() => {
+                        if (vault.openConversationId === null) return;
+                        setOwnerAck(null);
+                        setOwnerChange({ conversationId: vault.openConversationId, characterId: null });
+                      }}
+                    />
+                    <ProviderSelect
+                      providers={providers}
+                      value={provider}
+                      onChange={(next) => vault.setComposer({ provider: next, model: null })}
+                    />
+                    <ProviderModelField
+                      key={provider}
+                      catalog={catalog}
+                      value={model}
+                      onChange={chooseModel}
+                      issue={issue}
+                    >
+                      {settingsInsideField && modelSettingsLine !== null && (
+                        <p className="field__hint">{modelSettingsLine}</p>
+                      )}
+                    </ProviderModelField>
+                    {/* solo donde significa algo: el esfuerzo POR TURNO es de los CLI.
                 A una conexion o a un proveedor HTTP el razonamiento se le elige
                 por modelo en Conexiones (`D-107`), y pintarlo aqui seria un
                 mando que no mueve nada. Lo que tiene guardado un proveedor HTTP
                 se enseña debajo de la fila, de solo lectura */}
-            {efforts.length > 0 && (
-              <Field
-                label="Esfuerzo"
-                hint="Cuánto le dejas pensar antes de contestar. Sin elegir usa el suyo, que puede ser caro."
-              >
-                <select
-                  value={effort ?? ''}
-                  onChange={(event) =>
-                    vault.setComposer({
-                      effort: event.target.value === '' ? null : (event.target.value as ReasoningEffort),
-                    })
-                  }
-                >
-                  <option value="">el suyo por defecto</option>
-                  {efforts.map((nivel) => (
-                    <option key={nivel} value={nivel}>
-                      {nivel}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            )}
-            <Field label="Proyecto">
-              <select
-                value={project}
-                onChange={(event) => vault.setComposer({ project: event.target.value })}
-              >
-                {projects.map((alias) => (
-                  <option key={alias} value={alias}>
-                    {alias}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </div>
-          {/* de SOLO LECTURA: aqui se ve con que nivel y con que tope va a
+                    {efforts.length > 0 && (
+                      <Field
+                        label="Esfuerzo"
+                        hint="Cuánto le dejas pensar antes de contestar. Sin elegir usa el suyo, que puede ser caro."
+                      >
+                        <select
+                          value={effort ?? ''}
+                          onChange={(event) =>
+                            vault.setComposer({
+                              effort:
+                                event.target.value === '' ? null : (event.target.value as ReasoningEffort),
+                            })
+                          }
+                        >
+                          <option value="">el suyo por defecto</option>
+                          {efforts.map((nivel) => (
+                            <option key={nivel} value={nivel}>
+                              {nivel}
+                            </option>
+                          ))}
+                        </select>
+                      </Field>
+                    )}
+                    <Field label="Proyecto">
+                      <select
+                        value={project}
+                        onChange={(event) => vault.setComposer({ project: event.target.value })}
+                      >
+                        {projects.map((alias) => (
+                          <option key={alias} value={alias}>
+                            {alias}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                  </div>
+                  {/* de SOLO LECTURA: aqui se ve con que nivel y con que tope va a
               contestar el modelo elegido, y donde se cambian. No es un mando.
               Con la lista larga va dentro del campo de Modelo */}
-          {!settingsInsideField && modelSettingsLine !== null && (
-            <p className="field__hint" style={{ margin: '-8px 0 12px' }}>
-              {modelSettingsLine}
-            </p>
-          )}
+                  {!settingsInsideField && modelSettingsLine !== null && (
+                    <p className="field__hint" style={{ margin: '-8px 0 12px' }}>
+                      {modelSettingsLine}
+                    </p>
+                  )}
+                </>
+              )}
+              <InstructionsPanel
+                vault={vault}
+                draft={draftInstructions}
+                onChange={(value) => vault.setComposer({ instructions: value })}
+                draftCharacter={vault.openConversationId === null ? draftCharacter : null}
+              />
 
-          {suggestedCharacters.length > 0 && (
-            <Notice tone="idle">
-              {ownerHintQuestion(suggestedCharacters.map((entry) => entry.label))}{' '}
-              {suggestedCharacters.length === 1 ? (
-                <button
-                  className="btn btn--quiet"
-                  disabled={vault.sending}
-                  onClick={() => chooseCharacter(suggestedCharacters[0]!.characterId)}
-                >
-                  Sí, es suya
-                </button>
-              ) : (
-                suggestedCharacters.map((entry) => (
+              {/* «Usar» pasa por la misma eleccion que el selector, pero solo decide en
+          una conversacion NUEVA: en una empezada elige para generar y el
+          enganche se pide desde el selector. Sus instrucciones ya no las carga
+          la pantalla por su cuenta, las pone main al nacer la conversacion o al
+          engancharla (`D-103`) */}
+              <GeneratePanel
+                vault={vault}
+                activeCharacterId={draftCharacter ?? vault.characterId}
+                onCharacterReady={(id) => chooseCharacter(id, 'gallery')}
+              />
+
+              <MemoryPanel
+                vault={vault}
+                provider={provider}
+                model={model}
+                effort={effort}
+                project={project}
+              />
+
+              <CompatibilityPanel vault={vault} providers={providers} effort={effort} project={project} />
+              {projects.length > 0 && (
+                <div className="row">
+                  <input
+                    className="vault-caption"
+                    aria-label="Pie del archivo adjunto"
+                    value={composer.caption}
+                    placeholder="Qué se ve en lo que vas a adjuntar…"
+                    disabled={vault.attaching || vault.openConversationId === null}
+                    onChange={(event) => vault.setComposer({ caption: event.target.value })}
+                  />
                   <button
-                    key={entry.characterId}
-                    className="btn btn--quiet"
-                    disabled={vault.sending}
-                    onClick={() => chooseCharacter(entry.characterId)}
+                    className="btn"
+                    disabled={vault.attaching || vault.openConversationId === null}
+                    onClick={() => {
+                      void vault.attachMedia(composer.caption).then(() => {
+                        vault.setComposer({ caption: '' });
+                      });
+                    }}
+                    title={
+                      vault.openConversationId === null
+                        ? 'Envía un mensaje primero para crear la conversación'
+                        : undefined
+                    }
                   >
-                    Es de {entry.label}
+                    {vault.attaching ? 'Cifrando…' : 'Adjuntar archivos'}
                   </button>
-                ))
-              )}{' '}
-              <button
-                className="btn btn--quiet"
-                onClick={() => vault.dismissOwnerHint(vault.openConversationId)}
-              >
-                No, esta no
-              </button>
-            </Notice>
+                  {vault.openConversationId === null && (
+                    /* estaba explicado sólo en el `title` del navegador, que tarda un
+                 segundo en salir y casi nadie llega a ver: el botón parecía roto.
+                 Los archivos cuelgan de una conversación, así que hasta que
+                 exista no hay dónde guardarlos */
+                    <p className="field__hint">
+                      Adjuntar necesita una conversación: envía un mensaje primero. Para sólo probar si un
+                      modelo sabe mirar una foto, usa <strong>Probar la vista de un modelo</strong>, en
+                      Visión. Esa prueba no guarda nada.
+                    </p>
+                  )}
+                  {vault.openConversationId !== null && (
+                    <TrashAction
+                      key={vault.openConversationId}
+                      label="Mover conversación a la papelera"
+                      title={
+                        vault.conversations.find((row) => row.conversationId === vault.openConversationId)
+                          ?.title ?? 'Conversación privada'
+                      }
+                      disabled={vault.sending}
+                      move={() => vault.removeConversation(vault.openConversationId!)}
+                    />
+                  )}
+                </div>
+              )}
+            </>
           )}
-
+        </div>
+      </div>
+      {!files && (
+        <div className="private-dock">
+          {!options && !transcript.atEnd && (
+            <button type="button" className="private-jump btn btn--quiet" onClick={transcript.jump}>
+              Ir al último mensaje
+            </button>
+          )}
           <textarea
             className="vault-composer"
-            rows={3}
+            aria-label="Mensaje privado"
+            rows={2}
             value={message}
             placeholder="Escribe tu mensaje…"
             disabled={vault.sending}
@@ -922,80 +871,46 @@ function ConversationPanel({
               if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && canSend) submit();
             }}
           />
-          <div className="row">
+          <div className="private-dock__actions">
+            <button
+              type="button"
+              className="btn btn--quiet"
+              aria-expanded={options}
+              aria-controls="private-thread-options"
+              onClick={() => {
+                setOptionsVisited(true);
+                setOptions(!options);
+              }}
+            >
+              <Icon name={options ? 'chat' : 'settings'} size={15} />
+              {options ? 'Volver al hilo' : 'Opciones'}
+            </button>
+            <span className="private-dock__model" title={model || provider}>
+              {model || provider}
+            </span>
             <button
               className="btn btn--primary"
               disabled={!canSend}
+              aria-keyshortcuts="Control+Enter Meta+Enter"
               onClick={submit}
               title={
                 ownerChange !== undefined
                   ? 'Confirma o deja estar el cambio de personaje antes de enviar.'
-                  : undefined
+                  : 'Enviar mensaje (Ctrl + Intro)'
               }
             >
               {vault.sending ? 'Esperando respuesta…' : 'Enviar'}
             </button>
-            {ownerChange !== undefined && (
-              /* el `title` solo no bastaba: tarda en salir y casi nadie lo ve,
+          </div>
+          {ownerChange !== undefined && (
+            /* el `title` solo no bastaba: tarda en salir y casi nadie lo ve,
                  y Enviar parecia roto (revision del 28/09). La confirmacion
                  esta encima del selector de personaje */
-              <p className="field__hint">
-                Enviar espera a que confirmes o dejes estar el cambio de personaje,
-                encima del selector.
-              </p>
-            )}
-            <input
-              className="vault-caption"
-              value={composer.caption}
-              placeholder="Qué se ve en lo que vas a adjuntar…"
-              disabled={vault.attaching || vault.openConversationId === null}
-              onChange={(event) => vault.setComposer({ caption: event.target.value })}
-            />
-            <button
-              className="btn"
-              disabled={vault.attaching || vault.openConversationId === null}
-              onClick={() => {
-                void vault.attachMedia(composer.caption).then(() => {
-                  vault.setComposer({ caption: '' });
-                });
-              }}
-              title={
-                vault.openConversationId === null
-                  ? 'Envía un mensaje primero para crear la conversación'
-                  : undefined
-              }
-            >
-              {vault.attaching ? 'Cifrando…' : 'Adjuntar'}
-            </button>
-            {vault.openConversationId === null && (
-              /* estaba explicado sólo en el `title` del navegador, que tarda un
-                 segundo en salir y casi nadie llega a ver: el botón parecía roto.
-                 Los archivos cuelgan de una conversación, así que hasta que
-                 exista no hay dónde guardarlos */
-              <p className="field__hint">
-                Adjuntar necesita una conversación: envía un mensaje primero. Para
-                sólo probar si un modelo sabe mirar una foto, usa{' '}
-                <strong>Probar la vista de un modelo</strong>, abajo — eso no
-                guarda nada.
-              </p>
-            )}
-            {vault.openConversationId !== null && (
-              <button
-                className="btn btn--danger"
-                disabled={vault.sending}
-                onClick={() => void vault.removeConversation(vault.openConversationId!)}
-              >
-                Borrar conversación
-              </button>
-            )}
-            {/* hasta que haya papelera (F2), borrar no llega al servidor: la
-                copia que se hubiera sincronizado se queda allí, y esta pantalla
-                no puede decir que se borró de todas partes */}
-            {vault.openConversationId !== null && vault.status.account.email !== null && (
-              <p className="field__hint">{DELETE_KEEPS_SERVER_COPY}</p>
-            )}
-          </div>
-        </>
+            <p className="field__hint">
+              Enviar espera a que confirmes o dejes estar el cambio de personaje, encima del selector.
+            </p>
+          )}
+        </div>
       )}
     </Panel>
   );
@@ -2493,13 +2408,9 @@ function CharacterRow({
         </button>
       )}
 
-      <button
-        className="vault-character__forget"
-        title="Olvidar aquí. Su identidad en Xavira, si la tiene, sigue existiendo allí."
-        onClick={() => void vault.forgetCharacter(character.characterId)}
-      >
-        ×
-      </button>
+      <TrashAction label="Mover personaje a la papelera" title={character.label || 'Personaje'}
+        detail="Su identidad en el proveedor seguirá disponible."
+        move={() => vault.forgetCharacter(character.characterId)} />
     </div>
   );
 }
@@ -3646,13 +3557,11 @@ function GeneratePanel({
 function VisionBench({
   vault,
   providers,
-  models,
   project,
   conversationProvider,
 }: {
   vault: VaultController;
   providers: string[];
-  models: ModelDefinition[];
   project: string;
   /** el de la conversación, sólo como punto de partida razonable */
   conversationProvider: string;
@@ -3672,19 +3581,9 @@ function VisionBench({
     [vault.setComposer],
   );
   const elegido = provider ?? conversationProvider;
-  // memoizados como en la conversacion: la clave y no el array de proveedores
-  const providersKey = providers.join(',');
-  const providerModels = useMemo(
-    () => modelsForProvider(models, elegido, providers) as ModelDefinition[],
-    [models, elegido, providersKey],
-  );
-  // un modelo que ejecuta OTRO proveedor no existe para este: mandarlo gasta la
-  // llamada y devuelve `unrecognized_model`. Contra la lista entera, no contra
-  // lo que deja ver el buscador
-  const modelo = useMemo(
-    () => modelForProvider(models, elegido, model.length === 0 ? null : model, providers) ?? '',
-    [models, elegido, model, providersKey],
-  );
+  const catalog = useProviderCatalog(elegido, providers);
+  const { model: modelo, issue } = useMemo(() => savedModelChoice(catalog, model),
+    [catalog.models, catalog.provider, catalog.loading, model]);
 
   // misma regla que en la conversacion: la lista depende del modelo, y un
   // esfuerzo que deje de estar soportado se suelta en vez de viajar y fallar
@@ -3715,46 +3614,9 @@ function VisionBench({
       </p>
 
       <div className="row">
-        <Field label="Proveedor">
-          <select value={elegido} onChange={(event) => {
-            setProvider(event.target.value);
-            // el modelo se suelta al cambiar de proveedor: uno de otra familia
-            // no existe para el nuevo
-            setModel('');
-          }}>
-            {providers.map((entry) => (
-              <option key={entry} value={entry}>
-                {entry}
-              </option>
-            ))}
-          </select>
-        </Field>
-        {providerModels.length > 0 ? (
-          <Field
-            label="Modelo"
-            hint="Los marcados «ve imágenes» son los que la conexión declara con vista."
-          >
-            {/* sin los de ajustes propios arriba: describir una imagen fija su
-                propio tope en la peticion, y ahi no valen como en la conversacion */}
-            <ModelPicker
-              key={elegido}
-              models={providerModels}
-              value={modelo}
-              valueField="apiModel"
-              onChange={setModel}
-              optionLabel={modelOptionLabel}
-              emptyOption="por defecto de la conexión"
-              scope={`de ${elegido} en esta lista`}
-              // el de la conversacion esta en la misma pagina: sin esto, un
-              // lector de pantalla leia dos «Buscar modelo» y dos «Modelo»
-              label="Modelo para probar la vista"
-            />
-          </Field>
-        ) : (
-          // aqui no habia ni sugerencias: era una caja de texto a secas para un
-          // nombre que hay que saberse de memoria
-          <NativeModelField provider={elegido} value={model} onChange={setModel} />
-        )}
+        <ProviderSelect providers={providers} value={elegido} label="Proveedor para probar la vista" onChange={setProvider} />
+        <ProviderModelField key={elegido} catalog={catalog} value={modelo}
+          onChange={setModel} issue={issue} showPins={false} label="Modelo para probar la vista" />
         {/* el banco existe para COMPARAR: sin fijar el esfuerzo, dos pruebas
             pueden diferir por el modelo o por lo que se le dejo pensar, y no
             hay forma de saber cual de las dos cosas fue */}
@@ -3780,7 +3642,7 @@ function VisionBench({
         )}
         <button
           className="btn btn--primary"
-          disabled={vault.probingVision || project.length === 0}
+          disabled={vault.probingVision || project.length === 0 || issue !== null || !providers.includes(elegido)}
           onClick={() => {
             void vault.probeVision({
               provider: elegido,
@@ -3888,63 +3750,6 @@ function VisionBench({
 }
 
 /**
- * la lista de conversaciones, separada por personaje.
- *
- * Plana y ordenada solo por fecha, los hilos de Lia salian mezclados con los
- * que no son suyos y habia que abrirlos para saber de quien eran: en un
- * contenido privado eso es justo lo que no se quiere hacer.
- *
- * Con un solo personaje no se pinta ninguna cabecera. Un unico grupo titulado
- * no separa nada y solo añade ruido.
- */
-function ConversationList({ vault }: { vault: VaultController }): JSX.Element {
-  const groups = useMemo(
-    () => groupConversationsByCharacter(vault.conversations),
-    [vault.conversations],
-  );
-  // se lee una vez por render y se pasa a `describeWhen`, que es pura: asi
-  // «hoy» y «ayer» se calculan con la hora local sin meter el reloj dentro
-  const now = new Date();
-  const grouped = groups.length > 1;
-
-  return (
-    <div className="vault-groups">
-      {groups.map((group) => (
-        <div className="vault-group" key={group.characterId ?? 'sin-personaje'}>
-          {grouped && (
-            <p className="vault-group__head">
-              <span className="vault-group__name">{group.label}</span>
-              <span className="vault-group__count">
-                {group.conversations.length === 1
-                  ? '1 conversación'
-                  : `${group.conversations.length} conversaciones`}
-              </span>
-            </p>
-          )}
-          <div className="vault-list">
-            {group.conversations.map((conversation) => (
-              <button
-                key={conversation.conversationId}
-                className="vault-list__item"
-                aria-current={
-                  conversation.conversationId === vault.openConversationId ? 'true' : undefined
-                }
-                onClick={() => void vault.openConversation(conversation.conversationId)}
-              >
-                <span className="vault-list__title">{conversation.title}</span>
-                <span className="vault-list__meta">
-                  {conversation.turns} turnos · {describeWhen(conversation.updatedAt, now)}
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/**
  * los archivos de la conversacion, en rejilla.
  *
  * Antes era una lista de botones «Ver» y no se veia nada sin abrirlos uno a
@@ -3994,6 +3799,7 @@ function MediaGallery({
   project,
   turnMediaId,
   revealed,
+  files,
 }: {
   vault: VaultController;
   /* el mismo proveedor, modelo y proyecto que ya estan elegidos arriba: pedir
@@ -4007,15 +3813,23 @@ function MediaGallery({
   turnMediaId: string | null;
   /** la ultima vez que el aviso del turno pidio llevar a una; `null` si nunca */
   revealed: { mediaId: string; nonce: number } | null;
+  files: boolean;
 }): JSX.Element {
   const [openId, setOpenId] = useState<string | null>(null);
   const open = vault.media.find((item) => item.mediaId === openId) ?? null;
   const [expanded, setExpanded] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
+  const [fileQuery, setFileQuery] = useState('');
+  const [fileType, setFileType] = useState<keyof typeof FILE_TYPES>('all');
+  const shown = useMemo(() => files ? browsePrivateFiles(vault.media, fileType, fileQuery) : vault.media,
+    [files, vault.media, fileType, fileQuery]);
   // lo que ya se atendio. Arranca en lo que hubiera al montar: la lista se
   // remonta al cambiar de conversacion, y un enlace pulsado en la anterior no
   // puede desplegar esta
   const handledNonce = useRef(revealed?.nonce ?? 0);
+  useEffect(() => {
+    if (files) setExpanded(true);
+  }, [files]);
 
   // desplegar y llevar a la entrada, sin abrirla: lo que se ve se sigue viendo
   // solo al pulsarla. Dos efectos porque con el desplegable cerrado la entrada
@@ -4040,8 +3854,9 @@ function MediaGallery({
     entry?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }, [expanded, revealed]);
 
-  const imagenes = vault.media.filter((item) => !item.mimeType.startsWith('video/')).length;
-  const videos = vault.media.length - imagenes;
+  const imagenes = vault.media.filter((item) => item.mimeType.startsWith('image/')).length;
+  const videos = vault.media.filter((item) => item.mimeType.startsWith('video/')).length;
+  const otros = vault.media.length - imagenes - videos;
 
   return (
     <>
@@ -4060,19 +3875,37 @@ function MediaGallery({
           {[
             imagenes > 0 ? `${imagenes} imagen${imagenes === 1 ? '' : 'es'}` : null,
             videos > 0 ? `${videos} vídeo${videos === 1 ? '' : 's'}` : null,
+            otros > 0 ? `${otros} archivo${otros === 1 ? '' : 's'}` : null,
           ]
             .filter((parte) => parte !== null)
             .join(' · ')}
         </summary>
 
+        {files && <div className="private-file-tools">
+          <label>Buscar un archivo<input type="search" autoComplete="off" spellCheck={false}
+            placeholder="Nombre o pie de foto" value={fileQuery} onChange={(event) => setFileQuery(event.currentTarget.value)} /></label>
+          <label>Tipo<select value={fileType} onChange={(event) => {
+            const key = event.currentTarget.value;
+            if (Object.hasOwn(FILE_TYPES, key)) setFileType(key as keyof typeof FILE_TYPES);
+          }}>
+            {Object.entries(FILE_TYPES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </select></label>
+          <span role="status">{shown.length} {shown.length === 1 ? 'archivo' : 'archivos'}</span>
+        </div>}
         <div className="vault-gallery" ref={listRef}>
-          {vault.media.map((item) => (
+          {shown.map((item) => (
+            <div key={item.mediaId} className="studio-trash__gallery-item">
             <GalleryEntry
-              key={item.mediaId}
               item={item}
               fromThisTurn={item.mediaId === turnMediaId}
               onOpen={() => setOpenId(item.mediaId)}
             />
+            {vault.openConversationId && <TrashAction
+              label={item.mimeType.startsWith('video/') ? 'Mover vídeo a la papelera' : item.mimeType.startsWith('image/') ? 'Mover imagen a la papelera' : 'Mover archivo a la papelera'}
+              title={item.displayName ?? item.mediaId.slice(0, 8)}
+              disabled={vault.sending}
+              move={() => vault.trashMedia(vault.openConversationId!, item.mediaId)} />}
+            </div>
           ))}
         </div>
       </details>
@@ -4132,7 +3965,7 @@ function GalleryEntry({
       }}
     >
       <span className="vault-gallery__entry-head">
-        <Tag tone="idle">{isVideo ? 'vídeo' : 'imagen'}</Tag>
+        <Tag tone="idle">{isVideo ? 'vídeo' : item.mimeType.startsWith('image/') ? 'imagen' : 'archivo'}</Tag>
         {/* F40 nacio de no saber cual de la lista era la reenviada: se dice en
             la propia entrada, que es donde se mira */}
         {fromThisTurn && <Tag tone="ok">de este turno</Tag>}
@@ -4147,7 +3980,7 @@ function GalleryEntry({
         ) : (
           /* sin pie de foto el modelo no sabe que hay aqui y acaba pagando otra
              generacion: se marca en la propia entrada, no en un aviso aparte */
-          <em className="vault-gallery__missing">sin pie de foto</em>
+          <em className="vault-gallery__missing">{isVideo || item.mimeType.startsWith('image/') ? 'sin pie de foto' : 'archivo privado'}</em>
         )}
       </span>
     </button>
@@ -4266,6 +4099,11 @@ function MediaViewer({
   const cliAccounts = useCliAccounts().accounts;
   const [dataUrl, setDataUrl] = useState<string | null>(null);
   const [tooBig, setTooBig] = useState(false);
+  const [exportNotice, setExportNotice] = useState('');
+  const [exporting, setExporting] = useState(false);
+  const isVideo = item.mimeType.startsWith('video/');
+  const isImage = item.mimeType.startsWith('image/');
+  const visual = isImage || isVideo;
   // borrador del pie de foto. `null` significa «nadie lo esta corrigiendo», y
   // se guarda aparte del valor real para que una descripcion recien escrita por
   // el modelo se vea sin pisar lo que haya a medio escribir aqui
@@ -4286,6 +4124,7 @@ function MediaViewer({
   // en las dependencias, el visor volvia a descifrar la imagen cada 5 s (`D-106`)
   const { openMedia } = vault;
   useEffect(() => {
+    if (!visual) return;
     let cancelled = false;
     void openMedia(item.mediaId).then((url) => {
       if (cancelled) return;
@@ -4295,7 +4134,7 @@ function MediaViewer({
     return () => {
       cancelled = true;
     };
-  }, [item.mediaId, openMedia]);
+  }, [item.mediaId, openMedia, visual]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
@@ -4307,10 +4146,8 @@ function MediaViewer({
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const isVideo = item.mimeType.startsWith('video/');
   // solo una imagen se puede mirar: pedirle a un modelo con vista que describa
   // un video gasta la llamada y no devuelve nada
-  const isImage = item.mimeType.startsWith('image/');
   const caption = item.caption ?? '';
   const visionProvider = vault.composer.visionProvider ?? provider;
   const visionModel = vault.composer.visionModel ?? (model.length === 0 ? null : model);
@@ -4352,14 +4189,27 @@ function MediaViewer({
             Cerrar
           </button>
         </div>
+        <button type="button" className="btn" disabled={exporting} onClick={async () => {
+          if (!vault.openConversationId || exporting) return;
+          setExporting(true);
+          setExportNotice('');
+          try {
+            const result = await window.luxy.exportVaultMedia({ conversationId: vault.openConversationId, mediaId: item.mediaId });
+            if (!result.ok) setExportNotice([result.error, result.hint].filter(Boolean).join(' '));
+            else if (result.value.saved) setExportNotice('Copia guardada en la ubicación elegida.');
+          } catch { setExportNotice('No se pudo guardar el archivo.'); }
+          finally { setExporting(false); }
+        }}>{exporting ? 'Guardando…' : 'Guardar una copia sin cifrar…'}</button>
+        {exportNotice && <p role="status">{exportNotice}</p>}
+        {!visual && <p>Abre la copia guardada en una aplicación compatible con este formato.</p>}
 
-        {dataUrl !== null && !isVideo && (
+        {dataUrl !== null && isImage && (
           <img className="vault-viewer__media" src={dataUrl} alt="" />
         )}
         {dataUrl !== null && isVideo && (
           <video className="vault-viewer__media" src={dataUrl} controls />
         )}
-        {dataUrl === null && !tooBig && <Skeleton rows={3} />}
+        {visual && dataUrl === null && !tooBig && <Skeleton rows={3} />}
 
         {tooBig && (
           <Notice tone="warn">
@@ -4369,7 +4219,7 @@ function MediaViewer({
           </Notice>
         )}
 
-        {caption.length > 0 ? (
+        {visual && <>{caption.length > 0 ? (
           <p className="vault-media__caption">{caption}</p>
         ) : (
           <Notice tone="warn">
@@ -4526,6 +4376,7 @@ function MediaViewer({
           </div>
         )}
 
+        </>}
         {isImage && !editing && (
           <p className="field__hint">
             Describir gasta una llamada a <Tag tone="idle">{chosen}</Tag> y necesita
@@ -5480,46 +5331,38 @@ function ChangePasswordForm({
 function CompatibilityPanel({
   effort,
   vault,
-  models,
   providers,
   project,
 }: {
   vault: VaultController;
-  models: ModelDefinition[];
   /** los que el agente tiene EN MARCHA: deciden quien puede ejecutar cada modelo */
   providers: string[];
   /** el mismo para todos los candidatos: es la comparacion, no una variable */
   effort: ReasoningEffort | null;
   project: string;
 }): JSX.Element | null {
+  const [expanded, setExpanded] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
+  const [query, setQuery] = useState('');
   const [repetitions, setRepetitions] = useState(1);
 
-  // `enabled` no basta y la sonda era la unica de las tres pantallas que se
-  // conformaba con el: de los catorce modelos que sirve Groq, siete no son de
-  // chat —dos whisper, dos orpheus y tres clasificadores— y llegaban aqui con
-  // la casilla activa. Marcar tres de esos son tres turnos gastados para leer
-  // «0 contesto · 0 se nego · 1 sin respuesta», que es el sintoma del que salio
-  // toda esta investigacion
-  const conversables = models.filter((model) => model.enabled && isConversationalModel(model));
-  // quien ejecutaria cada uno, resuelto ANTES de gastar el turno.
-  //
-  // Antes esto mandaba `model.family` como proveedor, que es cierto solo para
-  // los modelos de una conexion agregadora. Un modelo de AI Horde sale con
-  // familia `other` —no es un fallo: de verdad no es de ninguna familia
-  // conocida— y la sonda pedia ejecutar contra un proveedor llamado «other»,
-  // que no existe en ninguna maquina.
-  const ejecutor = (model: ModelDefinition): string | null => providerForModel(model, providers);
-  // los que no se pueden probar, al final. La lista ya sale agrupada por origen
-  // —es el orden del catalogo— asi que esto es lo unico que falta para que lo
-  // marcable quede junto y no repartido entre ciento y pico fichas
-  const usable = [
-    ...conversables.filter((model) => ejecutor(model) !== null),
-    ...conversables.filter((model) => ejecutor(model) === null),
-  ];
-  if (usable.length === 0 || vault.openConversationId === null) return null;
+  const candidates = useExecutionCatalog(providers, true);
+  const providersKey = providers.join(',');
+  const rows = useMemo(() => {
+    if (!expanded) return [];
+    const registered = providersKey.split(',').filter(Boolean);
+    return candidates.filter((model) => model.enabled && isConversationalModel(model))
+      .map((model) => ({ ...model, executor: providerForModel(model, registered) }));
+  }, [expanded, candidates, providersKey]);
+  const layout = useMemo(() => modelPickerLayout(rows, undefined,
+    (model) => model.executor ?? 'sin proveedor'), [rows]);
+  const view = useMemo(() => filterModelPicker(layout, query,
+    (model) => selected.includes(model.id), true), [layout, query, selected]);
+  const visible = useMemo(() => view.groups.flatMap((group) => group.models)
+    .sort((a, b) => Number(a.executor === null) - Number(b.executor === null)), [view]);
+  if (vault.openConversationId === null) return null;
 
-  const sinProveedor = usable.filter((model) => ejecutor(model) === null);
+  const sinProveedor = rows.filter((model) => model.executor === null);
   // una frase por ORIGEN, no por modelo: las veintisiete de una misma conexion
   // de Horde dicen todas lo mismo y llenarian la pantalla.
   //
@@ -5539,10 +5382,10 @@ function CompatibilityPanel({
   // los que de verdad van a viajar. El boton cuenta ESTOS y no las marcas: una
   // marca sobre un modelo sin proveedor no es un candidato, y anunciar «probar 3»
   // para acabar ejecutando 2 es mentir sobre lo que se va a gastar
-  const marcados = usable.filter((model) => selected.includes(model.id) && ejecutor(model) !== null);
+  const marked = rows.filter((model) => selected.includes(model.id) && model.executor !== null);
   // y si NINGUNO se puede probar, decirlo: «el resto de la lista sí» era falso
   // con todas las conexiones apagadas, y ademas se repetia una vez por origen
-  const marcables = usable.length - sinProveedor.length;
+  const marcables = rows.length - sinProveedor.length;
 
   const toggle = (id: string): void => {
     setSelected((previous) =>
@@ -5551,23 +5394,15 @@ function CompatibilityPanel({
   };
 
   const run = (): void => {
-    const targets = usable
-      .filter((model) => selected.includes(model.id))
-      // el mismo esfuerzo para todos, y a proposito: se estan comparando
-      // modelos, asi que dejar que cada uno corra al suyo por defecto mezclaria
-      // dos variables y el resultado no diria nada de ninguna de las dos
-      .flatMap((model) => {
-        const provider = ejecutor(model);
-        // uno sin proveedor no viaja: su casilla ya esta desactivada, y esto es
-        // el cinturon por si la lista de proveedores cambia con la marca puesta
-        return provider === null ? [] : [{ provider, model: model.apiModel, effort }];
-      });
+    const targets = marked.flatMap((model) => model.executor === null ? [] :
+      [{ provider: model.executor, model: model.apiModel, effort }]);
     void vault.checkCompatibility({ projectAlias: project, targets, repetitions });
   };
 
   return (
-    <details className="vault-generate">
+    <details className="vault-generate" onToggle={(event) => setExpanded(event.currentTarget.open)}>
       <summary>Comprobar modelos con esta conversación</summary>
+      {expanded && <>
 
       <p className="field__hint">
         Ejecuta tu último mensaje contra los modelos que elijas, con las
@@ -5594,11 +5429,20 @@ function CompatibilityPanel({
         </Notice>
       )}
 
+      <CatalogOriginRefresh />
+      <Field label="Buscar modelos para comprobar">
+        <input type="search" aria-label="Buscar modelos para comprobar" value={query}
+          onChange={(event) => setQuery(event.target.value)} placeholder="Buscar por modelo o proveedor" />
+      </Field>
+      {query && <p className="field__hint" role="status">
+        {view.matches === 0 ? 'Sin coincidencias.' : `Coincidencias: ${view.matches} de ${view.total}.`}
+        {view.keptOutside && ' Los modelos marcados siguen visibles.'}
+      </p>}
       <div className="vault-list">
-        {usable.map((model) => {
+        {visible.map((model) => {
           // la etiqueta dice QUIEN lo ejecutaria, no de que familia es: la
           // familia no basta para saberlo y era justo la confusion del fallo
-          const provider = ejecutor(model);
+          const provider = model.executor;
           return (
             <label key={model.id} className="row">
               <input
@@ -5638,10 +5482,10 @@ function CompatibilityPanel({
 
       <button
         className="btn"
-        disabled={marcados.length === 0 || vault.checkingCompatibility}
+        disabled={marked.length === 0 || vault.checkingCompatibility}
         onClick={run}
       >
-        {vault.checkingCompatibility ? 'Probando…' : `Probar ${marcados.length} modelo(s)`}
+        {vault.checkingCompatibility ? 'Probando…' : `Probar ${marked.length} modelo(s)`}
       </button>
 
       {vault.compatibility !== null && (
@@ -5654,6 +5498,7 @@ function CompatibilityPanel({
           ))}
         </div>
       )}
+      </>}
     </details>
   );
 }
@@ -7152,19 +6997,9 @@ function RecapSection({
                   omitidos, que es el estado seguro: eso hace el trabajo entero
                   reversible. Sin entrada no hay nada que borrar */}
               {row.hasEntry && (
-                <button
-                  className="btn btn--quiet"
+                <TrashAction label="Mover ficha a la papelera" title={look.title ?? `Ficha del ${row.day}`}
                   disabled={ocupado}
-                  title="Quita esta ficha. Esa conversación vuelve a avisarle de que le faltan turnos, que es el estado seguro"
-                  onClick={() =>
-                    void vault.decideRecap({
-                      action: 'forget',
-                      conversationId: row.conversationId,
-                    })
-                  }
-                >
-                  Borrarlo
-                </button>
+                  move={() => vault.decideRecap({ action: 'forget', conversationId: row.conversationId })} />
               )}
               {look.canRedo && (
                 <button
@@ -7207,7 +7042,7 @@ function RecapSection({
                       aviso rojo de abajo */}
                   {look.canRead && !look.forgetRevivesCard && (
                     <>
-                      La ficha retroactiva se queda donde está —ésa la quita «Borrarlo»—
+                      La ficha retroactiva se queda donde está —puedes retirarla con «Mover ficha a la papelera»—
                       y borrar esto tampoco hace que pase a usarse.{' '}
                       {/* «se queda donde está» era verdad a medias y dos revisores
                           la cazaron: quitar la memoria propia devuelve esta
@@ -7251,10 +7086,8 @@ function RecapSection({
                       una llamada más al CLI de «Quién hace el trabajo de fondo».{' '}
                     </>
                   )}
-                  <strong>Y borra en este equipo:</strong> lo que ya se había
-                  sincronizado sigue en el servidor, así que en otro ordenador tuyo ella
-                  lo seguirá recordando, y si esta conversación se descarga otra vez
-                  desde cero, vuelve con ello.
+                  La memoria que tienen estos mensajes se retirará también de tus otros equipos
+                  cuando vuelvan a sincronizarse. Los mensajes posteriores podrán generar memoria nueva.
                 </Notice>
                 {/* dos revisores lo encontraron por su cuenta, y es lo contrario de
                     lo que prometía el texto de arriba: `chooseConversationMemory`
@@ -7262,6 +7095,7 @@ function RecapSection({
                     retroactiva de esta MISMA conversación vuelve a ser candidata y
                     entra en el prompt siguiente. Borrar no limpia: cambia un texto
                     por otro. Se dice ANTES de pulsar, y con la salida al lado */}
+                <p>Podrás recuperar la memoria y las fichas que retires durante siete días en Privado → Papelera.</p>
                 {look.forgetRevivesCard && (
                   <Notice tone="fault">
                     <strong>Aquí borrar no deja el hilo a cero.</strong> Esta
@@ -7271,7 +7105,7 @@ function RecapSection({
                     borres la memoria, <strong>esa ficha pasa a viajar</strong> en el
                     siguiente mensaje de este hilo: no se queda sin nada, se queda con
                     otro resumen de esta misma conversación. Léela antes de decidir con
-                    «Ver la ficha antigua»; si tampoco la quieres, «Sí, borra las dos»
+                    «Ver la ficha antigua»; si tampoco la quieres, «Mover las dos a la papelera»
                     quita las dos de una vez.
                   </Notice>
                 )}
@@ -7292,7 +7126,7 @@ function RecapSection({
                         {borrandoAhora?.conversationId === row.conversationId &&
                         borrandoAhora.conFicha
                           ? 'Borrando…'
-                          : 'Sí, borra las dos'}
+                          : 'Mover las dos a la papelera'}
                       </button>
                       <button
                         className="btn btn--quiet"
@@ -7324,7 +7158,7 @@ function RecapSection({
                     >
                       {borrandoAhora?.conversationId === row.conversationId
                         ? 'Borrando…'
-                        : 'Sí, borra lo que recuerda'}
+                        : 'Mover memoria a la papelera'}
                     </button>
                   )}
                   <button

@@ -8,6 +8,18 @@
 > aviso va arriba del todo.
 >
 > **Para saber qué se hace ahora, ve a la cabecera de `CURRENT-TASK.md`.**
+>
+> F38-CORTE-001 (29/11/2026). Localizar y citar texto por turno y autor desde los dos lectores. La selección conserva el borrador, respeta los límites de cada compositor y vuelve al mensaje de origen.
+>
+> F38-RELIEVE-001 (29/11/2026). Inicio debe permitir inspeccionar y abrir registros reales desde la geometría de la mesa. La biblioteca debe poder hojearse sin cambiar la conversación activa. El recorrido de la sesión debe permitir regresar varios pasos y conservar la rama de avance. Se exige evidencia de movimiento en Electron, incluyendo el modo reducido, destinos correctos en ventana estrecha y apertura del paquete de Windows.
+>
+> F38-PUESTO-001 (29/11/2026). La mesa debe servir para retomar hilos, atender trabajos y revisar cambios. Explorar debe permitir identificar un resultado por su procedencia. Las vistas de permisos, fuentes, comparación y registros deben resolver decisiones en la propia sección. Mover una conversación debe verificar la cuenta en el hilo abierto y pedir confirmación después. Se comprueban los recorridos con datos sintéticos, a ancho normal y estrecho.
+>
+> F38-FLUJO-001 (29/11/2026). La ventana libera el lateral. Explorar debe abrir una pregunta por su respuesta, el archivo o la papelera protegida. La carta permite abrir un registro desde su estación. El editor ha de seguir visible al leer un hilo largo en Studio y Privado. La mesa permite contrastar citas de Studio y crear un borrador que conserva su procedencia. La entrega exige recorridos en Electron con teclado, movimiento reducido y ventana estrecha.
+>
+> F38-MESA-001 (29/11/2026). El escritorio debe permitir retomar desde el atlas el proyecto y el registro exactos, recorrer un hilo por preguntas, revisar pruebas y cambios antes de decidir y consultar las comparaciones y catálogos guardados por origen. La biblioteca de Privado solo está disponible tras abrir la bóveda. La entrega incluye la verificación en Electron y el paquete de Windows.
+>
+> F38-HISTORIAL-001 (29/11/2026). Rediseño del escritorio, apariencia configurable y gestión del contenido borrado en una papelera común. La recuperación se hace en Privado durante siete días. Consultar el estado de entrega en CURRENT-TASK.md y las comprobaciones en TEST-RESULTS.md.
 > Sincronizar esto es trabajo pendiente y con criterio de producto —hay que
 > decidir qué de la fase 9 sigue vivo—, así que se declara en vez de arreglarse a
 > medias.
@@ -167,6 +179,7 @@ Ya existe:
 
 - conversación persistente sobre trabajos;
 - respuesta individual o comparación A/B;
+- selector compartido de proveedor y modelo con búsqueda y actualización por origen en chats y trabajos (`F38-LISTA-MODELOS-002`), con la elección fuera de la lista identificada y excluida del recuento (`F38-LISTA-MODELOS-003`);
 - streaming, cancelación, tiempos y tokens;
 - memoria estructurada y contexto de proyecto;
 - feedback y recomendación explícita.

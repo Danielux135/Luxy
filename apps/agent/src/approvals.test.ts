@@ -270,18 +270,12 @@ describe('ejecucion de aprobaciones', () => {
     expect(outcome.message).toContain('no hay cambios');
   }, 60_000);
 
-  it('descartar elimina el worktree y su rama de verdad', async () => {
-    // a.txt sigue sin guardar: descartar tira el trabajo entero, con sus cambios
+  it('un descarte remoto conserva los archivos y dirige al usuario a la papelera', async () => {
     const outcome = await executeApproval(request({ action: 'discard' }), deps());
-    expect(outcome).toEqual({
-      ok: true,
-      action: 'discard',
-      message: 'worktree descartado',
-      deniedBy: null,
-    });
-    expect(existsSync(worktree)).toBe(false);
-    expect(await git(repo, 'branch', '--list', BRANCH)).toBe('');
-    expect(await git(repo, 'worktree', 'list', '--porcelain')).not.toContain('lux-a1b2-1');
+    expect(outcome.ok).toBe(false);
+    expect(outcome.message).toContain('Mover a la papelera');
+    expect(existsSync(join(worktree, 'a.txt'))).toBe(true);
+    expect(await git(repo, 'branch', '--list', BRANCH)).toContain(BRANCH);
   }, 60_000);
 
   it('descartar sin el repositorio del proyecto no borra nada', async () => {

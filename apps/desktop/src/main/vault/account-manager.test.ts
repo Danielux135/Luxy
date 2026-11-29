@@ -12,7 +12,12 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { toBase64Url } from '@luxy/vault-crypto';
-import { LOCAL_VAULT_CONFLICT, VaultService, VaultError, type DeviceKeyStore } from './vault-service.js';
+import {
+  LOCAL_VAULT_CONFLICT,
+  VaultService,
+  VaultError,
+  type DeviceKeyStore,
+} from './vault-service.js';
 import { vaultFilePathFor } from './key-file.js';
 import { VaultAccountManager, type SessionStore } from './account-manager.js';
 import { SyncAnchorStore, syncAnchorFilePath } from './sync-anchor-store.js';
@@ -91,8 +96,7 @@ function fakeGateway() {
       const recovery = account.recovery as { authHash?: string };
       // vale la contraseña actual o la clave de recuperacion, como en el real
       const proves =
-        account.authHash === body.currentAuthHash ||
-        recovery.authHash === body.currentAuthHash;
+        account.authHash === body.currentAuthHash || recovery.authHash === body.currentAuthHash;
       if (!proves) return new Response('', { status: 403 });
       Object.assign(account, {
         authSalt: body.authSalt,
@@ -145,6 +149,33 @@ describe('cuenta de la boveda', () => {
       expect(recoveryKey).toMatch(/^[A-Z2-9]{4}(-[A-Z2-9]{4}){7}$/);
       expect(accounts.status()).toMatchObject({ email: EMAIL, signedIn: true });
       expect(vault.boundAccount()).toMatchObject({ email: EMAIL });
+    });
+
+    it('la papelera exige la llave personal de la cuenta activa en cada equipo', async () => {
+      const laptop = machine();
+      await laptop.accounts.register(EMAIL, PASSWORD);
+      const other = machine();
+      expect(() => other.accounts.personalTrashToken()).toThrow();
+      await other.accounts.login(EMAIL, PASSWORD);
+      expect(other.accounts.personalTrashToken()).toEqual(other.accounts.sessionToken());
+      other.vault.lock('manual');
+      expect(() => other.accounts.personalTrashToken()).toThrow();
+      await other.vault.unlock(PASSWORD);
+      expect(other.accounts.personalTrashToken()).toEqual(other.accounts.sessionToken());
+      other.accounts.forgetSession();
+      expect(() => other.accounts.personalTrashToken()).toThrow();
+    });
+
+    it.each(['local', 'remota'] as const)('un cierre durante la verificación %s conserva la bóveda bloqueada', async (method) => {
+      const { vault, accounts } = machine();
+      await accounts.register(EMAIL, PASSWORD);
+      accounts.forgetSession();
+      const pending = method === 'local' ? vault.unlock(PASSWORD) : accounts.login(EMAIL, PASSWORD);
+      vault.lock('manual');
+      await expect(pending).rejects.toThrow('sesión de Privado ha cambiado');
+      expect(vault.isUnlocked()).toBe(false);
+      expect(accounts.status().signedIn).toBe(false);
+      expect(() => accounts.personalTrashToken()).toThrow();
     });
 
     it('el archivo local no guarda la contraseña ni la llave', async () => {
@@ -537,7 +568,9 @@ describe('una boveda local sin cuenta no se pisa al entrar (SYNC-F1-07)', () => 
   }
 
   /** una boveda creada aqui, sin cuenta, con una conversacion dentro */
-  async function localConContenido(): Promise<ReturnType<typeof machine> & { antes: string; subclave: string }> {
+  async function localConContenido(): Promise<
+    ReturnType<typeof machine> & { antes: string; subclave: string }
+  > {
     const equipo = machine();
     await equipo.vault.create(PASSWORD);
     const subclave = toBase64Url(equipo.vault.subkeyFor('conversation', 'c1'));
@@ -561,7 +594,9 @@ describe('una boveda local sin cuenta no se pisa al entrar (SYNC-F1-07)', () => 
     await cuenta.accounts.register(EMAIL, PASSWORD);
     const local = await localConContenido();
 
-    await expect(local.accounts.login(EMAIL, PASSWORD)).rejects.toThrow(LOCAL_VAULT_CONFLICT.message);
+    await expect(local.accounts.login(EMAIL, PASSWORD)).rejects.toThrow(
+      LOCAL_VAULT_CONFLICT.message,
+    );
 
     // vault.json igual byte a byte, y la boveda local se sigue abriendo con su llave
     expect(readFileSync(vaultFilePathFor(local.directory), 'utf8')).toBe(local.antes);
@@ -648,7 +683,9 @@ describe('entrar en una cuenta con la carpeta vacia deja este equipo como replic
   function equipo(): { vault: VaultService; accounts: VaultAccountManager; directory: string } {
     const directory = mkdtempSync(join(tmpdir(), 'luxy-ancla-'));
     directories.push(directory);
-    const vault = new VaultService(vaultFilePathFor(directory), memoryStore(), { argon2Params: FAST });
+    const vault = new VaultService(vaultFilePathFor(directory), memoryStore(), {
+      argon2Params: FAST,
+    });
     const accounts = new VaultAccountManager(vault, memoryStore(), {
       gatewayUrl: () => 'https://gw.example',
       fetchImpl: gateway.impl,
@@ -678,7 +715,10 @@ describe('entrar en una cuenta con la carpeta vacia deja este equipo como replic
       kind: 'role',
       role: 'replica',
     });
-    const raw = JSON.parse(readFileSync(syncAnchorFilePath(nuevo.directory), 'utf8')) as Record<string, unknown>;
+    const raw = JSON.parse(readFileSync(syncAnchorFilePath(nuevo.directory), 'utf8')) as Record<
+      string,
+      unknown
+    >;
     expect(raw).toMatchObject({ version: 1, role: 'replica', source: 'account-login' });
     // sin un solo identificador ni nada de la cuenta
     expect(JSON.stringify(raw)).not.toContain(EMAIL);
@@ -704,13 +744,17 @@ describe('entrar en una cuenta con la carpeta vacia deja este equipo como replic
     // la sesion caduco y vuelve a «Entrar»: es el paso 5 del despliegue
     await deSiempre.accounts.login(EMAIL, PASSWORD);
 
-    expect(new SyncAnchorStore(syncAnchorFilePath(deSiempre.directory)).read()).toEqual({ kind: 'none' });
+    expect(new SyncAnchorStore(syncAnchorFilePath(deSiempre.directory)).read()).toEqual({
+      kind: 'none',
+    });
   });
 
   it('crear la cuenta no deja replica: no hay nada en el servidor de lo que ser copia', async () => {
     const nuevo = equipo();
     await nuevo.accounts.register(EMAIL, PASSWORD);
-    expect(new SyncAnchorStore(syncAnchorFilePath(nuevo.directory)).read()).toEqual({ kind: 'none' });
+    expect(new SyncAnchorStore(syncAnchorFilePath(nuevo.directory)).read()).toEqual({
+      kind: 'none',
+    });
   });
 
   it('si no se puede apuntar, no se entra: no hay ningun momento en que pueda escribir', async () => {
@@ -733,7 +777,9 @@ describe('entrar en una cuenta con la carpeta vacia deja este equipo como replic
 
     await expect(nuevo.accounts.login(EMAIL, PASSWORD)).rejects.toThrow();
     // sin entrar, nada apuntado: una boveda local creada despues aqui escribiria
-    expect(new SyncAnchorStore(syncAnchorFilePath(nuevo.directory)).read()).toEqual({ kind: 'none' });
+    expect(new SyncAnchorStore(syncAnchorFilePath(nuevo.directory)).read()).toEqual({
+      kind: 'none',
+    });
 
     rmSync(temporal, { recursive: true, force: true });
     await nuevo.accounts.login(EMAIL, PASSWORD);
@@ -759,8 +805,14 @@ describe('la caducidad renovada por el gateway (SYNC-F1-07)', () => {
 
   it('se guarda hacia delante, solo para la sesion con la que se pidio, y sobrevive al reinicio', async () => {
     const sessions = memoryStore();
-    const vault = new VaultService(vaultFilePathFor(directory), memoryStore(), { argon2Params: FAST });
-    const options = { gatewayUrl: () => 'https://gw.example', fetchImpl: gateway.impl, argon2Params: FAST };
+    const vault = new VaultService(vaultFilePathFor(directory), memoryStore(), {
+      argon2Params: FAST,
+    });
+    const options = {
+      gatewayUrl: () => 'https://gw.example',
+      fetchImpl: gateway.impl,
+      argon2Params: FAST,
+    };
     const accounts = new VaultAccountManager(vault, sessions, options);
     await accounts.register(EMAIL, PASSWORD);
     const token = accounts.sessionToken();

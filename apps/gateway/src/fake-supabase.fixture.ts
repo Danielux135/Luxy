@@ -76,6 +76,8 @@ export class FakeSupabase {
   /** objetos del bucket, por «usuario/clave» */
   readonly objects = new Map<string, Uint8Array>();
   readonly log: FakeRequestInfo[] = [];
+  trashOwner: string | null = null;
+  hiddenVaultKeys = new Set<string>();
   /** el texto exacto de cada respuesta de lectura, para compararlo byte a byte */
   readonly readBodies: string[] = [];
   /** veces que alguien leyo el cuerpo de un objeto, y veces que lo cancelo */
@@ -157,6 +159,13 @@ export class FakeSupabase {
     }
 
     if (info.kind === 'storage') return this.storage(request, info.target);
+    if(info.target==='rpc/luxy_trash_owner_access' || info.target==='rpc/luxy_trash_vault_object_access'){
+      const args=await request.json() as {p_owner_id:string;p_key?:string};
+      const status=info.target.endsWith('owner_access')
+        ? (this.trashOwner===args.p_owner_id ? 'ok' : 'forbidden')
+        : (this.hiddenVaultKeys.has(args.p_owner_id+'/'+args.p_key) ? 'hidden' : 'ok');
+      return Response.json({status});
+    }
     if (!url.pathname.startsWith(restPrefix)) {
       return new PgError(404, 'PGRST000', `ruta desconocida ${url.pathname}`).toResponse();
     }

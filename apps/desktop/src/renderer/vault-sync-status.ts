@@ -57,10 +57,6 @@ export interface SyncSummary {
   conversations: SyncConversationRow[];
 }
 
-/** lo que se dice al borrar una conversacion mientras no haya papelera (F1) */
-export const DELETE_KEEPS_SERVER_COPY =
-  'Borrarla la quita de este ordenador; la copia del servidor se borrará con la próxima actualización.';
-
 /** lo que no viaja todavia y la pantalla tiene que decir */
 export const CAPTION_DOES_NOT_TRAVEL =
   'Corregir el pie de foto de una imagen todavía no viaja: el otro ordenador ve el que tenía.';
@@ -355,7 +351,7 @@ export function summarizeSync(
   if (result.deletedStillOnServer > 0) {
     lines.push({
       tone: 'idle',
-      text: `${plural(result.deletedStillOnServer, 'conversación borrada aquí sigue', 'conversaciones borradas aquí siguen')} en el servidor: su copia se borrará con la próxima actualización. No vuelve${result.deletedStillOnServer === 1 ? '' : 'n'} a este ordenador.`,
+      text: `${plural(result.deletedStillOnServer, 'conversación retirada solo de este ordenador conserva', 'conversaciones retiradas solo de este ordenador conservan')} una copia en el servidor. Puedes moverla a la papelera desde un equipo que la tenga en su historial.`,
     });
   }
 

@@ -7,7 +7,9 @@
 // todo argumento que llega al main se valida con zod antes de tocar logica,
 // igual que la entrada de telegram en el gateway.
 import { z } from 'zod';
+import { PRIVATE_MESSAGE_LIMIT } from './private-message-limit.js';
 import type { HordeQueueProgress } from './horde-progress.js';
+import type { TrashOwnerCheck } from './trash-access.js';
 // el vocabulario de la sonda de compatibilidad: es puro y no toca electron ni
 // zod, asi que se puede nombrar desde aqui sin arrastrar nada al preload
 import { REPLY_KINDS } from './refusal.js';
@@ -38,6 +40,7 @@ import {
   hordeRecipeSchema,
   jobStatusSchema,
   projectAliasSchema,
+  type StudioConversationDeleteRequest,
   studioConversationUpdateRequestSchema,
   studioConversationUpdateResponseSchema,
   studioJobActionRequestSchema,
@@ -369,7 +372,7 @@ export const vaultConversationSendArgsSchema = z.object({
   /** null para empezar una conversacion nueva */
   conversationId: conversationIdSchema.nullable(),
   /** texto en claro: el usuario lo acaba de escribir en la ventana */
-  message: z.string().min(1).max(200_000),
+  message: z.string().min(1).max(PRIVATE_MESSAGE_LIMIT),
   provider: z.string().min(1).max(64),
   model: z.string().max(128).nullable(),
   /**
@@ -1445,6 +1448,9 @@ export const vaultMediaReadArgsSchema = z.object({
   conversationId: conversationIdSchema,
   mediaId: z.string().uuid(),
 });
+export const vaultMediaTrashArgsSchema = vaultMediaReadArgsSchema.extend({
+  confirmed: z.literal(true),
+}).strict();
 
 export const vaultMediaItemSchema = z.object({
   mediaId: z.string(),
@@ -2728,6 +2734,19 @@ export const studioJobActionResultSchema = studioJobActionResponseSchema;
 export const studioJobFeedbackResultSchema = studioJobFeedbackResponseSchema;
 export const studioConversationUpdateResultSchema = studioConversationUpdateResponseSchema;
 
+export const studioTrashListArgsSchema = z.object({ cursor: z.string().max(100).nullable() }).strict();
+export const studioTrashRestoreArgsSchema = z.object({
+  conversationId: z.string().uuid(), kind:z.string().max(64).optional(), confirmed: z.literal(true),
+}).strict();
+export interface PrivateTrashItem {
+  kind?: string;
+  id: string;
+  title: string;
+  archived: boolean;
+  deletedAt: string;
+  expiresAt: string;
+}
+
 // -----------------------------------------------------------------------------
 // API que el preload expone en window.luxy
 // -----------------------------------------------------------------------------
@@ -2813,6 +2832,14 @@ export interface LuxyBridge {
   updateStudioConversation(
     args: z.infer<typeof studioConversationUpdateArgsSchema>,
   ): Promise<IpcResult<z.infer<typeof studioConversationUpdateResultSchema>>>;
+  deleteStudioConversation(
+    args: StudioConversationDeleteRequest,
+  ): Promise<IpcResult<{ deleted: true }>>;
+  isTrashOwner(): Promise<IpcResult<TrashOwnerCheck>>;
+  listStudioTrash(args: z.infer<typeof studioTrashListArgsSchema>): Promise<IpcResult<{
+    items: PrivateTrashItem[]; nextCursor: string | null;
+  }>>;
+  restoreStudioTrash(args: z.infer<typeof studioTrashRestoreArgsSchema>): Promise<IpcResult<{ restored: true; jobId?: string; savedAs?: true }>>;
   requestStudioJobAction(
     args: z.infer<typeof studioJobActionArgsSchema>,
   ): Promise<IpcResult<z.infer<typeof studioJobActionResultSchema>>>;
@@ -2983,6 +3010,10 @@ export interface LuxyBridge {
   readVaultMedia(
     args: z.infer<typeof vaultMediaReadArgsSchema>,
   ): Promise<IpcResult<z.infer<typeof vaultMediaReadResultSchema>>>;
+  exportVaultMedia(args: z.infer<typeof vaultMediaReadArgsSchema>): Promise<IpcResult<{ saved: boolean }>>;
+  trashVaultMedia(
+    args: z.infer<typeof vaultMediaTrashArgsSchema>,
+  ): Promise<IpcResult<z.infer<typeof vaultMediaListResultSchema>>>;
   generateVaultMedia(
     args: z.infer<typeof vaultMediaGenerateArgsSchema>,
   ): Promise<IpcResult<z.infer<typeof vaultMediaGenerateResultSchema>>>;

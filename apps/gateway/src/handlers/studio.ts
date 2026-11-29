@@ -417,6 +417,9 @@ export const handleStudioJobAction = withMachineAuth(async (request, deps, creat
   if (job.origin !== 'studio' || job.metadata['requestedByMachineId'] !== creator.id) {
     return errorResponse('ese trabajo no fue creado desde este Studio', 403);
   }
+  if (body.data.action === 'discard') {
+    return json({code: 'needs_update', error: 'Abre Trabajos en el equipo que guarda los archivos y elige Mover a la papelera.'}, 410);
+  }
   if (job.status !== 'completed') {
     return errorResponse('el trabajo no esta listo para decidir sus cambios', 409);
   }

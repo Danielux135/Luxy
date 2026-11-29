@@ -5,8 +5,10 @@ import {
   storedModelEvaluationResultSchema,
 } from '@luxy/shared';
 import type { JobStatus, StoredModelEvaluationResult, StudioJob } from '@luxy/shared';
+import { measuredFirstText } from './evaluation-replay.js';
 
 export interface ModelEvaluationHistoryEntry {
+  firstTextMs?: number | null;
   jobId: string;
   shortId: string;
   createdAt: string;
@@ -155,6 +157,7 @@ export function collectModelEvaluationHistory(
     }
     const validatedAt = job.metadata['evaluationValidatedAt'];
     entries.push({
+      firstTextMs: measuredFirstText(job.metadata, result.durationMs),
       jobId: job.id,
       shortId: job.shortId,
       createdAt: job.createdAt,

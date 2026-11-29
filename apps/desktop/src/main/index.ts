@@ -41,6 +41,7 @@ import { RecapStore, recapFilePath } from './vault/recap-store.js';
 import { MemoryRelinkStore, memoryRelinkFilePath } from './vault/memory-relink-store.js';
 import { SyncStateStore, syncStateFilePath } from './vault/sync-state-store.js';
 import { SyncDeletedStore, syncDeletedFilePath } from './vault/sync-deleted-store.js';
+import { SyncTrashHolds } from './vault/sync-trash-holds.js';
 import { SyncAnchorStore, syncAnchorFilePath } from './vault/sync-anchor-store.js';
 import { ImageAttemptStore, imageAttemptsDirectory } from './vault/image-attempt-store.js';
 import { PrivateMediaStore, mediaIndexDirectory } from './vault/media-store.js';
@@ -359,27 +360,31 @@ async function bootstrap(): Promise<void> {
   // los enganches a personaje, cifrados y solo en este equipo (`D-103`). El
   // almacen de conversaciones los lee para resolver el dueño: sin ellos, una
   // conversacion enganchada se veria sin personaje
-  conversationOwners = new ConversationOwnerStore(conversationOwnersFilePath(luxyConfigDir()));
+  const trashHolds = new SyncTrashHolds(join(luxyConfigDir(), 'vault', 'trash-sync'), vault);
+  const hiddenConversation = (id: string) => trashHolds.hidesConversation(id);
+  conversationOwners = new ConversationOwnerStore(conversationOwnersFilePath(luxyConfigDir()), hiddenConversation);
   privateConversations = new PrivateConversationStore(
     conversationsDirectory(luxyConfigDir()),
     conversationOwners,
+    trashHolds,
   );
   // la memoria de las enganchadas, reescrita con la ficha (`D-108`), tambien
   // cifrada y solo en este equipo. El `.jsonl` no se toca
-  const memoryRelinks = new MemoryRelinkStore(memoryRelinkFilePath(luxyConfigDir()));
+  const memoryRelinks = new MemoryRelinkStore(memoryRelinkFilePath(luxyConfigDir()),
+    (id, sequence) => hiddenConversation(id) || (sequence !== undefined && trashHolds.hidesMemory(id, sequence)));
   vaultCharacters = new VaultCharacterStore(
     charactersFilePath(luxyConfigDir()),
     new LocalBlobStore(mediaDirectory(luxyConfigDir())),
   );
   memoryPreferences = new MemoryPreferences(memoryPreferencesPath(luxyConfigDir()));
-  catalogs = new CatalogStore(catalogFilePath(luxyConfigDir()));
+  catalogs = new CatalogStore(catalogFilePath(luxyConfigDir()), hiddenConversation);
   // al lado del catalogo y con la misma llave de dominio: los dos guardan lo que
   // un modelo leyo de las conversaciones, y los dos se cifran por eso
-  relations = new RelationStore(relationFilePath(luxyConfigDir()));
+  relations = new RelationStore(relationFilePath(luxyConfigDir()), hiddenConversation);
   // hermano de los dos anteriores y con su misma llave de dominio, pero con un
   // contexto propio: dentro estan las aprobaciones de Daniel, que son lo unico
   // que decide si una ficha retroactiva entra en un prompt
-  recaps = new RecapStore(recapFilePath(luxyConfigDir()));
+  recaps = new RecapStore(recapFilePath(luxyConfigDir()), hiddenConversation);
   // el unico de los cuatro que NO va bajo la llave de identidad: guarda texto
   // verbatim de escena, asi que se cifra con la subclave de cada conversacion,
   // el mismo compartimento que sus turnos. Por eso tambien es un DIRECTORIO y no
@@ -396,6 +401,7 @@ async function bootstrap(): Promise<void> {
   privateMedia = new PrivateMediaStore(
     mediaIndexDirectory(luxyConfigDir()),
     new LocalBlobStore(mediaDirectory(luxyConfigDir())),
+    trashHolds,
   );
 
   // quien cierra la boveda sin que nadie pulse el boton: la inactividad, Win+L,
@@ -453,6 +459,7 @@ async function bootstrap(): Promise<void> {
     // sellado y las lapidas sin sellar. Sin esto no hay lapida al borrar ni
     // guardia de replica, asi que va siempre (`index-wiring.test.ts`)
     syncLedger: {
+      trashHolds,
       state: new SyncStateStore(syncStateFilePath(luxyConfigDir()), {
         onReset: () => log('estado de la sincronizacion ilegible: se empieza de cero'),
       }),

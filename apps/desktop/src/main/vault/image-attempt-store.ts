@@ -304,6 +304,22 @@ export class ImageAttemptStore {
     });
   }
 
+  async purgeSyncedCopy(vault: VaultService, conversationId: string): Promise<void> {
+    const source = this.fileFor(conversationId);
+    await this.lane(conversationId, async () => {
+      for (const file of [source, source + '.tmp']) {
+        if (!existsSync(file)) continue;
+        const current = readFileSync(file, 'utf8');
+        const envelope = sealedFileSchema.parse(JSON.parse(current));
+        const key = vault.subkeyFor('conversation', attemptKeyContext(conversationId));
+        try {
+          await openText(key, 'vault.conversation', envelope.content as SealedEnvelope);
+          if (vault.isUnlocked() && readFileSync(file, 'utf8') === current) unlinkSync(file);
+        } finally { wipe(key); }
+      }
+    });
+  }
+
   /**
    * anillo por conversacion, con DOS CUPOS que se cuentan por separado.
    *

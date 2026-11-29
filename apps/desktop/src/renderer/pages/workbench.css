@@ -1,0 +1,9 @@
+.desk { min-width: 0; margin-bottom: 12px; }
+.desk-approvals:focus { outline: 2px solid var(--signal); outline-offset: 2px; }
+.orbit-equipment { margin-block: 16px 30px; padding: 0 3px; border-top: 1px solid var(--rule); }
+.orbit-equipment > summary { display: flex; align-items: center; gap: 9px; padding: 14px 5px; color: var(--dim); font: 600 14px var(--body); cursor: pointer; list-style: none; }
+.orbit-equipment > summary::after { content: '⌄'; margin-left: auto; font-size: 18px; }
+.orbit-equipment[open] > summary::after { transform: rotate(180deg); }
+.orbit-equipment > summary small { font-size: 12px; font-weight: 400; }
+.orbit-equipment > summary:focus-visible { outline: 2px solid var(--signal); }
+.orbit-equipment__body { padding: 0 0 12px; }

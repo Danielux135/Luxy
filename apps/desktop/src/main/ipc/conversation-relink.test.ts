@@ -857,6 +857,7 @@ describe('la foto de perfil de una enganchada', LENTA, () => {
       {
         mediaId: 'generada',
         metadata: {
+          mimeType: 'image/png',
           characterId: NORA,
           prompt: 'escena inventada junto al faro',
           caption: null,
@@ -865,19 +866,28 @@ describe('la foto de perfil de una enganchada', LENTA, () => {
         },
         hasThumbnail: false,
       },
+      { mediaId: 'documento', metadata: { mimeType: 'application/pdf', caption: 'Archivo privado de prueba', displayName: 'Original.pdf' }, hasThumbnail: false },
     ]);
     expect((await cambiar(HUERFANA, NORA)).ok).toBe(true);
     // desde el enganche, no desde el siguiente mensaje
     const medios = montaje.medios.get(HUERFANA)!;
-    expect(medios).toHaveLength(2);
-    expect(medios[1]!.metadata).toMatchObject({ caption: PROFILE_PHOTO_LABEL, prompt: null, characterId: NORA });
+    expect(medios).toHaveLength(3);
+    expect(medios[2]!.metadata).toMatchObject({ caption: PROFILE_PHOTO_LABEL, prompt: null, characterId: NORA });
 
     // y el turno no la duplica, ni anuncia la generada como su foto de perfil
     expect((await enviar(HUERFANA)).ok).toBe(true);
-    expect(montaje.medios.get(HUERFANA)).toHaveLength(2);
+    expect(montaje.medios.get(HUERFANA)).toHaveLength(3);
     const prompt = montaje.prompts.at(-1)!;
     expect(prompt).toContain('escena inventada junto al faro');
+    expect(prompt).not.toContain('Archivo privado de prueba');
+    expect(prompt).not.toContain('Original.pdf');
     expect(prompt).not.toContain(`${PROFILE_PHOTO_LABEL} — escena inventada`);
     expect(prompt).toContain(PROFILE_PHOTO_LABEL);
   });
 });
+// These tests exercise the mutation after a backup was confirmed. The real
+// five content formats and a rejected backup are covered in private-trash-content.test.
+vi.mock(import('../vault/private-trash-content.js'), async (original) => ({
+  ...(await original()),
+  savePrivateContent: vi.fn(async () => undefined),
+}));

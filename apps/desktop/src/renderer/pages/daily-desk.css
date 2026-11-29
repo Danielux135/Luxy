@@ -1,0 +1,84 @@
+/* la fecha identifica la edición; hilos y operaciones se leen en columnas de una misma mesa. */
+.daily { --desk-blue: color-mix(in srgb,var(--signal) 74%,#859dff); --desk-hair: color-mix(in srgb,var(--dim) 26%,transparent); --desk-ink: color-mix(in srgb,var(--void) 72%,#11254a); --desk-pad: clamp(15px,3vw,48px); container: daily / inline-size; }
+.daily :is(button,summary):focus-visible, .desk-approvals li:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+.daily-mast { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:15px 18px; padding:clamp(22px,3vw,42px) var(--desk-pad) clamp(20px,2.5vw,34px); background:linear-gradient(112deg,var(--desk-ink),var(--void) 80%); border-top:2px solid var(--desk-blue); border-bottom:1px solid var(--desk-hair); }
+.daily-edition { grid-column:1/-1; display:flex; align-items:center; gap:11px; color:var(--dim); }
+.daily-edition b { font:500 38px/.96 var(--display); letter-spacing:-.075em; font-variant-numeric:tabular-nums; color:var(--desk-blue); }
+.daily-edition span { border-left:1px solid var(--desk-hair); padding-left:11px; font:600 12px/1.3 var(--body); }
+.daily-edition span::first-letter { text-transform:uppercase; }
+.daily-edition small { display:block; font:400 12px/1.3 var(--body); }
+.daily .daily-mast h1 { margin:0; color:var(--text); font:550 clamp(36px,4.5cqi,66px)/.99 var(--display); letter-spacing:-.065em; }
+.daily-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.daily-actions .btn { display:inline-flex; align-items:center; gap:6px; min-height:35px; }
+.daily-spread { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(230px,1fr); padding:clamp(23px,2.6vw,37px) var(--desk-pad) 22px; column-gap:clamp(22px,4cqi,62px); }
+.daily-threads,.daily-work,.daily-queue { min-width:0; }
+.daily-work { border-left:1px solid var(--desk-hair); padding-left:clamp(20px,3.2cqi,44px); align-self:stretch; }
+.daily-section-title,.daily-queue-title { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.daily .daily-section-title h2,.daily .daily-queue h2 { margin:0; color:var(--text); font:560 clamp(21px,2.1cqi,31px)/1.12 var(--display); letter-spacing:-.045em; }
+.daily .daily-queue h2 { font-size:clamp(19px,1.8cqi,24px); }
+.daily-link,.daily-more { background:transparent; color:var(--desk-blue); border:0; display:inline-flex; align-items:center; gap:3px; padding:6px 0; font:600 12px/1.45 var(--body); }
+.daily-link:hover,.daily-more:hover { text-decoration:underline; }
+.daily-line-label { display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin-top:17px; color:var(--dim); font:500 12px/1.4 var(--body); }
+.daily-line-label span { font-weight:400; }
+.daily-line { position:relative; isolation:isolate; display:grid; grid-template-columns:repeat(var(--stops),minmax(0,1fr)); margin:3px 0 14px; border-bottom:1px solid var(--desk-hair); }
+.daily-trace { position:absolute; inset:4px 0 auto; width:100%; height:36px; pointer-events:none; color:var(--desk-blue); }
+.daily-trace polyline { fill:none; stroke:currentColor; stroke-width:1.4; }
+.daily-trace polygon { fill:color-mix(in srgb,currentColor 8%,transparent); }
+.daily-line button { position:relative; min-width:0; background:transparent; color:var(--dim); border:0; padding:42px 1px 8px; font:550 clamp(11px,1.15cqi,13px)/1.2 var(--body); }
+.daily-line button>i,.daily-line button>svg { position:absolute; left:50%; top:calc(4px + var(--height)); transform:translate(-50%,-50%); }
+.daily-line button>i { width:7px; height:7px; border:1.5px solid var(--desk-blue); border-radius:50%; background:var(--void); }
+.daily-line button[aria-pressed=true]>i { background:var(--desk-blue); box-shadow:0 0 0 4px color-mix(in srgb,var(--desk-blue) 20%,transparent); }
+.daily-line button>svg { top:21px; }
+.daily-line button:hover { color:var(--text); }
+.daily-line button[aria-pressed=true] { color:var(--desk-blue); }
+.daily-cursor { position:absolute; z-index:-1; left:0; bottom:-1px; width:calc(100% / var(--stops)); height:100%; background:linear-gradient(0deg,color-mix(in srgb,var(--desk-blue) 13%,transparent),transparent); border-bottom:3px solid var(--desk-blue); transform:translateX(calc(var(--stop) * 100%)); transition:transform .42s cubic-bezier(.22,.8,.2,1); }
+.daily-thread,.daily-operation { display:grid; position:relative; width:100%; color:var(--text); background:transparent; text-align:left; border:0; border-bottom:1px solid var(--desk-hair); border-radius:0; }
+.daily-thread { min-width:0; gap:5px; padding:13px 30px 14px 0; }
+.daily-thread:first-child { padding-left:15px; padding-block:16px; background:linear-gradient(90deg,color-mix(in srgb,var(--desk-blue) 9%,transparent),transparent 85%); border-left:2px solid var(--desk-blue); }
+.daily-thread strong { overflow-wrap:anywhere; font:590 clamp(16px,1.45cqi,20px)/1.2 var(--display); letter-spacing:-.025em; }
+.daily-thread:first-child strong { font-size:clamp(20px,2.15cqi,29px); }
+.daily-thread-meta,.daily-operation-meta { display:flex; align-items:center; gap:7px 12px; flex-wrap:wrap; font:500 12px/1.3 var(--body); color:var(--dim); }
+.daily-thread-meta span:first-child { display:inline-flex; align-items:center; gap:4px; color:var(--desk-blue); }
+.daily-thread-meta,.daily-operation-meta { overflow-wrap:anywhere; }
+.daily-preview { color:var(--dim); font:400 14px/1.45 var(--body); overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:1; -webkit-box-orient:vertical; overflow:hidden; }
+.daily-thread:first-child .daily-preview { -webkit-line-clamp:2; }
+.daily-thread-arrow,.daily-operation>svg { position:absolute; right:5px; top:50%; transform:translateY(-50%); color:var(--desk-blue); transition:transform .18s ease-out; }
+.daily-thread:hover,.daily-operation:hover { background-color:var(--selection); }
+.daily-thread:hover .daily-thread-arrow,.daily-operation:hover>svg { transform:translate(3px,-50%); }
+.daily-thread-list { animation:desk-turn .34s cubic-bezier(.22,.8,.2,1) both; }
+@keyframes desk-turn { from { opacity:.45; transform:translateY(7px); } to { opacity:1; transform:translateY(0); } }
+.daily-queue { --lane:var(--desk-blue); margin-bottom:22px; }
+.daily-queue[data-lane=review] { --lane:var(--warn); }
+.daily-queue-title { justify-content:flex-start; }
+.daily-glyph { display:grid; place-items:center; width:27px; height:27px; border:1px solid color-mix(in srgb,var(--lane) 50%,transparent); color:var(--lane); border-radius:50%; }
+.daily-count { margin-left:auto; color:var(--dim); font:500 13px/1 var(--mono); }
+.daily-operation { gap:7px; padding:14px 22px 13px 0; }
+.daily-operation-meta { justify-content:space-between; }
+.daily-operation-meta em { font-style:normal; color:var(--lane); }
+.daily-operation strong { overflow-wrap:anywhere; font:550 15px/1.3 var(--body); }
+.daily-empty,.daily-coverage { color:var(--dim); font:400 14px/1.5 var(--body); }
+.daily-coverage { padding-inline:var(--desk-pad); font-size:12px; }
+.daily-empty { margin:12px 0 0; }
+.daily-atlas.orbit-equipment { margin:0; padding-inline:var(--desk-pad); }
+.daily-atlas.orbit-equipment[open] { padding-bottom:15px; }
+:root[data-theme=light] .daily { --desk-ink:#e4edf8; --desk-blue:color-mix(in srgb,var(--signal) 70%,#254b82); }
+@container daily (max-width:680px) {
+  .daily-mast { grid-template-columns:minmax(0,1fr); }
+  .daily-spread { grid-template-columns:minmax(0,1fr); row-gap:24px; }
+  .daily-work { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; padding:18px 0 0; border-left:0; border-top:1px solid var(--desk-hair); }
+  .daily-queue { margin:0; }
+  .daily-work>.daily-link { grid-column:1/-1; }
+}
+@container daily (max-width:460px) {
+  .daily-work { grid-template-columns:1fr; }
+  .daily-mast { gap:12px; }
+  .daily-spread { padding-top:18px; }
+  .daily-actions .btn { font-size:12px; }
+  .daily-thread { padding-block:12px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .daily-cursor,.daily-thread-arrow,.daily-operation>svg { transition:none; }
+  .daily-thread-list { animation:none; }
+}
+:root[data-motion=reduced] .daily-cursor,:root[data-motion=reduced] .daily-thread-arrow,:root[data-motion=reduced] .daily-operation>svg { transition:none; }
+:root[data-motion=reduced] .daily-thread-list { animation:none; }

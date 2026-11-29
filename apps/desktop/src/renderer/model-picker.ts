@@ -12,13 +12,13 @@
 import { normalizedSearchText } from './conversation.js';
 
 /**
- * desde aqui buscador, orden y grupos; por debajo la pantalla no cambia.
+ * desde aquí se ordenan y agrupan las opciones; las listas cortas también permiten buscar.
  * Datos del 14/10: Groq 4, hcnsec 13, Horde 27-29, Mistral 46, bynara 61,
  * NanoGPT 646. El corte va en el hueco entre 29 y 46.
  */
 export const LONG_MODEL_LIST = 40;
 
-/** si una lista de `total` modelos lleva buscador, orden y grupos */
+/** si se agrupa y ordena la lista de modelos */
 export function isLongModelList(total: number): boolean {
   return total >= LONG_MODEL_LIST;
 }
@@ -33,8 +33,8 @@ export const REST_GROUP = 'Los demás';
 const KEPT_OUTSIDE = 'El elegido sigue en la lista aunque no coincida.';
 /** lo que no sale al buscar puede ser solo que el catalogo guardado es viejo */
 const REFRESH_HINT =
-  'Si es un modelo nuevo, actualiza su catálogo en Modelos con «Actualizar modelos»: ' +
-  'aquí solo sale lo que ya está guardado.';
+  'Si es un modelo nuevo, pulsa «Actualizar modelos» para consultar su catálogo. ' +
+  'Aquí solo sale lo que ya está guardado.';
 
 export interface PickableModel {
   apiModel: string;
@@ -265,15 +265,15 @@ export function keepChosen<T extends { id: string; apiModel: string }>(
  * <select> tiene que tener su <option>. Sigue en su grupo y no cuenta en
  * `matches`. Los grupos sin nada que enseñar se quitan.
  *
- * Con una lista corta la busqueda se ignora: un texto viejo puede seguir en el
- * estado si el catalogo encoge, y ya no hay caja para borrarlo.
+ * Sin buscador se ignora cualquier filtro que haya quedado de una lista anterior.
  */
 export function filterModelPicker<T extends PickableModel>(
   layout: ModelPickerLayout<T>,
   query: string,
   keep: (model: T) => boolean,
+  searchable = layout.long,
 ): ModelPickerView<T> {
-  if (!layout.long) {
+  if (!searchable) {
     return {
       long: false,
       total: layout.total,
@@ -349,13 +349,4 @@ export function describeModelSearch(
     return `Ningún modelo ${scope} ${what}.${kept}${catalogHint ? ` ${REFRESH_HINT}` : ''}`;
   }
   return `${view.matches === 1 ? 'Coincide' : 'Coinciden'} ${view.matches} de ${view.total}.${kept}`;
-}
-
-/**
- * los nombres de un `datalist` en el mismo orden que el selector; por debajo
- * de `LONG_MODEL_LIST`, tal cual llegan. Un datalist no admite grupos y ya
- * filtra al escribir: aqui solo se ordena. Devuelve siempre una copia.
- */
-export function orderedModelNames(names: readonly string[]): string[] {
-  return isLongModelList(names.length) ? [...names].sort(compareNames) : [...names];
 }

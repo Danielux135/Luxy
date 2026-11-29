@@ -9,6 +9,8 @@ import {
   type StoredAgentConfig,
 } from '@luxy/shared';
 import {
+  catalogOriginForProvider,
+  refreshModelCatalog,
   catalogOriginKey,
   catalogOriginsOf,
   detectedModelsOf,
@@ -265,5 +267,82 @@ describe('readStoredCatalog', () => {
       vi.stubGlobal('window', { luxy: { readCatalog } });
       await expect(readStoredCatalog('nanogpt', 'http')).resolves.toBeNull();
     }
+  });
+});
+
+describe('actualización desde el selector de modelo', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('actualiza exactamente el origen elegido y devuelve el catálogo que guardó main', async () => {
+    const snapshot = lista('personal', ['nuevo', 'anterior']);
+    const refreshCatalog = vi.fn().mockResolvedValue({ ok: true, value: snapshot });
+    vi.stubGlobal('window', { luxy: { refreshCatalog } });
+    expect(await refreshModelCatalog({ id: 'personal', source: 'http' })).toEqual({
+      ok: true,
+      value: snapshot,
+    });
+    expect(refreshCatalog).toHaveBeenCalledWith({ connectionId: 'personal', source: 'http' });
+  });
+
+  it('conserva el diagnóstico real del proveedor y recoge el rechazo del puente', async () => {
+    const failure = { ok: false, error: 'HTTP 429', hint: 'Inténtalo más tarde' };
+    const refreshCatalog = vi
+      .fn()
+      .mockResolvedValueOnce(failure)
+      .mockRejectedValueOnce(new Error('IPC'));
+    vi.stubGlobal('window', { luxy: { refreshCatalog } });
+    const origin = { id: 'familias', source: 'connection' } as const;
+    expect(await refreshModelCatalog(origin)).toEqual(failure);
+    expect((await refreshModelCatalog(origin)).ok).toBe(false);
+  });
+
+  it('elige el HTTP con clave o la primera conexión habilitada con clave para esa familia', () => {
+    const summary = {
+      configured: true,
+      configPath: '',
+      config: config({
+        connections: ['primera', 'segunda', 'tercera'].map((id) => ({
+          id,
+          displayName: id,
+          baseUrl: 'https://example.com/v1',
+          enabled: id !== 'primera',
+        })),
+        providers: {
+          http: [
+            {
+              id: 'deepseek',
+              displayName: 'Propio',
+              baseUrl: 'https://example.com/v1',
+              enabled: true,
+              model: 'propio',
+              apiKeyEnv: 'MODEL_API_KEY',
+            },
+          ],
+        },
+      }),
+      secrets: {
+        encryptionAvailable: true,
+        configured: {
+          MODEL_API_KEY: true,
+          'connection:primera': true,
+          'connection:segunda': true,
+          'connection:tercera': true,
+        },
+      },
+    };
+    expect(catalogOriginForProvider(summary, 'deepseek')).toMatchObject({
+      id: 'deepseek',
+      source: 'http',
+    });
+    summary.secrets.configured.MODEL_API_KEY = false;
+    expect(catalogOriginForProvider(summary, 'deepseek')).toMatchObject({
+      id: 'segunda',
+      source: 'connection',
+    });
+    summary.secrets.configured['connection:segunda'] = false;
+    expect(catalogOriginForProvider(summary, 'deepseek')?.id).toBe('tercera');
+    expect(catalogOriginForProvider(summary, 'codex')).toBeNull();
+    expect(catalogOriginForProvider(summary, 'hunyuan')).toBeNull();
+    expect(catalogOriginForProvider(summary, 'solo-remoto')).toBeNull();
   });
 });

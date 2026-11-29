@@ -17,10 +17,70 @@ eventos de progreso y la auditoría de aprobaciones.
 2. `supabase/migrations/0002_luxy_job_claim.sql`
 3. `supabase/migrations/0003_luxy_model_registry.sql`
 4. `supabase/migrations/0005_luxy_studio_jobs.sql`
+5. `supabase/migrations/0006_luxy_service_role_grants.sql`
+6. `supabase/migrations/0011_studio_conversation_delete.sql` y
+   `0012_disable_permanent_studio_delete.sql` conservan la marca que bloquea
+   los envíos tardíos y retiran el permiso del antiguo borrado permanente.
+7. `supabase/migrations/0013_studio_private_trash.sql` incorpora la papelera
+   personal del historial. Aplícala antes de publicar el gateway con papelera.
+8. `supabase/migrations/0014_private_content_trash.sql` crea el índice de objetos
+   personales y el bucket privado `luxy-private-trash` para los adjuntos cifrados.
+9. `0015_synced_vault_trash.sql` pone en cuarentena las filas cifradas de hilos y
+   medios de Privado y reserva sus objetos. Los equipos retiran sus copias de la
+   vista al recibir los cambios autenticados. El proceso de limpieza conserva
+   las miniaturas a las que todavía apunta otro medio.
+10. `0016_private_trash_recency.sql` ordena ambos historiales por fecha de eliminación
+    y usa el identificador como desempate para continuar la paginación.
+11. `0017_synced_vault_memory_trash.sql` retira los sobres de memoria de los
+    turnos comprendidos en cada borrado. Cada recibo conserva sus propios
+    intervalos. Los turnos y las memorias posteriores siguen disponibles.
 
 Para Luxy Remote, LA-078 requiere comprobar `0004_luxy_remote.sql` y probar después
 `0009_luxy_remote_pairing.sql`, que serializa las confirmaciones por código. No hace falta aplicarla para Studio. La aplicación nunca ejecuta estas
 migraciones automáticamente.
+
+### Propietario de la papelera de Luxy
+
+En el despliegue del 29/11/2026 había una cuenta registrada y activa. Se fijó una sola vez su identificador. En cualquier equipo actualizado, esa persona puede entrar con la misma cuenta y desbloquear su bóveda con contraseña o clave de recuperación. La apertura rápida de Windows por sí sola no autoriza la papelera. Crear otra cuenta conserva los datos de la primera. Sustituirla por una cuenta nueva, incluso con el mismo correo, o perder el acceso a la llave original impide abrir lo que estaba cifrado para ella. Una futura transferencia de propiedad requerirá una migración explícita con la llave original.
+
+Los elementos caducan 168 horas después de entrar. A partir de ese instante el servicio rechaza consultas y restauraciones. La limpieza de registros y objetos físicos se ejecuta en segundo plano con reintentos. El plazo describe la recuperación que ofrece Luxy. Las políticas de respaldos del proveedor se administran por separado.
+
+La instalación admite varias cuentas de Privado. Un administrador vincula
+explícitamente la papelera a la cuenta elegida mediante su identificador estable
+de `public.vault_users`. La autorización requiere su sesión de Privado. Añadir
+cuentas conserva la vinculación existente. Una instalación nueva devuelve
+`unconfigured` hasta que el administrador configure el propietario. El rol del
+gateway solo puede leer la vinculación.
+
+Para aprovisionar una instalación nueva, verifica la cuenta destinataria y usa
+esta sentencia con su UUID como parámetro en una conexión administrativa.
+
+```sql
+update luxy_trash_private.owner o set user_id=u.id
+from public.vault_users u
+where o.singleton and o.user_id is null and not u.disabled and u.id=$1::uuid;
+```
+
+Al enviar un hilo a la papelera, el servidor verifica su máquina de origen
+y calcula una huella de todos sus turnos, eventos, aprobaciones y referencias
+de consumo. Studio cifra la instantánea y la etiqueta con la clave de Privado.
+El servidor comprueba la huella de nuevo y realiza el traslado en una sola
+transacción. Las instantáneas de más de 8 MiB permanecen en el historial.
+La tabla de consumo mantiene las estadísticas mientras el hilo está en la
+papelera. Restaurar recupera los mismos identificadores, relaciones y estado de
+archivo. El plazo termina 168 horas después del traslado según el reloj de la
+base. El cron elimina los sobres caducados por lotes.
+
+Para los demás contenidos, Studio cifra el manifiesto, la etiqueta y cada
+fragmento en la bóveda personal. Los trozos de hasta 4 MiB más 32 bytes de
+cifrado se suben al bucket dedicado con claves opacas e inmutables. Confirmar el
+traslado coteja los tamaños de todos los fragmentos contra los registros de
+Storage. Un envío incompleto conserva el original y su preparación vence a las
+24 horas. El plazo de siete días empieza cuando se confirma el traslado. Para
+cerrar una restauración hace falta la prueba aleatoria que viaja dentro del
+manifiesto cifrado. El cron retira los objetos con la API de Storage, incluidos
+los fragmentos que quedaron huérfanos; al vencer, la base deja únicamente el
+identificador aleatorio necesario para ignorar reintentos tardíos.
 
 > **Antes de aplicarlas a tu proyecto real, pruébalas en uno de pruebas.**
 > No se han ejecutado contra un Postgres real durante el desarrollo (ver

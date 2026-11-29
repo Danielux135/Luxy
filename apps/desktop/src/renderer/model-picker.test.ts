@@ -12,7 +12,6 @@ import {
   isLongModelList,
   keepChosen,
   modelPickerLayout,
-  orderedModelNames,
   type ModelPickerView,
 } from './model-picker.js';
 
@@ -146,15 +145,6 @@ describe('selector de modelo: orden', () => {
       NADA,
     );
     expect(todos(view).filter((nombre) => nombre.startsWith('q/'))).toEqual(esperado);
-    const sugerencias = orderedModelNames(
-      nombres(
-        hasta(
-          40,
-          variantes.map((n) => m(n)),
-        ),
-      ),
-    );
-    expect(sugerencias.filter((nombre) => nombre.startsWith('q/'))).toEqual(esperado);
   });
 });
 
@@ -291,6 +281,17 @@ describe('selector de modelo: buscador', () => {
     ).toEqual(['koboldcpp/Cydonia-24B']);
   });
 
+  it('buscar el nombre elegido fuera de catálogo sólo encuentra algo si el refresco lo incorpora', () => {
+    const selected = 'nombre-exacto';
+    const options = hasta(48, []);
+    const keep = keepChosen('apiModel', selected);
+    const search = (models: Ficha[]) => filterModelPicker(modelPickerLayout(models), selected, keep);
+    expect(search(options)).toMatchObject({ total: 48, matches: 0, groups: [] });
+    const updated = search([...options, m(selected)]);
+    expect(updated).toMatchObject({ total: 49, matches: 1 });
+    expect(todos(updated)).toEqual([selected]);
+  });
+
   it('el elegido no desaparece aunque no coincida, y no cuenta como coincidencia', () => {
     const lista = hasta(40, [
       m(FLASH),
@@ -399,7 +400,7 @@ describe('selector de modelo: la linea de estado', () => {
   );
   const SCOPE = 'de nanogpt en esta lista';
   const PISTA =
-    'Si es un modelo nuevo, actualiza su catálogo en Modelos con «Actualizar modelos»: aquí solo ' +
+    'Si es un modelo nuevo, pulsa «Actualizar modelos» para consultar su catálogo. Aquí solo ' +
     'sale lo que ya está guardado.';
   const elegido = (apiModel: string) => (model: Ficha) => model.apiModel === apiModel;
 
@@ -448,30 +449,10 @@ describe('selector de modelo: la linea de estado', () => {
   });
 });
 
-describe('sugerencias ordenadas de Conversaciones', () => {
-  it('ordena solo cuando son muchas, y sin tocar la entrada', () => {
-    const pocas = ['qwen3-14b', 'Beta', 'alpha', 'qwen3-8b', 'model-v10'];
-    expect(orderedModelNames(pocas)).toEqual(pocas);
-    expect(orderedModelNames(pocas)).not.toBe(pocas);
-
-    const muchas = [
-      ...pocas,
-      'model-v2',
-      ...Array.from({ length: 34 }, (_, i) => `relleno-${33 - i}`),
-    ];
-    const copia = [...muchas];
-    const ordenadas = orderedModelNames(muchas);
-    expect(ordenadas.slice(0, 9)).toEqual([
-      'alpha',
-      'Beta',
-      'model-v2',
-      'model-v10',
-      'qwen3-8b',
-      'qwen3-14b',
-      'relleno-0',
-      'relleno-1',
-      'relleno-2',
-    ]);
-    expect(muchas).toEqual(copia);
-  });
+it('busca por palabras también en una lista corta y conserva la elección', () => {
+  const layout = modelPickerLayout([m('alfa'), m('zeta/nube-2')]);
+  const view = filterModelPicker(layout, 'NÚBE zeta', (model) => model.apiModel === 'alfa', true);
+  expect(view.matches).toBe(1);
+  expect(view.keptOutside).toBe(true);
+  expect(todos(view)).toEqual(['alfa', 'zeta/nube-2']);
 });

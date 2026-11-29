@@ -5,6 +5,8 @@ import type { IpcResult, RemoteViewerOpenResult, RemoteViewerOrigin } from '../.
 import { callBridge } from '../bridge-call.js';
 import { Empty, Notice, Panel, Readout, Tag } from '../ui/primitives.js';
 import { RUN_STATE_LABEL } from '../ui/StatusRail.js';
+import { Workbench } from './Workbench.js';
+import { Icon } from '../ui/Icon.js';
 import { CliAccountsPanel } from '../ui/CliAccountsPanel.js';
 import type { ActivityLine, PendingJob } from '../useAgent.js';
 
@@ -84,18 +86,39 @@ export function RemoteViewerPanel({
   }
 
   return (
-    <Panel
-      title="Escritorio remoto"
-      actions={
+    <section className="remote-launch" aria-label="Elegir dónde abrir el visor">
+      <div className="remote-launch__main">
+        <div className="remote-route" data-launch={busy ? 'opening' : result?.ok ? 'opened' : 'ready'} aria-hidden="true">
+          <Icon name="computer" size={32}/><i/><Icon name="computer" size={32}/>
+        </div>
+        <h2>Visor de Luxy</h2>
+        <p>Se abre una ventana de Luxy Remote. El otro PC te pedirá permiso para conectar.</p>
         <button className="btn btn--primary" disabled={busy} onClick={() => void open('window')}>
           {result?.ok === false && attempt?.origin === 'window'
             ? 'Reintentar'
             : 'Controlar otro PC'}
         </button>
-      }
-    >
-      <div className="stack">
-        <p>Se abre una ventana de Luxy Remote. El otro PC te pedirá permiso para conectar.</p>
+      </div>
+      <div className="remote-launch__legacy">
+        <Icon name="connections" size={24}/>
+        <h3>Emparejamiento guardado</h3>
+        <details>
+          <summary>Ya tenía este PC emparejado en un navegador</summary>
+          <p>Abre la dirección que usabas con el mismo perfil. Para pasar a la ventana de Luxy, empareja el PC una vez con una invitación nueva.</p>
+          <div className="tool-actions">
+          <button className="btn" disabled={busy} onClick={() => void open('localhost')}>
+            {result?.ok === false && attempt?.origin === 'localhost'
+              ? 'Reintentar con localhost'
+              : 'Abrir con localhost'}
+          </button>
+          <button className="btn" disabled={busy} onClick={() => void open('127.0.0.1')}>
+            {result?.ok === false && attempt?.origin === '127.0.0.1'
+              ? 'Reintentar con 127.0.0.1'
+              : 'Abrir con 127.0.0.1'}
+          </button></div>
+        </details>
+      </div>
+      <div className="remote-launch__result">
         {busy && <p role="status">Abriendo el visor…</p>}
         {result?.ok === false && (
           <Notice tone="fault">
@@ -110,23 +133,8 @@ export function RemoteViewerPanel({
               : <>Visor abierto en el navegador. Usa <code>{result.value.url}</code> con el perfil que emparejaste.</>}
           </p>
         )}
-        <details>
-          <summary>Ya tenía este PC emparejado en un navegador</summary>
-          <p>Para usar la ventana de Luxy, empareja el PC una vez con una invitación nueva.
-            Para continuar con el emparejamiento anterior, abre la dirección que usabas en ese navegador.</p>
-          <button className="btn" disabled={busy} onClick={() => void open('localhost')}>
-            {result?.ok === false && attempt?.origin === 'localhost'
-              ? 'Reintentar con localhost'
-              : 'Abrir con localhost'}
-          </button>
-          <button className="btn" disabled={busy} onClick={() => void open('127.0.0.1')}>
-            {result?.ok === false && attempt?.origin === '127.0.0.1'
-              ? 'Reintentar con 127.0.0.1'
-              : 'Abrir con 127.0.0.1'}
-          </button>
-        </details>
       </div>
-    </Panel>
+    </section>
   );
 }
 
@@ -138,6 +146,12 @@ export function HomePage({
   onStart,
   onStop,
   onRestart,
+  onOpenHistory,
+  onNewConversation,
+  onNewJob,
+  onOpenJobs,
+  onOpenProjects,
+  onOpenLogs,
   configured,
   gatewayUrl,
   onOpenSetup,
@@ -158,6 +172,12 @@ export function HomePage({
   onStart: () => void;
   onStop: () => void;
   onRestart: () => void;
+  onOpenHistory: (id?: string, turnId?: string) => void;
+  onNewConversation: () => void;
+  onNewJob: () => void;
+  onOpenJobs: (id?: string) => void;
+  onOpenProjects: () => void;
+  onOpenLogs: () => void;
   configured: boolean;
   gatewayUrl: string | null;
   onOpenSetup: () => void;
@@ -165,33 +185,33 @@ export function HomePage({
   agentHint: string | null;
 }): JSX.Element {
   const agent = status.agent;
+  const [equipmentOpen, setEquipmentOpen] = useState(false);
   const running = status.runState === 'running';
   const connected = agent?.gatewayConnected ?? false;
 
   return (
     <>
-      <div className="page__head">
-        <h1 className="page__title">Inicio</h1>
-      </div>
-      <p className="page__lede">Estado de la maquina y de lo que esta haciendo ahora mismo.</p>
-
       {error !== null && <Notice tone="fault">{error}</Notice>}
       {status.lastError !== null && <Notice tone="fault">{status.lastError}</Notice>}
       {agentHint !== null && <Notice tone="warn">{agentHint}</Notice>}
       {!configured && (
         <Notice tone="warn">
-          Esta maquina todavia no esta registrada. Ve a Ajustes para completar la configuracion.
+          Registra este equipo desde Ajustes para completar la configuración.
         </Notice>
       )}
 
-      <RemoteViewerPanel
-        key={gatewayUrl}
-        hasGateway={Boolean(gatewayUrl)}
-        onOpenSetup={onOpenSetup}
-      />
+      <Workbench key={`mesa:${gatewayUrl ?? ''}`} configured={configured && Boolean(gatewayUrl)} agent={agent} pending={pending}
+        onHistory={onOpenHistory} onNewConversation={onNewConversation} onNewJob={onNewJob} onJobs={onOpenJobs} onProjects={onOpenProjects}/>
+      {pending.length > 0 && <div className="desk-approvals" id="desk-approvals" tabIndex={-1} aria-label="Cambios pendientes">
+        <PendingApprovals pending={pending} busy={busy} onApprove={onApprove} />
+      </div>}
 
+      <details className="orbit-equipment" onToggle={(event) => setEquipmentOpen(event.currentTarget.open)}>
+        <summary><Icon name="computer" size={17}/><span>Equipo y conexiones</span><small>{agent?.machineName ?? 'Equipo local'}</small></summary>
+        {equipmentOpen && <div className="orbit-equipment__body">
+      <button type="button" className="btn btn--quiet" onClick={onOpenLogs}><Icon name="logs" size={15}/>Consultar registros</button>
       <Panel
-        title="Maquina"
+        title="Estado del equipo"
         actions={
           <>
             <button className="btn btn--primary" onClick={onStart} disabled={busy || running}>
@@ -215,10 +235,10 @@ export function HomePage({
             },
             {
               label: 'Gateway',
-              value: connected ? 'Conectado' : 'Sin conexion',
+              value: connected ? 'Conectado' : 'Sin conexión',
               tone: connected ? 'ok' : 'fault',
             },
-            { label: 'Ultimo latido', value: desde(agent?.lastHeartbeatAt ?? null), tone: 'idle' },
+            { label: 'Último latido', value: desde(agent?.lastHeartbeatAt ?? null), tone: 'idle' },
             {
               label: 'Telegram',
               value: connected ? 'Alcanzable' : 'No alcanzable',
@@ -227,60 +247,66 @@ export function HomePage({
             {
               label: 'Proveedores',
               value:
-                agent === null || agent.providers.length === 0
+                agent === null ? 'Sin datos' : agent.providers.length === 0
                   ? 'ninguno'
                   : agent.providers.join(', '),
               tone: (agent?.providers.length ?? 0) > 0 ? 'ok' : 'idle',
             },
             {
               label: 'Eventos en cola',
-              value: String(agent?.pendingEvents ?? 0),
+              value: agent ? String(agent.pendingEvents) : 'Sin datos',
               tone: (agent?.pendingEvents ?? 0) > 0 ? 'busy' : 'idle',
             },
           ]}
         />
       </Panel>
 
+      <div className="home-activity">
+        <Panel title="Trabajo activo">
+          {agent?.activeJob == null ? (
+            <Empty title="Nada en curso">
+              Puedes crear una tarea desde Trabajos.
+            </Empty>
+          ) : (
+            <Readout
+              items={[
+                { label: 'Identificador', value: agent.activeJob.shortId, tone: 'busy' },
+                { label: 'Proveedor', value: agent.activeJob.provider },
+                { label: 'Proyecto', value: agent.activeJob.projectAlias },
+                { label: 'Desde', value: desde(agent.activeJob.startedAt) },
+              ]}
+            />
+          )}
+        </Panel>
+
+        <Panel title="Actividad reciente" flush>
+          {activity.length === 0 ? (
+            <Empty title="Sin actividad">
+              Aquí aparecerán los eventos del agente cuando reciba un trabajo.
+            </Empty>
+          ) : (
+            <ul className="stream">
+              {activity
+                .slice()
+                .reverse()
+                .map((line) => (
+                  <li key={line.id} data-tone={TONO_EVENTO[line.type]}>
+                    <time>{hora(line.at)}</time>
+                    <span>{line.text}</span>
+                  </li>
+                ))}
+            </ul>
+          )}
+        </Panel>
+      </div>
+      <RemoteViewerPanel
+        key={gatewayUrl}
+        hasGateway={Boolean(gatewayUrl)}
+        onOpenSetup={onOpenSetup}
+      />
       <CliAccountsPanel />
-
-      <PendingApprovals pending={pending} busy={busy} onApprove={onApprove} />
-
-      <Panel title="Trabajo activo">
-        {agent?.activeJob == null ? (
-          <Empty title="Nada en curso">
-            Crea una tarea en la seccion Trabajos. Telegram sigue disponible como canal secundario.
-          </Empty>
-        ) : (
-          <Readout
-            items={[
-              { label: 'Identificador', value: agent.activeJob.shortId, tone: 'busy' },
-              { label: 'Proveedor', value: agent.activeJob.provider },
-              { label: 'Proyecto', value: agent.activeJob.projectAlias },
-              { label: 'Desde', value: desde(agent.activeJob.startedAt) },
-            ]}
-          />
-        )}
-      </Panel>
-
-      <Panel title="Actividad reciente" flush>
-        {activity.length === 0 ? (
-          <Empty title="Sin actividad">
-            Aqui apareceran las fases, herramientas y resultados en cuanto el agente reciba trabajo.
-          </Empty>
-        ) : (
-          <ul className="stream">
-            {activity
-              .slice()
-              .reverse()
-              .map((line) => (
-                <li key={line.id} data-tone={TONO_EVENTO[line.type]}>
-                  <time>{hora(line.at)}</time>
-                  <span>{line.text}</span>
-                </li>
-              ))}
-          </ul>
-        )}
-      </Panel>
+        </div>}
+      </details>
     </>
   );
 }
@@ -304,6 +330,7 @@ export function PendingApprovals({
     confirmedTwice?: boolean,
   ) => void;
 }): JSX.Element | null {
+  const [confirmingDiscard, setConfirmingDiscard] = useState<string | null>(null);
   const [confirmingPush, setConfirmingPush] = useState<string | null>(null);
 
   if (pending.length === 0) return null;
@@ -312,7 +339,7 @@ export function PendingApprovals({
     <Panel title={`Cambios pendientes de decidir (${pending.length})`} flush>
       <ul className="list">
         {pending.map((job) => (
-          <li key={job.jobId}>
+          <li key={job.jobId} id={'desk-approval-' + job.jobId} tabIndex={-1}>
             <div className="list__main">
               <div className="list__name">
                 {job.shortId} · {job.projectAlias}
@@ -332,7 +359,16 @@ export function PendingApprovals({
               )}
             </div>
 
-            {confirmingPush === job.jobId ? (
+            {confirmingDiscard === job.jobId ? (
+              <>
+                <span>Podrás recuperar los archivos en Privado → Papelera durante siete días.</span>
+                <button className="btn btn--danger" disabled={busy} onClick={() => {
+                  setConfirmingDiscard(null);
+                  onApprove(job, 'discard', true);
+                }}>Mover a la papelera</button>
+                <button className="btn" onClick={() => setConfirmingDiscard(null)}>Cancelar</button>
+              </>
+            ) : confirmingPush === job.jobId ? (
               <>
                 <Tag tone="fault">¿seguro?</Tag>
                 <button
@@ -362,9 +398,9 @@ export function PendingApprovals({
                 <button
                   className="btn btn--danger btn--quiet"
                   disabled={busy}
-                  onClick={() => onApprove(job, 'discard')}
+                  onClick={() => setConfirmingDiscard(job.jobId)}
                 >
-                  Descartar
+                  Mover a la papelera
                 </button>
                 <button
                   className="btn"

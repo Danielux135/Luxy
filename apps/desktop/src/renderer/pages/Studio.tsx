@@ -4,7 +4,14 @@ import { TERMINAL_JOB_STATUSES } from '@luxy/shared';
 import type { JobStatus, ProviderId, StudioJob, StudioJobAction } from '@luxy/shared';
 import { Empty, Field, Notice, Panel, Readout, Tag } from '../ui/primitives.js';
 import { FormattedResponse } from '../formatted-response.js';
-import { callMetricsOf, visibleStudioEvents } from '../studio-detail.js';
+import { callMetricsOf } from '../studio-detail.js';
+import { StudioDialog } from '../ui/StudioDialog.js';
+import { JobReview } from './JobReview.js';
+import { JobQueue } from './JobQueue.js';
+import { useModelCatalog, useProviderCatalog } from '../provider-catalog.js';
+import { ProviderSelect } from '../ui/ProviderSelect.js';
+import { ProviderModelField } from '../ui/ProviderModelField.js';
+import { isLocalMachine } from '../../shared/studio-machines.js';
 import { preferredMachineForProject } from '../project-context.js';
 import { canDecideStudioJob, parseStudioDecision } from '../studio-decision.js';
 import {
@@ -42,10 +49,10 @@ function readStoredWorkspace(): PreparedWorkspace | null {
 
 const STATUS: Record<JobStatus, string> = {
   queued: 'En cola',
-  waiting_for_machine: 'Esperando maquina',
+  waiting_for_machine: 'Esperando máquina',
   claimed: 'Preparando',
   running: 'Ejecutando',
-  waiting_for_approval: 'Esperando aprobacion',
+  waiting_for_approval: 'Esperando aprobación',
   completed: 'Completado',
   failed: 'Fallido',
   cancelled: 'Cancelado',
@@ -60,28 +67,39 @@ function tone(status: JobStatus): 'ok' | 'fault' | 'busy' | 'warn' | undefined {
   return undefined;
 }
 
-function when(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : date.toLocaleString('es-ES', { hour12: false });
-}
-
 function isTerminal(job: StudioJob): boolean {
   return (TERMINAL_JOB_STATUSES as readonly string[]).includes(job.status);
 }
 
 export function StudioPage({
+  initialJobId = null,
+  initialCompose = false,
   projectScope = null,
   projectLabel = projectScope ?? '',
   onClearProjectScope = () => {},
   localMachineId = null,
 }: {
+  initialJobId?: string | null;
+  initialCompose?: boolean;
   projectScope?: string | null;
   projectLabel?: string;
   onClearProjectScope?: () => void;
   /** la maquina de este equipo: solo en ella se puede continuar un worktree */
   localMachineId?: string | null;
 }): JSX.Element {
-  const studio = useStudio(projectScope);
+  const { summary } = useModelCatalog();
+  const studio = useStudio(projectScope, initialJobId);
+  const [composing, setComposing] = useState(initialCompose);
+  const [inspecting, setInspecting] = useState(initialJobId !== null);
+  const [includeSessions, setIncludeSessions] = useState(false);
+  const requestedDetail = useRef(initialJobId);
+  const detailPanel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (requestedDetail.current && studio.detail?.job.id === requestedDetail.current) {
+      requestedDetail.current = null;
+      detailPanel.current?.focus();
+    }
+  }, [studio.detail?.job.id]);
   const [machineId, setMachineId] = useState('');
   const [projectAlias, setProjectAlias] = useState('');
   const [provider, setProvider] = useState<ProviderId | ''>('');
@@ -104,22 +122,25 @@ export function StudioPage({
   );
   const formRef = useRef<HTMLDivElement>(null);
   const taskRef = useRef<HTMLTextAreaElement>(null);
+  const cancelDecision = useRef<HTMLButtonElement>(null);
   const [pendingAction, setPendingAction] = useState<
-    { kind: 'decide'; action: StudioJobAction } | { kind: 'retry' } | null
+    { kind: 'decide'; jobId: string; action: StudioJobAction } | { kind: 'retry'; jobId: string } | null
   >(null);
 
   const machine = studio.machines.find((item) => item.id === machineId) ?? null;
   const projects = useMemo(() => machine?.projects ?? [], [machine]);
   const providers = useMemo(() => machine?.providers ?? [], [machine]);
 
+  const catalog = useProviderCatalog(provider, providers);
+
   useEffect(() => {
-    const preferred = preferredMachineForProject(studio.machines, machineId, projectScope);
-    if (preferred === null) {
-      if (machineId.length > 0) setMachineId('');
-      return;
+    const preferred = preferredMachineForProject(studio.machines, machineId, projectScope, summary.config);
+    const next = preferred?.id ?? '';
+    if (next !== machineId) {
+      setMachineId(next);
+      setModel('');
     }
-    if (preferred.id !== machineId) setMachineId(preferred.id);
-  }, [machineId, projectScope, studio.machines]);
+  }, [machineId, projectScope, studio.machines, summary.config]);
 
   useEffect(() => {
     if (projectScope !== null && projects.includes(projectScope)) {
@@ -146,21 +167,22 @@ export function StudioPage({
   }, [workspace]);
 
   useEffect(() => {
-    if (!providers.includes(provider as ProviderId)) setProvider(providers[0] ?? '');
+    if (provider === '' || !providers.includes(provider)) {
+      setProvider(providers[0] ?? '');
+      setModel('');
+    }
   }, [provider, providers]);
 
   const canCreate =
     machine !== null &&
     machine.enabled &&
-    projectAlias.length > 0 &&
-    provider.length > 0 &&
+    machine.projects.includes(projectAlias) &&
+    provider !== '' && providers.includes(provider) &&
     prompt.trim().length > 0 &&
     !studio.busy;
 
   const metadata = studio.detail?.job.metadata ?? {};
-  const diffStat = typeof metadata['diffStat'] === 'string' ? metadata['diffStat'] : null;
-  const testsPassed = typeof metadata['testsPassed'] === 'number' ? metadata['testsPassed'] : 0;
-  const testsFailed = typeof metadata['testsFailed'] === 'number' ? metadata['testsFailed'] : 0;
+  const reviewJobId = studio.detail?.job.id;
   const decision = parseStudioDecision(metadata);
   const callMetrics = studio.detail === null ? null : callMetricsOf(studio.detail.job);
   const worktreePath =
@@ -184,8 +206,10 @@ export function StudioPage({
   }, [discardedPaths, workspace]);
 
   const orderedJobs = useMemo(
-    () => [...studio.jobs].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
-    [studio.jobs],
+    () => studio.jobs.filter((job) => includeSessions || job.id === initialJobId ||
+      !['conversation', 'evaluation'].includes(String(job.metadata['studioMode'])))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    [studio.jobs, includeSessions, initialJobId],
   );
 
   const submit = async (): Promise<void> => {
@@ -202,6 +226,8 @@ export function StudioPage({
     if (created) {
       setPrompt('');
       setWorkspaceNotice(null);
+      setComposing(false);
+      setInspecting(true);
     }
   };
 
@@ -226,7 +252,7 @@ export function StudioPage({
       typeof worktreePath === 'string' && worktreePath.trim().length > 0;
     const target = studio.machines.find((item) => item.id === job.targetMachineId);
     if (target === undefined || !target.providers.includes(job.provider)) {
-      window.alert('Este proveedor historico ya no esta disponible para reintentar el trabajo.');
+      setContinueError({ jobId: job.id, message: 'El proveedor de este trabajo ya no está disponible en el equipo elegido.' });
       return;
     }
     await studio.create({
@@ -285,26 +311,23 @@ export function StudioPage({
     setWorkspaceNotice({ missingProvider: runner === null ? job.provider : null });
     // el boton esta al final del detalle y el formulario arriba del todo: sin
     // llevar alli la vista, el clic cambiaba algo que no se veia y parecia roto
-    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    taskRef.current?.focus({ preventScroll: true });
+    setComposing(true);
+    requestAnimationFrame(() => {
+      formRef.current?.scrollIntoView({ block: 'start' });
+      taskRef.current?.focus({ preventScroll: true });
+    });
   };
 
   return (
     <>
-      <div className="page__head">
+      <div className="op-heading">
         <h1 className="page__title">Trabajos</h1>
-        <Tag tone={studio.jobs.some((job) => !isTerminal(job)) ? 'busy' : undefined}>
-          {studio.jobs.length} recientes
-        </Tag>
+        <button type="button" className={composing ? 'btn' : 'btn btn--primary'} aria-expanded={composing}
+          onClick={() => setComposing(!composing)}>{composing ? 'Volver a la cola' : 'Nueva tarea'}</button>
       </div>
       {projectScope !== null && (
         <ProjectScopeBar label={projectLabel} onClear={onClearProjectScope} />
       )}
-      <p className="page__lede">
-        Crea una tarea desde Studio y sigue su ejecucion real: maquina, proyecto, modelo, eventos,
-        comprobaciones y resumen del diff.
-      </p>
-
       {studio.error !== null && <Notice tone="fault">{studio.error}</Notice>}
       {studio.loading && <Notice tone="warn">Cargando el estado del gateway…</Notice>}
       {studio.scopeFallback && (
@@ -314,7 +337,7 @@ export function StudioPage({
         </Notice>
       )}
 
-      <Panel title="Nueva tarea">
+      {composing && <Panel title="Preparar una tarea">
         {studio.machines.length === 0 ? (
           <Empty title="Sin maquinas disponibles">
             Arranca y registra al menos una maquina para crear trabajos desde Studio.
@@ -322,7 +345,7 @@ export function StudioPage({
         ) : (
           <div className="studio-form" ref={formRef}>
             <Field label="Maquina">
-              <select value={machineId} onChange={(event) => setMachineId(event.target.value)}>
+              <select value={machineId} onChange={(event) => { setMachineId(event.target.value); setModel(''); }}>
                 {studio.machines.map((item) => (
                   <option key={item.id} value={item.id} disabled={!item.enabled}>
                     {item.name} · {item.online ? 'conectada' : 'desconectada'}
@@ -397,27 +420,12 @@ export function StudioPage({
                 </Notice>
               )}
             </div>
-            <Field label="Proveedor">
-              <select
-                value={provider}
-                onChange={(event) => setProvider(event.target.value as ProviderId)}
-              >
-                {providers.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Modelo exacto" hint="Opcional. Vacío usa el predeterminado configurado.">
-              <input
-                type="text"
-                value={model}
-                onChange={(event) => setModel(event.target.value)}
-                placeholder="por ejemplo: DeepSeek-V4-Pro"
-                spellCheck={false}
-              />
-            </Field>
+            <ProviderSelect providers={providers} value={provider} onChange={(next) => {
+              setProvider(next);
+              setModel('');
+            }} />
+            <ProviderModelField key={machineId + ':' + provider} catalog={catalog} value={model}
+              onChange={setModel} local={isLocalMachine(machine, summary.config)} allowCustom />
             <div className="studio-form__prompt">
               <Field label="Tarea">
                 <textarea
@@ -444,43 +452,25 @@ export function StudioPage({
             </div>
           </div>
         )}
-      </Panel>
-
-      <div className="studio-layout">
-        <Panel title="Historial real" flush>
-          {orderedJobs.length === 0 ? (
-            <Empty title="Todavia no hay trabajos">
-              Crea la primera tarea con el formulario superior.
-            </Empty>
-          ) : (
-            <ul className="list studio-jobs">
-              {orderedJobs.map((job) => (
-                <li key={job.id} data-selected={studio.detail?.job.id === job.id}>
-                  <button className="studio-job" onClick={() => void studio.select(job.id)}>
-                    <span className="list__main">
-                      <span className="list__name">
-                        {job.shortId} · {job.projectAlias}
-                      </span>
-                      <span className="list__meta">
-                        {job.provider}
-                        {job.model === null ? '' : ` / ${job.model}`} · {when(job.createdAt)}
-                      </span>
-                    </span>
-                    <Tag tone={tone(job.status)}>{STATUS[job.status]}</Tag>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
-
-        <Panel title={studio.detail === null ? 'Detalle' : studio.detail.job.shortId}>
+      </Panel>}
+      <div hidden={composing} className="job-queue-wrap">
+      <JobQueue jobs={orderedJobs} selected={studio.detail?.job.id ?? null} inspect={inspecting} loading={studio.loading}
+        failed={studio.error !== null} includeSessions={includeSessions} changeSessions={setIncludeSessions}
+        back={() => setInspecting(false)}
+        select={(job) => {
+          setInspecting(true); setPendingAction(null); requestedDetail.current = job.id;
+          if (studio.detail?.job.id === job.id) requestAnimationFrame(() => detailPanel.current?.focus());
+          else void studio.select(job.id);
+        }}
+        badge={(job) => <Tag tone={tone(job.status)}>{STATUS[job.status]}</Tag>}>
+        <div ref={detailPanel} tabIndex={-1} className="desk-job-detail">
+        <Panel title={studio.detail === null ? 'Detalle del trabajo' : studio.detail.job.shortId}>
           {studio.detail === null ? (
-            <Empty title="Selecciona un trabajo">
-              Aqui apareceran el prompt, las fases, el resultado, las pruebas y el resumen del diff.
-            </Empty>
+            <p className="op-empty" role="status">{studio.error ? 'El detalle no está disponible.' : 'Leyendo el trabajo…'}</p>
           ) : (
             <>
+              <JobReview key={studio.detail.job.id} detail={studio.detail} />
+              <details className="desk-technical"><summary>Ficha técnica del trabajo</summary>
               <Readout
                 items={[
                   {
@@ -497,16 +487,6 @@ export function StudioPage({
                     value: typeof metadata['branch'] === 'string' ? metadata['branch'] : 'sin rama',
                   },
                   {
-                    label: 'Pruebas OK',
-                    value: String(testsPassed),
-                    tone: testsPassed > 0 ? 'ok' : 'idle',
-                  },
-                  {
-                    label: 'Pruebas fallidas',
-                    value: String(testsFailed),
-                    tone: testsFailed > 0 ? 'fault' : 'idle',
-                  },
-                  {
                     label: 'Llamadas al modelo',
                     value: callMetrics === null ? 'No registradas' : String(callMetrics.modelCalls),
                     tone: callMetrics === null ? 'idle' : undefined,
@@ -518,6 +498,7 @@ export function StudioPage({
                   },
                 ]}
               />
+              </details>
               <div className="studio-detail__block">
                 <div className="list__meta">Tarea</div>
                 <p>{studio.detail.job.prompt}</p>
@@ -546,7 +527,7 @@ export function StudioPage({
                   <button
                     className="btn btn--primary"
                     disabled={studio.busy}
-                    onClick={() => setPendingAction({ kind: 'retry' })}
+                    onClick={() => reviewJobId && setPendingAction({ kind: 'retry', jobId: reviewJobId })}
                   >
                     Reintentar trabajo
                   </button>
@@ -574,12 +555,6 @@ export function StudioPage({
                 )}
               {continueError !== null && continueError.jobId === studio.detail.job.id && (
                 <Notice tone="fault">{continueError.message}</Notice>
-              )}
-              {diffStat !== null && (
-                <div className="studio-detail__block">
-                  <div className="list__meta">Resumen del diff</div>
-                  <pre className="mono prewrap">{diffStat}</pre>
-                </div>
               )}
               {decision !== null && (
                 <Notice
@@ -613,35 +588,20 @@ export function StudioPage({
                     <button
                       className="btn btn--primary"
                       disabled={studio.busy}
-                      onClick={() => setPendingAction({ kind: 'decide', action: 'commit' })}
+                      onClick={() => reviewJobId && setPendingAction({ kind: 'decide', jobId: reviewJobId, action: 'commit' })}
                     >
                       Aplicar cambios
                     </button>
                     <button
                       className="btn btn--danger"
                       disabled={studio.busy}
-                      onClick={() => setPendingAction({ kind: 'decide', action: 'discard' })}
+                      onClick={() => reviewJobId && setPendingAction({ kind: 'decide', jobId: reviewJobId, action: 'discard' })}
                     >
-                      Descartar trabajo
+                      Mover archivos a la papelera
                     </button>
                   </div>
                 </div>
               )}
-              <div className="studio-detail__block">
-                <div className="list__meta">Eventos</div>
-                {studio.detail.events.length === 0 ? (
-                  <p className="list__meta">Sin eventos todavia.</p>
-                ) : (
-                  <ul className="stream studio-events">
-                    {visibleStudioEvents(studio.detail.events).map((event) => (
-                      <li key={event.sequence}>
-                        <time>{String(event.sequence).padStart(3, '0')}</time>
-                        <span>{event.message}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
               {!isTerminal(studio.detail.job) &&
                 studio.detail.job.status !== 'waiting_for_approval' && (
                   <button
@@ -655,18 +615,15 @@ export function StudioPage({
             </>
           )}
         </Panel>
+        </div>
+      </JobQueue>
       </div>
 
-      {pendingAction !== null && studio.detail !== null && (
-        <div className="confirm-layer" role="presentation">
-          <section
-            className="confirm-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="studio-confirm-title"
-          >
+      {pendingAction !== null && studio.detail !== null && pendingAction.jobId === reviewJobId && (
+          <StudioDialog className="studio-review-dialog" labelledBy="studio-confirm-title"
+            initialFocus={cancelDecision} onCancel={() => setPendingAction(null)}>
             <div className="silk" id="studio-confirm-title">
-              Confirmar accion
+              Confirmar acción
             </div>
             {pendingAction.kind === 'decide' ? (
               <p>
@@ -679,9 +636,8 @@ export function StudioPage({
                   </>
                 ) : (
                   <>
-                    ¿Descartar definitivamente <strong>{studio.detail.job.shortId}</strong>? Se
-                    eliminara el worktree y todos sus cambios sin guardar. Esta accion no se puede
-                    deshacer.
+                    ¿Mover los archivos de <strong>{studio.detail.job.shortId}</strong> a la papelera?
+                    Puedes recuperar los cambios sin guardar desde Privado → Papelera durante siete días.
                   </>
                 )}
               </p>
@@ -703,16 +659,17 @@ export function StudioPage({
               </>
             )}
             <div className="confirm-dialog__actions">
-              <button className="btn" type="button" onClick={() => setPendingAction(null)}>
+              <button ref={cancelDecision} className="btn" type="button" onClick={() => setPendingAction(null)}>
                 Volver
               </button>
               <button
                 className="btn btn--primary"
                 type="button"
+                disabled={studio.busy || (pendingAction.kind === 'decide' && !canDecide)}
                 onClick={() => {
                   const pending = pendingAction;
                   setPendingAction(null);
-                  if (pending === null) return;
+                  if (pending.jobId !== studio.detail?.job.id || studio.busy) return;
                   if (pending.kind === 'decide') void decide(pending.action);
                   else void retry();
                 }}
@@ -724,8 +681,7 @@ export function StudioPage({
                   : 'Reintentar'}
               </button>
             </div>
-          </section>
-        </div>
+          </StudioDialog>
       )}
     </>
   );

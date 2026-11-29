@@ -302,6 +302,8 @@ rojo y uno arreglado pide salir de la lista.
 
 **Pantalla y textos**
 
+- Las mejoras de una función compartida de chat o trabajo con IA se aplican en Conversaciones, Privado y cada pantalla que la use. La selección usa los proveedores de la máquina de ejecución. La búsqueda conserva el modelo elegido y la actualización identifica el origen del catálogo.
+
 - `responseOutcome` se lee en un solo sitio por capa, y sin él se dice que no se
   sabe: nada decide por `status` si una respuesta está entera.
 - Lo que Luxy enseña o aconseja funciona tal cual: cada /comando de la ayuda
@@ -465,7 +467,7 @@ repositorios · modificar fuera de los proyectos autorizados · tocar
 credenciales · descargar y ejecutar scripts de Internet · enviar correos o
 mensajes en nombre del usuario.
 
-**Commits:** solo tras aprobación explícita del usuario.
+**Commits locales de desarrollo:** el usuario ha dado autorización permanente para que la IA que desarrolla Luxy haga un commit con todos los cambios versionables pendientes al terminar cada tarea. Comprueba el estado de Git después e informa del identificador del commit. Si el usuario da una instrucción distinta para una tarea, prevalece esa instrucción.
 **Push:** dos confirmaciones **y** `allowPush: true` en la máquina (por defecto `false`).
 
 En Studio, **Aplicar cambios** equivale a crear el commit en la rama aislada

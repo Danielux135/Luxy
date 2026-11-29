@@ -4,11 +4,10 @@
 //
 // Nativo a proposito: el teclado y el desplegable del <select> aguantan 700
 // opciones sin dependencias, y un combobox propio obligaria a rehacer el ARIA
-// y el desplegable. Con una lista corta no hay buscador ni envoltorio: es el
-// mismo <select> de siempre.
+// y el desplegable. Con varias opciones hay búsqueda; las listas largas añaden grupos.
 import { Fragment, memo, useMemo, useRef, useState, type JSX, type KeyboardEvent } from 'react';
-import type { ModelDefinition } from '@luxy/shared';
 import {
+  type PickableModel,
   describeModelSearch,
   filterModelPicker,
   keepChosen,
@@ -17,9 +16,11 @@ import {
 
 const NO_PINS: ReadonlySet<string> = new Set();
 
-interface ModelPickerProps {
+type PickerOption = PickableModel & { id: string };
+
+interface ModelPickerProps<T extends PickerOption> {
   /** la lista ENTERA, sin filtrar, con identidad estable entre renders */
-  models: readonly ModelDefinition[];
+  models: readonly T[];
   value: string;
   /** que campo es el valor de cada opcion: `apiModel` en Privado, `id` en el Laboratorio */
   valueField: 'apiModel' | 'id';
@@ -31,9 +32,11 @@ interface ModelPickerProps {
    * imágenes» estaba en la opcion y buscarlo mandaba a actualizar el catalogo.
    * Estable entre renders: rehace el orden y los grupos
    */
-  optionLabel: (model: ModelDefinition) => string;
+  optionLabel: (model: T) => string;
   /** primera opcion, fuera de todo grupo, con value ""; null = no hay */
   emptyOption: string | null;
+  /** etiqueta de la selección que se conserva fuera de los modelos buscables */
+  retainedLabel?: string | null;
   /** apiModels con ajustes propios; memoizado por quien lo pasa */
   pinned?: ReadonlySet<string>;
   /** completa «Ningún modelo {scope} lleva…» */
@@ -51,20 +54,21 @@ interface ModelPickerProps {
   disabled?: boolean;
 }
 
-function ModelPickerSelect({
+function ModelPickerSelect<T extends PickerOption>({
   models,
   value,
   valueField,
   onChange,
   optionLabel,
   emptyOption,
+  retainedLabel = null,
   pinned = NO_PINS,
   scope,
   long,
   catalogHint = true,
   label = 'Modelo',
   disabled = false,
-}: ModelPickerProps): JSX.Element {
+}: ModelPickerProps<T>): JSX.Element {
   // local y no del compositor: perderlo al cambiar de pestaña no hace daño, y
   // quien lo monta lo vacia al cambiar de proveedor con `key`
   const [query, setQuery] = useState('');
@@ -78,8 +82,14 @@ function ModelPickerSelect({
   // su <option>, y buscar no cambia lo elegido. Sin ella, React marca la
   // primera opcion visible y la pantalla enseña un modelo que no es el elegido
   const view = useMemo(
-    () => filterModelPicker(layout, query, keepChosen(valueField, value)),
-    [layout, query, value, valueField],
+    () =>
+      filterModelPicker(
+        layout,
+        query,
+        keepChosen(valueField, value),
+        models.length > 1 || layout.long,
+      ),
+    [layout, query, value, valueField, models.length],
   );
   const status = describeModelSearch(view, scope, catalogHint);
 
@@ -100,7 +110,7 @@ function ModelPickerSelect({
     }
   };
 
-  const option = (model: ModelDefinition): JSX.Element => (
+  const option = (model: T): JSX.Element => (
     <option key={model.id} value={model[valueField]}>
       {optionLabel(model)}
     </option>
@@ -110,10 +120,11 @@ function ModelPickerSelect({
       ref={selectRef}
       value={value}
       disabled={disabled}
-      aria-label={view.long ? label : undefined}
+      aria-label={label}
       onChange={(event) => onChange(event.target.value)}
     >
       {emptyOption !== null && <option value="">{emptyOption}</option>}
+      {retainedLabel !== null && <option value={value}>{retainedLabel}</option>}
       {view.groups.map((group) =>
         group.label === null ? (
           <Fragment key={group.key}>{group.models.map(option)}</Fragment>
@@ -125,7 +136,7 @@ function ModelPickerSelect({
       )}
     </select>
   );
-  // lista corta: el mismo <select> de siempre, sin envoltorio
+  // sin opciones que filtrar basta el selector nativo
   if (!view.long) return select;
   return (
     <div className="model-picker">
@@ -153,4 +164,4 @@ function ModelPickerSelect({
 }
 
 /** con `memo`: Privado se repinta con cada tecla del mensaje y esto pinta ~650 opciones */
-export const ModelPicker = memo(ModelPickerSelect);
+export const ModelPicker = memo(ModelPickerSelect) as typeof ModelPickerSelect;

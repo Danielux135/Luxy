@@ -20,6 +20,7 @@ type ElementProps = {
   children?: ReactNode;
   actions?: ReactNode;
   onClick?: () => void;
+  onToggle?: (event: { currentTarget: { open: boolean } }) => void;
   disabled?: boolean;
   hasGateway?: boolean;
 };
@@ -52,8 +53,8 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Inicio · Escritorio remoto', () => {
-  it('muestra el visor con gateway aunque el agente esté detenido y ocupado en otra acción', () => {
-    const view = HomePage({
+  it('abre el visor desde Equipo y conexiones aunque el agente esté detenido y ocupado en otra acción', () => {
+    const home = () => HomePage({
       status: { runState: 'stopped', lastError: null, agent: null },
       activity: [],
       pending: [],
@@ -63,13 +64,25 @@ describe('Inicio · Escritorio remoto', () => {
       configured: true,
       gatewayUrl: 'https://gateway.invalid',
       onOpenSetup,
+      onOpenHistory: vi.fn(),
+      onNewConversation: vi.fn(),
+      onNewJob: vi.fn(),
+      onOpenJobs: vi.fn(),
+      onOpenProjects: vi.fn(),
+      onOpenLogs: vi.fn(),
       onStart: vi.fn(),
       onStop: vi.fn(),
       onRestart: vi.fn(),
       onApprove: vi.fn(),
     });
-    const remote = elements(view).find((element) => element.type === RemoteViewerPanel);
+    const closed = elements(home());
+    expect(closed.find((element) => element.type === RemoteViewerPanel)).toBeUndefined();
+    const equipment = closed.find((element) => element.type === 'details');
+    expect(equipment?.props.onToggle).toBeTypeOf('function');
+    equipment?.props.onToggle?.({ currentTarget: { open: true } });
+    const remote = elements(home()).find((element) => element.type === RemoteViewerPanel);
     expect(remote?.props.hasGateway).toBe(true);
+    screen.state = null;
     expect(button('Controlar otro PC').disabled).toBe(false);
   });
 

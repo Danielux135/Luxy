@@ -638,3 +638,9 @@ describe('la guardia de replica, de punta a punta (T3)', () => {
     await expect(sync.assertMayWrite(X)).resolves.toBeUndefined();
   });
 });
+// These tests exercise the mutation after a backup was confirmed. The real
+// five content formats and a rejected backup are covered in private-trash-content.test.
+vi.mock(import('../vault/private-trash-content.js'), async (original) => ({
+  ...(await original()),
+  savePrivateContent: vi.fn(async () => undefined),
+}));

@@ -1,5 +1,99 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-29 — F38-CORTE-001 · Localizar y citar desde el lector
+
+Se reprodujo en Electron el defecto original de las fichas que atravesaban el título. En el nuevo flujo se usó un hilo ficticio de 18 turnos para encontrar una frase en ambos lados del intercambio, mover la aguja, citar el texto completo y una selección, ir a su turno y comprobar la integridad del borrador al deshacer. En Privado se usaron 36 mensajes ficticios para localizar una respuesta por su secuencia y comprobar que bloquear la bóveda desmonta el diálogo y retira el texto. Los ensayos se hicieron sin llamadas a modelos.
+
+El renderer de entrega se recorrió a 1366 × 850 y 390 × 844, con movimiento normal y reducido. Tras insertar se verificaron foco, cursor al final y visibilidad del texto añadido. El borrador se editó dentro y fuera del diálogo, se conservó el sufijo al deshacer y desapareció la acción cuando se modificó la cita. Ctrl+Enter dentro del diálogo no envió el mensaje. En la captura de Privado la aguja cayó en el píxel 186 para una posición prevista de 186,79.
+
+Compilación, lint y tipos pasaron. La suite final aprobó **6942 pruebas, con 14 omitidas**, en 440,83 s. Se comprobaron 22 archivos empaquetados, además del agente, la captura y el marcador del diagnóstico. El ejecutable respondió en el destino del acceso habitual y expuso «Corte del hilo: buscar y citar» en Conversaciones. El ZIP portátil contiene 149 archivos verificados, mide 153919922 bytes y su SHA-256 es `b52fbce4395b00ec1ea520246a42198c25610be550a1ddb6a3e64d57e8f99f5b`.
+
+### 2026-11-29 — F38-RELIEVE-001 · Interacción tridimensional
+
+Se verificó el renderer compilado en Electron con perfiles ficticios. En el anterior, Inicio tenía cero elementos en perspectiva o con matrices 3D al cabo de un segundo. En el nuevo, el cambio de cámara presentó 19 matrices distintas en 19 muestras. Se probaron clics sobre las tres superficies, giro por arrastre, recentrado, vista cenital y apertura de la ficha elegida. Se recorrieron ventanas de 320 a 1366 px y casos con sólo hilos, aprobación local pendiente, fallo y muestra parcial de 100 registros. La bandeja permitió abrir el octavo hilo de esa muestra.
+
+El fichero de conversaciones desplazó más de 20 px durante el arrastre normal y cero con movimiento reducido, y en ambos casos cambió la ficha al soltar. Se verificó apertura explícita, búsqueda, archivo y conservación del borrador. El mapa de visitas volvió dos pasos y permitió recorrer de nuevo ambos destinos sin perder el camino, a 390 y 1366 px. La cronología de Laboratorio mostró la diferencia entre primer texto y duración final, mantuvo «Sin dato» en ensayos antiguos y detuvo la reproducción al cambiar de pareja. Las pruebas de interfaz no emitieron peticiones externas ni ejecutaron modelos. La grabación de demostración se obtuvo de los fotogramas de Electron.
+
+Pasaron lint, tipos y compilación. La suite completa terminó con **6926 pruebas aprobadas y 14 omitidas** en 610,43 s. Se compararon los 21 archivos del paquete de escritorio con la compilación y se comprobaron el agente, el componente de captura y el marcador de diagnóstico. El ejecutable instalado responde en el destino del acceso habitual. Se probaron la vista cenital y la apertura de una bandeja en la sesión del equipo. El portátil contiene 149 archivos verificados, 153908928 bytes y SHA-256 `952ae36a23ed4b67b8ef2876a5a4fbb0da3ba5ca4163023107d11879b84b0805`.
+
+### 2026-11-29 — F38-PUESTO-001 · Mesa de trabajo y papelera en el hilo
+
+En el renderer integrado de Electron, con cuentas y contenidos ficticios, se recorrieron Inicio, Explorar, Conversaciones, Trabajos, Laboratorio, Proyectos, Conexiones, Modelos, Registros, Ajustes y Privado a 390 y 1366 px. Se verificaron la vista previa y el salto de origen, las diferencias entre modelos de la misma fuente, el contexto de un incidente y el editor visible. En Privado, una búsqueda entre 32 mensajes llevó a la secuencia 4, conservó el borrador y mantuvo el compositor en las mismas coordenadas a 21 px. En la ventana de 390 × 844 el documento midió 844 px de alto.
+
+La prueba de traslado cubrió contraseña incorrecta, elevación de acceso rápido, renovación mediante clave de recuperación, denegación por cuenta y error del servicio. Verificar la identidad mantuvo el hilo abierto. Sólo el botón final movió el identificador ficticio. Los ensayos de interfaz bloquearon las peticiones externas. Se compararon 21 archivos del paquete con la compilación además del agente, el componente de captura nativo y el marcador de diagnóstico.
+
+`npm run lint`, `npm run typecheck` y `npm run build` terminaron correctamente. La primera pasada de Vitest tuvo un timeout en job-runner-agentic.test.ts y un error al limpiar su carpeta temporal. La repetición íntegra, con cuatro procesos y los mismos plazos, terminó con **6895 pruebas aprobadas y 14 omitidas** en 427,94 s. La instalación se comprobó abriendo la identificación dentro del hilo y cancelándola. El archivo portátil contiene 149 entradas verificadas, 153887945 bytes y SHA-256 `4957e6bb160ae08074be7f5b1d6e5edaf39477b3848a201347c89bf140ccdc12`.
+
+### 2026-11-29 — F38-FLUJO-001 · Exploración, lectura y recortes
+
+Resultado final de lint, tipos y compilación correcto. La suite completa aprobó 6860 pruebas en 345 archivos, con 14 pruebas omitidas y un archivo omitido. Se compararon los 22 archivos de la aplicación empaquetada con el resultado de compilación y se verificaron el agente, los binarios nativos y el marcador de diagnóstico. El acceso del menú Inicio coincide con el ejecutable en marcha y su ventana muestra los controles nuevos. Se comprobaron los CRC de los 149 archivos del ZIP. Tamaño de 153866067 bytes y SHA-256 `4e716ed42f7d7aca6cf28a113d69dbbe6a9c5455f01a842432f03777e6ed1e88`.
+
+Se recorrieron las once secciones desde Explorar en Electron a 390 y 1366 píxeles. Se verificaron el foco de búsqueda, atrás y adelante, la entrada a Archivadas con registros y vacía, la puerta de la papelera con la bóveda cerrada y la acción nueva tarea. La carta se probó con seis tramos de actividad, selección de cada una de 18 estaciones en ventana estrecha, cambio de proyecto y movimiento reducido. Se grabaron las transiciones con un perfil de ensayo.
+
+En Conversaciones se encontraron dos respuestas por la misma frase. Se recortó parte de la primera y la segunda entera, se invirtió el orden, se volvió a una pregunta anterior a la última y se preparó un mensaje con las dos atribuciones y el borrador previo. La retirada de una fuente bloqueó la preparación. Se comprobó el resaltado literal de expresiones compartidas y su retirada al desaparecer la segunda fuente. No se enviaron esos mensajes. En Privado se probó un hilo de 52 turnos. El editor siguió visible a 390 × 700 y 1366 × 850, Ctrl+Intro desde arriba llevó a la respuesta simulada y bloquear la bóveda eliminó los borradores. Se usaron datos ficticios y el tráfico HTTP se bloqueó durante los ensayos.
+
+### 2026-11-29 — F38-MESA-001 · Escritorio reconstruido
+
+Con la aplicación compilada y perfiles de ensayo aislados se recorrieron las once secciones a 390 y 1366 píxeles en Electron. Se comprobaron el retorno al hilo exacto, archivar y restaurar sin perder la lectura, cancelar el traslado a la papelera, buscar secciones con el teclado y devolver el foco con Escape. En ambos tamaños el atlas abrió el trabajo de la estación seleccionada. El cuaderno mostró el recuento por archivo, los binarios y las incidencias reales de la muestra. El lector alternó entre dos respuestas del mismo turno y entre las preguntas del hilo.
+
+Los ensayos de catálogo cubrieron dos orígenes con el mismo ID, selección fuera del filtro y fallo de refresco. En Laboratorio se comprobó la correspondencia exacta entre las mediciones y el par elegido. En Privado se probaron el archivo de un hilo, el borrador al navegar y su retirada al bloquear. También se sustituyó la cuenta antes de que terminara una lectura de la cuenta anterior. No se utilizaron conversaciones personales ni se ejecutaron modelos para estas comprobaciones.
+
+El empaquetado se repitió al finalizar la compilación porque una primera preparación coincidió con la sustitución de un recurso generado. Se compararon los 23 archivos de código y recursos de la aplicación empaquetada con la compilación final, además del agente, los binarios nativos y el marcador r7. El ZIP contiene 149 archivos y se comprobaron todos los CRC. Tamaño de 154004271 bytes y SHA-256 `b4a6fd5f8d8f93a6ac7e7194928c73bd9365e9017330cb3dddbb429402875871`. La ventana que abrió el ejecutable del acceso de Windows respondió y su árbol de accesibilidad mostró la nueva portada, el atlas y el buscador.
+
+Pasaron `npm run lint`, `npm run typecheck`, `npm test` y `npm run build`. Con el empaquetado en paralelo, el ensayo de sincronización de 22 conversaciones, una de ellas con 450 turnos, agotó su plazo de 20 segundos. Se repitió la suite con el mismo plazo y los mismos casos una vez terminado el paquete. Esa comprobación pasó en 8325 ms. En la última ejecución pasaron 6824 pruebas y se omitieron 14, con 337 archivos aprobados y uno omitido.
+
+### 2026-11-29 — F38-HISTORIAL-001 · Entrega de escritorio
+
+Pasaron `npm run lint`, `npm run typecheck` (incluidas pruebas), `npm test` y `npm run build`. La ejecución final de Vitest registró 6777 pruebas aprobadas y 14 omitidas, en 328 archivos aprobados y uno omitido. La prueba con el proceso real de Electron comprobó la interfaz en ventanas de 390 y 1366 píxeles con datos sintéticos. Se verificaron búsqueda, carpetas visibles, traslado, apertura exclusiva de la papelera, vencimiento, restauración, exportación opcional de PDF/ZIP y botón para localizar el trabajo recuperado.
+
+Se compararon 22 archivos del paquete con el resultado de compilación, además de agente, captura nativa y marcador r7. El ZIP de Windows x64 contiene 149 archivos. Se leyeron todas sus entradas y se validaron los CRC. Tamaño de 153814739 bytes y SHA-256 `f7bb7233233420ceb829f7e5b981cdb94685bd1f47a95e6e7900d6067a1ca24b`. El acceso del menú Inicio se leyó después de actualizarlo. Las comprobaciones de producción y del entorno aislado se detallan a continuación.
+
+
+### 2026-11-29 — Recuperación de archivos y caducidad de la papelera
+
+Cloudflare sirve la versión `4c8c9ad7-11ec-40e4-8853-f4a21b940ab9`
+de `luxy-gateway` al 100 %. La comprobación pública obtuvo 200 en
+`/health`, 410 en el antiguo borrado permanente y 401 en las quince rutas
+protegidas probadas sin credenciales. Coincidieron los catorce bindings, la
+configuración de ejecución y el cron de un minuto con la versión anterior.
+
+El ensayo positivo ejecutó el JavaScript recuperado de producción en
+`workerd`, mediante Miniflare. Se cargaron las migraciones del producto en
+PostgreSQL aislado con PGlite. Un adaptador local reprodujo las peticiones
+HTTP de PostgREST y Storage, guardó los objetos como archivos temporales y
+registró su tamaño en la tabla de Storage del ensayo. Se crearon dos cuentas
+de prueba y se vinculó la primera como propietaria de esa base aislada.
+
+- Un archivo sintético de 4.194.427 bytes se cifró mediante `@luxy/vault-crypto`
+  en dos fragmentos. Un commit prematuro y una subida con la huella incorrecta
+  obtuvieron 409. Reenviar los fragmentos correctos permitió completar el
+  commit y recuperar el mismo recibo. Entre sus fechas mediaban 168 horas.
+- Una segunda cuenta obtuvo 403 al preparar o leer el elemento. Tras retirar
+  una conversación, el feed anunció el cambio y la descarga habitual de su
+  medio obtuvo 404. Una prueba de restauración incorrecta obtuvo 403.
+- La cuenta propietaria descargó y descifró ambos fragmentos. El contenido
+  recuperado coincidió byte por byte. Después de restaurar, el medio y el
+  registro de la conversación volvieron a estar disponibles. El cron retiró
+  los fragmentos de la papelera y conservó el medio activo.
+- Un segundo ciclo adelantó ocho días las fechas de la copia dentro del
+  ensayo. Las peticiones de lectura del manifiesto y del fragmento obtuvieron
+  410 antes del cron. Tras ejecutar el cron del Worker, el feed anunció la
+  purga y se comprobó la desaparición de los archivos y de sus referencias.
+
+- La ampliación de memoria sincronizada incluyó dos retiradas de memoria del
+  mismo hilo, un turno recibido con retraso y una memoria nueva. Restaurar
+  primero la más reciente y después la primera recuperó cada sobre en su
+  turno, conservó la memoria nueva y dejó intactos todos los mensajes. El
+  feed anterior siguió entregando cambios de conversaciones y medios.
+
+En la versión inicial pasaron 359 pruebas de gateway y aprobaciones del
+agente. Al incluir la memoria se repitió la batería entera del gateway, con
+325 pruebas aprobadas, y pasaron las 34 pruebas de descarte local de trabajos
+y presentación del estado de sincronización.
+La comprobación positiva de almacenamiento, recuperación y purga se realizó
+en el entorno aislado. En producción se comprobó la identidad y la
+disponibilidad del despliegue sin utilizar una sesión ni contenido personales.
+
 El ensayo histórico de 720p con `node apps/desktop/diagnostics/direct-udp/verify.mjs --motion-local --wgc --r4` pasó con su generador y su lectura originales. Se repitió `npm.cmd run check` tras integrar el ajuste del banco histórico. El proceso completo terminó con código 0, con 6716 pruebas superadas y 14 omitidas (314 archivos superados y uno omitido). La referencia histórica se conserva para facilitar comparaciones. Este ensayo es independiente del umbral estricto de r7.
 
 ### 2026-11-27 — F8-REMOTE-001.8 — ZIP de ensayo para ambos Windows
@@ -126,6 +220,18 @@ La comprobación física está en LA-092. El experimento entre los dos Windows s
 - **Negociación.** Pasaron las 93 pruebas del anfitrión y las 76 del visor. En el anfitrión se probó el acuse de oferta sin respuesta, la firma rechazada y el fin de candidatos sin una ruta nueva. El caso de fin de candidatos marcó dos rutas inexistentes antes de la corrección. En el visor, retirar el aviso de primer fotograma hizo fallar la prueba que distingue la pista recibida de la imagen presentada. Se probaron también ambos lados del plazo, la respuesta con acuse y los estados ICE. La traza del visor se conserva en la pestaña y la del anfitrión se limita a la distribución diagnóstica. En Chromium, el panel de diagnóstico con 14 hitos se pudo desplegar a 360 y 1040 píxeles de ancho tras el vencimiento simulado. No se generaron solicitudes externas.
 - **Paquete y arranque.** Se verificaron las 147 entradas del ZIP r3 y los 17 archivos compilados relevantes de la copia extraída. El ZIP x64 del 27/11 ocupa 148.829.033 bytes, con SHA-256 `384d99e1e62a8d93caa92cf6af5a4f2175a037fb6496bb88726a479b96e4a755`. Se confirmó el arranque del ejecutable r3 en el portátil con el perfil existente, su agente en marcha, el botón de Remote y las tres secciones de Studio. En el visor de la copia abierta figuraba el emparejamiento de casa.
 - **Suite completa.** `npm run check` terminó con código 0. La repetición con las fuentes finales dio 301 archivos de pruebas aprobados, uno omitido, 6.539 pruebas pasadas y 14 omitidas. ESLint, comprobación de tipos y compilación terminaron con éxito. `git diff --check` pasó.
+
+### 2026-11-27 — F38-LISTA-MODELOS-003 — elección conservada fuera de la lista
+
+Antes de corregir el selector, las dos variantes de la prueba React de `provider-catalog.test.ts` recibían «Buscar entre 49 modelos» al pasar 48 modelos y una elección externa. Tras el cambio, la prueba focal de ese archivo, `model-picker.test.ts` y `model-picker-usage.test.ts` pasó las 41 pruebas en 1,63 s. Se comprueban el valor seleccionado, su etiqueta durante la carga, el total buscable y el cambio de cero a una coincidencia al incorporar el modelo. Después, `npm run check` terminó con código 0 (ESLint, tipos, suite completa y compilación).
+
+### 2026-11-27 — F38-LISTA-MODELOS-002 — paridad del catálogo de chats y trabajos
+
+El primer `npm run typecheck` señaló cadenas sin validar en la lista del agente y la posibilidad de un proveedor vacío en los formularios. La repetición pasó tras comprobar los ids con el esquema de Studio y descartar el destino vacío. La primera prueba focal pasó en cinco archivos (54 pruebas en 3,54 s). La segunda incluyó el renderizado React, los refrescos del puente y el enlace de las continuaciones (7 archivos, 62 pruebas en 2,89 s). El primer `npm run check` completó ESLint, los tipos de producción y pruebas, Vitest (301 archivos y 6.519 pruebas en verde, un archivo y 14 pruebas omitidos; 154,36 s) y la compilación de todos los espacios de trabajo.
+
+Tras enlazar los proveedores con el estado vivo del agente y cubrir la retirada de una elección en Privado, la repetición final de `npm run check` terminó con código 0. Pasaron ESLint, la comprobación de tipos con sus pruebas, Vitest (301 archivos con 6.520 pruebas en verde, un archivo y 14 pruebas omitidos, 173,27 s) y el build de todos los espacios de trabajo. El selector reconstruido se abre con `start-luxy.bat` desde esta copia.
+
+Lectura local de los catálogos ya guardados y renderizado en memoria del selector React con las dos modalidades, una con entrada libre y la otra con elección del catálogo. Se compararon todos los valores de las opciones en el mismo orden, incluyendo el predeterminado. Las dos modalidades dieron los mismos modelos de chat: Mistral 46, Groq 4, Horde Cydonia 27, Bynara 61 y NanoGPT 646. Las fechas de las lecturas almacenadas son 04/09/2026 para Mistral, 24/09/2026 para Groq, Horde y Bynara, y 14/10/2026 para NanoGPT. No había archivo de catálogo para OVH Nemo ni Ollama. En esos dos casos se renderizaron el predeterminado, la entrada manual y el refresco. El ensayo no abrió una conversación privada, no inició el agente ni consultó las pasarelas. La interacción con el perfil habitual queda en LA-090.
 
 ### 2026-11-26 — F8-REMOTE-001.4.2.2 — captura Windows y vídeo entre dos peers de prueba
 

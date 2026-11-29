@@ -191,6 +191,7 @@ export async function syncMedia(ctx: MediaSyncContext): Promise<void> {
   for (const entry of remote) {
     if (localIds.has(entry.mediaId.toLowerCase()) || localKeys.has(entry.objectKey)) continue;
     if (!inScope(ctx, entry.conversationId)) continue;
+    if (ctx.media.isRemoved(entry.conversationId, entry.mediaId)) continue;
     await guard(() => ctx.hold(entry.conversationId, () => downloadOne(ctx, entry)));
   }
 }
@@ -288,7 +289,8 @@ async function downloadOne(ctx: MediaSyncContext, entry: VaultV2RemoteMedia): Pr
     entry.thumbnailObjectKey === null ? null : await ctx.http.getObject(entry.thumbnailObjectKey);
 
   if (!ctx.vault.isUnlocked() || ctx.http.aborted) throw lockedFailure();
-  if (ctx.isBusy(entry.conversationId) || ctx.isDeleted(entry.conversationId)) return;
+  if (ctx.isBusy(entry.conversationId) || ctx.isDeleted(entry.conversationId) ||
+      ctx.media.isRemoved(entry.conversationId, entry.mediaId)) return;
 
   const record: PrivateMedia = {
     mediaId: entry.mediaId,

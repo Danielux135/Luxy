@@ -1,8 +1,10 @@
 // segundo corte vertical: conversaciones persistentes sobre la cola real.
+import { useStudioMachines } from './provider-catalog.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ProviderId, StudioJob, StudioJobEvent, StudioMachine } from '@luxy/shared';
 import {
   CONVERSATION_OPTIONS_TTL_MS,
+  STUDIO_LIBRARY_LIMIT,
   activeJobsAreLocal,
   buildConversationPrompt,
   conversationDetailsToFetch,
@@ -18,6 +20,7 @@ import {
   type LocalJobStreams,
 } from './conversation.js';
 import { historyNeedsScopeFallback, jobsForProject } from './project-context.js';
+import { initialLibrarySelection, type LibraryLocation } from './conversation-library.js';
 
 export interface ConversationDetail {
   job: StudioJob;
@@ -42,8 +45,47 @@ export interface SendConversationRequest {
   keepRecall?: string[];
 }
 
+/** una continuación enlazada sólo puede volver a su proyecto, máquina y modelo originales */
+export function matchesContinuation(
+  source: StudioJob | null, request: Pick<SendConversationRequest, 'machineId' | 'projectAlias' | 'targets'>,
+): boolean {
+  const [target] = request.targets;
+  return source !== null && target !== undefined && request.targets.length === 1 &&
+    source.targetMachineId === request.machineId && source.projectAlias === request.projectAlias &&
+    source.provider === target.provider && source.model === target.model;
+}
+
 // clave de la eleccion de una conversacion que todavia no existe
 const DRAFT_RECALL_KEY = '';
+
+type ReaderSelection =
+  | { kind: 'open'; id: string }
+  | { kind: 'initial' | 'draft' | 'unavailable'; id: null };
+
+const MISSING_SELECTION = 'La conversación abierta ya no está en el historial disponible. Elige otra o pulsa «Nueva conversación» para escribir.';
+
+export function selectionAfterHistory(
+  current: ReaderSelection, items: ConversationSummary[], initial: LibraryLocation | null,
+  requestedId: string | null = null,
+): ReaderSelection {
+  if (current.kind === 'open' && !items.some((item) => item.id === current.id)) {
+    return { kind: 'unavailable', id: null };
+  }
+  if (current.kind !== 'initial') return current;
+  if (requestedId !== null) {
+    // un enlace de Inicio apunta a un hilo concreto, incluso si acaba de salir del historial
+    return items.some((item) => item.id === requestedId)
+      ? { kind: 'open', id: requestedId }
+      : { kind: 'unavailable', id: null };
+  }
+  const id = initialLibrarySelection(items, initial);
+  return id === null ? current : { kind: 'open', id };
+}
+
+export function canSendToReader(rendered: ReaderSelection, current: ReaderSelection): boolean {
+  // dos borradores distintos también tienen el mismo id nulo
+  return rendered === current && current.kind !== 'unavailable';
+}
 
 export interface ConversationLibraryUpdate {
   title?: string;
@@ -64,11 +106,16 @@ export function replaceConversationDetail(
     : { ...details, [updated.id]: { ...current, job: updated } };
 }
 
-export function useConversations(projectScope: string | null = null): {
+export function useConversations(
+  projectScope: string | null = null,
+  initialLocation: LibraryLocation | null = null,
+  requestedId: string | null = null,
+): {
   machines: StudioMachine[];
   conversations: ConversationSummary[];
   history: StudioJob[];
   selected: ConversationSummary | null;
+  unavailable: boolean;
   details: Record<string, ConversationDetail>;
   /** streaming en vivo publicado por el agente de esta maquina */
   localStreams: LocalJobStreams;
@@ -95,19 +142,27 @@ export function useConversations(projectScope: string | null = null): {
     update: ConversationLibraryUpdate,
   ) => Promise<boolean>;
   reload: () => Promise<void>;
+  deleteConversation: (conversationId: string) => Promise<boolean>;
 } {
-  const [machines, setMachines] = useState<StudioMachine[]>([]);
+  const [announced, setMachines] = useState<StudioMachine[]>([]);
+  const machines = useStudioMachines(announced);
   const [jobs, setJobs] = useState<StudioJob[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selection, setSelection] = useState<ReaderSelection>({ kind: 'initial', id: null });
+  const selectedId = selection.id;
   const [details, setDetails] = useState<Record<string, ConversationDetail>>({});
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [cancellingIds, setCancellingIds] = useState<ReadonlySet<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const libraryRevision = useRef(0);
   const [scopeFallback, setScopeFallback] = useState(false);
   const jobsRef = useRef<StudioJob[]>([]);
-  const selectedRef = useRef<string | null>(null);
-  const draftingRef = useRef(false);
+  const selectionRef = useRef(selection);
+  const choose = useCallback((next: ReaderSelection): void => {
+    selectionRef.current = next;
+    setSelection(next);
+  }, []);
   const refreshingRef = useRef(false);
   const detailsRef = useRef<Record<string, ConversationDetail>>({});
   const activeJobsRef = useRef(false);
@@ -159,6 +214,7 @@ export function useConversations(projectScope: string | null = null): {
   const reload = useCallback(async (): Promise<void> => {
     if (refreshingRef.current) return;
     refreshingRef.current = true;
+    const revision = libraryRevision.current;
     try {
       // las maquinas y los proyectos no cambian cada segundo: pedirlos en cada
       // vuelta era una peticion de cada cuatro sin ninguna informacion nueva
@@ -168,10 +224,11 @@ export function useConversations(projectScope: string | null = null): {
       const [options, history] = await Promise.all([
         optionsAreStale ? window.luxy.getStudioOptions() : Promise.resolve(null),
         window.luxy.listStudioJobs({
-          limit: 100,
+          limit: STUDIO_LIBRARY_LIMIT,
           ...(projectScope === null ? {} : { projectAlias: projectScope }),
         }),
       ]);
+      if (revision !== libraryRevision.current) return;
       if (options !== null && !options.ok) {
         setError(options.error);
         return;
@@ -189,12 +246,9 @@ export function useConversations(projectScope: string | null = null): {
       setScopeFallback(historyNeedsScopeFallback(history.value.jobs, projectScope));
       const conversationJobs = visibleJobs.filter((job) => parseConversationMetadata(job) !== null);
       const grouped = groupConversations(conversationJobs);
-      let activeId = selectedRef.current;
-      if (activeId === null && !draftingRef.current && grouped.length > 0) {
-        activeId = grouped[0]!.id;
-        selectedRef.current = activeId;
-        setSelectedId(activeId);
-      }
+      const nextSelection = selectionAfterHistory(selectionRef.current, grouped, initialLocation, requestedId);
+      if (nextSelection !== selectionRef.current) choose(nextSelection);
+      const activeId = nextSelection.id;
 
       if (machinesRef.current !== null) setMachines(machinesRef.current);
       setJobs(conversationJobs);
@@ -203,6 +257,7 @@ export function useConversations(projectScope: string | null = null): {
 
       if (activeId === null) {
         activeJobsRef.current = false;
+        detailsRef.current = {};
         setDetails({});
         return;
       }
@@ -223,6 +278,7 @@ export function useConversations(projectScope: string | null = null): {
         })),
       );
 
+      if (revision !== libraryRevision.current || nextSelection !== selectionRef.current) return;
       const next: Record<string, ConversationDetail> = {};
       for (const job of visible) {
         const previous = detailsRef.current[job.id];
@@ -236,7 +292,7 @@ export function useConversations(projectScope: string | null = null): {
     } finally {
       refreshingRef.current = false;
     }
-  }, [projectScope]);
+  }, [projectScope, initialLocation, requestedId, choose]);
 
   useEffect(() => {
     let active = true;
@@ -311,40 +367,46 @@ export function useConversations(projectScope: string | null = null): {
 
   const select = useCallback(
     (conversationId: string): void => {
-      draftingRef.current = false;
-      selectedRef.current = conversationId;
-      setSelectedId(conversationId);
+      setDeleteError(null);
+      choose({ kind: 'open', id: conversationId });
       detailsRef.current = {};
       setDetails({});
       void reload();
     },
-    [reload],
+    [reload, choose],
   );
 
   const startNew = useCallback((): void => {
-    draftingRef.current = true;
-    selectedRef.current = null;
-    setSelectedId(null);
+    setDeleteError(null);
+    choose({ kind: 'draft', id: null });
     detailsRef.current = {};
     setDetails({});
     setError(null);
     // una conversacion nueva no recuerda nada hasta que se elija
     setRecallSelections((current) => ({ ...current, [DRAFT_RECALL_KEY]: [] }));
     setDismissals((current) => ({ ...current, [DRAFT_RECALL_KEY]: [] }));
-  }, []);
+  }, [choose]);
 
   const send = useCallback(
     async (request: SendConversationRequest): Promise<boolean> => {
       if (request.targets.length < 1 || request.targets.length > 2) return false;
+      if (!canSendToReader(selection, selectionRef.current)) {
+        setError('El destinatario del mensaje ha cambiado. Revisa la conversación antes de enviarlo.');
+        return false;
+      }
       setBusy(true);
       setError(null);
       try {
-        const existingId = selectedRef.current;
+        const existingId = selection.id;
         const conversationId = existingId ?? crypto.randomUUID();
         const turnId = crypto.randomUUID();
         const existingJobs = jobsRef.current.filter(
           (job) => parseConversationMetadata(job)?.conversationId === conversationId,
         );
+        if (existingId !== null && existingJobs.length === 0) {
+          choose({ kind: 'unavailable', id: null });
+          return false;
+        }
         const existingTitle = groupConversations(existingJobs)[0]?.title ?? null;
         const title = existingTitle ?? conversationTitleFrom(request.message);
         const projectJobs = jobsRef.current.filter(
@@ -357,6 +419,10 @@ export function useConversations(projectScope: string | null = null): {
           request.continuesJobId == null
             ? null
             : (existingJobs.find((job) => job.id === request.continuesJobId) ?? null);
+        if (request.continuesJobId != null && !matchesContinuation(continued, request)) {
+          setError('Para continuar, elige la máquina, el proyecto y el modelo de la respuesta original, o envía un mensaje normal.');
+          return false;
+        }
         const recall = request.recall ?? [];
         const stored = recallToStore(recall, request.keepRecall ?? [], conversationId);
         const prompt = buildConversationPrompt(
@@ -424,9 +490,14 @@ export function useConversations(projectScope: string | null = null): {
               'mientras esta página siga abierta. Se arregla desplegándolo (LA-075).',
           );
         }
-        draftingRef.current = false;
-        selectedRef.current = conversationId;
-        setSelectedId(conversationId);
+        // el historial de un sondeo ya en vuelo puede ser anterior a la creación del primer turno
+        libraryRevision.current += 1;
+        const accepted = results.flatMap((result) => result.ok ? [result.value.job] : []);
+        const knownJobs = new Map(jobsRef.current.map((job) => [job.id, job]));
+        for (const job of accepted) if (!knownJobs.has(job.id)) knownJobs.set(job.id, job);
+        jobsRef.current = [...knownJobs.values()];
+        setJobs(jobsRef.current);
+        if (selection === selectionRef.current) choose({ kind: 'open', id: conversationId });
         // hay una respuesta en marcha: el sondeo vuelve al ritmo rapido ya
         activeJobsRef.current = true;
         await reload();
@@ -436,7 +507,7 @@ export function useConversations(projectScope: string | null = null): {
         setBusy(false);
       }
     },
-    [reload],
+    [reload, selection, choose],
   );
 
   const cancel = useCallback(
@@ -517,6 +588,8 @@ export function useConversations(projectScope: string | null = null): {
 
   const updateConversation = useCallback(
     async (conversationId: string, update: ConversationLibraryUpdate): Promise<boolean> => {
+      const reader = selectionRef.current;
+      if (reader.id !== conversationId) return false;
       const conversation = groupConversations(jobsRef.current).find(
         (item) => item.id === conversationId,
       );
@@ -537,6 +610,7 @@ export function useConversations(projectScope: string | null = null): {
           return false;
         }
 
+        libraryRevision.current += 1;
         const updated = result.value.job;
         setJobs((current) => {
           const next = replaceConversationJob(current, updated);
@@ -548,7 +622,7 @@ export function useConversations(projectScope: string | null = null): {
           detailsRef.current = next;
           return next;
         });
-        return true;
+        return reader === selectionRef.current;
       } finally {
         setBusy(false);
       }
@@ -556,17 +630,56 @@ export function useConversations(projectScope: string | null = null): {
     [],
   );
 
+  const deleteConversation = useCallback(async (conversationId: string): Promise<boolean> => {
+    const target = groupConversations(jobsRef.current).find((item) => item.id === conversationId);
+    if (target === undefined || selectionRef.current.id !== conversationId) {
+      setDeleteError('La selección ha cambiado. Vuelve a abrir la conversación.');
+      return false;
+    }
+    if (target.jobs.some(isConversationRunning)) {
+      setDeleteError('Espera a que terminen las respuestas en curso o detenlas antes de eliminar la conversación.');
+      return false;
+    }
+    setBusy(true);
+    setDeleteError(null);
+    try {
+      const result = await window.luxy.deleteStudioConversation({
+        conversationId, confirmed: true, projectAlias: projectScope,
+      });
+      if (!result.ok) {
+        setDeleteError(result.error);
+        return false;
+      }
+      // un sondeo anterior al borrado puede seguir esperando el historial o los detalles
+      libraryRevision.current += 1;
+      const remaining = jobsRef.current.filter(
+        (job) => parseConversationMetadata(job)?.conversationId !== conversationId,
+      );
+      jobsRef.current = remaining;
+      setJobs(remaining);
+      const remainingStreams = { ...localStreamsRef.current };
+      for (const job of target.jobs) delete remainingStreams[job.id];
+      localStreamsRef.current = remainingStreams;
+      setLocalStreams(remainingStreams);
+      if (selectionRef.current.id === conversationId) startNew();
+      return true;
+    } finally {
+      setBusy(false);
+    }
+  }, [projectScope, startNew]);
+
   return {
     machines,
     conversations,
     history: jobs,
     selected,
+    unavailable: selection.kind === 'unavailable',
     details,
     localStreams,
     loading,
     busy,
     cancellingIds,
-    error,
+    error: deleteError ?? (selection.kind === 'unavailable' ? MISSING_SELECTION : error),
     scopeFallback,
     recall,
     setRecall,
@@ -579,6 +692,7 @@ export function useConversations(projectScope: string | null = null): {
     cancel,
     rate,
     updateConversation,
+    deleteConversation,
     reload,
   };
 }

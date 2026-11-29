@@ -10,7 +10,6 @@ import type { AgentConfig, ProjectConfig } from '@luxy/shared';
 import {
   commitWorktree,
   pushWorktree,
-  removeWorktree,
   status,
   gitLog,
   verifyLuxyWorktree,
@@ -275,9 +274,8 @@ async function perform(request: ApprovalRequest, worktree: Worktree): Promise<Ap
     }
 
     case 'discard': {
-      // force: descartar es tirar el trabajo entero, con sus cambios sin guardar
-      await removeWorktree(worktree, { force: true });
-      return { ok: true, action: 'discard', message: 'worktree descartado', deniedBy: null };
+      const message = 'Abre Trabajos en el equipo que guarda los archivos y elige Mover a la papelera.';
+      return { ok: false, action: 'discard', message, deniedBy: message };
     }
   }
 }

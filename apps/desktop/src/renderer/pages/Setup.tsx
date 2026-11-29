@@ -15,7 +15,7 @@ import { connectionSecretName } from '../../shared/ipc.js';
 import { Empty, Field, Notice, Panel, Skeleton, Tag } from '../ui/primitives.js';
 import type { ConfigSummary } from '../useConfig.js';
 
-const PASOS = ['Maquina', 'Herramientas', 'Conexion', 'Modelos', 'Proyectos', 'Resumen'] as const;
+const PASOS = ['Máquina', 'Herramientas', 'Conexión', 'Modelos', 'Proyectos', 'Resumen'] as const;
 
 interface ToolPresence {
   available: boolean;
@@ -216,12 +216,13 @@ export function SetupPage({
   return (
     <div className="setup">
       <aside className="setup__rail">
-        <p className="setup__brand">LUXY</p>
-        <p className="setup__tagline">Configuracion inicial de esta maquina</p>
+        <p className="setup__brand">Luxy</p>
+        <p className="setup__tagline">Primeros pasos</p>
         <ol className="steps">
           {PASOS.map((nombre, indice) => (
             <li
               key={nombre}
+              aria-current={indice === step ? 'step' : undefined}
               data-state={indice === step ? 'current' : indice < step ? 'done' : 'pending'}
             >
               <span className="steps__n">{String(indice + 1).padStart(2, '0')}</span>
@@ -233,11 +234,12 @@ export function SetupPage({
 
       <div className="setup__stage">
         <div className="wrap">
+          <p className="desk-step">Paso {step + 1} de {PASOS.length} · {PASOS[step]}</p>
           {error !== null && <Notice tone="fault">{error}</Notice>}
 
           {step === 0 && (
             <>
-              <h1 className="page__title">Registra esta maquina</h1>
+              <h1 className="page__title">Registra este equipo</h1>
               <p className="page__lede">
                 Luxy necesita un nombre para esta maquina y la direccion de tu gateway. El secreto
                 de registro se usa una sola vez y no se guarda.
@@ -343,7 +345,7 @@ export function SetupPage({
 
           {step === 2 && (
             <>
-              <h1 className="page__title">Conexion de API</h1>
+              <h1 className="page__title">Conexión de API</h1>
               <p className="page__lede">
                 Un endpoint compatible con OpenAI que sirve varios modelos. La clave se cifra con tu
                 cuenta de Windows y no vuelve a mostrarse.

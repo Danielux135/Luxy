@@ -56,6 +56,14 @@ export function mimeTypeFor(filePath: string): string {
   return known[extension] ?? 'application/octet-stream';
 }
 
+/** File types kept as opaque attachments never enter an image provider request. */
+export function attachmentMimeTypeFor(filePath: string): string {
+  const extension = filePath.toLowerCase().split('.').pop();
+  if (extension === 'pdf') return 'application/pdf';
+  if (extension === 'zip') return 'application/zip';
+  return mimeTypeFor(filePath);
+}
+
 /** true si esa ruta tiene una extension que sabemos nombrar como imagen */
 export function isKnownImage(filePath: string): boolean {
   return mimeTypeFor(filePath).startsWith('image/');

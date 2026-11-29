@@ -358,7 +358,7 @@ export function describeForgetAck(input: { turns: number; cardNowInUse: boolean 
         : `Se ha quitado de ${input.turns} mensajes de este hilo.`;
 
   const siguiente = input.cardNowInUse
-    ? 'Los mensajes siguen ahí. Pero ojo: la ficha retroactiva que estaba tapada ha quedado al descubierto, así que desde el próximo mensaje ella leerá ESA, no una memoria en blanco. Si tampoco la quieres, quítala con «Borrarlo».'
+    ? 'Los mensajes siguen en la conversación. A partir del próximo mensaje se usará su ficha retroactiva. Puedes retirarla con «Mover ficha a la papelera».'
     : 'Los mensajes siguen ahí. Si vuelves a escribirle, empezará a recordar de nuevo desde estos últimos.';
 
   const alcance =

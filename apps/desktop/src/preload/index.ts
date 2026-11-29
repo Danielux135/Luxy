@@ -65,6 +65,11 @@ const bridge: LuxyBridge = {
   rateStudioJob: (args: unknown) => ipcRenderer.invoke(IPC_INVOKE.studioJobFeedback, args),
   updateStudioConversation: (args: unknown) =>
     ipcRenderer.invoke(IPC_INVOKE.studioConversationUpdate, args),
+  deleteStudioConversation: (args: unknown) =>
+    ipcRenderer.invoke(IPC_INVOKE.studioConversationDelete, args),
+  isTrashOwner: () => ipcRenderer.invoke(IPC_INVOKE.trashOwner, {}),
+  listStudioTrash: (args: unknown) => ipcRenderer.invoke(IPC_INVOKE.studioTrashList, args),
+  restoreStudioTrash: (args: unknown) => ipcRenderer.invoke(IPC_INVOKE.studioTrashRestore, args),
   requestStudioJobAction: (args: unknown) => ipcRenderer.invoke(IPC_INVOKE.studioJobAction, args),
 
   getVaultStatus: () => ipcRenderer.invoke(IPC_INVOKE.vaultStatus),
@@ -139,6 +144,8 @@ const bridge: LuxyBridge = {
   listVaultMedia: (conversationId: string) =>
     ipcRenderer.invoke(IPC_INVOKE.vaultMediaList, { conversationId }),
   readVaultMedia: (args: unknown) => ipcRenderer.invoke(IPC_INVOKE.vaultMediaRead, args),
+  trashVaultMedia: (args: unknown) => ipcRenderer.invoke(IPC_INVOKE.vaultMediaTrash, args),
+  exportVaultMedia: (args: unknown) => ipcRenderer.invoke(IPC_INVOKE.vaultMediaExport, args),
   generateVaultMedia: (args: unknown) => ipcRenderer.invoke(IPC_INVOKE.vaultMediaGenerate, args),
   readVaultImagePending: (args: unknown) => ipcRenderer.invoke(IPC_INVOKE.vaultImagePending, args),
   commitVaultImage: (args: unknown) => ipcRenderer.invoke(IPC_INVOKE.vaultImageCommit, args),

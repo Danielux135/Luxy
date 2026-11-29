@@ -5,7 +5,9 @@
 // llamada cobrada de mas— y el panel seguia pintando solo `msg`. El dato estaba
 // escrito en disco y era invisible sin abrir el archivo a mano.
 import { describe, it, expect } from 'vitest';
-import { extraerCampos } from './System.js';
+import { journalEntry } from './log-journal.js';
+
+const extraerCampos = (line: string): string => journalEntry(line, 0).fields;
 
 const linea = (fields: Record<string, unknown>): string =>
   JSON.stringify({ ts: '2026-09-04T08:01:00.554Z', level: 'info', ...fields });

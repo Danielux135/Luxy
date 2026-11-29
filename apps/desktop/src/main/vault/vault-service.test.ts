@@ -513,6 +513,7 @@ describe('VaultService', () => {
       const otra = service();
       await otra.unlockWithDevice();
       expect(otra.isUnlocked()).toBe(true);
+      expect(() => otra.requirePersonalUnlock()).toThrow('contraseña');
     });
 
     it('no se puede activar con la boveda cerrada', async () => {

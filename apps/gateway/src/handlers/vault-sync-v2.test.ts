@@ -392,6 +392,21 @@ describe('el tope de un archivo', () => {
     expect((await putObject(new Uint8Array([1, 2, 3]))).status).toBe(502);
   });
 
+  it('solo admite reintentos con los mismos bytes y respeta la cuarentena', async () => {
+    expect((await putObject(new Uint8Array([1,2,3]))).status).toBe(200);
+    expect((await putObject(new Uint8Array([1,2,3]))).status).toBe(200);
+    expect((await putObject(new Uint8Array([1,2,4]))).status).toBe(409);
+    const key=USER+'/'+okey('a',1);
+    fake.hiddenVaultKeys.add(key);
+    expect((await putObject(new Uint8Array([1,2,3]))).status).toBe(409);
+    expect(fake.objects.get(key)).toEqual(new Uint8Array([1,2,3]));
+  });
+
+  it('cierra la purga irreversible para la cuenta con papelera personal',async()=>{
+    fake.trashOwner=USER;
+    expect((await call(PATHS.purge,{conversationId:conv(1)})).status).toBe(410);
+  });
+
   it('capabilities anuncia el tope del almacen, no los 90 MiB del protocolo', async () => {
     // sin configurar: los 50 MB del plan gratuito, por debajo de lo que admite
     expect(await announced()).toBe(50_000_000);

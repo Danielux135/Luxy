@@ -8,12 +8,11 @@ import {
   modelDeclaresEvaluationCapabilities,
   type ModelDefinition,
   type ModelEvaluationDefinition,
-  type StoredModelEvaluationResult,
   type StudioJob,
   type StudioJobCreateRequest,
   type StudioMachine,
 } from '@luxy/shared';
-import { useCallback, useEffect, useMemo, useState, type JSX } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { createControlledEvaluationPair } from '../evaluation-comparison.js';
 import { assessModelEvaluationRecommendation } from '../evaluation-recommendation.js';
 import {
@@ -34,11 +33,20 @@ import {
   evaluationProvider,
 } from '../evaluation-run-policy.js';
 import { executionChoices, providerForModel } from '../../shared/model-selection.js';
-import { Empty, Field, Notice, Panel, Readout, Tag, type Tone } from '../ui/primitives.js';
+import { Empty, Field, Notice, Panel, Readout, Tag } from '../ui/primitives.js';
+import { StudioDialog } from '../ui/StudioDialog.js';
+import { EvaluationPairReader } from './EvaluationPairReader.js';
+import { RESULT_LABELS, durationLabel, responseTime, resultTone, when } from './evaluation-format.js';
+import './laboratory.css';
+import './operations.css';
+import { DESIGN_STEPS, resultStation, type DesignStep, type ResultStation } from './lab-design.js';
 import { ModelPicker } from '../ui/ModelPicker.js';
 import { isLongModelList } from '../model-picker.js';
 import type { ConfigSummary } from '../useConfig.js';
-import { useDetectedCatalog } from '../useCatalog.js';
+import { useExecutionCatalog, useModelCatalog, useStudioMachines } from '../provider-catalog.js';
+import { CatalogOriginRefresh } from '../ui/CatalogRefresh.js';
+import { isLocalMachine } from '../../shared/studio-machines.js';
+import { preferredMachineForProject } from '../project-context.js';
 
 /**
  * lo que se lee en el desplegable de modelo.
@@ -76,42 +84,12 @@ const VALIDATION_LABELS: Record<ModelEvaluationDefinition['validationMode'], str
   trace: 'traza pendiente',
 };
 
-const RESULT_LABELS: Record<StoredModelEvaluationResult['status'], string> = {
-  passed: 'Validada',
-  failed: 'No supera los checks',
-  not_scored: 'Sin puntuar',
-};
-
-function resultTone(status: StoredModelEvaluationResult['status']): Tone {
-  if (status === 'passed') return 'ok';
-  if (status === 'failed') return 'fault';
-  return 'warn';
-}
-
-function when(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : date.toLocaleString('es-ES', { hour12: false });
-}
-
-function responseTime(milliseconds: number): string {
-  if (milliseconds < 1000) return `${milliseconds.toLocaleString()} ms`;
-  if (milliseconds < 60_000)
-    return `${(milliseconds / 1000).toFixed(1)} s (${milliseconds.toLocaleString()} ms)`;
-  return `${(milliseconds / 60_000).toFixed(1)} min (${milliseconds.toLocaleString()} ms)`;
-}
-
-function durationLabel(result: StoredModelEvaluationResult): string {
-  if (result.responseOutcome === 'failed') return 'Duracion hasta el fallo';
-  if (result.responseOutcome === 'cancelled') return 'Duracion hasta la cancelacion';
-  if (result.responseOutcome === 'timed_out') return 'Duracion hasta agotar el tiempo';
-  return 'Tiempo de respuesta';
-}
-
 function ResultHistory({
   entries,
 }: {
   entries: readonly ModelEvaluationHistoryEntry[];
 }): JSX.Element {
+  const [openedJobId, setOpenedJobId] = useState<string | null>(null);
   return (
     <ul className="list evaluation-history">
       {entries.slice(0, 12).map((entry) => {
@@ -152,8 +130,12 @@ function ResultHistory({
             {entry.result.reason !== null && (
               <div className="evaluation-history__reason list__meta">{entry.result.reason}</div>
             )}
-            <details className="evaluation-history__evidence">
-              <summary>Ver evidencia reproducible</summary>
+            <details className="evaluation-history__evidence" open={openedJobId === entry.jobId}>
+              <summary onClick={(event) => {
+                event.preventDefault();
+                setOpenedJobId((current) => current === entry.jobId ? null : entry.jobId);
+              }}>Ver evidencia reproducible</summary>
+              {openedJobId === entry.jobId && <>
               <div className="list__meta">
                 {entry.provider} · {entry.projectAlias} · máquina{' '}
                 {entry.targetMachineId ?? 'no registrada'} · {entry.result.validationMode} ·{' '}
@@ -163,6 +145,7 @@ function ResultHistory({
               <pre className="mono prewrap">{entry.prompt}</pre>
               <p className="silk">Respuesta guardada</p>
               <pre className="mono prewrap">{entry.response ?? 'Sin respuesta persistida'}</pre>
+              </>}
             </details>
           </li>
         );
@@ -196,65 +179,6 @@ function UnscoredTerminalHistory({
             <span>{when(entry.createdAt)}</span>
           </div>
           <div className="evaluation-history__reason list__meta">{entry.reason}</div>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function ComparisonHistory({
-  comparisons,
-}: {
-  comparisons: readonly ModelEvaluationComparison[];
-}): JSX.Element {
-  const terminal = ['completed', 'failed', 'cancelled', 'interrupted'];
-  return (
-    <ul className="list comparison-list">
-      {comparisons.slice(0, 12).map((comparison) => (
-        <li key={comparison.groupId} className="comparison-entry">
-          <div className="comparison-entry__header">
-            <strong className="comparison-entry__title">
-              {MODEL_EVALUATIONS.find((item) => item.id === comparison.evaluationId)?.title ??
-                comparison.evaluationId}{' '}
-              · v{comparison.evaluationVersion}
-            </strong>
-            <Tag tone={comparison.issue === null ? 'ok' : 'warn'}>
-              {comparison.issue === null ? 'Par terminado' : 'Par incompleto'}
-            </Tag>
-          </div>
-          <div className="list__meta mono">Grupo {comparison.groupId}</div>
-          <ul className="list comparison-members">
-            {comparison.members.map((member) => (
-              <li key={member.jobId} className="comparison-member">
-                <div className="comparison-member__identity">
-                  <strong className="comparison-member__name">
-                    Modelo {member.index === 0 ? 'A' : 'B'} · {member.model}
-                  </strong>
-                  <span className="row">
-                    <Tag>{member.status}</Tag>
-                    {member.result === null ? (
-                      <Tag tone="warn">
-                        {terminal.includes(member.status)
-                          ? 'Sin resultado validado'
-                          : 'Resultado pendiente'}
-                      </Tag>
-                    ) : (
-                      <Tag tone={resultTone(member.result.status)}>
-                        {RESULT_LABELS[member.result.status]}
-                      </Tag>
-                    )}
-                  </span>
-                </div>
-                <div className="comparison-member__meta list__meta">
-                  {member.shortId} · {when(member.createdAt)}
-                  {member.result === null
-                    ? ''
-                    : ` · ${durationLabel(member.result)}: ${responseTime(member.result.durationMs)}`}
-                </div>
-              </li>
-            ))}
-          </ul>
-          {comparison.issue !== null && <Notice tone="warn">{comparison.issue}</Notice>}
         </li>
       ))}
     </ul>
@@ -309,6 +233,19 @@ function EvaluationCard({ evaluation }: { evaluation: ModelEvaluationDefinition 
 }
 
 export function LaboratoryPage({ summary }: { summary: ConfigSummary }): JSX.Element {
+  const [workspace, setWorkspace] = useState<'prepare' | 'results' | 'catalog'>('prepare');
+  const [step, setStep] = useState<DesignStep>('trial');
+  const [seenModels, setSeenModels] = useState(false);
+  const [lastStation, setLastStation] = useState<ResultStation | null>(null);
+  const [pointerMove, setPointerMove] = useState(false);
+  const designPane = useRef<HTMLDivElement>(null);
+  function advance(next: DesignStep, pointer: boolean): void {
+    if (next === 'models') setSeenModels(true);
+    setPointerMove(pointer);
+    setStep(next);
+    requestAnimationFrame(() => designPane.current?.focus({ preventScroll: true }));
+  }
+  const cancelFocus = useRef<HTMLButtonElement>(null);
   const [evaluationId, setEvaluationId] = useState(EXECUTABLE_MODEL_EVALUATIONS[0]!.id);
   const [modelId, setModelId] = useState('');
   const [secondModelId, setSecondModelId] = useState('');
@@ -320,7 +257,9 @@ export function LaboratoryPage({ summary }: { summary: ConfigSummary }): JSX.Ele
   const [studioJobs, setStudioJobs] = useState<StudioJob[]>([]);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [historyError, setHistoryError] = useState<string | null>(null);
-  const [machines, setMachines] = useState<StudioMachine[]>([]);
+  const station = resultStation(lastStation, comparisons.length, history.length + unscoredTerminal.length);
+  const [announced, setMachines] = useState<StudioMachine[]>([]);
+  const machines = useStudioMachines(announced);
   const [machineId, setMachineId] = useState('');
   const [projectAlias, setProjectAlias] = useState('');
   const [activeEvaluation, setActiveEvaluation] = useState(false);
@@ -336,7 +275,7 @@ export function LaboratoryPage({ summary }: { summary: ConfigSummary }): JSX.Ele
   const evaluation =
     EXECUTABLE_MODEL_EVALUATIONS.find((item) => item.id === evaluationId) ??
     EXECUTABLE_MODEL_EVALUATIONS[0]!;
-  const { models } = useDetectedCatalog(summary);
+  const { catalog: { loading: catalogLoading } } = useModelCatalog();
   const preview = buildModelEvaluationPrompt(evaluation.id)!;
   // la maquina se resuelve ANTES de la lista, y no es orden estetico: quien
   // ejecuta cada ficha depende de lo que ESA maquina tenga en marcha, y el
@@ -354,6 +293,7 @@ export function LaboratoryPage({ summary }: { summary: ConfigSummary }): JSX.Ele
   // llega un array nuevo con lo mismo
   const machineProviders = machine?.providers ?? [];
   const machineProvidersKey = machineProviders.join(',');
+  const models = useExecutionCatalog(machineProviders, isLocalMachine(machine, summary.config));
   const compatibleModels = useMemo(
     () =>
       executionChoices(
@@ -408,9 +348,9 @@ export function LaboratoryPage({ summary }: { summary: ConfigSummary }): JSX.Ele
       return;
     }
     if (!machines.some((item) => item.id === machineId && item.enabled && item.online)) {
-      setMachineId((machines.find((item) => item.enabled && item.online) ?? machines[0]!).id);
+      setMachineId(preferredMachineForProject(machines, '', null, summary.config)?.id ?? '');
     }
-  }, [machineId, machines]);
+  }, [machineId, machines, summary.config]);
 
   useEffect(() => {
     const projects = machine?.projects ?? [];
@@ -544,24 +484,69 @@ export function LaboratoryPage({ summary }: { summary: ConfigSummary }): JSX.Ele
   };
 
   return (
-    <>
-      <div className="page__head">
-        <h1 className="page__title">Laboratorio</h1>
-        <Tag>
-          {EXECUTABLE_MODEL_EVALUATIONS.length} ejecutables · {MODEL_EVALUATIONS.length} definidas
-        </Tag>
-      </div>
-      <p className="page__lede">
-        Pruebas versionadas para comparar modelos con los mismos prompts, fixtures y criterios.
-      </p>
-
-      <Notice tone="warn">
-        Solo las pruebas automaticas estan habilitadas. Cada ejecucion individual o comparacion
-        exige confirmacion y puede consumir tokens; Luxy no consulta precios.
-      </Notice>
-
-      <Panel title="Preparar una prueba">
-        <div className="form-grid">
+    <div className="lab-workspace">
+      <header className="op-heading"><h1 className="page__title">Laboratorio</h1></header>
+      <nav className="lab-ports" aria-label="Áreas de Laboratorio">
+        <button type="button" aria-pressed={workspace === 'prepare'} onClick={() => setWorkspace('prepare')}>
+          <strong>Diseñar ensayo</strong><span>{EXECUTABLE_MODEL_EVALUATIONS.length} pruebas ejecutables</span>
+        </button>
+        <button type="button" aria-pressed={workspace === 'results'} onClick={() => setWorkspace('results')}>
+          <strong>Resultados guardados</strong><span>{historyLoading ? 'Leyendo historial…' : historyError ? 'Historial sin actualizar' :
+            `${comparisons.length} pares · ${history.length + unscoredTerminal.length} ejecuciones`}</span>
+        </button>
+        <button type="button" aria-pressed={workspace === 'catalog'} onClick={() => setWorkspace('catalog')}>
+          <strong>Catálogo de pruebas</strong><span>{MODEL_EVALUATIONS.length} definiciones</span>
+        </button>
+      </nav>
+      {workspace === 'results' && <nav className="lab-subnav" aria-label="Colecciones de resultados">
+        <button type="button" className="btn" aria-pressed={station === 'pairs'} onClick={() => setLastStation('pairs')}>Comparaciones</button>
+        <button type="button" className="btn" aria-pressed={station === 'history'} onClick={() => setLastStation('history')}>Historial</button>
+      </nav>}
+      {workspace === 'results' && station === 'pairs' && (
+        <Panel title="Comparar resultados" actions={
+          <>
+          <button type="button" className="btn btn--primary" onClick={() => {
+            setExecutionMode('comparison');
+            setConfirmed(false);
+            setWorkspace('prepare');
+            advance('trial', false);
+          }}>Preparar comparación</button>
+          <button type="button" className="btn" disabled={historyLoading}
+            onClick={() => void loadHistory()}>Actualizar</button>
+          </>
+        }>
+          {historyError !== null ? <Notice tone="fault">{historyError}</Notice>
+            : historyLoading && comparisons.length === 0 ? <Notice tone="idle">Leyendo comparaciones…</Notice>
+            : <EvaluationPairReader groups={comparisons} history={history} />}
+        </Panel>
+      )}
+      <section className="lab-designer" hidden={workspace !== 'prepare'} aria-label="Diseño del ensayo" data-pointer-move={pointerMove}>
+        <nav className="lab-steps" aria-label="Pasos del ensayo" data-step={step}>
+          {DESIGN_STEPS.map((item,index) => <button type="button" key={item.id}
+            aria-current={step === item.id ? 'step' : undefined} onClick={(e) => advance(item.id,e.detail > 0)}>
+            <span>{index + 1}</span>{item.title}</button>)}
+          <i aria-hidden="true"/>
+        </nav>
+        <div ref={designPane} tabIndex={-1} className="lab-drawing" aria-label={DESIGN_STEPS.find((item) => item.id === step)?.title}>
+          <div className="lab-protocol" hidden={step !== 'trial'}>
+            <div className="lab-protocol-list" role="group" aria-label="Prueba reproducible">
+              {EXECUTABLE_MODEL_EVALUATIONS.map((item) => <button type="button" key={item.id} aria-pressed={evaluation.id === item.id}
+                onClick={() => setEvaluationId(item.id)}><strong>{item.title}</strong><span>v{item.version}</span></button>)}
+            </div>
+            <article className="lab-protocol-sheet">
+              <span className="lab-category">{CATEGORY_LABELS[evaluation.category]} · v{evaluation.version}</span>
+              <h2>{evaluation.title}</h2><p>{evaluation.summary}</p>
+              <details><summary>Criterios de la prueba</summary><ul>{evaluation.successCriteria.map((item) => <li key={item}>{item}</li>)}</ul></details>
+              <fieldset className="lab-mode"><legend>Modo de ejecución</legend>
+                <label><input type="radio" name="lab-mode" checked={executionMode === 'individual'}
+                  onChange={() => setExecutionMode('individual')}/> Un modelo</label>
+                <label><input type="radio" name="lab-mode" checked={executionMode === 'comparison'}
+                  onChange={() => setExecutionMode('comparison')}/> Comparar dos modelos</label>
+              </fieldset>
+            </article>
+          </div>
+          <div hidden={step !== 'models'} className="lab-models">
+            {seenModels && <><h2>Equipo y modelos</h2><div className="form-grid">
           <Field label="Maquina">
             <select value={machineId} onChange={(event) => setMachineId(event.target.value)}>
               {machines.length === 0 ? (
@@ -584,40 +569,24 @@ export function LaboratoryPage({ summary }: { summary: ConfigSummary }): JSX.Ele
               ))}
             </select>
           </Field>
-          <Field label="Prueba reproducible">
-            <select value={evaluation.id} onChange={(event) => setEvaluationId(event.target.value)}>
-              {EXECUTABLE_MODEL_EVALUATIONS.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.title} · v{item.version} · automática
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Modo de ejecucion">
-            <select
-              value={executionMode}
-              onChange={(event) =>
-                setExecutionMode(event.target.value as 'individual' | 'comparison')
-              }
-            >
-              <option value="individual">Prueba individual</option>
-              <option value="comparison">Comparar dos modelos</option>
-            </select>
-          </Field>
+          <CatalogOriginRefresh />
+          {machine && !isLocalMachine(machine, summary.config) && (
+            <p className="field__hint">Las capacidades proceden del catálogo de este equipo. La disponibilidad del proveedor corresponde a la máquina elegida.</p>
+          )}
           <Field
             label={executionMode === 'comparison' ? 'Modelo A compatible' : 'Modelo compatible'}
             hint="Filtrado por capacidades declaradas; todavia no demuestra que funcionen."
           >
             {compatibleModels.length === 0 ? (
               <select value="" disabled>
-                <option value="">Sin modelos declarados compatibles</option>
+                <option value="">{catalogLoading ? 'Leyendo los modelos guardados…' : 'Sin modelos declarados compatibles'}</option>
               </select>
             ) : (
               // la lista la recortan las capacidades de la prueba, no el
               // catalogo guardado: mandar a actualizarlo seria una pista falsa.
               // La `key` vacia la busqueda al cambiar de prueba
               <ModelPicker
-                key={evaluation.id}
+                key={machineId + ':' + evaluation.id}
                 models={compatibleModels}
                 value={selectedModel?.id ?? ''}
                 valueField="id"
@@ -636,7 +605,7 @@ export function LaboratoryPage({ summary }: { summary: ConfigSummary }): JSX.Ele
               hint="Debe ser un modelo exacto distinto y estar disponible en la misma maquina."
             >
               <ModelPicker
-                key={evaluation.id}
+                key={machineId + ':' + evaluation.id}
                 models={secondChoices}
                 value={selectedSecondModel?.id ?? ''}
                 valueField="id"
@@ -655,12 +624,12 @@ export function LaboratoryPage({ summary }: { summary: ConfigSummary }): JSX.Ele
               />
             </Field>
           )}
-        </div>
-        <Notice tone="warn">
-          Vista previa local: este formulario sólo incluye las cuatro pruebas automáticas.
-          Seleccionar un modelo no confirma capacidades ni envía el prompt. Las pruebas que
-          necesitan revisión, sandbox o trazas siguen documentadas más abajo como pendientes.
-        </Notice>
+            </div></>}
+          </div>
+          <div hidden={step !== 'review'} className="lab-verification">
+            <h2>Revisar el ensayo</h2>
+            <p><strong>{evaluation.title}</strong> · {machine?.name ?? 'Sin máquina'} · {projectAlias || 'Sin proyecto'}</p>
+            <Notice tone="warn">Cada ejecución puede consumir tokens de los modelos elegidos.</Notice>
         <Readout
           items={[
             {
@@ -717,7 +686,14 @@ export function LaboratoryPage({ summary }: { summary: ConfigSummary }): JSX.Ele
               ? 'Ejecutar comparacion controlada'
               : 'Ejecutar prueba individual'}
         </button>
-      </Panel>
+          </div>
+        </div>
+        <div className="lab-step-actions">
+          {step !== 'trial' && <button type="button" className="btn" onClick={(e) => advance(step === 'review' ? 'models' : 'trial', e.detail > 0)}>Anterior</button>}
+          {step !== 'review' && <button type="button" className="btn btn--primary"
+            onClick={(e) => advance(step === 'trial' ? 'models' : 'review', e.detail > 0)}>{step === 'trial' ? 'Elegir modelos' : 'Revisar ensayo'}</button>}
+        </div>
+      </section>
 
       {activeEntries.length > 0 && (
         <Panel title="Evaluacion activa" actions={<Tag tone="busy">actualizacion cada 5 s</Tag>}>
@@ -757,18 +733,8 @@ export function LaboratoryPage({ summary }: { summary: ConfigSummary }): JSX.Ele
         </Panel>
       )}
 
-      {comparisons.length > 0 && (
-        <Panel title="Comparaciones controladas" actions={<Tag>mismo prompt</Tag>}>
-          <p className="list__meta">
-            Pares reconstruidos sólo por UUID e índice guardados. Un miembro ausente, cancelado o
-            sin resultado permanece visible y nunca se sustituye por otra ejecución cercana.
-          </p>
-          <ComparisonHistory comparisons={comparisons} />
-        </Panel>
-      )}
-
-      {evidence.length > 0 && (
-        <Panel title="Evidencia descriptiva" actions={<Tag>sin ranking</Tag>}>
+      {workspace === 'results' && station === 'history' && evidence.length > 0 && (
+        <details className="op-evidence"><summary>Evidencia descriptiva por prueba y modelo</summary><Panel actions={<Tag>sin ranking</Tag>}>
           <p className="list__meta">
             Agrupada por prueba, version y modelo. Luxy necesita al menos{' '}
             {MIN_EVALUATION_EVIDENCE_SAMPLES} resultados puntuados para mostrar una tasa.
@@ -803,11 +769,11 @@ export function LaboratoryPage({ summary }: { summary: ConfigSummary }): JSX.Ele
             Estos datos describen ejecuciones locales; no recomiendan un modelo ni comparan pruebas
             distintas.
           </Notice>
-        </Panel>
+        </Panel></details>
       )}
 
-      <Panel
-        title="Recomendación local"
+      {workspace === 'prepare' && step === 'models' && <details className="op-evidence"><summary>Recomendación local</summary><Panel
+        title="Evidencia de modelos"
         actions={<Tag tone={recommendation.status === 'recommended' ? 'ok' : 'warn'}>prudente</Tag>}
       >
         {recommendation.recommendation !== null ? (
@@ -844,9 +810,9 @@ export function LaboratoryPage({ summary }: { summary: ConfigSummary }): JSX.Ele
             ganador.
           </Notice>
         )}
-      </Panel>
+      </Panel></details>}
 
-      <Panel
+      {workspace === 'results' && station === 'history' && <Panel
         title="Resultados guardados"
         actions={
           <button
@@ -877,16 +843,11 @@ export function LaboratoryPage({ summary }: { summary: ConfigSummary }): JSX.Ele
             {unscoredTerminal.length > 0 && <UnscoredTerminalHistory entries={unscoredTerminal} />}
           </>
         )}
-      </Panel>
+      </Panel>}
 
       {pendingConfirmation !== null && (
-        <div className="confirm-layer" role="presentation">
-          <section
-            className="confirm-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="evaluation-confirm-title"
-          >
+        <StudioDialog className="confirm-dialog lab-confirmation" labelledBy="evaluation-confirm-title"
+          initialFocus={cancelFocus} onCancel={() => setPendingConfirmation(null)}>
             <div className="silk" id="evaluation-confirm-title">
               Confirmar accion
             </div>
@@ -914,7 +875,7 @@ export function LaboratoryPage({ summary }: { summary: ConfigSummary }): JSX.Ele
               </p>
             )}
             <div className="confirm-dialog__actions">
-              <button className="btn" type="button" onClick={() => setPendingConfirmation(null)}>
+              <button className="btn" type="button" ref={cancelFocus} onClick={() => setPendingConfirmation(null)}>
                 Volver
               </button>
               <button
@@ -930,13 +891,12 @@ export function LaboratoryPage({ summary }: { summary: ConfigSummary }): JSX.Ele
                 {pendingConfirmation.kind === 'execute' ? 'Ejecutar' : 'Cancelar evaluacion'}
               </button>
             </div>
-          </section>
-        </div>
+        </StudioDialog>
       )}
 
-      {MODEL_EVALUATIONS.map((evaluation) => (
+      {workspace === 'catalog' && MODEL_EVALUATIONS.map((evaluation) => (
         <EvaluationCard key={evaluation.id} evaluation={evaluation} />
       ))}
-    </>
+    </div>
   );
 }

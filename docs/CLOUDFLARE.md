@@ -175,6 +175,7 @@ Ver [TELEGRAM.md](TELEGRAM.md#5-registrar-el-webhook).
 | `POST` | `/api/approvals/:approvalId/complete` |
 | `POST` | `/api/studio/jobs/:jobId/action` |
 | `POST` | `/api/studio/jobs/:jobId/feedback` |
+| `POST` | `/api/studio/conversations/delete` |
 
 Todos los privados exigen `Authorization: Bearer <token de máquina>`, y una
 máquina **solo** puede tocar sus propios trabajos.
@@ -188,6 +189,59 @@ ejecutarse.
 `/api/studio/jobs/:jobId/feedback` acepta `helpful` o `not_helpful` solo para
 respuestas completadas creadas por ese mismo Studio. La valoracion queda en la
 metadata del trabajo y alimenta la recomendacion visible de modelos.
+
+La ruta antigua `POST /api/studio/conversations/delete` devuelve 410 para que
+los clientes anteriores actualicen Luxy. El ciclo actual usa la papelera personal:
+
+| Ruta (POST) | Autenticación | Operación |
+| --- | --- | --- |
+| `/api/studio/trash/prepare` | Máquina y sesión de bóveda | Verifica el propietario, la máquina creadora y todos los turnos. Devuelve al proceso principal el texto exacto que debe cifrar, o el recibo de un traslado ya completado. |
+| `/api/studio/trash/move` | Máquina y sesión de bóveda | Comprueba de nuevo la huella, conserva los sobres cifrados y retira el hilo activo en una transacción. |
+| `/api/vault/studio-trash/list` | Sesión del propietario | Hasta 40 resúmenes cifrados por página, con cursor. |
+| `/api/vault/studio-trash/read` | Sesión del propietario | Recupera los sobres de una conversación para abrirlos en el proceso principal. |
+| `/api/vault/studio-trash/restore` | Sesión del propietario | Restaura el hilo si el texto descifrado coincide exactamente con la instantánea original y continúa dentro del plazo de siete días. |
+
+Las dos primeras rutas usan el token de máquina en `Authorization` y la sesión
+personal en `X-Luxy-Vault-Session`. Las tres restantes reciben la sesión en
+`Authorization`. La base de datos aplica la propiedad y el vencimiento. El cron
+elimina los sobres vencidos aunque no se abra Studio.
+
+La papelera general guarda los fragmentos cifrados en el bucket privado
+`luxy-private-trash` y los sobres de etiqueta y manifiesto en PostgreSQL.
+`POST /api/vault/trash/begin` inicia la copia. Cada `PUT /api/vault/trash/chunks/:itemId/:index`
+verifica el SHA-256 y el tamaño del fragmento cifrado (hasta 4 MiB + 32 bytes).
+`commit` verifica todos los fragmentos antes de confirmar los siete días de
+retención. `list` pagina las etiquetas cifradas, `read` devuelve el manifiesto
+y `GET` de la misma ruta de fragmento descarga los archivos bajo demanda.
+`restored` requiere una prueba aleatoria que el cliente recupera del manifiesto.
+Todos estos endpoints requieren la sesión personal de la cuenta propietaria.
+
+`hide-source` retira los registros sincronizados de una conversación o un medio
+de Privado. Para retirar únicamente memorias, el cliente envía `kind: "memory"`
+y el último número de turno local en `throughSequence`. La base cubre también
+los turnos ya recibidos de otros equipos y conserva por separado los intervalos
+de cada retirada. Los mensajes y las memorias de turnos posteriores siguen
+disponibles. El feed `vault-feed` propaga el cambio a los equipos que se conectan.
+Los clientes que comprenden las retiradas de memoria envían `includeMemory: true`;
+los anteriores siguen recibiendo cambios de conversaciones y medios.
+`POST /api/studio/jobs/:jobId/discard-backed` permite a la máquina que guarda
+el trabajo registrar el descarte tras una copia verificada vinculada a ese trabajo.
+
+### Verificación del despliegue de la papelera
+
+El 29 de noviembre de 2026 se comprobó el Worker
+`luxy-gateway.danielux135.workers.dev`, versión
+`4c8c9ad7-11ec-40e4-8853-f4a21b940ab9`. El código obtenido de Cloudflare
+coincidió con el artefacto comprobado. La revisión incluyó el tráfico al
+100 %, los catorce bindings, el cron de un minuto, el estado de los servicios
+Remote y los códigos HTTP de acceso a la papelera.
+
+Se ejecutó ese mismo código en `workerd` con dos identidades sintéticas,
+PostgreSQL aislado y un adaptador de Storage sobre archivos temporales. El
+ensayo recorrió subida, retirada del historial sincronizado, restauración y
+eliminación física tras vencer el plazo. La prueba positiva de escritura y
+recuperación se hizo localmente para respetar la vinculación de producción
+a la cuenta propietaria. Los casos y resultados figuran en [TEST-RESULTS.md](../TEST-RESULTS.md).
 
 ### Bóveda (sesión de cuenta)
 

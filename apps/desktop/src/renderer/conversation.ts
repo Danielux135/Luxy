@@ -155,6 +155,9 @@ export function normalizedSearchText(value: string): string {
     .trim();
 }
 
+/** el buscador y la biblioteca abren los turnos del mismo tramo de historial de Studio */
+export const STUDIO_LIBRARY_LIMIT = 100;
+
 /** filtra solo lo que el historial ya cargo; nunca provoca otra consulta */
 export function filterConversationLibrary(
   conversations: ConversationSummary[],

@@ -106,6 +106,15 @@ async function borrar(): Promise<{ ok: boolean }> {
 }
 
 describe('borrar una conversacion privada', () => {
+  it('si la copia falla conserva todos los originales y permite reintentar', async () => {
+    const { savePrivateContent } = await import('../vault/private-trash-content.js');
+    const huella = registrar({ removeConversation: async () => undefined });
+    vi.mocked(savePrivateContent).mockRejectedValueOnce(new Error('falló la copia de prueba'));
+    expect(await borrar()).toMatchObject({ ok: false });
+    expect(huella.deleted).toEqual([]);
+    expect(await borrar()).toMatchObject({ ok: true });
+  });
+
   it('borra y deja la memoria invalidada', async () => {
     const huella = registrar({ removeConversation: async () => undefined });
 
@@ -232,3 +241,9 @@ describe('borrar una conversacion privada', () => {
     expect(huella.deleted).toContain(`intentos:${CONV}`);
   });
 });
+// These tests exercise the mutation after a backup was confirmed. The real
+// five content formats and a rejected backup are covered in private-trash-content.test.
+vi.mock(import('../vault/private-trash-content.js'), async (original) => ({
+  ...(await original()),
+  savePrivateContent: vi.fn(async () => undefined),
+}));

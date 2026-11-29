@@ -97,7 +97,7 @@ function rawBelongsTo(raw: unknown, conversationId: string): boolean {
 export class MemoryRelinkStore {
   private lane: Promise<void> = Promise.resolve();
 
-  constructor(private readonly file: string) {}
+  constructor(private readonly file: string, private readonly hidden?: (id: string, sequence?: number) => boolean) {}
 
   private async read(vault: VaultService): Promise<RelinkSnapshot> {
     if (!existsSync(this.file)) {
@@ -210,7 +210,8 @@ export class MemoryRelinkStore {
   /** todas, por conversacion. Lo usa quien lee muchas a la vez */
   async all(vault: VaultService): Promise<Map<string, MemoryRelinkEntry>> {
     const { rows } = await this.read(vault);
-    return new Map(rows.map((row) => [row.conversationId, row]));
+    return new Map(rows.filter((row) => !this.hidden?.(row.conversationId, row.basedOn?.sequence))
+      .map((row) => [row.conversationId, row]));
   }
 
   async forConversation(
@@ -277,6 +278,22 @@ export class MemoryRelinkStore {
         recoveries: current.recoveries,
       };
     });
+  }
+
+  async trashRow(vault: VaultService, conversationId: string): Promise<MemoryRelinkEntry | null> {
+    const snapshot = await this.read(vault);
+    if (snapshot.unreadable.some((row) => rawBelongsTo(row, conversationId))) {
+      throw new VaultError('No se puede copiar íntegramente la memoria vinculada.');
+    }
+    return snapshot.rows.find((row) => row.conversationId === conversationId) ?? null;
+  }
+
+  async purgeSyncedMemory(vault: VaultService, conversationId: string, ranges: readonly [number,number][]): Promise<void> {
+    if (!existsSync(this.file)) return;
+    await this.mutate(vault, (current) => ({ ...current,
+      rows: current.rows.filter((row) => row.conversationId !== conversationId || !row.basedOn ||
+        !ranges.some(([lo,hi]) => lo <= row.basedOn!.sequence && row.basedOn!.sequence <= hi)),
+    }));
   }
 
   private mutate(

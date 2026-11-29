@@ -5,6 +5,26 @@ vista Trabajos se eligen máquina, proyecto, proveedor y modelo, se crea la tare
 y se consultan historial, eventos, resultado, pruebas y resumen del diff.
 Telegram permanece como canal secundario.
 
+## Moverse por el escritorio
+
+**Buscar y citar** abre el corte del hilo que estás leyendo en Conversaciones o en Privado. Escribe una frase para localizarla en tus mensajes y en las respuestas. Arrastra la aguja o usa las flechas para recorrer las coincidencias. Cada columna sitúa un turno en el tiempo; la mitad superior representa tus mensajes y la inferior, las respuestas. El texto se lee debajo del gráfico. **Ir al mensaje** abre la fuente. **Citar en borrador** añade el pasaje con su turno y autor. Puedes seleccionar sólo una frase o usar **Acortar cita** con el teclado. **Deshacer cita** conserva lo que añadiste después si la cita sigue intacta. En los hilos archivados puedes consultar las fuentes. En Privado la búsqueda dura lo que la sesión abierta.
+
+**Explorar** (Ctrl+K) reúne los accesos directos y agrupa los destinos por uso. Puedes limitar una búsqueda a conversaciones o proyectos y trabajos. La vista previa enseña la procedencia y el fragmento encontrado. Una coincidencia en la respuesta abre su pregunta, incluso en un hilo archivado. La búsqueda usa los proyectos configurados y los últimos 100 registros de Studio. Las flechas eligen el resultado. Alt+Izquierda y Alt+Derecha recorren los destinos visitados.
+
+En **Inicio**, las tres bandejas representan los hilos, los cambios por revisar y las tareas en curso. Arrastra para girar la mesa. Pulsa una bandeja o usa «Desplegar bandeja» para ver sus fichas. Puedes seleccionar un título para leer el fragmento o pulsar su flecha para abrirlo. «Vista cenital» cambia el ángulo y «Recentrar vista» recupera el encuadre. Debajo se mantiene la actividad por fecha y la carta de proyectos.
+
+En **Conversaciones**, pulsa el título para abrir el fichero. Arrastra la ficha o usa las flechas para leer el título, la fecha y un fragmento. «Abrir conversación» abre la ficha elegida. «Lista» muestra los resultados en filas. Ambos modos comparten la búsqueda y los filtros de Activas y Archivadas. El editor permanece al pie de la ventana mientras lees y conserva el borrador por hilo durante la sesión. Puedes editar ese mismo borrador dentro de «Buscar y citar». En **Privado**, la búsqueda de mensajes se limita al hilo abierto. «Cambiar de hilo» conserva el texto en memoria mientras la bóveda sigue abierta. Bloquearla retira los borradores privados.
+
+Pulsa el **nombre de la sección** junto al logotipo para ver **Tu recorrido**. Puedes recorrer las visitas con las flechas o el control deslizante. «Ir a esta visita» regresa al destino elegido y permite volver a avanzar desde la cabecera. El mapa guarda los destinos de esta sesión. Para los turnos públicos consulta los títulos disponibles de Studio al abrirse.
+
+En **Proyectos**, la vista de permisos permite comparar las carpetas y abrir sus trabajos o conversaciones. En **Conexiones**, selecciona una fuente para consultar o editar sus ajustes. En **Modelos**, pulsa «Comparar con otro modelo», elige el segundo del mismo origen y activa «Solo diferencias». En **Registros**, abre un evento para leer las líneas anteriores y siguientes aunque el filtro solo muestre errores.
+
+En **Laboratorio → Resultados guardados → Comparaciones → Mediciones**, la cronología alinea ambas ejecuciones por el tiempo transcurrido desde su propio inicio. Puedes reproducirlas, pausar, arrastrar el cursor o saltar al siguiente hito. «Primer texto» y «Final» usan las mediciones guardadas. Un resultado antiguo que sólo incluya la duración conserva «Sin dato» en el primer texto. Con movimiento reducido el cursor avanza por hitos.
+
+**Recortar** añade el texto seleccionado de una respuesta de Studio a la mesa de esta sesión. Si pulsas sin seleccionar, toma hasta 1100 caracteres de la respuesta. Puedes reunir cuatro fragmentos, cambiar su orden y volver a la pregunta de origen. Si dos respuestas comparten una expresión, puedes resaltarla en ambas. **Crear borrador con recortes** reúne las citas con su título y modelo en un mensaje editable. Tú eliges cuándo enviarlo. La mesa comprueba que las fuentes siguen disponibles antes de mostrarlas y reutilizarlas.
+
+En **Ajustes → Apariencia** puedes cambiar el fondo, el tema, el acento, la letra, el tamaño de lectura y el movimiento. La muestra de texto cambia al mover el control. «Probar movimiento» enseña cómo se aplica el ajuste. Luxy indica si la reducción procede de Windows o de la aplicación.
+
 La vista **Conversaciones** permite una respuesta individual o una comparación
 de dos proveedores/modelos. Muestra el último fragmento recibido, tiempo hasta
 el primer texto, duración total y resultado final. Cada respuesta queda guardada

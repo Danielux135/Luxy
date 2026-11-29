@@ -1,5 +1,17 @@
 # Luxy — acciones locales de Daniel
 
+**29/11/2026 · F38-CORTE-001.** En una conversación con mensajes, pulsa «Buscar y citar». Escribe una frase, compara en qué turnos aparece y selecciona un pasaje. El borrador se edita en esa misma ventana. La acción «Ir al mensaje» vuelve al lector y sitúa el foco en la fuente.
+
+**29/11/2026 · F38-RELIEVE-001.** En Inicio arrastra el tablero, pulsa una bandeja y abre una de sus fichas. En Conversaciones pulsa el título para abrir el fichero. En Ajustes → Apariencia, «Probar movimiento» indica si Windows o Luxy han reducido las animaciones. [Moverse por el escritorio](docs/DESKTOP.md#moverse-por-el-escritorio).
+
+**29/11/2026 · F38-PUESTO-001.** Para trasladar un hilo, usa **Conversaciones → Organizar → Mover a la papelera**. Si Luxy necesita renovar la sesión, verifica la misma cuenta directamente en el diálogo. Tras la verificación, confirma el título y el traslado. El aviso «Ver mi papelera» abre la recuperación. La fecha límite aparece junto al elemento. [Uso de la papelera](docs/PAPELERA.md).
+
+**29/11/2026 · F38-FLUJO-001.** En el nuevo escritorio, Ctrl+K abre Explorar desde cualquier sección. Busca «archivadas» para leer un hilo archivado o «papelera» para entrar en la recuperación privada. Pulsa el título de un chat de Studio o «Cambiar de hilo» en Privado para elegir otro. La sección [Moverse por el escritorio](docs/DESKTOP.md#moverse-por-el-escritorio) describe el editor, la mesa, el movimiento y la conservación de borradores.
+
+**29/11/2026 · F38-MESA-001.** Luxy se actualizó y abrió desde el destino del acceso habitual. En Inicio, «Sobre la mesa» y «Atlas de actividad» identifican esta edición. El ZIP portátil actualizado sirve para los otros equipos. Para recuperar una conversación archivada abre Conversaciones → Archivadas. Para recuperar un elemento trasladado a la papelera abre Privado → Biblioteca → Papelera con la cuenta propietaria.
+
+**29/11/2026 · F38-HISTORIAL-001.** Cierra la edición portátil anterior con «Salir completamente» en la bandeja y abre Luxy desde el menú Inicio. El acceso ya apunta a la nueva edición verificada. Para otro PC, extrae el ZIP Luxy-Studio-Windows-x64 y abre Luxy.exe desde la carpeta extraída. Para recuperar un elemento, entra en Privado con la cuenta propietaria y abre Papelera. La primera vez en una instalación con sesión antigua puede hacer falta entrar de nuevo con contraseña o clave de recuperación. Usa la edición actualizada en cada PC. Un equipo desconectado aplica los cambios de la bóveda al volver a sincronizar. Cambia el aspecto en Ajustes → Apariencia. Las conversaciones archivadas se abren en Conversaciones → Archivadas.
+
 > **Renumeración de identificadores, 2026-10-14.** Cinco números estaban
 > repetidos, cada uno con dos entradas distintas. En cada pareja conservó el
 > número la entrada más antigua, la que lo llevaba primero en el historial de
@@ -24,6 +36,12 @@
 > `packages/shared/src/docs.test.ts` falla si se repite el número de una
 > cabecera `## LA-NNN` aquí o `## D-NNN` en `DECISIONS.md`. Un número nuevo
 > sigue al mayor número ya asignado.
+
+## LA-090 — comprobar los selectores con el perfil habitual
+
+El 27/11 Daniel confirmó un refresco de 48 modelos de ByNara y mostró una coincidencia de 49 al buscar un nombre escrito a mano. `F38-LISTA-MODELOS-003` corrige el recuento. Para comprobarlo con el mismo borrador, vuelve a abrir la compilación corregida y busca el nombre. Mientras siga ausente del catálogo, la selección dirá «fuera de la lista» y el buscador indicará que ningún modelo coincide. Basta con abrir el selector.
+
+Comprobación manual opcional de `F38-LISTA-MODELOS-002`. Abre la compilación del 27/11/2026 o posterior. Elige el mismo equipo en Conversaciones y Trabajos y compara sus proveedores con Privado en ese equipo. Busca una parte del nombre de un modelo de tu proveedor, prueba la segunda columna de comparación y pulsa **Actualizar modelos**. Comprueba si aparece la última lista del proveedor y si se conserva el borrador. Para este recorrido basta con abrir los selectores, sin enviar mensajes ni ejecutar trabajos.
 
 ## LA-094 — comprobar la ventana, los archivos, la captura sin borde y 1080p60 entre las redes de Daniel
 

@@ -6,7 +6,7 @@
 import { type BrowserWindow, dialog, ipcMain, safeStorage, shell, app } from 'electron';
 import { readFileSync, existsSync, mkdirSync, realpathSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
-import type { z } from 'zod';
+import { z } from 'zod';
 import {
   buildVaultPrompt,
   composeVaultPrompt,
@@ -30,6 +30,7 @@ import {
   redact,
   type ConversationMemoryStatus,
   storedAgentConfigSchema,
+  studioConversationDeleteRequestSchema,
   secretRegistry,
   buildCatalogPrompt,
   describeCatalogFailure,
@@ -113,6 +114,8 @@ import {
   studioJobCreateArgsSchema,
   studioJobFeedbackArgsSchema,
   studioConversationUpdateArgsSchema,
+  studioTrashListArgsSchema,
+  studioTrashRestoreArgsSchema,
   studioJobActionArgsSchema,
   studioJobIdArgsSchema,
   studioJobsListArgsSchema,
@@ -140,6 +143,7 @@ import {
   vaultMediaAttachArgsSchema,
   vaultMediaListArgsSchema,
   vaultMediaReadArgsSchema,
+  vaultMediaTrashArgsSchema,
   vaultMediaGenerateArgsSchema,
   vaultImageAttemptsArgsSchema,
   vaultImageCommitArgsSchema,
@@ -193,6 +197,15 @@ import {
 } from '../config-store.js';
 import type { SecretStore } from '../secure-storage.js';
 import { VaultError, type VaultService } from '../vault/vault-service.js';
+import { StudioTrash } from '../vault/studio-trash.js';
+import { exportVaultAttachment } from '../vault/export-attachment.js';
+import { ContentTrash } from '../vault/content-trash.js';
+import { listTrashPage } from '../vault/trash-page.js';
+import { checkTrashOwner, type TrashContext } from '../vault/trash-session.js';
+import { recoverConfigItems, removedConfigItems } from '../vault/config-trash.js';
+import { restoreWorktree, trashWorktree } from '../vault/worktree-trash.js';
+import { restorePrivateContent, savePrivateContent, trashConversationId, type PrivateContentKind } from '../vault/private-trash-content.js';
+import { isDeepStrictEqual } from 'node:util';
 import type { VaultAccountManager } from '../vault/account-manager.js';
 import type { VaultCharacter, VaultCharacterStore } from '../vault/character-store.js';
 import type { PrivateConversationStore } from '../vault/conversation-store.js';
@@ -203,6 +216,7 @@ import { measureRecentEcho, type RecentEcho } from '../vault/recent-echo.js';
 import type { PrivateMediaStore } from '../vault/media-store.js';
 import { SyncCoordinator } from '../vault/sync-coordinator.js';
 import type { SyncStateStore } from '../vault/sync-state-store.js';
+import type { SyncTrashHolds } from '../vault/sync-trash-holds.js';
 import type { SyncDeletedStore } from '../vault/sync-deleted-store.js';
 import type { SyncAnchorStore } from '../vault/sync-anchor-store.js';
 import { randomUUID } from 'node:crypto';
@@ -258,6 +272,7 @@ let cliAccounts: CliAccountsService | null = null;
 import { mergeLogLines } from '../../shared/log-merge.js';
 import {
   IMAGE_EXTENSIONS,
+  attachmentMimeTypeFor,
   VIDEO_EXTENSIONS,
   isKnownImage,
   sniffImageType,
@@ -401,17 +416,17 @@ export interface HandlerContext {
    * (`D-103`). Se LEEN a traves de `privateConversations.owner()`; aqui solo se
    * escriben y se borran.
    */
-  conversationOwners: Pick<ConversationOwnerStore, 'append' | 'removeConversation'>;
+  conversationOwners: Pick<ConversationOwnerStore, 'append' | 'removeConversation' | 'trashRows' | 'restoreRows'>;
   /**
    * la memoria de las conversaciones enganchadas, reescrita con la ficha de su
    * personaje (`D-108`), cifrada y solo en este equipo. Opcional: sin el, la
    * memoria efectiva es la sellada de siempre y nada se reescribe, que es lo que
    * habia antes.
    */
-  memoryRelinks?: Pick<MemoryRelinkStore, 'all' | 'forConversation' | 'replace' | 'removeConversation'> &
+  memoryRelinks?: Pick<MemoryRelinkStore, 'all' | 'forConversation' | 'replace' | 'removeConversation' | 'trashRow'> &
     // la recuperacion de una sola vez de `INV-FONDO-001`; un almacen falso de
     // prueba puede no tenerla
-    Partial<Pick<MemoryRelinkStore, 'recoverProcessFailures'>>;
+    Partial<Pick<MemoryRelinkStore, 'recoverProcessFailures' | 'purgeSyncedMemory'>>;
   /**
    * memoria episodica: indice de busqueda y episodios sobre esos turnos.
    *
@@ -453,6 +468,7 @@ export interface HandlerContext {
    * lo pasa siempre, y `index-wiring.test.ts` lo vigila.
    */
   syncLedger?: {
+    trashHolds?: SyncTrashHolds;
     state: SyncStateStore;
     deleted: SyncDeletedStore;
     /**
@@ -555,7 +571,7 @@ function toFailure(error: unknown): IpcResult<never> {
  * ipcMain.handle sobreescribe silenciosamente un canal ya registrado, asi que
  * se comprueba antes: un canal duplicado seria un bug muy dificil de ver.
  */
-function handle<S extends z.ZodTypeAny, T>(
+function registerHandler<S extends z.ZodTypeAny, T>(
   channel: string,
   schema: S,
   handler: (args: z.infer<S>) => Promise<T> | T,
@@ -632,6 +648,16 @@ function studioClient(context: HandlerContext): GatewayClient {
 }
 
 export function registerIpcHandlers(context: HandlerContext): void {
+  function handle<S extends z.ZodTypeAny, T>(channel: string, schema: S, handler: (args: z.infer<S>) => Promise<T> | T): void {
+    registerHandler(channel, schema, async (args) => {
+      if (context.syncLedger?.trashHolds && channel.startsWith('luxy:vault:') && context.vault.isUnlocked() &&
+          (typeof args?.conversationId === 'string' || channel === IPC_INVOKE.vaultConversationList)) {
+        await sync?.refreshTrashForView();
+        if (typeof args?.conversationId === 'string') context.privateConversations.assertVisible(args.conversationId);
+      }
+      return handler(args);
+    });
+  }
   handle(IPC_INVOKE.appInfo, emptyArgsSchema, () => ({
     appVersion: app.getVersion(),
     electronVersion: process.versions.electron ?? 'desconocida',
@@ -769,6 +795,20 @@ export function registerIpcHandlers(context: HandlerContext): void {
     // introdujo. Si el renderer cambia el servidor conservando el mismo id, se
     // elimina ANTES de guardar la configuracion nueva para impedir exfiltrarla.
     const previous = context.configStore.load();
+    if (previous) {
+      const removed = removedConfigItems(previous, parsed.data);
+      if (removed.length) {
+        const first = removed[0]!;
+        await contentTrash().save('config-settings', 'Ajustes de ' + first.id, removed);
+        if (!isDeepStrictEqual(previous, context.configStore.load())) {
+          throw new VaultError('Los ajustes cambiaron durante la copia. Vuelve a abrirlos.');
+        }
+      }
+      if (previous.gatewayUrl !== parsed.data.gatewayUrl) {
+        context.accounts.forgetSession();
+        context.vault.lock('sesion-cerrada');
+      }
+    }
     for (const secretName of secretsToInvalidateForConfigChange(previous, parsed.data)) {
       context.secretStore.delete(secretName);
       context.log('secreto invalidado por cambio de endpoint', { name: secretName });
@@ -946,6 +986,10 @@ export function registerIpcHandlers(context: HandlerContext): void {
       shortId: args.shortId,
     });
     // el resultado real lo decide el agente: puede denegarla por politica
+    if (args.action === 'discard') {
+      await discardBackedJob(args.jobId,args.confirmedTwice);
+      return {ok:true,message:'Archivos guardados en Privado → Papelera durante siete días.'};
+    }
     await context.controller.executeApproval(args);
     return { ok: true, message: 'peticion enviada al agente' };
   });
@@ -1007,8 +1051,104 @@ export function registerIpcHandlers(context: HandlerContext): void {
     }),
   }));
 
+  const trashAccess = (): TrashContext => {
+    const config = context.configStore.load();
+    if (!config) throw new VaultError('Configura Luxy para usar la papelera.');
+    return {
+      gatewayUrl: config.gatewayUrl, vault: context.vault, accounts: context.accounts,
+      machineToken: () => {
+        const token = context.secretStore.get(MACHINE_TOKEN_SECRET) ?? config.machineToken;
+        if (!token) throw new VaultError('Registra este equipo antes de mover una conversación.');
+        return token;
+      },
+    };
+  };
+  const contentTrash = ():ContentTrash => new ContentTrash(trashAccess());
+  const privateTrash = ():StudioTrash => new StudioTrash(trashAccess(),context.artifactsDirectory);
+  handle(IPC_INVOKE.trashOwner, emptyArgsSchema, () => checkTrashOwner(trashAccess));
+  handle(IPC_INVOKE.studioConversationDelete, studioConversationDeleteRequestSchema, (args) =>
+    privateTrash().move(args));
+  handle(IPC_INVOKE.studioTrashList,studioTrashListArgsSchema,({cursor}) =>
+    listTrashPage(cursor, after => privateTrash().list(after), after => contentTrash().list(after)));
+  handle(IPC_INVOKE.studioTrashRestore, studioTrashRestoreArgsSchema, async ({conversationId,kind}) => {
+    if (!kind || kind === 'studio') return privateTrash().restore(conversationId);
+    let jobId:string|undefined;
+    let savedAs = false;
+    await contentTrash().restore(conversationId,async (actual,manifest,blobs,checkLive) => {
+      if (kind !== actual) throw new VaultError('El elemento pertenece a otra categoría.');
+      if (kind === 'config-settings') {
+        const config = context.configStore.load();
+        if (!config) throw new VaultError('Configura Luxy antes de recuperar una ficha.');
+        context.configStore.save(recoverConfigItems(config,manifest));
+        await context.reconfigureAgent();
+      } else if (kind === 'worktree') {
+        await restoreWorktree(context.artifactsDirectory,manifest,blobs,checkLive);
+        jobId=z.object({jobId:z.string().uuid()}).parse(manifest).jobId;
+      } else {
+        const id = trashConversationId(kind, manifest);
+        if (!id) await restorePrivateContent(context, kind, manifest, blobs,{checkLive});
+        else {
+          if (sendInFlight.has(id) || erasingInFlight.has(id)) throw erasingNow();
+          erasingInFlight.add(id);
+          try {
+            await sync?.settled(id);
+            const outcome = await restorePrivateContent(context, kind, manifest, blobs, {
+              checkLive,
+              checkOnline: async () => {
+                if (!sync) throw new VaultError('Conecta este equipo para comprobar dónde se encuentra la conversación.');
+                await sync.refreshTrashForView(true, true);
+              },
+              choosePath: (name) => chooseAttachmentPath(name, 'Recuperar archivo sin su conversación · Guardar copia sin cifrar'),
+            });
+            savedAs = outcome === 'savedAs';
+          } finally { erasingInFlight.delete(id); }
+        }
+      }
+    });
+    if (kind === 'private-conversation' || kind === 'private-attachment' || kind === 'private-memory') {
+      await sync?.refreshTrashForView(true).catch(() => context.log('El historial se actualizará en la siguiente sincronización.'));
+    }
+    return {restored:true as const,...(jobId?{jobId}:{}), ...(savedAs ? {savedAs: true as const} : {})};
+  });
+
+  async function discardBackedJob(jobId: string, confirmed: boolean) {
+    if (!confirmed) {
+      throw new VaultError('Confirma que quieres mover los archivos del trabajo a la papelera.');
+    }
+    const access = trashAccess();
+    access.accounts.personalTrashToken();
+    const { job } = await studioClient(context).getStudioJob(z.string().uuid().parse(jobId));
+    const result = await trashWorktree(context, access, job);
+    const at = new Date().toISOString();
+    const window = context.getMainWindow();
+    if (window && !window.isDestroyed()) {
+      window.webContents.send(IPC_EVENT.agentEvent, {
+        type: 'approval.resolved',
+        at,
+        jobId: job.id,
+        shortId: job.shortId,
+        action: 'discard',
+        ok: true,
+        message: 'Archivos guardados en Privado → Papelera durante siete días.',
+      });
+    }
+    // El gateway confirmó ya el recibo antes de retirar el árbol. La respuesta
+    // de la acción no debe depender de una segunda conexión después de ese paso.
+    const studioDecision = {
+      action: 'discard',
+      state: 'discarded',
+      itemId: result.approvalId,
+      completedAt: at,
+      requestedAt: at,
+      message: null,
+    };
+    return {
+      ...result,
+      job: { ...job, status: 'completed' as const, metadata: { ...job.metadata, studioDecision } },
+    };
+  }
   handle(IPC_INVOKE.studioJobAction, studioJobActionArgsSchema, async (args) =>
-    studioClient(context).requestStudioJobAction(args.jobId, {
+    args.action === 'discard' ? discardBackedJob(args.jobId,args.confirmed) : studioClient(context).requestStudioJobAction(args.jobId, {
       action: args.action,
       confirmed: args.confirmed,
       message: args.message,
@@ -1511,6 +1651,16 @@ export function registerIpcHandlers(context: HandlerContext): void {
     return null;
   };
 
+  const savePrivateItem = async (kind: PrivateContentKind, id: string, mediaId?: string): Promise<void> => {
+    await savePrivateContent(context, kind, id, mediaId, (title, manifest, blobs, validate) =>
+      contentTrash().save(kind, title, manifest, blobs, undefined, validate));
+  };
+
+  const refreshAfterPrivateMove = async (): Promise<void> => {
+    try { await sync?.refreshTrashForView(true); }
+    catch { context.log('actualización de la papelera pendiente de sincronización'); }
+  };
+
   handle(IPC_INVOKE.vaultConversationDelete, vaultConversationIdArgsSchema, async (args) => {
     // con un envio en vuelo no: al volver, `appendTurn` sellaba la respuesta de
     // ella en un archivo ya borrado y la conversacion reaparecia con solo esa
@@ -1534,7 +1684,10 @@ export function registerIpcHandlers(context: HandlerContext): void {
       // bajara despues de borrar la resucitaria. Ya marcada como ocupada, la
       // pasada no vuelve a cogerla
       await sync?.settled(args.conversationId);
-      return await deleteConversationNow(args.conversationId);
+      await savePrivateItem('private-conversation', args.conversationId);
+      const result = await deleteConversationNow(args.conversationId);
+      await refreshAfterPrivateMove();
+      return result;
     } finally {
       erasingInFlight.delete(args.conversationId);
     }
@@ -1649,20 +1802,22 @@ export function registerIpcHandlers(context: HandlerContext): void {
     if (window === null) throw new VaultError('no hay ventana desde la que elegir un archivo');
 
     const picked = await dialog.showOpenDialog(window, {
-      title: 'Elige imagenes o videos',
+      title: 'Elige archivos para guardar en Privado',
       properties: ['openFile', 'multiSelections'],
       filters: [
-        { name: 'Imagenes y videos', extensions: [...IMAGE_EXTENSIONS, ...VIDEO_EXTENSIONS] },
+        { name: 'Todos los archivos', extensions: ['*'] },
+        { name: 'Imágenes y vídeos', extensions: [...IMAGE_EXTENSIONS, ...VIDEO_EXTENSIONS] },
       ],
     });
     if (picked.canceled) return { attached: 0 };
 
     let attached = 0;
     for (const filePath of picked.filePaths) {
+      if (erasingInFlight.has(args.conversationId)) throw erasingNow();
       const bytes = new Uint8Array(readFileSync(filePath));
       const caption = args.caption.trim();
       await context.privateMedia.add(context.vault, args.conversationId, bytes, {
-        mimeType: mimeTypeFor(filePath),
+        mimeType: attachmentMimeTypeFor(filePath),
         displayName: basename(filePath),
         // el pie de foto es lo unico que el modelo puede saber de un archivo
         // que no ha generado el: no lo ve, no lo abre y no tiene ojos.
@@ -2012,6 +2167,8 @@ export function registerIpcHandlers(context: HandlerContext): void {
           media: context.privateMedia,
           state: syncLedger.state,
           deleted: syncLedger.deleted,
+          ...(syncLedger.trashHolds ? { trashHolds: syncLedger.trashHolds,
+            trashFeedAvailable: () => context.accounts.trashFeedAvailable() } : {}),
           anchor: syncLedger.anchor,
           isBusy: (conversationId, part) =>
             part === 'media'
@@ -2036,6 +2193,19 @@ export function registerIpcHandlers(context: HandlerContext): void {
           // lo bajado cambia el historial: el indice con los turnos descifrados
           // ya no vale
           onDownloaded: () => context.privateMemory.invalidate(),
+          onPurge: async (entry) => {
+            const id = entry.conversationId;
+            if (entry.kind === 'memory') {
+              await context.memoryRelinks?.purgeSyncedMemory?.(context.vault, id, entry.ranges);
+            } else if (entry.kind === 'conversation') {
+              await context.catalogs.removeConversation(context.vault, id);
+              await context.recaps.removeConversation(context.vault, id);
+              await context.relations.removeConversation(context.vault, id);
+              await context.memoryRelinks?.removeConversation(context.vault, id);
+              await context.conversationOwners.removeConversation(context.vault, id);
+              await context.imageAttempts.purgeSyncedCopy(context.vault, id);
+            }
+          },
           log: context.log,
           ...(syncLedger.fetchImpl === undefined ? {} : { fetchImpl: syncLedger.fetchImpl }),
         });
@@ -2838,6 +3008,7 @@ export function registerIpcHandlers(context: HandlerContext): void {
           'vuelve a abrir la lista: puede que se borrara su conversacion',
         );
       }
+      await savePrivateItem('private-recap', args.conversationId);
       await context.recaps.removeConversation(context.vault, args.conversationId);
       // ni el titulo, ni una entrada, ni de que conversacion: una cifra
       context.log('memoria de lo ya hablado corregida', { accion: 'olvidar', fichas: 1 });
@@ -2905,18 +3076,9 @@ export function registerIpcHandlers(context: HandlerContext): void {
    * bien vuelve a sellar memoria, escrita desde cero sobre los ultimos mensajes.
    * Quien pulsa el boton tiene que saberlo ANTES, y por eso lo dice el dialogo.
    *
-   * ALCANCE: borra en ESTE equipo, y solo en este. La subida a
-   * `/api/vault/records` es idempotente por (boveda, conversacion, secuencia)
-   * —`sync.ts`—, asi que el registro que ya esta en el servidor conserva su
-   * sobre `sealedMemory` y este borrado no viaja a ninguna parte. Se decide asi
-   * a sabiendas y no por descuido: propagarlo exigiria un verbo nuevo en el
-   * gateway que MODIFIQUE un registro ya subido, y la sincronizacion entera se
-   * apoya en que un turno es inmutable —«no hay resolucion de conflictos, y no
-   * hace falta»—; abrir esa puerta para una sola casilla pondria en juego el
-   * historial de todos los equipos, ademas de exigir migracion y despliegue, que
-   * aqui no se hacen sin permiso. La consecuencia hay que decirla en pantalla,
-   * no esconderla: en otro equipo ya sincronizado la memoria sigue entera, y un
-   * equipo que se descargue esta conversacion desde cero se la baja con ella.
+   * La papelera vincula la retirada a la última secuencia incluida en la copia.
+   * Los equipos sincronizados aplican ese corte antes de usar la memoria. Los
+   * mensajes posteriores pueden seguir sellando memoria propia.
    */
   handle(IPC_INVOKE.vaultConversationMemoryForget, vaultConversationIdArgsSchema, async (args) => {
     // se exige abierta aunque `clearMemory` no descifre nada: lo que devuelve es
@@ -2951,7 +3113,10 @@ export function registerIpcHandlers(context: HandlerContext): void {
       // `clearMemory` reescribe el archivo entero: una linea que la
       // sincronizacion bajara a la vez se perderia en el rename
       await sync?.settled(args.conversationId);
-      return await forgetSealedMemoryNow(args.conversationId, contestandoAhora);
+      await savePrivateItem('private-memory', args.conversationId);
+      const result = await forgetSealedMemoryNow(args.conversationId, contestandoAhora);
+      await refreshAfterPrivateMove();
+      return result;
     } finally {
       erasingInFlight.delete(args.conversationId);
     }
@@ -3845,6 +4010,22 @@ export function registerIpcHandlers(context: HandlerContext): void {
   handle(IPC_INVOKE.vaultMediaList, vaultMediaListArgsSchema, async (args) => ({
     media: await listMediaForRenderer(args.conversationId),
   }));
+
+  handle(IPC_INVOKE.vaultMediaTrash, vaultMediaTrashArgsSchema, async ({ conversationId, mediaId }) => {
+    if (sendInFlight.has(conversationId) || erasingInFlight.has(conversationId)) throw erasingNow();
+    erasingInFlight.add(conversationId);
+    try {
+      await sync?.settled(conversationId);
+      const record = context.privateMedia.trashRecords(conversationId).find((entry) => entry.mediaId === mediaId);
+      if (!record) throw new VaultError('El archivo ya no está en la galería.');
+      await savePrivateItem('private-attachment', conversationId, mediaId);
+      await context.privateMedia.removeForTrash(conversationId, record);
+      await refreshAfterPrivateMove();
+      return { media: await listMediaForRenderer(conversationId) };
+    } finally {
+      erasingInFlight.delete(conversationId);
+    }
+  });
 
   /**
    * corrige a mano el pie de foto de un medio.
@@ -4863,9 +5044,10 @@ export function registerIpcHandlers(context: HandlerContext): void {
   }));
 
   /** olvida un personaje aqui. En el proveedor sigue existiendo */
-  handle(IPC_INVOKE.vaultCharacterForget, vaultCharacterForgetArgsSchema, async (args) => ({
-    characters: await context.characters.remove(context.vault, args.characterId),
-  }));
+  handle(IPC_INVOKE.vaultCharacterForget, vaultCharacterForgetArgsSchema, async (args) => {
+    await savePrivateItem('private-character', args.characterId);
+    return { characters: await context.characters.removeForTrash(context.vault, args.characterId) };
+  });
 
   /**
    * genera un medio y lo guarda cifrado en la conversacion.
@@ -5842,6 +6024,16 @@ export function registerIpcHandlers(context: HandlerContext): void {
     }
   });
 
+  async function chooseAttachmentPath(name: string, title: string): Promise<string | null> {
+    const window = context.getMainWindow();
+    if (!window) throw new VaultError('No hay ventana para elegir dónde guardar el archivo.');
+    const picked = await dialog.showSaveDialog(window, { title, defaultPath: name });
+    return picked.canceled || !picked.filePath ? null : picked.filePath;
+  }
+  handle(IPC_INVOKE.vaultMediaExport, vaultMediaReadArgsSchema, ({ conversationId, mediaId }) =>
+    exportVaultAttachment(context.vault, context.privateMedia, conversationId, mediaId,
+      (name) => chooseAttachmentPath(name, 'Guardar una copia sin cifrar')));
+
   handle(IPC_INVOKE.vaultMediaRead, vaultMediaReadArgsSchema, async (args) => {
     const { bytes, mimeType } = await context.privateMedia.read(
       context.vault,
@@ -5849,7 +6041,7 @@ export function registerIpcHandlers(context: HandlerContext): void {
       args.mediaId,
     );
 
-    if (bytes.length > VAULT_PREVIEW_MAX_BYTES) {
+    if (bytes.length > VAULT_PREVIEW_MAX_BYTES || !(mimeType.startsWith('image/') || mimeType.startsWith('video/'))) {
       // se devuelve el tipo pero no el contenido: mandar cientos de megas en
       // base64 por el IPC congela la ventana
       return { mediaId: args.mediaId, mimeType, dataUrl: null };
@@ -6174,7 +6366,8 @@ export function registerIpcHandlers(context: HandlerContext): void {
 
     // sin esta lista el modelo no puede reenviar nada: no sabe que hay, asi que
     // genera otra —pagando— cada vez que le piden «la de antes»
-    const existingImages = (await context.privateMedia.list(context.vault, conversationId)).map(
+    const existingImages = (await context.privateMedia.list(context.vault, conversationId))
+      .filter((item) => /^(image|video)\//.test(item.metadata.mimeType)).map(
       (item) => {
         // el orden lo decide `imageDescriptionFor`, que vive en shared con sus
         // pruebas: aqui se leia `prompt` y nunca `caption`, asi que describir
@@ -6836,7 +7029,7 @@ export function registerIpcHandlers(context: HandlerContext): void {
         // de ESTA conversacion, porque el identificador lo escribe el modelo y
         // podria inventarse uno de otra
         const known = await context.privateMedia.list(context.vault, conversationId);
-        const found = known.find((item) => item.mediaId === imageRequest.request?.mediaId);
+        const found = known.find((item) => item.mediaId === imageRequest.request?.mediaId && /^(image|video)\//.test(item.metadata.mimeType));
         // F41: reenvio en un turno cuyo bloque llevaba la pista de «pide una
         // nueva». No se veta —ella ya dijo «ahi tienes» (`D-090`, punto 1)—: se
         // cuenta, para saber si la pista sirve. Enteros y un booleano, nunca el

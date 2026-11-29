@@ -1,9 +1,15 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { App } from './App';
-import { AppBoundary } from './ui/ErrorBoundary';
+import { initializeAppearance } from './appearance.js';
+import { App } from './App.js';
+import { AppBoundary } from './ui/ErrorBoundary.js';
 import './styles.css';
+import './pages/conversations.css';
+import './pages/workspace-pages.css';
+import './flow-window.css';
+import './desk-tools.css';
 
+initializeAppearance();
 const container = document.getElementById('root');
 if (container === null) throw new Error('falta el contenedor #root');
 

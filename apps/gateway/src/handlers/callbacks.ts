@@ -35,8 +35,11 @@ export async function handleCallbackQuery(
       await handleShowArtifact(parsed.action, parsed.argument, chatId, query, deps);
       return;
     case 'commit':
-    case 'discard':
       await handleApprovalRequest(parsed.action, parsed.argument, chatId, query, deps);
+      return;
+    case 'discard':
+      await telegram.answerCallbackQuery(query.id, 'El trabajo sigue en su equipo.');
+      await telegram.sendMessage(chatId, 'Abre Trabajos en el equipo que guarda los archivos y elige Mover a la papelera.');
       return;
     case 'askpush':
       await handlePushRequest(parsed.argument, chatId, query, deps);
@@ -154,7 +157,7 @@ async function handleShowArtifact(
  * la aprobacion queda auditada en la tabla approvals.
  */
 async function handleApprovalRequest(
-  action: 'commit' | 'discard',
+  action: 'commit',
   shortId: string,
   chatId: number,
   query: CallbackQuery,
@@ -178,9 +181,7 @@ async function handleApprovalRequest(
   await telegram.answerCallbackQuery(query.id, 'Solicitud enviada a la maquina.');
   await telegram.sendMessage(
     chatId,
-    action === 'commit'
-      ? `Commit solicitado para ${shortId}. La maquina lo creara en la rama ${job.metadata.branch ?? 'del worktree'}.`
-      : `Descarte solicitado para ${shortId}. La maquina eliminara el worktree y sus cambios.`,
+    `Commit solicitado para ${shortId}. La maquina lo creara en la rama ${job.metadata.branch ?? 'del worktree'}.`,
   );
 }
 

@@ -48,6 +48,17 @@ describe('contexto operativo de proyecto', () => {
     expect(preferredMachineForProject(machines, machines[0]!.id, null)?.id).toBe(machines[0]!.id);
   });
 
+  it('empieza en el equipo local disponible y respeta un cambio manual al remoto', () => {
+    const online = machines.map((machine) => ({ ...machine, online: true }));
+    const local = { machineId: machines[1]!.id, machineName: machines[1]!.name };
+    expect(preferredMachineForProject(online, '', null, local)?.id).toBe(local.machineId);
+    expect(preferredMachineForProject(online, machines[0]!.id, null, local)?.id).toBe(
+      machines[0]!.id,
+    );
+    expect(preferredMachineForProject(online, '', 'otro', local)?.id).toBe(machines[0]!.id);
+    expect(preferredMachineForProject(machines, '', null, local)?.id).toBe(machines[0]!.id);
+  });
+
   it('mantiene siempre visible el alias estable', () => {
     expect(projectDisplayLabel('luxy', { displayName: 'Luxy' })).toBe('Luxy · luxy');
     expect(projectDisplayLabel('luxy', { displayName: '  ' })).toBe('luxy');

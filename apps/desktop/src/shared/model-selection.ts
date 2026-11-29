@@ -416,11 +416,11 @@ function hostOf(baseUrl: string): string | null {
  * Vacia se acepta a proposito: con el agente parado NADA resuelve, y filtrar
  * ahi dejaria todos los desplegables vacios sin explicar nada.
  */
-export function modelsForProvider(
-  models: readonly SelectableModel[],
+export function modelsForProvider<T extends SelectableModel>(
+  models: readonly T[],
   provider: string,
   registered: readonly string[] = [],
-): SelectableModel[] {
+): T[] {
   const suyos = models.filter(
     (model) =>
       model.enabled &&

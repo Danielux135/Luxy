@@ -9,12 +9,15 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import {
   buildCatalogForConnection,
   buildDefaultCatalog,
+  PROVIDER_IDS,
+  ModelRegistry,
   mergeCatalogs,
   type CatalogSnapshot,
   type CatalogSource,
   type ModelDefinition,
   type StoredAgentConfig,
 } from '@luxy/shared';
+import { connectionSecretName } from '../shared/channels.js';
 import { callBridge } from './bridge-call.js';
 import type { ConfigSummary } from './useConfig.js';
 
@@ -64,6 +67,48 @@ export function catalogOriginsOf(config: StoredAgentConfig | null): CatalogOrigi
   return [...conexiones, ...http];
 }
 
+// el agente construye las familias de cada conexión a partir de este mismo catálogo
+const defaults = new ModelRegistry({ connections: [], models: buildDefaultCatalog() });
+const connectionProviders = new Set<string>(
+  PROVIDER_IDS.filter((id) =>
+    defaults
+      .listFamilies()
+      .some((family) => family === id && defaults.defaultForFamily(family)?.enabled),
+  ),
+);
+
+/** origen local que respalda al proveedor registrado: el HTTP con clave tiene prioridad (D-113) */
+export function catalogOriginForProvider(
+  summary: ConfigSummary,
+  provider: string,
+): CatalogOrigin | null {
+  const config = summary.config;
+  if (!config) return null;
+  const origins = catalogOriginsOf(config);
+  const http = config.providers.http.find(
+    (entry) =>
+      entry.id === provider && entry.enabled && summary.secrets.configured[entry.apiKeyEnv],
+  );
+  if (http)
+    return origins.find((origin) => origin.source === 'http' && origin.id === http.id) ?? null;
+  if (!connectionProviders.has(provider)) return null;
+  const connection = config.connections.find(
+    (entry) => entry.enabled && summary.secrets.configured[connectionSecretName(entry.id)],
+  );
+  return (
+    origins.find((origin) => origin.source === 'connection' && origin.id === connection?.id) ?? null
+  );
+}
+
+/** la escritura en main ya protege el catálogo anterior; sólo un éxito invalida los lectores */
+export async function refreshModelCatalog(origin: Pick<CatalogOrigin, 'id' | 'source'>) {
+  const result = await callBridge(() =>
+    window.luxy.refreshCatalog({ connectionId: origin.id, source: origin.source }),
+  );
+  if (result.ok) catalogChanged();
+  return result;
+}
+
 /** la clave con la que se distingue un origen de otro; los ids se repiten */
 export function catalogOriginKey(origin: Pick<CatalogOrigin, 'id' | 'source'>): string {
   return `${origin.source}:${origin.id}`;
@@ -84,7 +129,7 @@ let version = 0;
 const oyentes = new Set<() => void>();
 
 /** avisa a toda la ventana de que hay un catálogo nuevo en disco */
-export function catalogChanged(): void {
+function catalogChanged(): void {
   version += 1;
   for (const oyente of oyentes) oyente();
 }
@@ -120,6 +165,7 @@ function useCatalogVersion(): number {
 export function useDetectedCatalog(summary: ConfigSummary): {
   models: ModelDefinition[];
   loading: boolean;
+  error: string | null;
 } {
   const origins = catalogOriginsOf(summary.config);
   // una cadena y no el array: el array se construye nuevo en cada render y
@@ -128,41 +174,46 @@ export function useDetectedCatalog(summary: ConfigSummary): {
   // vuelve a leer cuando alguien descarga un catálogo nuevo, no sólo cuando
   // cambia la lista de orígenes
   const catalogVersion = useCatalogVersion();
-  const [snapshots, setSnapshots] = useState<Map<string, CatalogSnapshot | null>>(new Map());
-  const [loading, setLoading] = useState(clave.length > 0);
+  const [read, setRead] = useState<{
+    key: string;
+    snapshots: Map<string, CatalogSnapshot | null>;
+    error: string | null;
+  } | null>(null);
 
   useEffect(() => {
-    if (clave.length === 0) {
-      setSnapshots(new Map());
-      setLoading(false);
-      return;
-    }
     let active = true;
-    setLoading(true);
-    const pendientes = clave.split(',').map(async (key) => {
-      const [source, ...resto] = key.split(':');
-      const id = resto.join(':');
-      const result = await window.luxy.readCatalog({
-        connectionId: id,
-        source: source as CatalogSource,
-      });
-      return [key, result.ok ? result.value.snapshot : null] as const;
+    const keys = clave.length > 0 ? clave.split(',') : [];
+    const reads = keys.map(async (key) => {
+      const separator = key.indexOf(':');
+      const source = key.slice(0, separator) as CatalogSource;
+      const id = key.slice(separator + 1);
+      const result = await callBridge(() => window.luxy.readCatalog({ connectionId: id, source }));
+      return { key, result };
     });
-    void Promise.all(pendientes).then((entries) => {
+    void Promise.all(reads).then((entries) => {
       if (!active) return;
-      setSnapshots(new Map(entries));
-      setLoading(false);
+      setRead((previous) => {
+        const snapshots = new Map<string, CatalogSnapshot | null>();
+        const errors: string[] = [];
+        for (const { key, result } of entries) {
+          if (result.ok) snapshots.set(key, result.value.snapshot);
+          else {
+            errors.push(`${key}: ${result.error}`);
+            snapshots.set(key, previous?.snapshots.get(key) ?? null);
+          }
+        }
+        return { key: clave, snapshots, error: errors.join(' · ') || null };
+      });
     });
     return () => {
       active = false;
     };
   }, [clave, catalogVersion]);
 
-  // mientras se lee no hay nada que ofrecer; después, lo construido para ESTA
-  // lectura, que `detectedModelsOf` recuerda en vez de rehacerlo en cada render
-  const models = loading ? [] : detectedModelsOf(origins, snapshots);
-
-  return { models, loading };
+  // un refresco conserva la selección mientras se lee el reemplazo del mismo origen
+  if (read === null || read.key !== clave)
+    return { models: [], loading: clave !== '', error: null };
+  return { models: detectedModelsOf(origins, read.snapshots), loading: false, error: read.error };
 }
 
 /** lo último construido para cada lectura; se va con ella cuando nadie la usa */

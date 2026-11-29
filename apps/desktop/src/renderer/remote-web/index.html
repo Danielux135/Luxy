@@ -42,6 +42,14 @@
         </section>
         <section id="paired" hidden>
           <h1 id="hostname"></h1>
+          <fieldset class="session-permissions">
+            <legend>Permisos de esta sesión</legend>
+            <p>La sesión permite ver la pantalla. Puedes pedir estos permisos adicionales al otro equipo.</p>
+            <label class="check"><input id="control" type="checkbox" /> Ratón y teclado</label>
+            <label class="check" id="ask-file-tools" hidden><input id="ask-files" type="checkbox" /> Transferencia de archivos</label>
+          </fieldset>
+          <button id="connect">Solicitar sesión atendida</button>
+          <button id="disconnect" class="secondary" hidden>Terminar sesión</button>
           <details>
             <summary>Preparar acreditación para cortes y revocaciones</summary>
             <button id="admin-read" type="button" class="secondary">Recoger reto del host</button>
@@ -77,12 +85,6 @@
             <button id="notice-cancel" type="button" class="link" hidden>Retirar petición</button>
             <p id="notice-status" role="status"></p>
           </details>
-          <label class="check"
-            ><input id="control" type="checkbox" /> Solicitar ratón y teclado</label
-          >
-          <label class="check" id="ask-file-tools" hidden><input id="ask-files" type="checkbox" /> Solicitar archivos</label>
-          <button id="connect">Solicitar sesión atendida</button>
-          <button id="disconnect" class="secondary" hidden>Desconectar</button>
           <button id="forget" class="link">Olvidar este host en el visor</button>
           <details>
             <summary>Verificar un corte local</summary>

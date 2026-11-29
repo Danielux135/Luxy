@@ -65,6 +65,7 @@ import { VaultError, type VaultService } from './vault-service.js';
 import { RemoteAppendError, type PrivateConversationStore } from './conversation-store.js';
 import type { PrivateMediaStore } from './media-store.js';
 import type { SyncDeletedStore } from './sync-deleted-store.js';
+import type { SyncTrashHolds, VaultTrashChange } from './sync-trash-holds.js';
 import type { SyncConversationState, SyncRole, SyncState, SyncStateStore } from './sync-state-store.js';
 import { effectiveSyncRole, type SyncAnchorRead, type SyncAnchorStore } from './sync-anchor-store.js';
 import {
@@ -91,6 +92,7 @@ export interface VaultSyncStores {
   media?: PrivateMediaStore;
   state: SyncStateStore;
   deleted: SyncDeletedStore;
+  trashHolds?: SyncTrashHolds;
   /** el papel de este equipo fuera del estado sellado: una replica no se rebaja */
   anchor: SyncAnchorStore;
 }
@@ -113,6 +115,7 @@ export interface VaultSyncDeps extends SyncHttpOptions {
   hold?: <T>(conversationId: string, task: () => Promise<T>) => Promise<T>;
   /** se ha escrito algo bajado en esa conversacion: lo que este en memoria ya no vale */
   onDownloaded?: (conversationId: string) => void;
+  onPurge?: (entry: VaultTrashChange) => Promise<void>;
   /** cuantas secuencias se piden por llamada; los turnos grandes piden menos */
   fetchChunk?: number;
   /** registro de una linea: solo cifras, nunca ids ni contenido */
@@ -240,6 +243,50 @@ function messageOf(error: unknown): string {
   return 'fallo inesperado leyendo o escribiendo en este equipo';
 }
 
+export async function refreshTrashHolds(
+  vault: VaultService, stores: Pick<VaultSyncStores, 'conversations' | 'media' | 'deleted' | 'trashHolds'>,
+  http: SyncHttp, onChanged?: (id: string) => void, onPurge?: (entry: VaultTrashChange) => Promise<void>,
+): Promise<boolean> {
+  async function restoreRemoteMemory(conversationId: string, ranges?: [number,number][]) {
+    const local = stores.conversations.rawRecords(conversationId).filter((row) => !row.sealedMemory &&
+      (!ranges || ranges.some(([low, high]) => low <= row.sequence && row.sequence <= high)));
+    for (let offset = 0; offset < local.length; offset += DEFAULT_FETCH_CHUNK) {
+      const batch = local.slice(offset, offset + DEFAULT_FETCH_CHUNK);
+      const reply = await http.json('POST', VAULT_SYNC_V2_PATHS.recordsFetch, {
+        conversationId, sequences: batch.map((row) => row.sequence),
+      });
+      const remote = vaultV2RecordsFetchResponseSchema.parse(reply.body);
+      const missing = remote.filter((row) => row.sealedMemory && row.conversationId === conversationId &&
+        batch.some((record) => record.sequence === row.sequence && record.recordId === row.recordId));
+      for (const row of missing) await stores.conversations.verifyRecord(vault, row);
+      if (missing.length) stores.conversations.restoreMemory(conversationId, missing);
+    }
+  }
+  return (await stores.trashHolds?.refresh(http, async (entry) => {
+    onChanged?.(entry.conversationId);
+    if (entry.kind === 'memory') {
+      if (entry.state === 'purged') {
+        await stores.conversations.purgeSyncedMemory(vault, entry.conversationId, entry.ranges);
+        await onPurge?.(entry);
+      }
+      if (entry.state === 'restored' && !stores.trashHolds?.hidesConversation(entry.conversationId)) {
+        await restoreRemoteMemory(entry.conversationId, entry.ranges);
+      }
+      return;
+    }
+    if (entry.state === 'restored') {
+      if (entry.kind === 'conversation') {
+        stores.deleted.restore(entry.sourceId);
+        await restoreRemoteMemory(entry.conversationId);
+      } else stores.media?.restoreSyncedMarker(entry.conversationId, entry.sourceId);
+    } else if (entry.state === 'purged') {
+      await stores.media?.purgeSyncedCopy(vault, entry.conversationId, entry.kind === 'media' ? entry.sourceId : undefined);
+      if (entry.kind === 'conversation') await stores.conversations.purgeSyncedCopy(vault, entry.conversationId);
+      await onPurge?.(entry);
+    }
+  })) ?? false;
+}
+
 async function runPass(
   vault: VaultService,
   stores: VaultSyncStores,
@@ -251,6 +298,7 @@ async function runPass(
 
   // 1. capacidades: un gateway viejo responde 404 y no se escribe nada
   const limits = await capabilities(http, deps);
+  await refreshTrashHolds(vault, stores, http, deps.onDownloaded, deps.onPurge);
 
   // 2. lapidas: sin ellas volveria lo borrado, asi que si no se leen se para
   let deleted: Set<string>;
@@ -287,7 +335,7 @@ async function runPass(
     ids = [...union].sort().map((key) => localIds.get(key) ?? key);
   } else {
     const wanted = scope.conversationId.toLowerCase();
-    ids = deleted.has(wanted) ? [] : [localIds.get(wanted) ?? wanted];
+    ids = deleted.has(wanted) || stores.trashHolds?.hidesConversation(wanted) ? [] : [localIds.get(wanted) ?? wanted];
   }
 
   // 4. el papel de este equipo, en su primera pasada
@@ -341,7 +389,7 @@ async function runPass(
         limits,
         deleted,
         scope: scope.mode === 'all' ? null : new Set([scope.conversationId.toLowerCase()]),
-        isDeleted: (id) => stores.deleted.has(id),
+        isDeleted: (id) => stores.deleted.has(id) || stores.trashHolds?.hidesConversation(id) === true,
         isBusy: (id) => deps.isBusy?.(id, 'media') === true,
         hold: deps.hold ?? ((_id, task) => task()),
         onServer: serverPresence(ctx, serverIds, result),

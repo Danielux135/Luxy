@@ -1,35 +1,29 @@
 // shell de Luxy Desktop: barra de estado permanente, navegacion y panel.
-import { useState, type JSX } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState, type JSX } from 'react';
+import { DesktopNavigation } from './ui/DesktopNavigation.js';
+import { desktopSections, initialNavigation, updateNavigation, type DesktopLocation, type DesktopSection } from './desktop-navigation.js';
+import { addDeskClip, composeClips, moveDeskClip, type ClipSource, type DeskClip } from './clips.js';
+import { ClipDesk } from './ui/ClipDesk.js';
+import { queueNewChatDraft } from './pages/chat-draft-key.js';
 import { StatusRail } from './ui/StatusRail.js';
 import { ErrorBoundary } from './ui/ErrorBoundary.js';
 import { useAgent } from './useAgent.js';
 import { useConfig } from './useConfig.js';
-import { HomePage } from './pages/Overview.js';
+import { HomePage, RemoteViewerPanel } from './pages/Overview.js';
 import { ConversationsPage } from './pages/Conversations.js';
 import { StudioPage } from './pages/Studio.js';
 import { ConnectionsPage, ModelsPage, ProjectsPage } from './pages/Config.js';
-import { LogsPage, SettingsPage } from './pages/System.js';
+import { SettingsPage } from './pages/System.js';
+import { LogsPage } from './pages/LogJournal.js';
 import { SetupPage } from './pages/Setup.js';
 import { LaboratoryPage } from './pages/Laboratory.js';
 import { VaultPage } from './pages/Vault.js';
+import { useVerifiedTrashOwner } from './pages/vault/StudioTrashPanel.js';
+import { ModelCatalogContext } from './provider-catalog.js';
+import { Notice } from './ui/primitives.js';
 import { useDetectedCatalog } from './useCatalog.js';
 import { useVault } from './useVault.js';
 import { projectDisplayLabel } from './project-context.js';
-
-const SECCIONES = [
-  { id: 'inicio', label: 'Inicio', short: 'IN' },
-  { id: 'conversaciones', label: 'Conversaciones', short: 'CV' },
-  { id: 'trabajos', label: 'Trabajos', short: 'TR' },
-  { id: 'proyectos', label: 'Proyectos', short: 'PR' },
-  { id: 'conexiones', label: 'Conexiones', short: 'CX' },
-  { id: 'modelos', label: 'Modelos', short: 'MD' },
-  { id: 'laboratorio', label: 'Laboratorio', short: 'LB' },
-  { id: 'privado', label: 'Privado', short: 'PV' },
-  { id: 'registros', label: 'Registros', short: 'RG' },
-  { id: 'ajustes', label: 'Ajustes', short: 'AJ' },
-] as const;
-
-type SeccionId = (typeof SECCIONES)[number]['id'];
 
 export function App(): JSX.Element {
   const { status, activity, pending, approve, busy, error, hint, start, stop, restart } =
@@ -38,8 +32,30 @@ export function App(): JSX.Element {
   // el catalogo se lee de la conexion, asi que va DESPUES de la configuracion
   const catalogo = useDetectedCatalog(summary);
   const vault = useVault();
-  const [seccion, setSeccion] = useState<SeccionId>('inicio');
-  const [projectScope, setProjectScope] = useState<string | null>(null);
+  const [navigation, dispatch] = useReducer(updateNavigation, initialNavigation);
+  const { section: seccion, projectScope, recordId } = navigation.current;
+  const origin = JSON.stringify([summary.config?.gatewayUrl, summary.config?.machineId]);
+  const activeOrigin = useRef(origin);
+  const direction = useRef<'forward' | 'back'>('forward');
+  const trashAccess = useVerifiedTrashOwner(vault, origin);
+  const draftCache = useMemo(() => new Map<string,string>(), [origin]);
+  const [desk, setDesk] = useState<{ origin: string; items: DeskClip[]; notice: string }>({ origin, items: [], notice: '' });
+  const [deskOpen, setDeskOpen] = useState(false);
+  const [entryEpoch, returnToEntry] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    if (activeOrigin.current !== origin) {
+      activeOrigin.current = origin;
+      dispatch('reset');
+    }
+    setDesk({ origin, items: [], notice: '' });
+    setDeskOpen(false);
+  }, [origin]);
+  useEffect(() => {
+    if (!desk.notice) return;
+    const timer = window.setTimeout(() => setDesk((value) => ({ ...value, notice: '' })), 4500);
+    return () => window.clearTimeout(timer);
+  }, [desk.notice, desk.items]);
+  const mainPanel = useRef<HTMLElement>(null);
   // el onboarding se abre solo la primera vez, y a mano desde Ajustes
   const [setupAbierto, setSetupAbierto] = useState(false);
 
@@ -54,60 +70,73 @@ export function App(): JSX.Element {
         onFinish={() => {
           setSetupAbierto(false);
           void reload();
-          setProjectScope(null);
-          setSeccion('inicio');
+          dispatch('reset');
         }}
         onCancel={() => setSetupAbierto(false)}
       />
     );
   }
 
-  const trabajosActivos = status.agent?.activeJob == null ? 0 : 1;
-  const seccionLabel = SECCIONES.find((entrada) => entrada.id === seccion)?.label ?? seccion;
+  const seccionLabel = desktopSections.find((entrada) => entrada.id === seccion)?.label ?? seccion;
   const projectLabel =
     projectScope === null
       ? ''
       : projectDisplayLabel(projectScope, summary.config?.projects[projectScope]);
 
-  const navigateGlobal = (next: SeccionId): void => {
-    setProjectScope(null);
-    setSeccion(next);
+  const focusPage = (): void => {
+    // se espera al nuevo panel y al cierre del diálogo nativo antes de trasladar el foco
+    requestAnimationFrame(() => {
+      mainPanel.current?.focus({ preventScroll: true });
+      mainPanel.current?.scrollTo(0, 0);
+    });
   };
-
-  const openProject = (alias: string, destination: 'conversaciones' | 'trabajos'): void => {
-    setProjectScope(alias);
-    setSeccion(destination);
+  const navigate = (target: DesktopLocation): void => {
+    direction.current = 'forward';
+    if (navigation.current.section === target.section && (target.intent || target.turnId)) returnToEntry();
+    dispatch(target);
+    if (!target.intent && !target.turnId) focusPage();
   };
+  const travel = (offset: number): void => {
+    direction.current = offset < 0 ? 'back' : 'forward';
+    dispatch({ offset });
+    focusPage();
+  };
+  const navigateGlobal = (section: DesktopSection, id?: string): void => navigate({ section, projectScope: null, recordId: id ?? null });
+  const openProject = (alias: string, section: 'conversaciones' | 'trabajos'): void => {
+    navigate({ section, projectScope: alias, recordId: null });
+  };
+  const clip = (source: ClipSource): void => {
+    const id = crypto.randomUUID();
+    setDesk((value) => {
+      const result = addDeskClip(value.origin === origin ? value.items : [], source, id);
+      return { origin, items: result.clips, notice: result.message };
+    });
+  };
+  const items = desk.origin === origin ? desk.items : [];
+  const openDesk = (): void => { setDeskOpen(true); setDesk((value) => ({ ...value, notice: '' })); };
 
   return (
-    <div className="app">
-      <StatusRail status={status} configuredMachine={summary.config?.machineName ?? null} />
-
-      <nav className="nav" aria-label="Secciones">
-        {SECCIONES.map((entrada) => (
-          <button
-            key={entrada.id}
-            className="nav__item"
-            data-short={entrada.short}
-            aria-current={seccion === entrada.id ? 'page' : undefined}
-            onClick={() => navigateGlobal(entrada.id)}
-          >
-            {entrada.label}
-            {entrada.id === 'trabajos' && trabajosActivos > 0 && (
-              <span className="nav__count">{trabajosActivos}</span>
-            )}
-            {/* candado abierto o cerrado. Nunca un recuento: eso ya diria algo */}
-            {entrada.id === 'privado' && vault.status.configured && (
-              <span className="nav__count">{vault.status.unlocked ? '○' : '●'}</span>
-            )}
-          </button>
-        ))}
-        <div className="nav__foot">
-          {summary.secrets.encryptionAvailable ? 'Secretos cifrados' : 'Sin cifrado'}
-        </div>
-      </nav>
-
-      <main className="main">
+    <div className="app flow-window">
+      <DesktopNavigation key={origin} current={seccion} navigate={navigate} projects={summary.config?.projects ?? {}}
+        connected={Boolean(summary.config?.gatewayUrl)} previous={navigation.previous.at(-1)?.section} next={navigation.next.at(-1)?.section}
+        history={navigation} travel={travel} back={() => travel(-1)} forward={() => travel(1)}
+        clipCount={items.length} openClips={openDesk} clipNotice={desk.origin===origin ? desk.notice : ''}/>
+      <StatusRail status={status} configuredMachine={summary.config?.machineName ?? null}
+        encrypted={summary.secrets.encryptionAvailable} unlocked={vault.status.unlocked}/>
+      {deskOpen && <ClipDesk clips={items} close={() => setDeskOpen(false)}
+        move={(id,step) => setDesk((value) => ({ ...value, items: moveDeskClip(value.items,id,step) }))}
+        remove={(id) => setDesk((value) => ({ ...value, items: value.items.filter((item) => item.id!==id) }))}
+        openSource={(item) => {setDeskOpen(false);navigate({section:'conversaciones', recordId:item.conversationId, turnId:item.turnId, projectScope:null});}}
+        draft={(verified) => {
+          if (!queueNewChatDraft(draftCache,null,composeClips(verified))) return false;
+          setDeskOpen(false); navigate({ section:'conversaciones', recordId:null, projectScope:null, intent:'compose' });
+          return true;
+        }}/>}
+      <ModelCatalogContext.Provider value={{ summary, catalog: catalogo, agent: status.agent }}>
+      <main id="workspace" key={seccion} data-place={seccion} data-direction={direction.current} className="main" ref={mainPanel} tabIndex={-1} aria-label={seccionLabel}>
+        {catalogo.error && ['conversaciones', 'trabajos', 'laboratorio', 'privado'].includes(seccion) && (
+          <Notice tone="fault">{catalogo.error}</Notice>
+        )}
         {/*
           una seccion rota se lleva por delante la seccion, no la ventana: la
           navegacion y la barra de estado quedan fuera de la barrera y siguen
@@ -129,6 +158,12 @@ export function App(): JSX.Element {
               onStart={() => void start()}
               onStop={() => void stop()}
               onRestart={() => void restart()}
+              onOpenHistory={(id, turnId) => navigate({ section:'conversaciones', projectScope:null, recordId:id ?? null, ...(turnId ? {turnId} : {}) })}
+              onNewConversation={() => navigate({ section:'conversaciones', projectScope:null, recordId:null, intent:'compose' })}
+              onNewJob={() => navigate({ section:'trabajos', projectScope:null, recordId:null, intent:'compose' })}
+              onOpenJobs={(id) => navigateGlobal('trabajos', id)}
+              onOpenProjects={() => navigateGlobal('proyectos')}
+              onOpenLogs={() => navigateGlobal('registros')}
               configured={summary.configured}
               gatewayUrl={summary.config?.gatewayUrl ?? null}
               onOpenSetup={() => setSetupAbierto(true)}
@@ -137,21 +172,34 @@ export function App(): JSX.Element {
               agentHint={hint}
             />
           )}
+          {seccion === 'remoto' && (
+            <>
+              <div className="page__head"><h1 className="page__title">Escritorio remoto</h1></div>
+              <RemoteViewerPanel hasGateway={Boolean(summary.config?.gatewayUrl)} onOpenSetup={() => setSetupAbierto(true)} />
+            </>
+          )}
           {seccion === 'conversaciones' && (
             <ConversationsPage
-              key={projectScope ?? 'global'}
+              key={JSON.stringify([origin,projectScope,recordId,navigation.current.intent,navigation.current.turnId,entryEpoch])}
               summary={summary}
+              initialConversationId={recordId}
+              initialArchived={navigation.current.intent === 'archive'}
+              initialTurnId={navigation.current.turnId ?? null} initialNew={navigation.current.intent==='compose'} draftCache={draftCache}
+              onClip={clip} onTrashed={(id) => setDesk((value) => ({...value,notice:'',items:value.items.filter((item) => item.conversationId!==id)}))}
+              trashAccess={trashAccess}
+              onOpenPrivate={() => navigate({ section: 'privado', projectScope: null, recordId: null, intent: 'trash' })}
               projectScope={projectScope}
               projectLabel={projectLabel}
-              onClearProjectScope={() => setProjectScope(null)}
+              onClearProjectScope={() => navigateGlobal(seccion)}
             />
           )}
           {seccion === 'trabajos' && (
             <StudioPage
-              key={projectScope ?? 'global'}
+              key={JSON.stringify([projectScope,recordId,navigation.current.intent,entryEpoch])} initialCompose={navigation.current.intent==='compose'}
               projectScope={projectScope}
               projectLabel={projectLabel}
-              onClearProjectScope={() => setProjectScope(null)}
+              onClearProjectScope={() => navigateGlobal(seccion)}
+              initialJobId={recordId}
               localMachineId={summary.config?.machineId ?? null}
             />
           )}
@@ -161,20 +209,26 @@ export function App(): JSX.Element {
           {seccion === 'conexiones' && (
             <ConnectionsPage
               summary={summary}
+              onOpenCatalog={(origin) => navigateGlobal('modelos', origin)}
               onSave={save}
               onSetSecret={setSecret}
               onDeleteSecret={deleteSecret}
             />
           )}
-          {seccion === 'modelos' && <ModelsPage summary={summary} />}
+          {seccion === 'modelos' && <ModelsPage key={recordId} summary={summary} initialOriginKey={recordId} />}
           {seccion === 'laboratorio' && <LaboratoryPage summary={summary} />}
           {seccion === 'privado' && (
-            <VaultPage
-              vault={vault}
-              summary={summary}
-              providers={status.agent?.providers ?? []}
-              models={catalogo.models}
-            />
+            <>
+              <div className="page__head home-heading"><h1 className="page__title">Privado</h1></div>
+              <VaultPage
+                key={JSON.stringify([navigation.current.intent, entryEpoch])}
+                initialTrash={navigation.current.intent === 'trash'}
+                vault={vault}
+                trashAccess={trashAccess}
+                summary={summary}
+                providers={status.agent?.providers ?? []}
+              />
+            </>
           )}
           {seccion === 'registros' && <LogsPage />}
           {seccion === 'ajustes' && (
@@ -187,6 +241,7 @@ export function App(): JSX.Element {
           )}
         </ErrorBoundary>
       </main>
+      </ModelCatalogContext.Provider>
     </div>
   );
 }

@@ -92,7 +92,7 @@ function rawBelongsTo(raw: unknown, conversationId: string): boolean {
 export class ConversationOwnerStore {
   private lane: Promise<void> = Promise.resolve();
 
-  constructor(private readonly file: string) {}
+  constructor(private readonly file: string, private readonly hidden?: (id: string) => boolean) {}
 
   private async read(vault: VaultService): Promise<OwnerSnapshot> {
     if (!existsSync(this.file)) return { rows: [], unreadable: [] };
@@ -152,6 +152,7 @@ export class ConversationOwnerStore {
     const { rows } = await this.read(vault);
     const grouped = new Map<string, ConversationOwnerEvent[]>();
     for (const row of rows) {
+      if (this.hidden?.(row.event.conversationId)) continue;
       const own = grouped.get(row.event.conversationId);
       if (own === undefined) grouped.set(row.event.conversationId, [row.event]);
       else own.push(row.event);
@@ -211,6 +212,27 @@ export class ConversationOwnerStore {
       rows: current.rows.filter((row) => row.event.conversationId !== conversationId),
       unreadable: current.unreadable.filter((raw) => !rawBelongsTo(raw, conversationId)),
     }));
+  }
+
+  async trashRows(vault: VaultService, conversationId: string): Promise<OwnerRow[]> {
+    const snapshot = await this.read(vault);
+    if (snapshot.unreadable.some((row) => rawBelongsTo(row, conversationId))) {
+      throw new VaultError('No se puede copiar toda la ficha de esta conversación a la papelera.');
+    }
+    return snapshot.rows.filter((row) => row.event.conversationId === conversationId);
+  }
+
+  async restoreRows(vault: VaultService, conversationId: string, value: unknown): Promise<void> {
+    const rows = z.array(rowSchema).parse(value);
+    if (!rows.length) return;
+    if (rows.some((row) => row.event.conversationId !== conversationId)) throw new VaultError('Ficha de otra conversación.');
+    await this.mutate(vault, (current) => {
+      const existing = current.rows.filter((row) => row.event.conversationId === conversationId);
+      if (existing.length && JSON.stringify(existing) !== JSON.stringify(rows)) {
+        throw new VaultError('Cambió el personaje vinculado a esta conversación.');
+      }
+      return existing.length ? current : { ...current, rows: [...current.rows, ...rows] };
+    });
   }
 
   private mutate(

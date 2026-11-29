@@ -2,6 +2,7 @@
 //
 // el renderer solo usa verbos IPC cerrados. El token de maquina permanece en
 // el proceso principal y nunca cruza window.luxy.
+import { useStudioMachines } from './provider-catalog.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { TERMINAL_JOB_STATUSES } from '@luxy/shared';
 import type {
@@ -13,6 +14,7 @@ import type {
 } from '@luxy/shared';
 import { CONVERSATION_OPTIONS_TTL_MS, conversationPollDelayMs } from './conversation.js';
 import { historyNeedsScopeFallback, jobsForProject } from './project-context.js';
+import { callBridge } from './bridge-call.js';
 
 export interface StudioDetail {
   job: StudioJob;
@@ -27,7 +29,7 @@ export function workspaceBindingMatches(
   return created.metadata['resumeWorktreePath'] === request.workspacePath;
 }
 
-export function useStudio(projectScope: string | null = null): {
+export function useStudio(projectScope: string | null = null, initialJobId: string | null = null): {
   machines: StudioMachine[];
   jobs: StudioJob[];
   detail: StudioDetail | null;
@@ -41,22 +43,31 @@ export function useStudio(projectScope: string | null = null): {
   decide: (jobId: string, action: StudioJobAction) => Promise<boolean>;
   reload: () => Promise<void>;
 } {
-  const [machines, setMachines] = useState<StudioMachine[]>([]);
+  const [announced, setMachines] = useState<StudioMachine[]>([]);
+  const machines = useStudioMachines(announced);
   const [jobs, setJobs] = useState<StudioJob[]>([]);
   const [detail, setDetail] = useState<StudioDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [scopeFallback, setScopeFallback] = useState(false);
-  const selectedId = useRef<string | null>(null);
+  const selectedId = useRef(initialJobId);
+  const detailRequest = useRef(0);
+  const historyRequest = useRef(0);
   const detailRef = useRef<StudioDetail | null>(null);
   const activeJobsRef = useRef(false);
   const optionsAtRef = useRef(0);
   const machinesRef = useRef<StudioMachine[] | null>(null);
 
   const loadDetail = useCallback(async (jobId: string): Promise<void> => {
+    if (selectedId.current !== jobId) {
+      detailRef.current = null;
+      setDetail(null);
+    }
     selectedId.current = jobId;
-    const result = await window.luxy.getStudioJob(jobId);
+    const request = ++detailRequest.current;
+    const result = await callBridge(() => window.luxy.getStudioJob(jobId));
+    if (selectedId.current !== jobId || detailRequest.current !== request) return;
     if (result.ok) {
       detailRef.current = result.value;
       setDetail(result.value);
@@ -64,18 +75,20 @@ export function useStudio(projectScope: string | null = null): {
   }, []);
 
   const reload = useCallback(async (): Promise<void> => {
+    const request = ++historyRequest.current;
     // las opciones cambian de tarde en tarde; pedirlas cada tres segundos era
     // una peticion de cada tres sin informacion nueva (`P0.8`)
     const optionsAreStale =
       Date.now() - optionsAtRef.current >= CONVERSATION_OPTIONS_TTL_MS ||
       machinesRef.current === null;
     const [options, history] = await Promise.all([
-      optionsAreStale ? window.luxy.getStudioOptions() : Promise.resolve(null),
-      window.luxy.listStudioJobs({
+      optionsAreStale ? callBridge(() => window.luxy.getStudioOptions()) : Promise.resolve(null),
+      callBridge(() => window.luxy.listStudioJobs({
         limit: projectScope === null ? 30 : 100,
         ...(projectScope === null ? {} : { projectAlias: projectScope }),
-      }),
+      })),
     ]);
+    if (request !== historyRequest.current) return;
     if (options !== null && !options.ok) {
       setError(options.error);
       return;
@@ -113,12 +126,8 @@ export function useStudio(projectScope: string | null = null): {
       cached.job.resultSummary === listed.resultSummary;
     if (unchanged) return;
 
-    const selected = await window.luxy.getStudioJob(current);
-    if (selected.ok) {
-      detailRef.current = selected.value;
-      setDetail(selected.value);
-    }
-  }, [projectScope]);
+    await loadDetail(current);
+  }, [projectScope, loadDetail]);
 
   useEffect(() => {
     let active = true;
@@ -153,6 +162,8 @@ export function useStudio(projectScope: string | null = null): {
 
     return () => {
       active = false;
+      ++historyRequest.current;
+      ++detailRequest.current;
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };

@@ -1,5 +1,37 @@
 # Luxy — tarea activa
 
+## F38-CORTE-001 — Encontrar y citar un mensaje del hilo (29/11/2026)
+
+Estado: `done`. La edición está instalada y abierta desde el destino del acceso habitual. Conversaciones y Privado permiten buscar entre mensajes, saltar al origen, editar el borrador y citar una selección. Se verificaron los controles, la geometría, el movimiento reducido y la retirada del contenido al bloquear Privado. Pasaron tipos, lint, compilación y 6942 pruebas, con 14 omitidas. El ZIP portátil está actualizado. La verificación física de Remote sigue en LA-094.
+
+## F38-RELIEVE-001 — Navegar con profundidad y movimiento (29/11/2026)
+
+Estado: `done`. La edición instalada quedó abierta en Inicio. Se verificaron las dos vistas de la mesa y el despliegue de una bandeja desde el ejecutable del acceso habitual. En Electron con registros ficticios se midieron el giro y el movimiento reducido, la apertura del destino exacto, el recorrido entre visitas y la cronología de Laboratorio. Pasaron lint, tipos, compilación y 6926 pruebas, con 14 omitidas. El ensayo físico independiente de Remote sigue en LA-094.
+
+## F38-PUESTO-001 — Inicio compartido, exploración y herramientas de decisión (29/11/2026)
+
+Estado: `done`. La edición está instalada en Windows y se abrió desde el destino del acceso habitual. En el mismo PC se comprobó que el diálogo ofrece renovar la sesión caducada sin salir del hilo y se canceló. El traslado completo se probó con datos ficticios. La mesa por fecha, Explorar, los lectores, las herramientas de comparación y el ZIP portátil están verificados. Pasaron lint, tipos, compilación y la suite completa con 6895 pruebas aprobadas y 14 omitidas. El ensayo físico de Remote sigue en LA-094.
+
+## F38-FLUJO-001 — Navegación por acciones y conversación a pantalla completa (29/11/2026)
+
+Estado: `done`. El ejecutable abierto desde el destino del acceso habitual muestra la carta, Explorar, Recortes y Escribir. Se verificaron el editor permanente, la recuperación de borradores por hilo, la búsqueda por respuesta, los accesos a Archivadas y Papelera, las coincidencias entre citas y el movimiento reducido. La suite terminó con 6860 pruebas aprobadas y 14 omitidas. Se verificó y actualizó el ZIP portátil. No queda ninguna operación de instalación en este PC.
+
+## F38-MESA-001 — Mesa de trabajo en la aplicación de Windows (29/11/2026)
+
+Estado: `done`. La edición se instaló y abrió en Windows desde el destino del acceso habitual. Se verificaron el atlas, el lector, el cuaderno de revisión, el comparador de Laboratorio, el directorio de modelos y la biblioteca privada. Pasaron lint, tipos, compilación y la suite completa con 6824 pruebas aprobadas y 14 omitidas. El ZIP portátil y las pruebas de interacción están documentados en TEST-RESULTS.md. El ensayo físico de Remote sigue en LA-094.
+
+## F38-HISTORIAL-001 — navegación y gestión del historial (29/11/2026)
+
+Estado: `done`. Se entregó la aplicación de Windows con navegación adaptable, ajustes de apariencia y una papelera única en Privado. El gateway y las migraciones 0011–0017 están publicados. La copia personal se recupera durante 168 horas con la misma cuenta. Pasaron 6777 pruebas y se verificó el paquete. Uso y excepciones en [Papelera](docs/PAPELERA.md).
+
+## F38-LISTA-MODELOS-003 — distinguir un nombre conservado de una coincidencia (27/11/2026)
+
+Estado: `done`. El selector conserva un nombre externo con «fuera de la lista» y cuenta sólo los modelos de la lista. Si un refresco incorpora ese nombre, pasa a ser una coincidencia. Las 41 pruebas focales y `npm run check` pasaron. LA-090 recoge la comprobación opcional con el borrador de Daniel. Siguiente paso del bloque Remote: LA-089.
+
+## F38-LISTA-MODELOS-002 — elegir y actualizar modelos en chats y trabajos (27/11/2026)
+
+Estado: `done`. Conversaciones y Trabajos dan preferencia al equipo local disponible para el proyecto y comparten con Privado los proveedores del agente, la búsqueda y el refresco. En otro equipo se respetan sus proveedores anunciados. Las comparaciones y trabajos conservan la elección de modelo exacto. Laboratorio, visión y sonda comparten las reglas que les corresponden. Dos comprobaciones completas en verde; la final, 6.520 pruebas pasadas y 14 omitidas. El renderizado con los catálogos locales dio las mismas opciones en ambas modalidades. La comprobación manual del perfil habitual está en LA-090. Siguiente paso del bloque Remote: LA-089.
+
 ## F8-REMOTE-001 — Luxy Remote en Windows (24/11/2026)
 
 Encargo directo de Daniel, D-116, D-117, D-118 y D-119. Este bloque tiene prioridad para

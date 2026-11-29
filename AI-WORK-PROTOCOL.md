@@ -164,7 +164,6 @@ conversaciones o handoffs antiguos
 
 Sin autorización explícita, ninguna IA puede:
 
-- crear un commit;
 - hacer push;
 - desplegar Wrangler u otro servicio;
 - aplicar migraciones;
@@ -173,7 +172,10 @@ Sin autorización explícita, ninguna IA puede:
 - borrar un worktree con cambios;
 - usar credenciales fuera del flujo ya configurado.
 
-Esas acciones se escriben en `LOCAL-ACTIONS.md` con comando, motivo, resultado
+Los commits locales de desarrollo tienen la autorización permanente recogida en
+`AGENTS.md`. En el relevo se registra el trabajo y se comprueba el estado de Git.
+
+Esas operaciones reservadas se escriben en `LOCAL-ACTIONS.md` con comando, motivo, resultado
 esperado, riesgo y qué evidencia debe devolver Daniel.
 
 ## 11. Prompt de arranque recomendado
@@ -182,8 +184,9 @@ esperado, riesgo y qué evidencia debe devolver Daniel.
 Continúa Luxy desde el estado real del repositorio. Lee primero AGENTS.md,
 CLAUDE.md, PROJECT-STATE.md, CURRENT-TASK.md, MASTER-PLAN.md, DECISIONS.md,
 CHANGELOG-WORK.md, TEST-RESULTS.md, LOCAL-ACTIONS.md y AI-WORK-PROTOCOL.md.
-No repitas la auditoría, no limpies cambios y no hagas commit, push, deploy ni
-migraciones. Confirma el ID activo, contrasta git status/diff y continúa el
+No repitas la auditoría ni limpies cambios. Al cerrar, aplica la regla de commits
+locales de AGENTS.md. El push, el despliegue y las migraciones requieren sus
+propias autorizaciones. Confirma el ID activo, contrasta git status/diff y continúa el
 siguiente paso documentado. Actualiza la documentación después de cada paso.
 ```
 

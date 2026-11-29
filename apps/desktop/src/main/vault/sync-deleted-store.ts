@@ -84,11 +84,19 @@ export class SyncDeletedStore {
     const id = z.string().uuid().parse(conversationId).toLowerCase();
     const current = this.list();
     if (current.some((entry) => entry.conversationId.toLowerCase() === id)) return;
-    const next = fileSchema.parse({
+    this.persist(fileSchema.parse({
       version: 1,
       deleted: [...current, { conversationId: id, deletedAt: now.toISOString() }],
-    });
+    }));
+  }
 
+  restore(conversationId: string): void {
+    const current = this.list();
+    const deleted = current.filter((item) => item.conversationId.toLowerCase() !== conversationId.toLowerCase());
+    if (deleted.length !== current.length) this.persist({ version: 1, deleted });
+  }
+
+  private persist(next: z.infer<typeof fileSchema>): void {
     mkdirSync(dirname(this.file), { recursive: true });
     const temporary = `${this.file}.tmp`;
     const descriptor = openSync(temporary, 'w');

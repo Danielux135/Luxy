@@ -68,10 +68,10 @@ export function createMainWindow(options: MainWindowOptions): BrowserWindow {
   const window = new BrowserWindow({
     width: 1180,
     height: 780,
-    minWidth: 900,
+    minWidth: 390,
     minHeight: 600,
     show: false,
-    backgroundColor: '#0f1115',
+    backgroundColor: '#151c21',
     title: 'Luxy',
     autoHideMenuBar: true,
     webPreferences: {

@@ -30,6 +30,7 @@ import { callBridge } from './bridge-call.js';
 import { loginHintProvider, loginShortcutFor } from './cli-accounts.js';
 import { compatibilityFor, type CompatibilityRun } from './vault-compatibility-reply.js';
 import { discardDecrypted, purgeTicket } from './vault-lock-reset.js';
+import { MAX_PRIVATE_DRAFTS, PrivateDrafts } from './private-drafts.js';
 import {
   VAULT_LOCK_NOTICE_UNKNOWN,
   lockNoticeFor,
@@ -639,6 +640,11 @@ export interface VaultController {
   setDeviceUnlock: (enabled: boolean) => Promise<boolean>;
   setAutoLock: (minutes: number) => Promise<boolean>;
   conversations: PrivateConversation[];
+  readingLibrary: boolean;
+  libraryError: string | null;
+  reloadConversations: () => Promise<void>;
+  readingConversation: boolean;
+  conversationReadError: { message: string; canRead: boolean; canSeeFiles: boolean } | null;
   openConversationId: string | null;
   turns: PrivateTurn[];
   /** instrucciones fijas de la conversación abierta; null si no tiene */
@@ -1008,7 +1014,9 @@ export interface VaultController {
     characterId: string | null;
     characterDescription: string | null;
   }) => Promise<boolean>;
-  removeConversation: (conversationId: string) => Promise<void>;
+  removeConversation: (conversationId: string) => Promise<boolean>;
+  trashMedia: (conversationId: string, mediaId: string) => Promise<boolean>;
+  refreshAfterRestore: (kind?: string) => Promise<void>;
   media: PrivateMediaItem[];
   attaching: boolean;
   /** el pie de foto es lo unico que el modelo llega a saber del archivo */
@@ -1046,7 +1054,7 @@ export interface VaultController {
     label: string;
     description: string;
   }) => Promise<string | null>;
-  forgetCharacter: (characterId: string) => Promise<void>;
+  forgetCharacter: (characterId: string) => Promise<boolean>;
   /** da de alta uno que ya existe en el proveedor; la API no sabe listarlos */
   importCharacter: (input: {
     characterId: string;
@@ -1091,7 +1099,8 @@ export interface VaultController {
 }
 
 export function useVault(): VaultController {
-  const [status, setStatus] = useState<VaultStatusView>(CLOSED);
+  const [status, setStatusState] = useState<VaultStatusView>(CLOSED);
+  const previousStatus = useRef(CLOSED);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setErrorText] = useState<string | null>(null);
@@ -1135,7 +1144,15 @@ export function useVault(): VaultController {
   const loginShortcut = useMemo(() => loginShortcutFor(loginHint, error), [loginHint, error]);
   const [recoveryKey, setRecoveryKey] = useState<string | null>(null);
   const [conversations, setConversations] = useState<PrivateConversation[]>([]);
+  const libraryTicket = useRef(0);
+  const conversationTicket = useRef(0);
+  const [readingLibrary, setReadingLibrary] = useState(false);
+  const [libraryError, setLibraryError] = useState<string | null>(null);
+  const [readingConversation, setReadingConversation] = useState(false);
+  const [conversationReadError, setConversationReadError] = useState<VaultController['conversationReadError']>(null);
   const [openConversationId, setOpenConversationId] = useState<string | null>(null);
+  const openTarget = useRef(openConversationId);
+  openTarget.current = openConversationId;
   const [turns, setTurns] = useState<PrivateTurn[]>([]);
   const [instructions, setInstructions] = useState<string | null>(null);
   const [characterId, setCharacterId] = useState<string | null>(null);
@@ -1243,6 +1260,9 @@ export function useVault(): VaultController {
     ...EMPTY_DRAFT,
   });
   const [media, setMedia] = useState<PrivateMediaItem[]>([]);
+  const [drafts] = useState(() => new PrivateDrafts());
+  const composerRef = useRef(composer);
+  composerRef.current = composer;
   const [attaching, setAttaching] = useState(false);
   const [generating, setGenerating] = useState(false);
   // como va la cola del horde AHORA. Se pisa a si mismo en cada vuelta del
@@ -1276,12 +1296,22 @@ export function useVault(): VaultController {
    */
   const purga = useMemo(
     () => ({
-      conversations: () => setConversations([]),
+      conversations: () => {
+        libraryTicket.current += 1;
+        setConversations([]);
+        setLibraryError(null);
+        setReadingLibrary(false);
+      },
       turns: () => setTurns([]),
       media: () => setMedia([]),
       probes: () => setProbes([]),
       instructions: () => setInstructions(null),
       openConversation: () => {
+        conversationTicket.current += 1;
+        drafts.clear();
+        setReadingConversation(false);
+        setConversationReadError(null);
+        setComposerState((previous) => ({ ...previous, ...EMPTY_DRAFT }));
         setOpenConversationId(null);
         // y el resultado del ultimo turno con ella: no es contenido descifrado,
         // pero es de ESA conversacion, y al desbloquear su aviso se pintaba
@@ -1347,9 +1377,41 @@ export function useVault(): VaultController {
     setLastSyncChangedSince(true);
   }, []);
 
+  const reloadCharacters = useCallback(async (): Promise<void> => {
+    const valid = purgeTicket(syncEpochRef);
+    const result = await window.luxy.listVaultCharacters();
+    if (mounted.current && valid() && result.ok) setCharacters(result.value.characters);
+  }, []);
+
+  const reloadConversations = useCallback(async (): Promise<void> => {
+    libraryTicket.current += 1;
+    const valid = purgeTicket(libraryTicket);
+    setReadingLibrary(true);
+    const result = await callBridge(() => window.luxy.listVaultConversations());
+    if (!mounted.current || !valid()) return;
+    setReadingLibrary(false);
+    setLibraryError(result.ok ? null : [result.error, result.hint].filter(Boolean).join(' '));
+    if (result.ok) setConversations(result.value.conversations);
+  }, []);
+
+  const setStatus = useCallback((next: VaultStatusView): boolean => {
+    const previous = previousStatus.current;
+    previousStatus.current = next;
+    const changed = previous.unlocked && next.unlocked && previous.account.email !== next.account.email;
+    if (changed) {
+      // una sustitución de cuenta recibida ya abierta invalida también las lecturas en vuelo
+      discardDecrypted(purga);
+      void reloadConversations();
+      void reloadCharacters();
+    }
+    setStatusState(next);
+    return changed;
+  }, [purga, reloadConversations, reloadCharacters]);
+
   const refresh = useCallback(async (): Promise<void> => {
+    const observed = previousStatus.current;
     const result = await window.luxy.getVaultStatus();
-    if (!mounted.current) return;
+    if (!mounted.current || previousStatus.current !== observed) return;
     if (result.ok) {
       setStatus(result.value);
       // al cerrarse la boveda se descarta TODO lo descifrado que hubiera en
@@ -1362,17 +1424,7 @@ export function useVault(): VaultController {
       if (!result.value.unlocked) discardDecrypted(purga);
     }
     setLoading(false);
-  }, [purga]);
-
-  const reloadCharacters = useCallback(async (): Promise<void> => {
-    const result = await window.luxy.listVaultCharacters();
-    if (mounted.current && result.ok) setCharacters(result.value.characters);
-  }, []);
-
-  const reloadConversations = useCallback(async (): Promise<void> => {
-    const result = await window.luxy.listVaultConversations();
-    if (mounted.current && result.ok) setConversations(result.value.conversations);
-  }, []);
+  }, [purga, setStatus]);
 
   useEffect(() => {
     mounted.current = true;
@@ -1470,9 +1522,10 @@ export function useVault(): VaultController {
     ): Promise<boolean> => {
       const value = await run(() => window.luxy.loginVaultAccount({ email, method, secret }));
       if (value === null) return false;
-      setStatus(value);
-      void reloadConversations();
-      void reloadCharacters();
+      if (!setStatus(value)) {
+        void reloadConversations();
+        void reloadCharacters();
+      }
       return true;
     },
     [run, reloadConversations, reloadCharacters],
@@ -1591,9 +1644,10 @@ export function useVault(): VaultController {
         window.luxy.unlockVault(secret === undefined ? { method } : { method, secret }),
       );
       if (value === null) return false;
-      setStatus(value);
-      void reloadConversations();
-      void reloadCharacters();
+      if (!setStatus(value)) {
+        void reloadConversations();
+        void reloadCharacters();
+      }
       return true;
     },
     [run, reloadConversations, reloadCharacters],
@@ -1608,8 +1662,11 @@ export function useVault(): VaultController {
 
   const lock = useCallback(async (): Promise<void> => {
     const value = await run(() => window.luxy.lockVault());
-    if (value !== null) setStatus(value);
-  }, [run]);
+    if (value !== null) {
+      setStatus(value);
+      if (!value.unlocked) discardDecrypted(purga);
+    }
+  }, [run, purga]);
 
   const changePassword = useCallback(
     async (current: string, next: string): Promise<boolean> => {
@@ -2162,6 +2219,16 @@ export function useVault(): VaultController {
 
   const openConversation = useCallback(
     async (conversationId: string | null): Promise<void> => {
+      const switching = conversationId !== openTarget.current;
+      const swap = switching ? drafts.change(openTarget.current, conversationId, composerRef.current) : null;
+      if (swap && !swap.ok) {
+        setError(`Hay ${MAX_PRIVATE_DRAFTS} borradores en otros hilos. Envía este mensaje o vuelve a un hilo que ya tenga borrador.`);
+        return;
+      }
+      conversationTicket.current += 1;
+      const valid = purgeTicket(conversationTicket);
+      setReadingConversation(conversationId !== null);
+      setConversationReadError(null);
       setOpenConversationId(conversationId);
       // el resultado de una imagen y el estado de la memoria pertenecen al turno
       // que los produjo, no a la conversacion: al cambiar de hilo dejan de tener
@@ -2176,7 +2243,7 @@ export function useVault(): VaultController {
       // los borradores pertenecen a la conversacion en la que se escribieron.
       // El proyecto es preferencia y se conserva; el proveedor lo trae la propia
       // conversacion unas lineas mas abajo, porque pertenece a ella
-      setComposerState((previous) => ({ ...previous, ...EMPTY_DRAFT }));
+      if (swap?.ok) setComposerState((previous) => ({ ...previous, ...(swap.draft ?? EMPTY_DRAFT) }));
       // el «No, esta no» de una conversacion nueva es de ESA, que aun no tiene
       // id y va con la clave `''`. Al cambiar de conversacion se suelta: si no,
       // la siguiente nueva nacia con un descarte que nadie habia dicho y lo
@@ -2204,8 +2271,28 @@ export function useVault(): VaultController {
         setMedia([]);
         return;
       }
-      const result = await window.luxy.readVaultConversation(conversationId);
-      if (mounted.current && result.ok) {
+      setTurns([]);
+      setMedia([]);
+      setPendingImagePlan(null);
+      setInstructions(null);
+      setCharacterId(null);
+      setCharacterDescription(null);
+      setConversationOwnerView(null);
+      previewTicket.current += 1;
+      setOwnerPreview(null);
+      const [result, pendingResult, mediaResult] = await Promise.all([
+        callBridge(() => window.luxy.readVaultConversation(conversationId)),
+        callBridge(() => window.luxy.readVaultImagePending({ conversationId })),
+        callBridge(() => window.luxy.listVaultMedia(conversationId)),
+      ]);
+      if (!mounted.current || !valid()) return;
+      setReadingConversation(false);
+      const problems = [result, pendingResult, mediaResult].flatMap((entry) =>
+        entry.ok ? [] : [[entry.error, entry.hint].filter(Boolean).join(' ')]);
+      if (problems.length) setConversationReadError({
+        message: problems.join(' '), canRead: result.ok, canSeeFiles: mediaResult.ok,
+      });
+      if (result.ok) {
         setTurns(result.value.turns);
         setInstructions(result.value.instructions);
         setCharacterId(result.value.characterId);
@@ -2220,32 +2307,29 @@ export function useVault(): VaultController {
         // el proveedor pertenece a la conversacion, no a la ventana: viene
         // sellado con su ultimo turno y por eso sobrevive a reiniciar Studio.
         // Sin turnos todavia se conserva el que estuviera elegido
-        if (result.value.provider !== null) {
+        if (!swap?.draft && result.value.provider !== null) {
           setComposerState((previous) => ({ ...previous, provider: result.value.provider }));
         }
         // el modelo tambien pertenece a la conversacion. `null` no se propaga:
         // una conversacion vieja sin modelo no debe borrar el que este elegido
-        if (result.value.model !== null) {
+        if (!swap?.draft && result.value.model !== null) {
           setComposerState((previous) => ({ ...previous, model: result.value.model }));
         }
       }
       // la imagen que quedo esperando SI pertenece a la conversacion, y por eso
       // se lee del registro cifrado en vez de perderse: cerrar Studio —o abrir
       // otro hilo y volver— no es decir que no
-      const pendingResult = await window.luxy.readVaultImagePending({ conversationId });
-      if (mounted.current) {
-        setPendingImagePlan(pendingResult.ok ? pendingResult.value.attempt : null);
-      }
-      const mediaResult = await window.luxy.listVaultMedia(conversationId);
-      if (mounted.current && mediaResult.ok) setMedia(mediaResult.value.media);
+      if (pendingResult.ok) setPendingImagePlan(pendingResult.value.attempt);
+      if (mediaResult.ok) setMedia(mediaResult.value.media);
     },
     [],
   );
 
   const reloadMedia = useCallback(async (): Promise<void> => {
     if (openConversationId === null) return;
+    const valid = purgeTicket(conversationTicket);
     const result = await window.luxy.listVaultMedia(openConversationId);
-    if (mounted.current && result.ok) setMedia(result.value.media);
+    if (mounted.current && valid() && result.ok) setMedia(result.value.media);
   }, [openConversationId]);
 
   const setMediaCaption = useCallback(
@@ -2460,12 +2544,14 @@ export function useVault(): VaultController {
       characterDescription: string | null;
     }): Promise<boolean> => {
       setSending(true);
+      const valid = purgeTicket(conversationTicket);
       setError(null);
       try {
         const result = await window.luxy.sendVaultMessage({
           conversationId: openConversationId,
           ...input,
         });
+        if (!mounted.current || !valid()) return false;
         if (!result.ok) {
           setError(result.error);
           setHint(result.hint);
@@ -2540,9 +2626,8 @@ export function useVault(): VaultController {
         const pendingResult = await window.luxy.readVaultImagePending({
           conversationId: result.value.conversationId,
         });
-        if (mounted.current) {
-          setPendingImagePlan(pendingResult.ok ? pendingResult.value.attempt : null);
-        }
+        if (!mounted.current || !valid()) return false;
+        setPendingImagePlan(pendingResult.ok ? pendingResult.value.attempt : null);
         // lo generado en este turno se guarda contra la conversacion: recargar
         // los medios es lo que hace que la imagen aparezca sin recargar nada.
         //
@@ -2558,14 +2643,15 @@ export function useVault(): VaultController {
           })
         ) {
           const mediaResult = await window.luxy.listVaultMedia(result.value.conversationId);
-          if (mounted.current && mediaResult.ok) setMedia(mediaResult.value.media);
+          if (!mounted.current || !valid()) return false;
+          if (mediaResult.ok) setMedia(mediaResult.value.media);
         }
         if (result.value.error !== null) {
           setError(result.value.error);
           noteLoginHint(result.value.provider, result.value.failureReason, result.value.error);
         }
         await reloadConversations();
-        return result.value.userTurnKept;
+        return valid() && result.value.userTurnKept;
       } finally {
         if (mounted.current) setSending(false);
       }
@@ -2574,8 +2660,8 @@ export function useVault(): VaultController {
   );
 
   const removeConversation = useCallback(
-    async (conversationId: string): Promise<void> => {
-      const result = await window.luxy.deleteVaultConversation(conversationId);
+    async (conversationId: string): Promise<boolean> => {
+      const result = await callBridge(() => window.luxy.deleteVaultConversation(conversationId));
       // tambien si fallo a medias: algo se pudo borrar ya, y la ultima pasada
       // no lo cuenta
       noteLocalChange();
@@ -2589,13 +2675,16 @@ export function useVault(): VaultController {
         // ejemplo, que no se ha borrado nada y por que (`SYNC-F1-05`)
         setHint(result.hint);
       }
-      if (openConversationId === conversationId) {
-        setOpenConversationId(null);
-        setTurns([]);
+      if (result.ok && openTarget.current === conversationId) {
+        // el borrador del hilo borrado nunca pasa a una conversación nueva
+        composerRef.current = { ...composerRef.current, ...EMPTY_DRAFT };
+        await openConversation(null);
       }
+      if (result.ok) drafts.forget(conversationId);
       await reloadConversations();
+      return result.ok;
     },
-    [openConversationId, reloadConversations, noteLocalChange],
+    [openConversation, reloadConversations, noteLocalChange, drafts],
   );
 
   /**
@@ -3073,18 +3162,39 @@ export function useVault(): VaultController {
     return result.ok ? result.value.dataUrl : null;
   }, []);
 
-  const forgetCharacter = useCallback(async (characterId: string): Promise<void> => {
+  const forgetCharacter = useCallback(async (characterId: string): Promise<boolean> => {
     const result = await callBridge(() => window.luxy.forgetVaultCharacter({ characterId }));
-    if (!mounted.current) return;
+    if (!mounted.current) return false;
     // sin esta rama, la «×» de olvidar un personaje fallaba en silencio
     // absoluto: ni el personaje desaparecía ni se decía por qué
     if (!result.ok) {
       setError(result.error, 'personajes');
       setHint(result.hint);
-      return;
+      return false;
     }
     setCharacters(result.value.characters);
+    return true;
   }, []);
+
+  const trashMedia = useCallback(async (conversationId: string, mediaId: string): Promise<boolean> => {
+    const valid = purgeTicket(syncEpochRef);
+    const result = await callBridge(() => window.luxy.trashVaultMedia({ conversationId, mediaId, confirmed: true }));
+    if (!mounted.current || !valid() || openTarget.current !== conversationId) return false;
+    if (!result.ok) { setError(result.error); setHint(result.hint); return false; }
+    setMedia(result.value.media);
+    noteLocalChange();
+    return true;
+  }, [noteLocalChange]);
+
+  const refreshAfterRestore = useCallback(async (kind?: string): Promise<void> => {
+    if (!kind?.startsWith('private-')) return;
+    if (kind === 'private-character') await reloadCharacters();
+    else {
+      await reloadConversations();
+      if (kind === 'private-recap' || kind === 'private-memory') await loadRecaps();
+      if (openTarget.current !== null) await openConversation(openTarget.current);
+    }
+  }, [reloadCharacters, reloadConversations, loadRecaps, openConversation]);
 
   const sync = useCallback(
     async (scope: VaultSyncScope = { mode: 'all' }): Promise<void> => {
@@ -3222,6 +3332,11 @@ export function useVault(): VaultController {
     setDeviceUnlock,
     setAutoLock,
     conversations,
+    readingLibrary,
+    libraryError,
+    reloadConversations,
+    readingConversation,
+    conversationReadError,
     openConversationId,
     turns,
     instructions,
@@ -3244,6 +3359,8 @@ export function useVault(): VaultController {
     openConversation,
     send,
     removeConversation,
+    trashMedia,
+    refreshAfterRestore,
     media,
     attaching,
     composer,

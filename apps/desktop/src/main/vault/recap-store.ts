@@ -192,7 +192,7 @@ export class RecapStore {
    */
   private lane: Promise<void> = Promise.resolve();
 
-  constructor(private readonly file: string) {}
+  constructor(private readonly file: string, private readonly hidden?: (id: string) => boolean) {}
 
   /**
    * lee lo guardado, tirando solo lo que este roto.
@@ -203,6 +203,11 @@ export class RecapStore {
    * volveria a mandar las diecisiete conversaciones al CLI.
    */
   async read(vault: VaultService): Promise<RecapSnapshot> {
+    const snapshot = await this.readPhysical(vault);
+    return { ...snapshot, entries: snapshot.entries.filter((row) => !this.hidden?.(row.conversationId)) };
+  }
+
+  async readPhysical(vault: VaultService): Promise<RecapSnapshot> {
     if (!existsSync(this.file)) {
       return { ...emptyState(), droppedOnRead: 0, unreadable: nothingUnreadable() };
     }
@@ -379,7 +384,7 @@ export class RecapStore {
    */
   async clearSuperseded(vault: VaultService, conversationId: string): Promise<boolean> {
     return this.queue(async () => {
-      const current = await this.read(vault);
+      const current = await this.readPhysical(vault);
       const marcada = current.entries.some(
         (entry) => entry.conversationId === conversationId && entry.supersededAt !== null,
       );
@@ -401,7 +406,7 @@ export class RecapStore {
   }
 
   private async mutate(vault: VaultService, mutator: RecapMutator): Promise<RecapState> {
-    const current = await this.read(vault);
+    const current = await this.readPhysical(vault);
     const next = await mutator(current);
     await this.persist(vault, next, next.unreadable ?? current.unreadable);
     return next;

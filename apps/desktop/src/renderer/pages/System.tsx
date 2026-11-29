@@ -1,151 +1,10 @@
-// Registros y Ajustes.
+// ajustes del escritorio y del equipo
 import { useEffect, useState, type JSX } from 'react';
 import { MACHINE_TOKEN_SECRET, type AppInfo } from '../../shared/ipc.js';
 import { Empty, Field, Notice, Panel, Skeleton, Tag } from '../ui/primitives.js';
 import type { ConfigSummary } from '../useConfig.js';
-
-const NIVELES = ['todos', 'debug', 'info', 'warn', 'error'] as const;
-
-export function LogsPage(): JSX.Element {
-  const [lines, setLines] = useState<string[] | null>(null);
-  const [level, setLevel] = useState<(typeof NIVELES)[number]>('todos');
-  const [query, setQuery] = useState('');
-
-  const cargar = async (): Promise<void> => {
-    const result = await window.luxy.tailLogs(300);
-    setLines(result.ok ? result.value.lines : []);
-  };
-
-  useEffect(() => {
-    void cargar();
-  }, []);
-
-  const visibles = (lines ?? []).filter((line) => {
-    if (level !== 'todos' && !line.includes(`"level":"${level}"`)) return false;
-    return query.length === 0 || line.toLowerCase().includes(query.toLowerCase());
-  });
-
-  return (
-    <>
-      <div className="page__head">
-        <h1 className="page__title">Registros</h1>
-        {lines !== null && <Tag>{visibles.length} lineas</Tag>}
-      </div>
-      <p className="page__lede">
-        Registro del agente. Las claves y los tokens salen ya tapados: la redaccion ocurre antes de
-        escribir en disco, no al mostrarlo aqui.
-      </p>
-
-      <Panel
-        title="Filtros"
-        actions={
-          <>
-            <button className="btn" onClick={() => void cargar()}>
-              Actualizar
-            </button>
-            <button className="btn" onClick={() => void window.luxy.openLogsFolder()}>
-              Abrir carpeta
-            </button>
-          </>
-        }
-      >
-        <div className="row">
-          <Field label="Nivel">
-            <select
-              value={level}
-              onChange={(event) => setLevel(event.target.value as typeof level)}
-            >
-              {NIVELES.map((nivel) => (
-                <option key={nivel} value={nivel}>
-                  {nivel}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Buscar">
-            <input
-              type="text"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="texto o identificador"
-            />
-          </Field>
-        </div>
-      </Panel>
-
-      <Panel title="Lineas" flush>
-        {lines === null ? (
-          <div style={{ padding: 16 }}>
-            <Skeleton rows={6} />
-          </div>
-        ) : visibles.length === 0 ? (
-          <Empty title="Nada que mostrar">
-            {lines.length === 0
-              ? 'El agente aun no ha escrito ninguna linea. Arrancalo desde Inicio.'
-              : 'Ninguna linea coincide con el filtro. Prueba a ampliarlo.'}
-          </Empty>
-        ) : (
-          <ul className="stream" style={{ maxHeight: 460 }}>
-            {visibles.map((line, index) => (
-              <li key={index}>
-                <time>{extraerHora(line)}</time>
-                <span className="scroller">
-                  {extraerMensaje(line)}
-                  {extraerCampos(line) !== '' && (
-                    <span className="muted"> · {extraerCampos(line)}</span>
-                  )}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Panel>
-    </>
-  );
-}
-
-function extraerHora(line: string): string {
-  const match = /"ts":"([^"]+)"/.exec(line);
-  if (match === null) return '';
-  const date = new Date(match[1]!);
-  return Number.isNaN(date.getTime()) ? '' : date.toLocaleTimeString('es-ES', { hour12: false });
-}
-
-function extraerMensaje(line: string): string {
-  const match = /"msg":"((?:[^"\\]|\\.)*)"/.exec(line);
-  return match === null ? line : match[1]!.replace(/\\"/g, '"');
-}
-
-/**
- * lo que la linea lleva ADEMAS del mensaje.
- *
- * Se mostraba solo `msg`, y los campos —cuantas llamadas costo un turno, con
- * que modelo, cuanto tardo— quedaban escritos en el archivo y no se veian aqui.
- * Eso convertia el registro en una lista de titulares: para saber por que se
- * habia gastado una llamada habia que abrir el archivo a mano.
- */
-export function extraerCampos(line: string): string {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(line);
-  } catch {
-    return '';
-  }
-  if (parsed === null || typeof parsed !== 'object') return '';
-
-  return Object.entries(parsed as Record<string, unknown>)
-    .filter(([clave, valor]) => !OCULTOS.has(clave) && valor !== null && valor !== undefined)
-    .map(
-      ([clave, valor]) =>
-        `${clave}=${typeof valor === 'object' ? JSON.stringify(valor) : String(valor)}`,
-    )
-    .join(' · ');
-}
-
-/** ya se pintan aparte, o no dicen nada que no diga la fila entera */
-const OCULTOS = new Set(['ts', 'level', 'msg']);
-
-// -----------------------------------------------------------------------------
+import { AppearanceSettings } from '../ui/AppearanceSettings.js';
+import { ChoiceRail } from '../ui/ChoiceRail.js';
 
 export function SettingsPage({
   summary,
@@ -159,6 +18,7 @@ export function SettingsPage({
   onOpenSetup: () => void;
 }): JSX.Element {
   const [info, setInfo] = useState<AppInfo | null>(null);
+  const [section, setSection] = useState('Apariencia');
 
   useEffect(() => {
     let active = true;
@@ -178,7 +38,7 @@ export function SettingsPage({
       <div className="page__head">
         <h1 className="page__title">Ajustes</h1>
       </div>
-      <p className="page__lede">Configuracion de esta maquina y del propio Luxy.</p>
+      <p className="page__lede">Personaliza Luxy y configura esta máquina.</p>
 
       {!summary.secrets.encryptionAvailable && (
         <Notice tone="fault">
@@ -187,8 +47,13 @@ export function SettingsPage({
         </Notice>
       )}
 
+      <ChoiceRail label="Secciones de ajustes" options={['Apariencia', 'Equipo y arranque', 'Seguridad', 'Acerca de'].map((id) => ({id, label:id}))}
+        value={section} change={setSection}/>
+      <div key={section} className="settings-content desk-reveal">
+      {section === 'Apariencia' && <AppearanceSettings />}
+      {section === 'Equipo y arranque' && <>
       <Panel
-        title="Maquina"
+        title="Máquina"
         actions={
           <button className="btn" onClick={onOpenSetup}>
             {summary.configured ? 'Volver a configurar' : 'Configurar'}
@@ -256,9 +121,9 @@ export function SettingsPage({
             </small>
           </span>
         </label>
-      </Panel>
+      </Panel></>}
 
-      <Panel title="Seguridad">
+      {section === 'Seguridad' && <Panel title="Seguridad">
         <div className="row">
           <button
             className="btn btn--danger"
@@ -271,9 +136,9 @@ export function SettingsPage({
         <p className="field__hint">
           Al borrarlo, el agente dejara de conectarse hasta que vuelvas a registrar la maquina.
         </p>
-      </Panel>
+      </Panel>}
 
-      <Panel title="Acerca de">
+      {section === 'Acerca de' && <Panel title="Acerca de">
         {info === null ? (
           <Skeleton rows={2} />
         ) : (
@@ -300,7 +165,8 @@ export function SettingsPage({
             </li>
           </ul>
         )}
-      </Panel>
+      </Panel>}
+      </div>
     </>
   );
 }

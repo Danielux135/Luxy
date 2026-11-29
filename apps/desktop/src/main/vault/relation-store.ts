@@ -196,7 +196,7 @@ export class RelationStore {
    */
   private lane: Promise<void> = Promise.resolve();
 
-  constructor(private readonly file: string) {}
+  constructor(private readonly file: string, private readonly hidden?: (id: string) => boolean) {}
 
   /**
    * lee lo guardado, tirando solo lo que este roto.
@@ -206,6 +206,17 @@ export class RelationStore {
    * borraria las decisiones de Daniel sin que nadie se entere.
    */
   async read(vault: VaultService): Promise<RelationSnapshot> {
+    const snapshot = await this.readPhysical(vault);
+    return {
+      ...snapshot,
+      notes: snapshot.notes.filter((row) => !this.hidden?.(row.origin.conversationId)).map((row) =>
+        row.closure?.ref && this.hidden?.(row.closure.ref.conversationId)
+          ? {...row, closure:{...row.closure,ref:null}} : row),
+      cursors: snapshot.cursors.filter((row) => !this.hidden?.(row.conversationId)),
+    };
+  }
+
+  async readPhysical(vault: VaultService): Promise<RelationSnapshot> {
     if (!existsSync(this.file)) {
       return { ...emptyState(), droppedOnRead: 0, unreadable: nothingUnreadable() };
     }
@@ -324,7 +335,7 @@ export class RelationStore {
   }
 
   private async mutate(vault: VaultService, mutator: RelationMutator): Promise<RelationState> {
-    const current = await this.read(vault);
+    const current = await this.readPhysical(vault);
     const next = await mutator(current);
     await this.persist(vault, next, next.unreadable ?? current.unreadable);
     return next;

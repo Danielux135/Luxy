@@ -64,6 +64,7 @@ export interface SessionStore {
 
 /** lo que se guarda cifrado entre arranques. El token es el unico secreto */
 const storedSessionSchema = z.object({
+  gatewayOrigin: z.string().optional(),
   email: z.string(),
   sessionToken: z.string().min(16).max(200),
   expiresAt: z.string(),
@@ -131,6 +132,26 @@ export class VaultAccountManager {
         'no hay sesion en tu cuenta',
         'entra con tu correo y contraseña desde Privado para sincronizar',
       );
+    }
+    return live.sessionToken;
+  }
+
+  /** la sesión remota y la llave abierta deben pertenecer a la misma bóveda */
+  trashFeedAvailable(): boolean {
+    const live = this.liveSession();
+    return this.vault.isUnlocked() && live !== null && live.vaultId === this.vault.vaultId()
+      && this.vault.boundAccount()?.vaultId === live.vaultId
+      && !!live.gatewayOrigin && live.gatewayOrigin === this.options.gatewayUrl();
+  }
+
+  personalTrashToken(): string {
+    this.vault.requirePersonalUnlock();
+    const live = this.liveSession();
+    if (live === null || live.vaultId !== this.vault.vaultId() || this.vault.boundAccount()?.vaultId !== live.vaultId) {
+      throw new VaultError('Inicia sesión con la cuenta de Privado vinculada a este equipo.', null, 'session');
+    }
+    if (!live.gatewayOrigin || live.gatewayOrigin !== this.options.gatewayUrl()) {
+      throw new VaultError('Renueva la sesión de tu cuenta de Privado para este servicio.', null, 'session');
     }
     return live.sessionToken;
   }
@@ -233,15 +254,17 @@ export class VaultAccountManager {
         `esta vinculado a ${bound.email}. Bórrala de este equipo antes de entrar con otra.`,
       );
     }
+    const check = this.vault.guardSession();
     const session = await loginAccount(this.deps(), address, secret, method);
     try {
+      check();
       await this.vault.adoptAccountKey({
         masterKey: session.masterKey,
         ...(method === 'password' ? { password: secret } : { recoveryKey: secret }),
         account: { email: address, vaultId: session.vaultId },
         // la cuenta ya existia: con la carpeta vacia, este equipo es una replica
         joiningExistingAccount: true,
-      });
+      }, check);
     } catch (error) {
       wipe(session.masterKey);
       throw error;
@@ -408,6 +431,7 @@ export class VaultAccountManager {
     },
   ): void {
     this.session = {
+      gatewayOrigin: this.deps().gatewayUrl,
       email,
       sessionToken: session.sessionToken,
       expiresAt: session.expiresAt,

@@ -727,6 +727,8 @@ export const handleApprovalsPending = withMachineAuth(async (_request, deps, mac
 
   const approvals = [];
   for (const row of rows) {
+    // Los agentes antiguos ejecutan discard con git worktree remove --force.
+    if (row.action === 'discard') continue;
     const job = await deps.repo.getJobById(row.job_id);
     if (!job) continue;
     const metadata = job.metadata as Record<string, unknown>;

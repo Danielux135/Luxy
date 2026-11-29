@@ -34,6 +34,8 @@ Una regla, un texto, una lista o un valor que se usa en dos sitios se escribe un
 
 **Vigila.** Pendiente. `duplicates.test.ts`. Falla si aparece igual en dos archivos de producción, fuera de la lista, un literal de expresión regular de 12 o más caracteres o una lista de 4 o más cadenas; si aparece `normalize('NF…')` fuera de la función común; o si una cadena de 6 o más caracteres igual a una constante exportada de `channels.ts` o de `@luxy/shared` se escribe fuera de su archivo. Pendientes por contenido. Las dos copias de los documentos (los textos de las reglas y la sección de `CLAUDE.md` y `AGENTS.md`) las compara `docs.test.ts`. Las copias que dicen lo mismo con otras palabras, la revisión, y cada par conocido se fija con su prueba de paridad.
 
+Las mejoras de una función compartida de chat o trabajo con IA se aplican en Conversaciones, Privado y cada pantalla que la use. La selección usa los proveedores de la máquina de ejecución. La búsqueda conserva el modelo elegido y la actualización identifica el origen del catálogo.
+
 **Por qué.** Arreglar una copia deja la otra mal, y las dos se separan sin que nada avise.
 
 ### R-17 · Archivos y funciones con un tamaño máximo

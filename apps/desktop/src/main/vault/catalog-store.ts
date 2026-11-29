@@ -55,9 +55,14 @@ const payloadSchema = z.object({
 });
 
 export class CatalogStore {
-  constructor(private readonly file: string) {}
+  private writeLane: Promise<void> = Promise.resolve();
+  constructor(private readonly file: string, private readonly hidden?: (id: string) => boolean) {}
 
   async list(vault: VaultService): Promise<CatalogedEpisode[]> {
+    return (await this.physicalEpisodes(vault)).filter((row) => !this.hidden?.(row.conversationId));
+  }
+
+  async physicalEpisodes(vault: VaultService, requireValid = false): Promise<CatalogedEpisode[]> {
     if (!existsSync(this.file)) return [];
 
     let raw: unknown;
@@ -75,6 +80,7 @@ export class CatalogStore {
       const payload = payloadSchema.safeParse(JSON.parse(text));
       // un catalogo ilegible NO es un error que deba parar nada: lo peor que
       // pasa es volver a la segmentacion por silencios y catalogar otra vez
+      if (!payload.success && requireValid) throw new VaultError('El catálogo contiene datos que esta versión no puede conservar.');
       return payload.success ? payload.data.episodes : [];
     } finally {
       wipe(key);
@@ -93,20 +99,20 @@ export class CatalogStore {
     conversationId: string,
     episodes: readonly CatalogedEpisode[],
   ): Promise<CatalogedEpisode[]> {
-    const others = (await this.list(vault)).filter(
-      (episode) => episode.conversationId !== conversationId,
-    );
-    const next = [...others, ...episodes];
-    await this.persist(vault, next);
-    return next;
+    const task = this.writeLane.then(async () => {
+      const current = await this.physicalEpisodes(vault, true);
+      const others = current.filter((episode) => episode.conversationId !== conversationId);
+      const next = [...others, ...episodes];
+      if (episodes.length || others.length !== current.length) await this.persist(vault, next);
+      return next.filter((row) => !this.hidden?.(row.conversationId));
+    });
+    this.writeLane = task.then(() => {}, () => {});
+    return task;
   }
 
   /** al borrar una conversacion, su catalogo deja de tener a que referirse */
   async removeConversation(vault: VaultService, conversationId: string): Promise<void> {
-    const remaining = (await this.list(vault)).filter(
-      (episode) => episode.conversationId !== conversationId,
-    );
-    await this.persist(vault, remaining);
+    await this.replaceForConversation(vault, conversationId, []);
   }
 
   private async persist(vault: VaultService, episodes: readonly CatalogedEpisode[]): Promise<void> {

@@ -22,6 +22,8 @@ const leer = (relativo: string): string =>
 const VAULT_PAGE = leer('../renderer/pages/Vault.tsx');
 const LAB = leer('../renderer/pages/Laboratory.tsx');
 const CONVERSATIONS = leer('../renderer/pages/Conversations.tsx');
+const STUDIO = leer('../renderer/pages/Studio.tsx');
+const FIELD = leer('../renderer/ui/ProviderModelField.tsx');
 const PICKER = leer('../renderer/ui/ModelPicker.tsx');
 
 /** el cuerpo de una funcion de primer nivel: hasta el cierre `}` en la columna 0 */
@@ -43,37 +45,25 @@ describe('el selector de modelo de Privado', () => {
     expect(vista).not.toContain('\nfunction ');
   });
 
-  it('pinta sus dos selectores con ModelPicker y lo vacia al cambiar de proveedor', () => {
-    expect(conversacion).toMatch(/<ModelPicker\s+key=\{provider\}/);
-    expect(vista).toMatch(/<ModelPicker\s+key=\{elegido\}/);
-    expect(conversacion).not.toContain('providerModels.map(');
-    expect(vista).not.toContain('providerModels.map(');
-  });
-
-  it('valida lo elegido contra la lista entera, no contra la que deja ver el buscador', () => {
-    expect(conversacion).toContain('modelForProvider(models, provider, composer.model, providers)');
-    expect(vista).toMatch(/modelForProvider\(\s*models,\s*elegido,/);
-  });
-
-  it('los de ajustes propios solo suben en el de la conversacion', () => {
-    // describir una imagen fija su propio tope en la peticion: ahi no valen
-    expect(conversacion).toMatch(/pinned=\{ownSettings\}/);
-    expect(vista).not.toContain('pinned=');
-  });
-
-  it('el de la prueba de vista se llama distinto: los dos estan en la misma pagina', () => {
-    // sin esto, un lector de pantalla leia dos «Buscar modelo» y dos «Modelo»
+  it('comparte el selector de proveedor y modelo en el chat y la prueba de vista', () => {
+    for (const panel of [conversacion, vista]) expect(panel).toContain('<ProviderSelect');
+    expect(conversacion).toMatch(/<ProviderModelField\s+key=\{provider\}/);
+    expect(vista).toMatch(/<ProviderModelField\s+key=\{elegido\}/);
     expect(vista).toContain('label="Modelo para probar la vista"');
-    expect(conversacion).not.toContain('label="Modelo para probar la vista"');
+    expect(vista).toContain('showPins={false}');
   });
 
-  it('con la lista larga, lo que Conexiones aplica al modelo va dentro de su campo', () => {
-    // el selector largo ocupa su propia linea, y lo pintado debajo de la fila
-    // quedaba bajo «Proyecto», como si hablase de el
-    const desde = conversacion.indexOf('<ModelPicker');
-    const campo = conversacion.slice(desde, conversacion.indexOf('</Field>', desde));
-    expect(desde).toBeGreaterThan(0);
-    expect(campo).toContain('{modelSettingsLine}');
+  it('valida lo elegido contra el catálogo completo y conserva la información de ajustes', () => {
+    for (const panel of [conversacion, vista])
+      expect(panel).toContain('savedModelChoice(catalog,');
+    expect(conversacion).toContain('{modelSettingsLine}');
+  });
+
+  it('el filtro de la sonda no recorta los candidatos marcados al ejecutar', () => {
+    const panel = cuerpo(VAULT_PAGE, 'function CompatibilityPanel(');
+    expect(panel).toContain('<CatalogOriginRefresh');
+    expect(panel).toContain('visible.map(');
+    expect(panel).toMatch(/const targets = marked\b/);
   });
 });
 
@@ -106,7 +96,7 @@ describe('el componente ModelPicker', () => {
 
   it('conserva el elegido por el mismo campo que da el valor de la opcion', () => {
     expect(PICKER).toMatch(
-      /filterModelPicker\(\s*layout,\s*query,\s*keepChosen\(valueField,\s*value\)\s*\)/,
+      /filterModelPicker\(\s*layout,\s*query,\s*keepChosen\(valueField,\s*value\)\s*,/,
     );
   });
 
@@ -118,8 +108,18 @@ describe('el componente ModelPicker', () => {
   });
 });
 
-describe('las sugerencias de modelo de Conversaciones', () => {
-  it('salen ordenadas', () => {
-    expect(CONVERSATIONS).toMatch(/orderedModelNames\(\s*modelsForProvider\(/);
+describe('selección de un ejecutor para chats y trabajos', () => {
+  it('comparte proveedor, modelo exacto y búsqueda en A, B y Trabajos', () => {
+    for (const [source, count] of [
+      [CONVERSATIONS, 2],
+      [STUDIO, 1],
+    ] as const) {
+      expect(source.match(/<ProviderModelField\b/g)).toHaveLength(count);
+      expect(source.match(/<ProviderSelect\b/g)).toHaveLength(count);
+      expect(source.match(/\ballowCustom\b/g)).toHaveLength(count);
+    }
+    expect(FIELD).toContain('<ModelPicker');
+    expect(FIELD).toContain('<CatalogRefresh');
+    expect(LAB).toContain('<CatalogOriginRefresh');
   });
 });

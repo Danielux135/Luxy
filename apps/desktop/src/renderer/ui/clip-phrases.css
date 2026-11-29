@@ -1,0 +1,13 @@
+.clip-phrases { min-width: 0; padding: 0 clamp(12px, 3vw, 24px) 6px; }
+.clip-phrases__results { padding: 6px 0; }
+.clip-phrases__results p { margin: 3px 0 6px; color: var(--dim); font-size: 13px; }
+.clip-phrases__choices { display: flex; flex-wrap: wrap; gap: 5px; max-height: 18dvh; overflow: auto; }
+.clip-phrases__choices button {
+  display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 5px;
+  max-width: 100%; padding: 5px 9px; border: 1px solid var(--field-rule);
+  border-radius: var(--corner); background: var(--panel); color: var(--text);
+  font: 600 13px/1.4 var(--body); overflow-wrap: anywhere; text-align: start;
+}
+.clip-phrases__choices small { color: var(--dim); font-size: 11px; }
+.clip-phrases__choices button[aria-pressed='true'] { background: var(--selection); border-color: var(--signal); }
+.clip-phrases__choices button:focus-visible { outline: 2px solid var(--signal); outline-offset: -2px; }

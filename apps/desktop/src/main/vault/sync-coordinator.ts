@@ -29,7 +29,9 @@ import type { PrivateMediaStore } from './media-store.js';
 import type { SyncDeletedStore } from './sync-deleted-store.js';
 import type { SyncRole, SyncStateStore } from './sync-state-store.js';
 import { effectiveSyncRole, type SyncAnchorRead, type SyncAnchorStore } from './sync-anchor-store.js';
-import { syncVault, type SyncPart, type VaultSyncResult } from './sync.js';
+import { refreshTrashHolds, syncVault, type SyncPart, type VaultSyncResult } from './sync.js';
+import { SyncFailure, SyncHttp } from './sync-http.js';
+import type { SyncTrashHolds, VaultTrashChange } from './sync-trash-holds.js';
 
 export interface SyncConnection {
   gatewayUrl: string;
@@ -44,6 +46,8 @@ export interface SyncCoordinatorDeps {
   media: PrivateMediaStore;
   state: SyncStateStore;
   deleted: SyncDeletedStore;
+  trashHolds?: SyncTrashHolds;
+  trashFeedAvailable?: () => boolean;
   /** el papel de este equipo fuera del estado sellado */
   anchor: SyncAnchorStore;
   /** la conversacion esta ocupada para esa parte (ver `VaultSyncDeps.isBusy`) */
@@ -55,6 +59,7 @@ export interface SyncCoordinatorDeps {
   connection: () => SyncConnection;
   /** se ha escrito algo bajado: lo que este en memoria ya no vale */
   onDownloaded: () => void;
+  onPurge?: (entry: VaultTrashChange) => Promise<void>;
   log?: (message: string, fields?: Record<string, unknown>) => void;
   fetchImpl?: typeof fetch;
 }
@@ -80,6 +85,7 @@ interface Queued {
 
 export class SyncCoordinator {
   private running: Promise<VaultSyncResult> | null = null;
+  private refreshedTrashAt = 0;
   private queued: Queued | null = null;
   private readonly holds = new Map<string, number>();
   private readonly waiters = new Map<string, (() => void)[]>();
@@ -95,9 +101,30 @@ export class SyncCoordinator {
   constructor(private readonly deps: SyncCoordinatorDeps) {
     // cerrar la boveda corta lo que este en vuelo: la pasada lo ve y se para
     deps.vault.onLock(() => {
+      this.refreshedTrashAt = 0;
       this.abort?.abort();
       this.sealedGuard = undefined;
     });
+  }
+
+  async refreshTrashForView(force = false, requireOnline = false): Promise<void> {
+    if (!this.deps.trashHolds || !this.deps.trashFeedAvailable?.()) {
+      if (requireOnline) throw new VaultError('Entra de nuevo en tu cuenta de Privado para verificar el destino.');
+      return;
+    }
+    if (!force && !requireOnline && Date.now() - this.refreshedTrashAt < 5000) return;
+    const connection = this.deps.connection();
+    const http = new SyncHttp({ ...connection, jsonTimeoutMs: 3000,
+      ...(this.deps.fetchImpl ? { fetchImpl: this.deps.fetchImpl } : {}) });
+    try {
+      const confirmed = await refreshTrashHolds(this.deps.vault, this.deps, http, this.deps.onDownloaded, this.deps.onPurge);
+      if (requireOnline && !confirmed) throw new VaultError('El servicio de Privado debe actualizarse antes de verificar este archivo.');
+      this.refreshedTrashAt = Date.now();
+    } catch (error) {
+      if (requireOnline || !(error instanceof SyncFailure && (error.kind === 'transport' || error.kind === 'session'))) throw error;
+      // Sin conexión se aplican las retenciones que ya están selladas en este equipo.
+      this.refreshedTrashAt = Date.now();
+    }
   }
 
   /** hay una pasada en marcha */
@@ -159,6 +186,7 @@ export class SyncCoordinator {
           media: this.deps.media,
           state: this.deps.state,
           deleted: this.deps.deleted,
+          ...(this.deps.trashHolds && this.deps.trashFeedAvailable?.() ? { trashHolds: this.deps.trashHolds } : {}),
           anchor: this.deps.anchor,
         },
         {
@@ -168,6 +196,7 @@ export class SyncCoordinator {
           isBusy: this.deps.isBusy,
           hold: (conversationId, task) => this.hold(conversationId, task),
           onDownloaded: () => this.deps.onDownloaded(),
+          ...(this.deps.onPurge ? { onPurge: this.deps.onPurge } : {}),
           ...(this.deps.log === undefined ? {} : { log: this.deps.log }),
         },
         scope,
@@ -237,6 +266,8 @@ export class SyncCoordinator {
    * o este equipo es una replica sin los hechos.
    */
   async assertMayWrite(conversationId: string): Promise<void> {
+    await this.refreshTrashForView();
+    if (this.deps.trashHolds?.hidesConversation(conversationId)) throw new VaultError(DELETED_BLOCKED.message, DELETED_BLOCKED.hint);
     let deleted = false;
     try {
       deleted = this.deps.deleted.has(conversationId);

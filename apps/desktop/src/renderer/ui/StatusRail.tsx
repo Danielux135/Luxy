@@ -6,6 +6,7 @@
 // maquina sigue viva sin leer una sola palabra.
 import { useEffect, useRef, useState, type JSX } from 'react';
 import type { AgentHostStatus } from '@luxy/shared';
+import { Icon } from './Icon.js';
 
 const POINTS = 48;
 const WIDTH = 132;
@@ -48,8 +49,8 @@ export function HeartbeatTrace({ lastBeatAt, connected }: HeartbeatTraceProps): 
   }, [lastBeatAt]);
 
   const label = connected
-    ? 'Traza de latido: la maquina responde'
-    : 'Traza de latido plana: sin conexion con el gateway';
+    ? 'La máquina responde'
+    : 'Sin conexión con el gateway';
 
   return (
     <svg
@@ -74,10 +75,14 @@ const RUN_STATE_LAMP: Record<string, 'true' | 'false' | 'busy' | 'fault'> = {
 export function StatusRail({
   status,
   configuredMachine,
+  encrypted,
+  unlocked,
 }: {
   status: AgentHostStatus;
   /** nombre de config.json: se conoce aunque el agente este caido */
   configuredMachine: string | null;
+  encrypted?: boolean;
+  unlocked?: boolean;
 }): JSX.Element {
   const connected = status.agent?.gatewayConnected ?? false;
   // decir "sin configurar" con un config.json valido delante era engañoso: el
@@ -85,23 +90,24 @@ export function StatusRail({
   const machine = status.agent?.machineName ?? configuredMachine ?? 'sin configurar';
 
   return (
-    <header className="status">
-      <span className="status__brand">LUXY</span>
+    <footer className="status" aria-label="Estado del equipo">
       <span className="status__machine">
-        maquina <b>{machine}</b>
+        <Icon name="computer" size={17} /> <span>Equipo</span> <b>{machine}</b>
       </span>
 
       <span className="status__spacer" />
+      {encrypted !== undefined && <details className="status-privacy"><summary aria-label="Estado del cifrado y la bóveda"><Icon name="lock" size={14}/></summary>
+        <div>{encrypted ? 'Secretos cifrados' : 'Cifrado no disponible'} · {unlocked ? 'Bóveda abierta' : 'Bóveda cerrada'}</div></details>}
 
       <HeartbeatTrace lastBeatAt={status.agent?.lastHeartbeatAt ?? null} connected={connected} />
 
       <span className="lamp" data-on={connected ? 'true' : status.lastError === null ? 'false' : 'fault'}>
-        {connected ? 'Gateway' : 'Sin gateway'}
+        {connected ? 'Gateway conectado' : 'Sin gateway'}
       </span>
       <span className="lamp" data-on={RUN_STATE_LAMP[status.runState] ?? 'false'}>
-        {status.runState === 'running' ? 'Agente' : RUN_STATE_LABEL[status.runState]}
+        {status.runState === 'running' ? 'Agente activo' : `Agente ${RUN_STATE_LABEL[status.runState]?.toLowerCase() ?? status.runState}`}
       </span>
-    </header>
+    </footer>
   );
 }
 

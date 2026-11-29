@@ -5,6 +5,8 @@ tus proyectos. **Luxy Studio** es la interfaz principal; Telegram queda como
 canal secundario para órdenes rápidas y avisos. El trabajo se ejecuta en el
 ordenador elegido mediante **Claude Code**, **Codex CLI** o modelos configurables.
 
+Para volver a un hilo archivado o recuperar algo que has borrado, consulta la [guía de la papelera de Luxy](docs/PAPELERA.md).
+
 ```
 Studio / Telegram ──► gateway ──► tu ordenador ──► worktree aislado ──► diff
 ```

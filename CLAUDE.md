@@ -294,6 +294,8 @@ rojo y uno arreglado pide salir de la lista.
 
 **Pantalla y textos**
 
+- Las mejoras de una función compartida de chat o trabajo con IA se aplican en Conversaciones, Privado y cada pantalla que la use. La selección usa los proveedores de la máquina de ejecución. La búsqueda conserva el modelo elegido y la actualización identifica el origen del catálogo.
+
 - `responseOutcome` se lee en un solo sitio por capa, y sin él se dice que no se
   sabe: nada decide por `status` si una respuesta está entera.
 - Lo que Luxy enseña o aconseja funciona tal cual: cada /comando de la ayuda
@@ -649,6 +651,7 @@ inyección de shell, pero no convierte en seguro el código que la prueba import
 
 **Operaciones**
 
+- Al terminar cada tarea de desarrollo de Luxy, aplica la autorización permanente para commits locales de `AGENTS.md`, sección «Prohibido hacer automáticamente».
 - No hacer `git push` sin autorización explícita del usuario.
 - No desplegar servicios externos sin autorización.
 - No aplicar migraciones contra producción sin autorización.

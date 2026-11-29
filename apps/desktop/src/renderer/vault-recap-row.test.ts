@@ -312,7 +312,7 @@ describe('lo que se dice despues de borrar la memoria propia', () => {
     expect(texto).not.toContain('desde estos últimos');
     expect(texto).toContain('ficha retroactiva');
     // y dice que hacer con ella, que es lo unico accionable
-    expect(texto).toContain('Borrarlo');
+    expect(texto).toContain('Mover ficha a la papelera');
   });
 
   it('cuando no hay ficha que destape, si dice que empieza de cero', () => {

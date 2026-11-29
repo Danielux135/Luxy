@@ -9,7 +9,6 @@ import type { VaultSyncDiagnosis, VaultSyncResult } from '../shared/ipc.js';
 import { VAULT_SYNC_STOP_REASONS } from '../shared/ipc.js';
 import {
   CAPTION_DOES_NOT_TRAVEL,
-  DELETE_KEEPS_SERVER_COPY,
   NOT_TRAVELING_YET,
   ONLY_THIS_CONVERSATION,
   REPLICA_NOTICE,
@@ -233,7 +232,7 @@ describe('el resumen de una sincronizacion', () => {
   it('las borradas aqui que siguen en el servidor se dicen sin alarmar', () => {
     const summary = summarizeSync(resultado({ deletedStillOnServer: 2 }), titulos, HORA);
     expect(summary.lines.map((line) => line.text)).toContain(
-      '2 conversaciones borradas aquí siguen en el servidor: su copia se borrará con la próxima actualización. No vuelven a este ordenador.',
+      '2 conversaciones retiradas solo de este ordenador conservan una copia en el servidor. Puedes moverla a la papelera desde un equipo que la tenga en su historial.',
     );
     // es lo que Daniel pidio: no es un fallo
     expect(summary.headline.text).toBe(syncAllGood('10:42'));
@@ -351,9 +350,6 @@ describe('el resumen de una sincronizacion', () => {
   });
 
   it('los textos fijos dicen lo que de verdad pasa en F1', () => {
-    expect(DELETE_KEEPS_SERVER_COPY).toBe(
-      'Borrarla la quita de este ordenador; la copia del servidor se borrará con la próxima actualización.',
-    );
     expect(CAPTION_DOES_NOT_TRAVEL).toContain('todavía no viaja');
     expect(REPLICA_NOTICE).toContain('no escribe en Privado');
   });

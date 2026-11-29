@@ -68,7 +68,9 @@ function notFound(): Response {
  * Como puede faltar o mentir, el cuerpo se lee ademas contando bytes y se corta
  * en cuanto se pasa.
  */
-async function readCappedJson(request: Request, maxBytes: number): Promise<CappedBody> {
+export async function readCappedBytes(request: Request, maxBytes: number): Promise<
+  { ok: true; value: Uint8Array<ArrayBuffer> } | { ok: false; response: Response }
+> {
   const declared = request.headers.get('Content-Length');
   if (declared !== null) {
     const size = Number(declared);
@@ -101,10 +103,16 @@ async function readCappedJson(request: Request, maxBytes: number): Promise<Cappe
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
+  return { ok: true, value: bytes };
+}
+
+export async function readCappedJson(request: Request, maxBytes: number): Promise<CappedBody> {
+  const result = await readCappedBytes(request, maxBytes);
+  if (!result.ok) return result;
   try {
     // fatal: un UTF-8 roto es un cuerpo invalido, no algo que remendar
-    const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(bytes);
-    return { ok: true, value: JSON.parse(text) as unknown, bytes: total };
+    const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(result.value);
+    return { ok: true, value: JSON.parse(text) as unknown, bytes: result.value.byteLength };
   } catch {
     return { ok: false, response: errorResponse('el cuerpo debe ser json valido', 400) };
   }
@@ -461,6 +469,9 @@ export const handleVaultV2Purge = withVaultAuth(async (request, deps, user) => {
   const { conversationId, after } = parsed.data;
 
   try {
+    const access = await deps.db.rpc<{status:string}>('luxy_trash_owner_access',{p_owner_id:user.id});
+    if(access.status==='ok') return json({code:'needs_update',error:'Usa la papelera de Privado para retirar una conversación.'},410);
+    if(access.status!=='forbidden') return errorResponse('No se pudo verificar el estado de la papelera.',503);
     const owner = await deps.repo.getVaultConversationOwner(conversationId);
     if (owner === null) return json({ done: true, after: null, deletedObjects: 0 });
     if (owner !== user.id) return notFound();

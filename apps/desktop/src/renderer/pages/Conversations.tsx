@@ -1,14 +1,8 @@
 // Conversaciones: chat persistente y comparacion de dos modelos sobre trabajos reales.
-import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { MAX_CONVERSATION_RECALL, describeArtifactSize } from '@luxy/shared';
-import type {
-  JobStatus,
-  ModelDefinition,
-  ProviderId,
-  StudioJob,
-  StudioMachine,
-} from '@luxy/shared';
-import { Empty, Field, Notice, Panel, Tag } from '../ui/primitives.js';
+import type { JobStatus, ProviderId, StudioJob, StudioMachine } from '@luxy/shared';
+import { Empty, Field, Notice, Tag } from '../ui/primitives.js';
 import { FormattedResponse } from '../formatted-response.js';
 import type { ConfigSummary } from '../useConfig.js';
 import {
@@ -20,7 +14,7 @@ import {
   conversationCardTiming,
   continuationMessageFor,
   type ConversationDocument,
-  formatConversationCount,
+  type ConversationSummary,
   formatTurnCount,
   filterConversationLibrary,
   groupConversationTurns,
@@ -36,11 +30,31 @@ import {
   type RecallPlanEntry,
 } from '../conversation.js';
 import { useConversations } from '../useConversations.js';
-import { modelsForProvider } from '../../shared/model-selection.js';
-import { orderedModelNames } from '../model-picker.js';
-import { useDetectedCatalog } from '../useCatalog.js';
+import { useProviderCatalog } from '../provider-catalog.js';
+import { ProviderSelect } from '../ui/ProviderSelect.js';
+import { ProviderModelField } from '../ui/ProviderModelField.js';
+import { isLocalMachine } from '../../shared/studio-machines.js';
 import { preferredMachineForProject } from '../project-context.js';
 import { ProjectScopeBar } from '../ui/ProjectScopeBar.js';
+import { Icon } from '../ui/Icon.js';
+import type { TrashAuthorization } from './vault/StudioTrashPanel.js';
+import { ConversationReader } from './ConversationReader.js';
+import { StudioDialog } from '../ui/StudioDialog.js';
+import {
+  MAX_CHAT_MESSAGE_LENGTH,
+  applyNewChatDraft,
+  chatDraftKey,
+  leaveChatInsertion,
+} from './chat-draft-key.js';
+import type { ClipSource } from '../clips.js';
+import { libraryArrival, selectionAfterDeletion } from '../conversation-library.js';
+import {
+  ConversationActions,
+  ConversationLibrary,
+  MoveToTrashDialog,
+} from './ConversationLibrary.js';
+
+const ChatResponseText = memo(FormattedResponse);
 
 const STATUS: Record<JobStatus, string> = {
   queued: 'En cola',
@@ -62,41 +76,16 @@ function statusTone(status: JobStatus): 'ok' | 'fault' | 'busy' | 'warn' | undef
   return undefined;
 }
 
-function formatDuration(milliseconds: number | null): string {
-  if (milliseconds === null) return '—';
+function formatDuration(milliseconds: number): string {
   if (milliseconds < 1000) return `${milliseconds} ms`;
-  return `${(milliseconds / 1000).toFixed(milliseconds < 10_000 ? 1 : 0)} s`;
-}
-
-function modelSuggestions(
-  provider: ProviderId | '',
-  summary: ConfigSummary,
-  detectedModels: readonly ModelDefinition[],
-  /** los que la maquina elegida tiene en marcha; decide quien ejecuta cada uno */
-  registered: readonly string[],
-): string[] {
-  if (provider === '') return [];
-  if (provider === 'claude') return [summary.config?.providers.claude.model ?? 'opus'];
-  if (provider === 'codex') {
-    const configured = summary.config?.providers.codex.model;
-    return configured === undefined ? [] : [configured];
-  }
-
-  // la MISMA regla que usa Privado, y por la misma razon: emparejar solo por
-  // familia deja sin sugerencias a todo proveedor registrado con nombre propio
-  // —`mistral`, `groq`, `ovh-nemo`, `horde-*`—, porque sus modelos no forman
-  // ninguna de nuestras familias. El desplegable salia vacio sin decir por que.
-  //
-  // Ordenadas como el selector de Privado cuando son muchas (F38). Un datalist
-  // no admite grupos y ya filtra al escribir: solo falta el orden
-  return orderedModelNames(
-    modelsForProvider(detectedModels, provider, registered).map((model) => model.apiModel),
-  );
+  return `${(milliseconds / 1000).toLocaleString('es-ES', { maximumFractionDigits: 1 })} s`;
 }
 
 function useMachineSelection(
   machines: StudioMachine[],
   projectScope: string | null,
+  local: ConfigSummary['config'],
+  resetModels: () => void,
 ): {
   machineId: string;
   setMachineId: (value: string) => void;
@@ -104,18 +93,22 @@ function useMachineSelection(
   projectAlias: string;
   setProjectAlias: (value: string) => void;
 } {
-  const [machineId, setMachineId] = useState('');
+  const [machineId, setId] = useState('');
+  const setMachineId = useCallback(
+    (id: string) => {
+      setId(id);
+      resetModels();
+    },
+    [resetModels],
+  );
   const [projectAlias, setProjectAlias] = useState('');
   const machine = machines.find((item) => item.id === machineId) ?? null;
 
   useEffect(() => {
-    const preferred = preferredMachineForProject(machines, machineId, projectScope);
-    if (preferred === null) {
-      setMachineId('');
-      return;
-    }
-    if (preferred.id !== machineId) setMachineId(preferred.id);
-  }, [machineId, machines, projectScope]);
+    const preferred = preferredMachineForProject(machines, machineId, projectScope, local);
+    const next = preferred?.id ?? '';
+    if (next !== machineId) setMachineId(next);
+  }, [machineId, machines, projectScope, local, setMachineId]);
 
   useEffect(() => {
     const projects = machine?.projects ?? [];
@@ -133,9 +126,11 @@ function ResponseCard({
   job,
   detail,
   busy,
+  archived,
   cancelling,
   document,
   stream,
+  onClipText,
   onCancel,
   onRate,
   onContinue,
@@ -143,11 +138,13 @@ function ResponseCard({
   job: StudioJob;
   detail: ReturnType<typeof useConversations>['details'][string] | undefined;
   busy: boolean;
+  archived: boolean;
   cancelling: boolean;
   /** documento reconstruido cuando esta respuesta continua a otra */
   document: ConversationDocument | null;
   /** streaming en vivo del agente local, cuando lo genera esta maquina */
   stream: LocalJobStream | null;
+  onClipText?: ((text: string) => void) | undefined;
   onCancel: (jobId: string) => void;
   onRate: (jobId: string, rating: 'helpful' | 'not_helpful') => void;
   onContinue: (job: StudioJob) => void;
@@ -169,10 +166,18 @@ function ResponseCard({
   const artifact = conversationArtifactOf(current);
   const feedback = conversationFeedbackOf(current);
   const outcome = conversationOutcomeView(current);
+  const metrics: string[] = [];
+  if (timing.firstTextMs !== null)
+    metrics.push(`Primer texto en ${formatDuration(timing.firstTextMs)}`);
+  if (timing.totalMs !== null && timing.totalMs > 0)
+    metrics.push(`Total ${formatDuration(timing.totalMs)}`);
+  if (outcome?.tokens != null)
+    metrics.push(`Tokens ${outcome.tokens.input}/${outcome.tokens.output}`);
   // el texto parcial se ve SIEMPRE que exista, tambien con error delante:
   // 23 minutos de generacion no se esconden detras de un aviso rojo
   const partial = current.resultSummary?.trim() ?? '';
   const showsText = current.errorMessage === null || partial.length > 0;
+  const [clipNote, setClipNote] = useState('');
 
   return (
     <article className="conversation-response" data-status={current.status}>
@@ -182,12 +187,7 @@ function ResponseCard({
             {current.provider}
             {current.model === null ? '' : ` / ${current.model}`}
           </div>
-          <div className="list__meta mono">
-            primer texto {formatDuration(timing.firstTextMs)} · total{' '}
-            {formatDuration(timing.totalMs)}
-            {outcome?.tokens != null &&
-              ` · tokens ${outcome.tokens.input}/${outcome.tokens.output}`}
-          </div>
+          {metrics.length > 0 && <div className="list__meta">{metrics.join(' · ')}</div>}
         </div>
         <Tag tone={outcome === null ? statusTone(current.status) : outcome.tone}>
           {outcome === null ? STATUS[current.status] : outcome.label}
@@ -219,10 +219,51 @@ function ResponseCard({
           </button>
         </p>
       )}
-      {showsText && <FormattedResponse text={text} />}
-      {current.errorMessage !== null && <Notice tone="fault">{current.errorMessage}</Notice>}
+      {showsText && <ChatResponseText text={text} />}
+      {onClipText && partial && (
+        <div className="chat-clip">
+          <button
+            type="button"
+            className="btn btn--quiet"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={(event) => {
+              const selection = window.getSelection();
+              const body = event.currentTarget
+                .closest('.conversation-response')
+                ?.querySelector('.formatted-response');
+              if (selection && !selection.isCollapsed && selection.rangeCount > 0) {
+                const range = selection.getRangeAt(0);
+                if (selection.rangeCount !== 1 || !body?.contains(range.commonAncestorContainer)) {
+                  setClipNote('Selecciona texto dentro de una sola respuesta.');
+                  return;
+                }
+                const chosen = selection.toString().trim();
+                if (!chosen) return;
+                onClipText(chosen);
+              } else onClipText(text);
+              setClipNote('');
+            }}
+          >
+            Recortar
+          </button>
+          <span role="status">{clipNote}</span>
+        </div>
+      )}
+      {current.errorMessage !== null && (
+        <div className="chat-response-error">
+          <strong>
+            {current.errorMessage.includes('The requested model is not available')
+              ? 'El modelo solicitado no está disponible. Elige otro modelo para volver a intentarlo.'
+              : 'El proveedor ha devuelto un error.'}
+          </strong>
+          <details>
+            <summary>Detalles del error</summary>
+            <p>{current.errorMessage}</p>
+          </details>
+        </div>
+      )}
       {outcome?.memoryNote != null && <p className="list__meta">{outcome.memoryNote}</p>}
-      {outcome?.canContinue === true && (
+      {outcome?.canContinue === true && !archived && (
         <button
           className="btn btn--primary btn--quiet"
           disabled={busy}
@@ -246,14 +287,16 @@ function ResponseCard({
           <button
             className="btn btn--quiet"
             data-selected={feedback === 'helpful'}
+            aria-pressed={feedback === 'helpful'}
             disabled={busy}
             onClick={() => onRate(current.id, 'helpful')}
           >
-            Util
+            Útil
           </button>
           <button
             className="btn btn--quiet"
             data-selected={feedback === 'not_helpful'}
+            aria-pressed={feedback === 'not_helpful'}
             disabled={busy}
             onClick={() => onRate(current.id, 'not_helpful')}
           >
@@ -417,45 +460,142 @@ function RecallPicker({
 
 export function ConversationsPage({
   summary,
+  trashAccess,
+  onOpenPrivate,
+  initialConversationId = null,
+  initialTurnId = null,
+  initialNew = false,
+  initialArchived = false,
+  draftCache,
+  onClip,
+  onTrashed,
   projectScope = null,
   projectLabel = projectScope ?? '',
   onClearProjectScope = () => {},
 }: {
   summary: ConfigSummary;
+  trashAccess: TrashAuthorization;
+  onOpenPrivate: () => void;
+  initialConversationId?: string | null;
+  initialTurnId?: string | null;
+  initialNew?: boolean;
+  initialArchived?: boolean;
+  draftCache?: Map<string, string>;
+  onClip?: (source: ClipSource) => void;
+  onTrashed?: (conversationId: string) => void;
   projectScope?: string | null;
   projectLabel?: string;
   onClearProjectScope?: () => void;
 }): JSX.Element {
-  const { models: detectedModels } = useDetectedCatalog(summary);
-  const conversations = useConversations(projectScope);
-  const { machineId, setMachineId, machine, projectAlias, setProjectAlias } = useMachineSelection(
-    conversations.machines,
-    projectScope,
+  const storageKey = JSON.stringify(['luxy.studio.conversations.location', projectScope]);
+  const [arrival] = useState(() =>
+    libraryArrival(window.sessionStorage.getItem(storageKey), initialArchived),
   );
-  const providers = useMemo(() => machine?.providers ?? [], [machine]);
+  const conversations = useConversations(projectScope, arrival.location, initialConversationId);
+  const selected = conversations.selected;
   const [providerA, setProviderA] = useState<ProviderId | ''>('');
   const [providerB, setProviderB] = useState<ProviderId | ''>('');
   const [modelA, setModelA] = useState('');
   const [modelB, setModelB] = useState('');
   const [compare, setCompare] = useState(false);
-  const [message, setMessage] = useState('');
+  const [localDrafts] = useState(() => new Map<string, string>());
+  const drafts = draftCache ?? localDrafts;
+  const [, refreshDraft] = useState(0);
+  const [insertion, setInsertion] = useState<string | null>(null);
   const [historyQuery, setHistoryQuery] = useState('');
-  const [showArchived, setShowArchived] = useState(false);
+  const showArchived = selected === null ? false : selected.archivedAt !== null;
+  const [pickerOpen, setPickerOpen] = useState(arrival.openPicker);
+  const [pickerArchived, setPickerArchived] = useState(arrival.openPicker);
+  const [organizing, setOrganizing] = useState(false);
+  const [libraryNotice, setLibraryNotice] = useState<{ message: string; inTrash?: boolean } | null>(
+    null,
+  );
+  const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [focusedId, setFocusedId] = useState<string | null>(null);
+  const reading = !conversations.unavailable && focusedId !== null && focusedId === selected?.id;
+  const readerTitleRef = useRef<HTMLButtonElement>(null);
+  const settingsClose = useRef<HTMLButtonElement>(null);
+  const organizeClose = useRef<HTMLButtonElement>(null);
+  const [destinationOpen, setDestinationOpen] = useState(false);
+  const [sentRevision, setSentRevision] = useState(0);
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState('');
   // respuesta cortada que el proximo envio continua; se limpia al enviar
   const [continuesJobId, setContinuesJobId] = useState<string | null>(null);
 
+  const [continuationError, setContinuationError] = useState<string | null>(null);
+  const resetModels = useCallback(() => {
+    setModelA('');
+    setModelB('');
+    setContinuesJobId(null);
+  }, []);
+  const { machineId, setMachineId, machine, projectAlias, setProjectAlias } = useMachineSelection(
+    conversations.machines,
+    projectScope,
+    summary.config,
+    resetModels,
+  );
+  const keyFor = (item: ConversationSummary | null): string =>
+    chatDraftKey(item?.jobs.at(-1)?.projectAlias ?? projectScope ?? projectAlias, item?.id ?? null);
+  const draftKey = keyFor(selected);
+  const message = drafts.get(draftKey) ?? '';
+  const setMessage = (value: string): void => {
+    if (value) drafts.set(draftKey, value);
+    else drafts.delete(draftKey);
+    refreshDraft((version) => version + 1);
+  };
+  const startNew = conversations.startNew;
   useEffect(() => {
-    if (!providers.includes(providerA as ProviderId)) setProviderA(providers[0] ?? '');
-    if (!providers.includes(providerB as ProviderId))
+    if (conversations.loading || selected !== null) return;
+    if (!projectScope && !projectAlias && conversations.machines.length > 0) return;
+    setInsertion(applyNewChatDraft(drafts, projectScope, draftKey));
+    refreshDraft((version) => version + 1);
+  }, [
+    conversations.loading,
+    conversations.machines.length,
+    draftKey,
+    drafts,
+    projectAlias,
+    projectScope,
+    selected,
+  ]);
+  useEffect(() => {
+    if (!initialNew) return;
+    startNew();
+    const frame = window.requestAnimationFrame(() =>
+      document.getElementById('chat-message')?.focus(),
+    );
+    return () => window.cancelAnimationFrame(frame);
+  }, [initialNew, startNew]);
+  const providers = useMemo(() => machine?.providers ?? [], [machine]);
+
+  useEffect(() => {
+    if (providerA === '' || !providers.includes(providerA)) {
+      setProviderA(providers[0] ?? '');
+      setModelA('');
+    }
+    if (providerB === '' || !providers.includes(providerB)) {
       setProviderB(providers[1] ?? providers[0] ?? '');
+      setModelB('');
+    }
   }, [providerA, providerB, providers]);
 
   useEffect(() => {
     setTitleDraft(conversations.selected?.title ?? '');
     setEditingTitle(false);
   }, [conversations.selected?.id, conversations.selected?.title]);
+
+  useEffect(() => {
+    if (conversations.loading || conversations.error !== null) return;
+    window.sessionStorage.setItem(
+      storageKey,
+      JSON.stringify({
+        archived: showArchived,
+        conversationId: selected?.id ?? null,
+        pane: 'reader',
+      }),
+    );
+  }, [storageKey, showArchived, selected?.id, conversations.loading, conversations.error]);
 
   // sin proyecto fijado, el compositor se iba a otro proyecto que el de la
   // conversacion abierta: su turno se archivaba alli y la lista de recordar
@@ -474,8 +614,8 @@ export function ConversationsPage({
   }, [conversations.selected?.id, machineProjects, projectScope, selectedProject, setProjectAlias]);
 
   const visibleConversations = useMemo(
-    () => filterConversationLibrary(conversations.conversations, historyQuery, showArchived),
-    [conversations.conversations, historyQuery, showArchived],
+    () => filterConversationLibrary(conversations.conversations, historyQuery, pickerArchived),
+    [conversations.conversations, historyQuery, pickerArchived],
   );
   const activeConversationCount = conversations.conversations.filter(
     (conversation) => conversation.archivedAt === null,
@@ -485,6 +625,10 @@ export function ConversationsPage({
   const turns = useMemo(
     () => groupConversationTurns(conversations.selected?.jobs ?? []),
     [conversations.selected],
+  );
+  const currentJob = useCallback(
+    (job: StudioJob) => conversations.details[job.id]?.job ?? job,
+    [conversations.details],
   );
   const activeMemory = useMemo(
     () => latestConversationMemory(conversations.selected?.jobs ?? []),
@@ -545,16 +689,13 @@ export function ConversationsPage({
       ),
     [conversations.dismissedRecall, message, projectAlias, recall, recallOptions],
   );
-  // memoizadas: la pagina se repinta con cada tecla del mensaje, y con cientos
-  // de modelos ordenarlas dos veces por tecla ya se nota
-  const suggestionsA = useMemo(
-    () => modelSuggestions(providerA, summary, detectedModels, providers),
-    [providerA, summary, detectedModels, providers],
-  );
-  const suggestionsB = useMemo(
-    () => modelSuggestions(providerB, summary, detectedModels, providers),
-    [providerB, summary, detectedModels, providers],
-  );
+  const chooseModelA = useCallback((next: string) => {
+    setModelA(next);
+    setContinuesJobId(null);
+  }, []);
+  const catalogA = useProviderCatalog(providerA, providers);
+  const catalogB = useProviderCatalog(providerB, providers);
+  const local = isLocalMachine(machine, summary.config);
   const sameTarget =
     compare &&
     providerA === providerB &&
@@ -562,9 +703,10 @@ export function ConversationsPage({
   const canSend =
     machine !== null &&
     machine.enabled &&
-    projectAlias.length > 0 &&
+    machine.projects.includes(projectAlias) &&
     providerA !== '' &&
-    (!compare || providerB !== '') &&
+    providers.includes(providerA) &&
+    (!compare || (providerB !== '' && providers.includes(providerB))) &&
     !sameTarget &&
     message.trim().length > 0 &&
     conversations.selected?.archivedAt == null &&
@@ -588,456 +730,711 @@ export function ConversationsPage({
       keepRecall: unloadedRecall,
     });
     if (sent) {
-      setMessage('');
+      setSentRevision((revision) => revision + 1);
+      if (drafts.get(draftKey) === message) setMessage('');
       setContinuesJobId(null);
     }
   };
 
+  const openReader = (): void => {
+    setPickerOpen(false);
+    setOrganizing(false);
+    window.requestAnimationFrame(() => readerTitleRef.current?.focus({ preventScroll: true }));
+  };
+
+  const openHistory = (): void => {
+    setHistoryQuery('');
+    setPickerArchived(showArchived);
+    setPickerOpen(true);
+  };
+
+  const newConversation = (): void => {
+    if (conversations.busy) return;
+    setFocusedId(null);
+    setDestinationOpen(false);
+    setHistoryQuery('');
+    setLibraryNotice(null);
+    setEditingTitle(false);
+    setContinuesJobId(null);
+    setContinuationError(null);
+    conversations.startNew();
+    openReader();
+    window.requestAnimationFrame(() => document.getElementById('chat-message')?.focus());
+  };
+
+  const moveConversation = async (): Promise<void> => {
+    if (selected === null || conversations.busy) return;
+    const archived = selected.archivedAt === null;
+    if (!(await conversations.updateConversation(selected.id, { archived }))) return;
+    setOrganizing(false);
+    setEditingTitle(false);
+    setContinuesJobId(null);
+    setLibraryNotice({
+      message: archived
+        ? `«${selected.title}» sigue abierta en Archivadas.`
+        : `«${selected.title}» vuelve a estar en Activas.`,
+    });
+  };
+
+  const deleteSelected = async (): Promise<void> => {
+    if (selected === null || selected.id !== deleteId || conversations.busy || trashAccess.owner === null) return;
+    const folder = filterConversationLibrary(conversations.conversations, '', showArchived);
+    const next = selectionAfterDeletion(folder, selected.id);
+    if (!(await conversations.deleteConversation(selected.id))) {
+      trashAccess.recheck();
+      return;
+    }
+    onTrashed?.(selected.id);
+    setMessage('');
+    setDeleteId(null);
+    setOrganizing(false);
+    setEditingTitle(false);
+    setContinuesJobId(null);
+    if (next !== null) conversations.select(next);
+    setLibraryNotice({
+      message: `«${selected.title}» está en tu papelera durante siete días.`,
+      inTrash: true,
+    });
+    if (next === null) openHistory();
+    else openReader();
+  };
+
+  const canCompose = !conversations.unavailable;
+  const folderName = showArchived ? 'Archivadas' : 'Activas';
   return (
-    <>
-      <div className="page__head">
-        <h1 className="page__title">Conversaciones</h1>
-        <Tag>{formatConversationCount(conversations.conversations.length)}</Tag>
-      </div>
-      {projectScope !== null && (
-        <ProjectScopeBar label={projectLabel} onClear={onClearProjectScope} />
-      )}
-      <p className="page__lede">
-        Consulta un modelo o compara dos con la misma pregunta. Las respuestas se transmiten desde
-        la maquina elegida y quedan guardadas en el historial real de Luxy.
-      </p>
-
-      {conversations.error !== null && <Notice tone="fault">{conversations.error}</Notice>}
-      {conversations.loading && <Notice tone="warn">Cargando conversaciones…</Notice>}
-      {conversations.scopeFallback && (
-        <Notice tone="warn">
-          El Gateway conectado aún no filtra por proyecto. Luxy ha ocultado localmente las
-          conversaciones ajenas, pero el historial puede ser incompleto hasta publicar la versión
-          nueva.
-        </Notice>
-      )}
-
-      <div className="conversation-shell">
-        <Panel
-          title="Historial"
-          flush
-          actions={
-            <button
-              className="btn btn--primary btn--quiet"
-              onClick={() => {
-                setContinuesJobId(null);
-                setShowArchived(false);
-                conversations.startNew();
-              }}
-            >
-              Nueva
+    <div className="chat-workspace chat-flow">
+      <h1 className="chat-sr">Conversaciones</h1>
+      <div className="chat-flow__notices" aria-label="Avisos de conversación">
+        {projectScope !== null && (
+          <ProjectScopeBar label={projectLabel} onClear={onClearProjectScope} />
+        )}
+        {continuationError && <Notice tone="warn">{continuationError}</Notice>}
+        {conversations.error !== null && deleteId === null && (
+          <Notice tone="fault">{conversations.error}</Notice>
+        )}
+        {conversations.scopeFallback && (
+          <Notice tone="warn">
+            El Gateway conectado aún no filtra por proyecto. Luxy ha ocultado localmente las
+            conversaciones ajenas, pero el historial puede ser incompleto hasta publicar la versión
+            nueva.
+          </Notice>
+        )}
+        <div className="chat-feedback" role="status">
+          {libraryNotice?.message}
+          {libraryNotice?.inTrash === true && (
+            <button type="button" className="chat-text-button" onClick={onOpenPrivate}>
+              Ver mi papelera
             </button>
-          }
-        >
-          <div className="conversation-settings">
-            <Field label="Buscar" hint="Título, preguntas y respuestas ya cargadas.">
-              <input
-                type="search"
-                value={historyQuery}
-                onChange={(event) => setHistoryQuery(event.target.value)}
-                placeholder="Buscar en el historial…"
-              />
-            </Field>
-            <div className="conversation-feedback" aria-label="Tipo de conversaciones">
-              <button
-                className="btn btn--quiet"
-                data-selected={!showArchived}
-                onClick={() => {
-                  setShowArchived(false);
-                  setEditingTitle(false);
-                  const next = filterConversationLibrary(conversations.conversations, '', false)[0];
-                  if (next === undefined) conversations.startNew();
-                  else conversations.select(next.id);
-                }}
-              >
-                Activas ({activeConversationCount})
-              </button>
-              <button
-                className="btn btn--quiet"
-                data-selected={showArchived}
-                onClick={() => {
-                  setShowArchived(true);
-                  setEditingTitle(false);
-                  const next = filterConversationLibrary(conversations.conversations, '', true)[0];
-                  if (next === undefined) conversations.startNew();
-                  else conversations.select(next.id);
-                }}
-              >
-                Archivadas ({archivedConversationCount})
-              </button>
-            </div>
-          </div>
-          {conversations.conversations.length === 0 ? (
-            <Empty title="Sin conversaciones">Escribe el primer mensaje para crear una.</Empty>
-          ) : visibleConversations.length === 0 ? (
-            <Empty title="Sin coincidencias">
-              No hay conversaciones en esta vista que coincidan con la búsqueda.
-            </Empty>
-          ) : (
-            <ul className="list conversation-list">
-              {visibleConversations.map((conversation) => (
-                <li
-                  key={conversation.id}
-                  data-selected={conversation.id === conversations.selected?.id}
+          )}
+        </div>
+      </div>
+      <div className="chat-desk" data-reading={reading}>
+        {pickerOpen && (
+          <ConversationLibrary
+            draftFor={(item) => drafts.get(keyFor(item)) ?? ''}
+            onClose={() => setPickerOpen(false)}
+            onNew={newConversation}
+            archived={pickerArchived}
+            activeCount={activeConversationCount}
+            archivedCount={archivedConversationCount}
+            query={historyQuery}
+            visible={visibleConversations}
+            selectedId={selected?.id ?? null}
+            selectedTitle={selected?.title ?? null}
+            busy={conversations.busy}
+            loading={conversations.loading}
+            failed={conversations.error !== null}
+            onQuery={setHistoryQuery}
+            onFolder={setPickerArchived}
+            onOpen={(item) => {
+              setLibraryNotice(null);
+              setDestinationOpen(false);
+              setContinuesJobId(null);
+              setContinuationError(null);
+              conversations.select(item.id);
+              openReader();
+            }}
+          />
+        )}
+        <section className="conversation-main chat-reader" aria-labelledby="chat-reader-title">
+          <header className="chat-flow__bar">
+            <div className="chat-flow__identity">
+              <span className="chat-flow__location">
+                {selected ? folderName + ' · ' + formatTurnCount(turns.length) : 'Conversaciones'}
+              </span>
+              <h2 id="chat-reader-title">
+                <button
+                  type="button"
+                  className="chat-title-switch"
+                  ref={readerTitleRef}
+                  aria-haspopup="dialog"
+                  aria-label={
+                    'Cambiar de conversación. ' + (selected?.title ?? 'Nueva conversación')
+                  }
+                  title="Cambiar de conversación"
+                  onClick={openHistory}
                 >
-                  <button
-                    className="conversation-list__button"
-                    onClick={() => {
-                      setContinuesJobId(null);
-                      conversations.select(conversation.id);
-                    }}
-                  >
-                    <span className="list__name">{conversation.title}</span>
-                    <span className="list__meta">
-                      {formatTurnCount(groupConversationTurns(conversation.jobs).length)} · guardada
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
-
-        <section className="conversation-main">
-          <Panel
-            title={conversations.selected?.title ?? 'Nueva conversacion'}
-            actions={
-              conversations.selected === null ? undefined : (
-                <>
-                  <button
-                    className="btn btn--quiet"
-                    disabled={conversations.busy}
-                    onClick={() => setEditingTitle((current) => !current)}
-                  >
-                    Renombrar
-                  </button>
-                  <button
-                    className="btn btn--quiet"
-                    disabled={conversations.busy}
-                    onClick={() => {
-                      const selected = conversations.selected;
-                      if (selected === null) return;
-                      const archived = selected.archivedAt === null;
-                      void conversations
-                        .updateConversation(selected.id, { archived })
-                        .then((saved) => {
-                          if (!saved) return;
-                          setShowArchived(archived);
-                          setEditingTitle(false);
-                        });
-                    }}
-                  >
-                    {conversations.selected.archivedAt === null ? 'Archivar' : 'Restaurar'}
-                  </button>
-                </>
-              )
-            }
-          >
-            {editingTitle && conversations.selected !== null && (
-              <div className="conversation-settings">
-                <Field label="Título de la conversación">
-                  <input
-                    type="text"
-                    value={titleDraft}
-                    maxLength={120}
-                    onChange={(event) => setTitleDraft(event.target.value)}
-                  />
-                </Field>
-                <div className="conversation-feedback">
-                  <button
-                    className="btn btn--primary btn--quiet"
-                    disabled={conversations.busy || titleDraft.trim().length === 0}
-                    onClick={() => {
-                      const selected = conversations.selected;
-                      if (selected === null) return;
-                      void conversations
-                        .updateConversation(selected.id, { title: titleDraft })
-                        .then((saved) => {
-                          if (saved) setEditingTitle(false);
-                        });
-                    }}
-                  >
-                    Guardar título
-                  </button>
-                  <button className="btn btn--quiet" onClick={() => setEditingTitle(false)}>
-                    Cancelar
-                  </button>
-                </div>
-              </div>
+                  <span>
+                    {selected?.title ??
+                      (conversations.loading
+                        ? 'Cargando conversación…'
+                        : canCompose
+                          ? 'Nueva conversación'
+                          : 'Selecciona una conversación')}
+                  </span>
+                  <Icon name="chevron" size={17} />
+                </button>
+              </h2>
+            </div>
+            <button
+              type="button"
+              className="btn chat-new"
+              aria-label="Nueva conversación"
+              title="Nueva conversación"
+              disabled={conversations.busy || conversations.loading}
+              onClick={newConversation}
+            >
+              <Icon name="plus" size={17} />
+              <span>Nueva conversación</span>
+            </button>
+            {selected && (
+              <button
+                type="button"
+                className="btn chat-organize-button"
+                aria-label="Organizar conversación"
+                title="Organizar conversación"
+                aria-haspopup="dialog"
+                onClick={() => setOrganizing(true)}
+              >
+                <Icon name="menu" size={16} />
+                <span>Organizar</span>
+              </button>
             )}
-            {turns.length === 0 ? (
-              <Empty title="Pregunta a tus modelos">
-                Elige una maquina, un proyecto y uno o dos modelos. Conversaciones siempre trabaja
-                en modo de solo lectura.
-              </Empty>
-            ) : (
-              <div className="conversation-thread">
-                {turns.map((turn) => (
-                  <div className="conversation-turn" key={turn.id}>
-                    <div className="conversation-user">
-                      <div className="silk">Tu mensaje</div>
-                      <p className="prewrap">{turn.userMessage}</p>
-                    </div>
-                    <div className="conversation-answers" data-columns={turn.jobs.length}>
-                      {turn.jobs.map((job) => (
-                        <ResponseCard
-                          key={job.id}
-                          job={job}
-                          detail={conversations.details[job.id]}
-                          busy={conversations.busy}
-                          cancelling={conversations.cancellingIds.has(job.id)}
-                          onCancel={(jobId) => void conversations.cancel(jobId)}
-                          onRate={(jobId, rating) => void conversations.rate(jobId, rating)}
-                          document={conversationDocumentOf(job, conversations.selected?.jobs ?? [])}
-                          stream={conversations.localStreams[job.id] ?? null}
-                          onContinue={(source) => {
-                            // se reutiliza el mismo modelo: continuar con otro
-                            // distinto es empezar una respuesta nueva
-                            const target = conversations.machines.find(
-                              (item) => item.id === source.targetMachineId,
-                            );
-                            if (
-                              target === undefined ||
-                              !target.providers.includes(source.provider)
-                            ) {
-                              window.alert(
-                                'Este proveedor pertenece al historial y ya no esta disponible para continuar.',
-                              );
-                              return;
-                            }
-                            setProviderA(source.provider);
-                            setModelA(source.model ?? '');
-                            setCompare(false);
-                            setMessage(continuationMessageFor(source));
-                            setContinuesJobId(source.id);
-                          }}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                ))}
+          </header>
+          {organizing && selected !== null && (
+            <StudioDialog
+              className="chat-layer chat-organize"
+              labelledBy="chat-organize-title"
+              initialFocus={organizeClose}
+              onCancel={() => setOrganizing(false)}
+            >
+              <div className="chat-layer-head">
+                <h2 id="chat-organize-title">Organizar conversación</h2>
+                <button
+                  type="button"
+                  className="btn btn--quiet"
+                  ref={organizeClose}
+                  onClick={() => setOrganizing(false)}
+                >
+                  Cerrar
+                </button>
               </div>
-            )}
-          </Panel>
-
-          {activeMemory !== null && (
-            <Panel title="Memoria activa" actions={<Tag tone="ok">contexto persistente</Tag>}>
-              <p className="conversation-memory__summary">{activeMemory.memory.summary}</p>
-              <div className="conversation-memory__grid">
-                {(
-                  [
-                    ['Hechos', activeMemory.memory.facts],
-                    ['Decisiones', activeMemory.memory.decisions],
-                    ['Plan', activeMemory.memory.plan],
-                    ['Preguntas abiertas', activeMemory.memory.openQuestions],
-                    ['Lecciones', activeMemory.memory.lessons],
-                  ] satisfies Array<[string, string[]]>
-                ).map(([title, entries]) =>
-                  entries.length > 0 ? (
-                    <section key={String(title)}>
-                      <div className="silk">{title}</div>
-                      <ul>
-                        {entries.map((entry) => (
-                          <li key={entry}>{entry}</li>
-                        ))}
-                      </ul>
-                    </section>
-                  ) : null,
-                )}
-              </div>
-              <p className="list__meta">
-                Luxy guarda este resumen con el trabajo y lo reenvía en el siguiente turno. De otras
-                conversaciones solo recuerda las que elijas al enviar.
-              </p>
-            </Panel>
-          )}
-
-          <Panel title="Enviar mensaje">
-            {conversations.selected?.archivedAt != null ? (
-              <Notice tone="warn">Restaura esta conversación para enviarle un turno nuevo.</Notice>
-            ) : conversations.machines.length === 0 ? (
-              <Empty title="Sin maquinas disponibles">
-                Arranca y registra una maquina antes de conversar.
-              </Empty>
-            ) : (
-              <div className="conversation-composer">
-                {continuesJobId !== null && (
-                  <Notice tone="warn">
-                    Este envio continua una respuesta cortada: al modelo se le pasa su final como
-                    dato y Luxy unira los dos fragmentos.{' '}
-                    <button className="btn btn--quiet" onClick={() => setContinuesJobId(null)}>
-                      Enviar como mensaje normal
-                    </button>
-                  </Notice>
-                )}
-                <div className="conversation-settings">
-                  <Field label="Maquina">
-                    <select
-                      value={machineId}
-                      onChange={(event) => setMachineId(event.target.value)}
-                    >
-                      {conversations.machines.map((item) => (
-                        <option key={item.id} value={item.id} disabled={!item.enabled}>
-                          {item.name} · {item.online ? 'conectada' : 'desconectada'}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                  <Field label="Proyecto" hint="Solo se usa como contexto de lectura.">
-                    <select
-                      value={projectAlias}
-                      disabled={projectScope !== null}
-                      onChange={(event) => setProjectAlias(event.target.value)}
-                    >
-                      {(machine?.projects ?? []).map((project) => (
-                        <option key={project} value={project}>
-                          {project}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                  <label className="conversation-compare">
+              <p className="chat-organize__title">{selected.title}</p>
+              <button
+                type="button"
+                className="btn"
+                aria-expanded={editingTitle}
+                disabled={conversations.busy}
+                onClick={() => setEditingTitle(!editingTitle)}
+              >
+                <Icon name="edit" size={15} /> Renombrar
+              </button>
+              {editingTitle && conversations.selected !== null && (
+                <div className="conversation-settings chat-rename">
+                  <Field label="Título de la conversación">
                     <input
-                      type="checkbox"
-                      checked={compare}
-                      onChange={(event) => setCompare(event.target.checked)}
+                      type="text"
+                      aria-label="Título de la conversación"
+                      value={titleDraft}
+                      maxLength={120}
+                      onChange={(event) => setTitleDraft(event.target.value)}
                     />
-                    Comparar dos modelos
-                  </label>
-                </div>
-
-                {message.trim().length > 2 && recommendation !== null && (
-                  <div className="conversation-recommendation">
-                    <div>
-                      <div className="silk">Recomendacion de Luxy</div>
-                      <strong>
-                        {recommendation.provider}
-                        {recommendation.model === null ? '' : ` / ${recommendation.model}`}
-                      </strong>
-                      <p>{recommendation.reason}</p>
-                    </div>
+                  </Field>
+                  <div className="conversation-feedback">
                     <button
-                      className="btn btn--quiet"
+                      className="btn btn--primary btn--quiet"
+                      disabled={conversations.busy || titleDraft.trim().length === 0}
                       onClick={() => {
-                        setProviderA(recommendation.provider);
-                        setModelA(recommendation.model ?? '');
+                        const selected = conversations.selected;
+                        if (selected === null) return;
+                        void conversations
+                          .updateConversation(selected.id, { title: titleDraft })
+                          .then((saved) => {
+                            if (saved) setEditingTitle(false);
+                          });
                       }}
                     >
-                      Usar recomendacion
+                      Guardar título
+                    </button>
+                    <button className="btn btn--quiet" onClick={() => setEditingTitle(false)}>
+                      Cancelar
                     </button>
                   </div>
-                )}
+                </div>
+              )}
 
-                <div className="conversation-targets" data-columns={compare ? 2 : 1}>
-                  <div>
-                    <Field label={compare ? 'Modelo A · proveedor' : 'Proveedor'}>
-                      <select
-                        value={providerA}
-                        onChange={(event) => setProviderA(event.target.value as ProviderId)}
+              <ConversationActions
+                archived={showArchived}
+                busy={conversations.busy}
+                onArchive={() => void moveConversation()}
+                onTrash={() => {
+                  setOrganizing(false);
+                  trashAccess.recheck();
+                  setDeleteId(selected.id);
+                }}
+              />
+            </StudioDialog>
+          )}
+          <div
+            className="chat-reader__body"
+            key={selected?.id ?? 'new'}
+            tabIndex={0}
+            role="region"
+            aria-label="Lectura del hilo"
+          >
+            {turns.length === 0 ? (
+              conversations.loading || conversations.error !== null ? null : (
+                <div className="chat-empty-reader">
+                  <span className="chat-empty-mark">
+                    <Icon name={showArchived ? 'archive' : 'chat'} size={27} />
+                  </span>
+                  <h3>
+                    {canCompose ? '¿Qué quieres consultar?' : 'Tu historial de conversaciones'}
+                  </h3>
+                  <p>
+                    {canCompose
+                      ? 'Escribe un mensaje y elige el modelo que responderá.'
+                      : 'Abre un hilo en el historial o inicia una nueva conversación.'}
+                  </p>
+                </div>
+              )
+            ) : (
+              <ConversationReader
+                key={JSON.stringify([selected?.id, sentRevision])}
+                turns={turns}
+                initialTurnId={
+                  selected?.id === initialConversationId && sentRevision === 0
+                    ? initialTurnId
+                    : null
+                }
+                focused={reading}
+                onFocusMode={(enabled) => setFocusedId(enabled ? (selected?.id ?? null) : null)}
+                currentJob={currentJob}
+                draft={message}
+                setDraft={canCompose && !showArchived && !conversations.busy ? setMessage : undefined}
+                renderAnswer={(job, turn) => (
+                  <ResponseCard
+                    key={job.id}
+                    job={job}
+                    detail={conversations.details[job.id]}
+                    busy={conversations.busy}
+                    archived={showArchived}
+                    cancelling={conversations.cancellingIds.has(job.id)}
+                    onCancel={(jobId) => void conversations.cancel(jobId)}
+                    onRate={(jobId, rating) => void conversations.rate(jobId, rating)}
+                    document={conversationDocumentOf(job, conversations.selected?.jobs ?? [])}
+                    stream={conversations.localStreams[job.id] ?? null}
+                    onClipText={
+                      onClip && selected
+                        ? (text) => {
+                            const current = conversations.details[job.id]?.job ?? job;
+                            const executed = current.metadata['executedModel'];
+                            const model =
+                              typeof executed === 'string' && executed.trim()
+                                ? executed
+                                : current.model;
+                            onClip({
+                              conversationId: selected.id,
+                              turnId: turn.id,
+                              jobId: job.id,
+                              threadTitle: selected.title,
+                              question: turn.userMessage,
+                              model: model ? current.provider + ' / ' + model : current.provider,
+                              text,
+                            });
+                          }
+                        : undefined
+                    }
+                    onContinue={(source) => {
+                      // se reutiliza el mismo modelo: continuar con otro
+                      // distinto es empezar una respuesta nueva
+                      const target = conversations.machines.find(
+                        (item) => item.id === source.targetMachineId,
+                      );
+                      if (
+                        target === undefined ||
+                        !target.enabled ||
+                        !target.projects.includes(source.projectAlias) ||
+                        (projectScope !== null && projectScope !== source.projectAlias) ||
+                        !target.providers.includes(source.provider)
+                      ) {
+                        setContinuationError(
+                          'El destino original de esta respuesta ya no está disponible en el proyecto seleccionado.',
+                        );
+                        return;
+                      }
+                      setFocusedId(null);
+                      setContinuationError(null);
+                      setMachineId(target.id);
+                      setProjectAlias(source.projectAlias);
+                      setProviderA(source.provider);
+                      setModelA(source.model ?? '');
+                      setCompare(false);
+                      setMessage(continuationMessageFor(source));
+                      setContinuesJobId(source.id);
+                      setDestinationOpen(false);
+                      window.requestAnimationFrame(() =>
+                        window.document.getElementById('chat-message')?.focus(),
+                      );
+                    }}
+                  />
+                )}
+              />
+            )}
+          </div>
+
+          {canCompose && (
+            <section className="chat-compose-area" aria-label="Enviar mensaje">
+              {selected?.archivedAt != null ? (
+                <div className="chat-archive-note">
+                  <Icon name="archive" size={18} />
+                  <span>Esta conversación está archivada.</span>
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={conversations.busy}
+                    onClick={() => void moveConversation()}
+                  >
+                    Volver a Activas
+                  </button>
+                  {activeMemory !== null && (
+                    <button type="button" className="btn" onClick={() => setDestinationOpen(true)}>
+                      Ver memoria
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="conversation-composer">
+                  {continuesJobId !== null && (
+                    <Notice tone="warn">
+                      Este envío continúa una respuesta cortada. Luxy unirá los dos fragmentos.{' '}
+                      <button className="btn btn--quiet" onClick={() => setContinuesJobId(null)}>
+                        Enviar como mensaje normal
+                      </button>
+                    </Notice>
+                  )}
+                  <div className="chat-input-row">
+                    <label className="chat-sr" htmlFor="chat-message">
+                      Tu mensaje
+                    </label>
+                    <textarea
+                      id="chat-message"
+                      value={message}
+                      onChange={(event) => setMessage(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (
+                          event.key !== 'Enter' ||
+                          !event.ctrlKey ||
+                          event.shiftKey ||
+                          event.altKey ||
+                          event.repeat ||
+                          event.nativeEvent.isComposing ||
+                          !canSend
+                        )
+                          return;
+                        event.preventDefault();
+                        void send();
+                      }}
+                      rows={2}
+                      maxLength={MAX_CHAT_MESSAGE_LENGTH}
+                      disabled={conversations.busy}
+                      placeholder="Escribe un mensaje…"
+                    />
+
+                    <button
+                      className="btn btn--primary"
+                      disabled={!canSend}
+                      aria-keyshortcuts="Control+Enter"
+                      title="Enviar (Ctrl + Intro)"
+                      onClick={() => void send()}
+                    >
+                      <Icon name="send" size={16} /> {compare ? 'Enviar a los dos' : 'Enviar'}
+                    </button>
+                  </div>
+                  <div className="chat-composer-tools">
+                    {selected === null && insertion && (
+                      <button
+                        type="button"
+                        className="chat-compose-options"
+                        onClick={() => setDestinationOpen(true)}
                       >
-                        {providers.map((provider) => (
-                          <option key={provider} value={provider}>
-                            {provider}
+                        Recortes pendientes
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="chat-compose-options"
+                      aria-haspopup="dialog"
+                      onClick={() => setDestinationOpen(true)}
+                    >
+                      <Icon name="settings" size={15} /> Opciones de envío
+                    </button>
+                    <span>
+                      {[machine?.name, modelA || providerA, compare ? modelB || providerB : '']
+                        .filter(Boolean)
+                        .join(' · ') || 'Sin máquina seleccionada'}
+                    </span>
+                    {sameTarget && <span>Elige dos modelos distintos.</span>}
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
+          {destinationOpen && (
+            <StudioDialog
+              className="chat-layer chat-settings-panel"
+              labelledBy="chat-settings-title"
+              initialFocus={settingsClose}
+              onCancel={() => setDestinationOpen(false)}
+            >
+              <div className="chat-layer-head">
+                <h2 id="chat-settings-title">
+                  {showArchived ? 'Memoria del hilo' : 'Opciones de envío'}
+                </h2>
+                <button
+                  type="button"
+                  className="btn btn--quiet"
+                  ref={settingsClose}
+                  onClick={() => setDestinationOpen(false)}
+                >
+                  Cerrar
+                </button>
+              </div>
+              {!showArchived && (
+                <>
+                  {selected === null && insertion !== null && (
+                    <section className="chat-pending-insert">
+                      <h3>Recortes pendientes</h3>
+                      <p>
+                        El borrador y estos recortes juntos superan el límite de{' '}
+                        {MAX_CHAT_MESSAGE_LENGTH} caracteres.
+                      </p>
+                      <details>
+                        <summary>Ver texto pendiente</summary>
+                        <pre className="prewrap">{insertion}</pre>
+                      </details>
+                      <div className="row">
+                        <button
+                          type="button"
+                          className="btn"
+                          disabled={
+                            message.length + (message ? 2 : 0) + insertion.length >
+                            MAX_CHAT_MESSAGE_LENGTH
+                          }
+                          onClick={() => {
+                            setInsertion(applyNewChatDraft(drafts, projectScope, draftKey));
+                            refreshDraft((v) => v + 1);
+                          }}
+                        >
+                          Añadir al borrador
+                        </button>
+                        <button
+                          type="button"
+                          className="btn"
+                          onClick={() => {
+                            leaveChatInsertion(drafts, projectScope);
+                            setInsertion(null);
+                          }}
+                        >
+                          Dejar en la mesa
+                        </button>
+                      </div>
+                    </section>
+                  )}
+                  {conversations.machines.length === 0 && (
+                    <Empty title="Sin máquinas disponibles">
+                      Registra una máquina con el asistente y arranca su agente para enviar
+                      mensajes.
+                    </Empty>
+                  )}
+                  <div className="conversation-settings">
+                    <Field label="Máquina">
+                      <select
+                        aria-label="Máquina"
+                        value={machineId}
+                        onChange={(event) => setMachineId(event.target.value)}
+                      >
+                        {conversations.machines.map((item) => (
+                          <option key={item.id} value={item.id} disabled={!item.enabled}>
+                            {item.name} · {item.online ? 'conectada' : 'desconectada'}
                           </option>
                         ))}
                       </select>
                     </Field>
-                    <Field label="Modelo exacto" hint="Vacio usa el predeterminado.">
-                      <input
-                        type="text"
-                        list="conversation-model-a"
-                        value={modelA}
-                        onChange={(event) => setModelA(event.target.value)}
-                        placeholder="predeterminado"
-                        spellCheck={false}
-                      />
-                      <datalist id="conversation-model-a">
-                        {suggestionsA.map((model) => (
-                          <option key={model} value={model} />
+                    <Field label="Proyecto" hint="Solo se usa como contexto de lectura.">
+                      <select
+                        aria-label="Proyecto"
+                        value={projectAlias}
+                        disabled={projectScope !== null}
+                        onChange={(event) => {
+                          setProjectAlias(event.target.value);
+                          setContinuesJobId(null);
+                        }}
+                      >
+                        {(machine?.projects ?? []).map((project) => (
+                          <option key={project} value={project}>
+                            {project}
+                          </option>
                         ))}
-                      </datalist>
+                      </select>
                     </Field>
+                    <label className="conversation-compare">
+                      <input
+                        type="checkbox"
+                        checked={compare}
+                        onChange={(event) => {
+                          setCompare(event.target.checked);
+                          setContinuesJobId(null);
+                        }}
+                      />
+                      Comparar dos modelos
+                    </label>
                   </div>
-                  {compare && (
-                    <div>
-                      <Field label="Modelo B · proveedor">
-                        <select
-                          value={providerB}
-                          onChange={(event) => setProviderB(event.target.value as ProviderId)}
-                        >
-                          {providers.map((provider) => (
-                            <option key={provider} value={provider}>
-                              {provider}
-                            </option>
-                          ))}
-                        </select>
-                      </Field>
-                      <Field label="Modelo exacto" hint="Debe ser distinto del modelo A.">
-                        <input
-                          type="text"
-                          list="conversation-model-b"
-                          value={modelB}
-                          onChange={(event) => setModelB(event.target.value)}
-                          placeholder="predeterminado"
-                          spellCheck={false}
-                        />
-                        <datalist id="conversation-model-b">
-                          {suggestionsB.map((model) => (
-                            <option key={model} value={model} />
-                          ))}
-                        </datalist>
-                      </Field>
+
+                  {message.trim().length > 2 && recommendation !== null && (
+                    <div className="conversation-recommendation">
+                      <div>
+                        <div className="silk">Recomendación de Luxy</div>
+                        <strong>
+                          {recommendation.provider}
+                          {recommendation.model === null ? '' : ` / ${recommendation.model}`}
+                        </strong>
+                        <p>{recommendation.reason}</p>
+                      </div>
+                      <button
+                        className="btn btn--quiet"
+                        onClick={() => {
+                          setContinuesJobId(null);
+                          setProviderA(recommendation.provider);
+                          setModelA(recommendation.model ?? '');
+                        }}
+                      >
+                        Usar recomendación
+                      </button>
                     </div>
                   )}
-                </div>
 
-                {sameTarget && (
-                  <Notice tone="warn">
-                    Elige dos proveedores o modelos distintos para comparar.
-                  </Notice>
-                )}
-                <Field label="Mensaje">
-                  <textarea
-                    value={message}
-                    onChange={(event) => setMessage(event.target.value)}
-                    rows={5}
-                    maxLength={6000}
-                    placeholder="Escribe tu pregunta…"
+                  <div className="conversation-targets" data-columns={compare ? 2 : 1}>
+                    <div>
+                      <ProviderSelect
+                        providers={providers}
+                        value={providerA}
+                        label={compare ? 'Proveedor A' : 'Proveedor'}
+                        onChange={(next) => {
+                          setProviderA(next);
+                          setModelA('');
+                          setContinuesJobId(null);
+                        }}
+                      />
+                      <ProviderModelField
+                        key={machineId + ':' + providerA}
+                        catalog={catalogA}
+                        label={compare ? 'Modelo A' : 'Modelo'}
+                        value={modelA}
+                        onChange={chooseModelA}
+                        local={local}
+                        allowCustom
+                      />
+                    </div>
+                    {compare && (
+                      <div>
+                        <ProviderSelect
+                          providers={providers}
+                          value={providerB}
+                          label="Proveedor B"
+                          onChange={(next) => {
+                            setProviderB(next);
+                            setModelB('');
+                            setContinuesJobId(null);
+                          }}
+                        />
+                        <ProviderModelField
+                          key={machineId + ':' + providerB}
+                          catalog={catalogB}
+                          label="Modelo B"
+                          value={modelB}
+                          onChange={setModelB}
+                          local={local}
+                          allowCustom
+                        />
+                      </div>
+                    )}
+                  </div>
+                  {sameTarget && (
+                    <Notice tone="warn">
+                      Elige dos proveedores o modelos distintos para comparar.
+                    </Notice>
+                  )}
+                  <RecallPicker
+                    candidates={recallOptions}
+                    selected={recall}
+                    unloaded={unloadedRecall}
+                    plan={recallPlan}
+                    suggestions={recallSuggestions}
+                    warning={conversations.recallWarning}
+                    disabled={conversations.busy}
+                    onChange={conversations.setRecall}
+                    onDismiss={conversations.dismissRecall}
                   />
-                </Field>
-                <RecallPicker
-                  candidates={recallOptions}
-                  selected={recall}
-                  unloaded={unloadedRecall}
-                  plan={recallPlan}
-                  suggestions={recallSuggestions}
-                  warning={conversations.recallWarning}
-                  disabled={conversations.busy}
-                  onChange={conversations.setRecall}
-                  onDismiss={conversations.dismissRecall}
-                />
-                <div className="conversation-send">
-                  <span className="list__meta">
-                    Solo lectura · guardado automático · sin commit ni push
-                  </span>
-                  <button
-                    className="btn btn--primary"
-                    disabled={!canSend}
-                    onClick={() => void send()}
-                  >
-                    {compare ? 'Enviar a los dos' : 'Enviar'}
-                  </button>
-                </div>
-              </div>
-            )}
-          </Panel>
+                </>
+              )}
+              {activeMemory !== null && (
+                <details className="chat-memory">
+                  <summary>Memoria de esta conversación</summary>
+                  <p className="conversation-memory__summary">{activeMemory.memory.summary}</p>
+                  <div className="conversation-memory__grid">
+                    {(
+                      [
+                        ['Hechos', activeMemory.memory.facts],
+                        ['Decisiones', activeMemory.memory.decisions],
+                        ['Plan', activeMemory.memory.plan],
+                        ['Preguntas abiertas', activeMemory.memory.openQuestions],
+                        ['Lecciones', activeMemory.memory.lessons],
+                      ] satisfies Array<[string, string[]]>
+                    ).map(([title, entries]) =>
+                      entries.length > 0 ? (
+                        <section key={String(title)}>
+                          <div className="silk">{title}</div>
+                          <ul>
+                            {entries.map((entry) => (
+                              <li key={entry}>{entry}</li>
+                            ))}
+                          </ul>
+                        </section>
+                      ) : null,
+                    )}
+                  </div>
+                  <p className="list__meta">
+                    Luxy guarda este resumen con el trabajo y lo reenvía en el siguiente turno. De
+                    otras conversaciones solo recuerda las que elijas al enviar.
+                  </p>
+                </details>
+              )}
+            </StudioDialog>
+          )}
         </section>
       </div>
-    </>
+      {selected !== null && deleteId === selected.id && (
+        <MoveToTrashDialog
+          title={selected.title}
+          busy={conversations.busy}
+          error={conversations.error}
+          running={selected.jobs.some(isConversationRunning)}
+          onClose={() => setDeleteId(null)}
+          onMove={() => void deleteSelected()}
+          access={trashAccess}
+        />
+      )}
+    </div>
   );
 }

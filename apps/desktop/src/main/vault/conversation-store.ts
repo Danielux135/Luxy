@@ -39,6 +39,7 @@ import {
   type PrivateRecord,
 } from '@luxy/shared';
 import type { ConversationOwnerStore } from './conversation-owner-store.js';
+import type { SyncTrashHolds } from './sync-trash-holds.js';
 import { openTurn, sealTurn, type SealTurnInput } from './private-store.js';
 import { VaultError, type VaultService } from './vault-service.js';
 
@@ -261,7 +262,14 @@ export class PrivateConversationStore {
      * dueño sale solo de los turnos, que es lo que habia antes.
      */
     private readonly owners?: ConversationOwnerEvents,
+    private readonly trashHolds?: SyncTrashHolds,
   ) {}
+
+  assertVisible(conversationId: string): void {
+    if (this.trashHolds?.hidesConversation(conversationId)) {
+      throw new VaultError('Esta conversación está en la papelera.');
+    }
+  }
 
   /**
    * de quien es la conversacion, con su ficha y sus instrucciones.
@@ -311,6 +319,16 @@ export class PrivateConversationStore {
 
   /** lee los registros crudos: siguen cifrados, no hace falta la boveda */
   private readRecords(conversationId: string): PrivateRecord[] {
+    return this.visibleRecords(conversationId);
+  }
+
+  visibleRecords(conversationId: string): PrivateRecord[] {
+    this.assertVisible(conversationId);
+    return this.physicalRecords(conversationId).map((record) => record.sealedMemory &&
+      this.trashHolds?.hidesMemory(conversationId, record.sequence) ? { ...record, sealedMemory: null } : record);
+  }
+
+  private physicalRecords(conversationId: string): PrivateRecord[] {
     const file = fileFor(this.directory, conversationId);
     if (!existsSync(file)) return [];
 
@@ -338,7 +356,7 @@ export class PrivateConversationStore {
    * para transportarlo. La bóveda no interviene aqui.
    */
   rawRecords(conversationId: string): PrivateRecord[] {
-    return this.readRecords(conversationId);
+    return this.physicalRecords(conversationId);
   }
 
   /** identificadores de las conversaciones que existen en este equipo */
@@ -347,7 +365,7 @@ export class PrivateConversationStore {
     return readdirSync(this.directory)
       .filter((entry) => entry.endsWith('.jsonl'))
       .map((entry) => entry.slice(0, -'.jsonl'.length))
-      .filter((id) => CONVERSATION_ID.test(id));
+      .filter((id) => CONVERSATION_ID.test(id) && !this.trashHolds?.hidesConversation(id));
   }
 
   /**
@@ -438,6 +456,7 @@ export class PrivateConversationStore {
    * `recordId`, quien sincroniza no debe subir nada: el diagnostico lo dice.
    */
   syncView(conversationId: string): ScannedConversation {
+    this.assertVisible(conversationId);
     return this.scan(conversationId);
   }
 
@@ -457,6 +476,7 @@ export class PrivateConversationStore {
    * No abre nada: quien llama ya ha verificado cada registro con la boveda.
    */
   appendRemote(conversationId: string, records: readonly PrivateRecord[]): number {
+    this.assertVisible(conversationId);
     if (records.length === 0) return 0;
     const file = fileFor(this.directory, conversationId);
     const current = this.scan(conversationId).records;
@@ -500,6 +520,7 @@ export class PrivateConversationStore {
     turn: SealTurnInput['turn'],
     memory?: SealTurnInput['memory'],
   ): Promise<PrivateRecord> {
+    this.assertVisible(conversationId);
     const sequence = this.nextSequence(conversationId);
     const record = await sealTurn(vault, {
       conversationId,
@@ -511,6 +532,7 @@ export class PrivateConversationStore {
     // entre leer y escribir solo hay el sellado, y mientras dura un envio nadie
     // mas escribe en esta conversacion (la sincronizacion la salta). Si aun asi
     // cambio, es mejor fallar que dejar dos turnos con el mismo numero
+    this.assertVisible(conversationId);
     if (this.nextSequence(conversationId) !== sequence) {
       throw new VaultError(
         'la conversacion cambio mientras se guardaba el turno',
@@ -568,7 +590,7 @@ export class PrivateConversationStore {
     for (const entry of readdirSync(this.directory)) {
       if (!entry.endsWith('.jsonl')) continue;
       const conversationId = entry.slice(0, -'.jsonl'.length);
-      if (!CONVERSATION_ID.test(conversationId)) continue;
+      if (!CONVERSATION_ID.test(conversationId) || this.trashHolds?.hidesConversation(conversationId)) continue;
 
       const records = this.readRecords(conversationId);
       const last = records[records.length - 1];
@@ -789,7 +811,94 @@ export class PrivateConversationStore {
     return cleared;
   }
 
-  /** borra una conversacion. no hay papelera: es lo que se espera aqui */
+  trashFile(conversationId: string): string {
+    return fileFor(this.directory, conversationId);
+  }
+
+  /** A different trash entry owns any memory already in quarantine. */
+  snapshotTurns(conversationId: string): Buffer {
+    const bytes = readFileSync(this.trashFile(conversationId));
+    if (!this.trashHolds) return bytes;
+    const parts: Buffer[] = [];
+    let start = 0;
+    let changed = false;
+    while (start < bytes.length) {
+      const newline = bytes.indexOf(10, start);
+      const end = newline < 0 ? bytes.length : newline;
+      let line = bytes.subarray(start, end);
+      try {
+        const raw = JSON.parse(line.toString('utf8'));
+        if (raw?.sealedMemory && Number.isSafeInteger(raw.sequence) && this.trashHolds.hidesMemory(conversationId, raw.sequence)) {
+          line = Buffer.from(JSON.stringify({ ...raw, sealedMemory: null }));
+          changed = true;
+        }
+      } catch { /* preserve unreadable records byte for byte */ }
+      parts.push(line);
+      if (newline >= 0) parts.push(bytes.subarray(end, end + 1));
+      start = end + 1;
+    }
+    return changed ? Buffer.concat(parts) : bytes;
+  }
+
+  async purgeSyncedCopy(vault: VaultService, conversationId: string): Promise<void> {
+    const file = this.trashFile(conversationId);
+    if (!existsSync(file)) return;
+    const previous = readFileSync(file);
+    for (const line of previous.toString('utf8').split('\n').filter((entry) => entry.trim())) {
+      const record = privateRecordSchema.parse(JSON.parse(line));
+      if (record.conversationId.toLowerCase() !== conversationId.toLowerCase()) return;
+      await this.verifyRecord(vault, record);
+    }
+    if (!vault.isUnlocked() || !previous.equals(readFileSync(file))) {
+      throw new VaultError('La copia local cambió durante la limpieza.');
+    }
+    unlinkSync(file);
+  }
+
+  async purgeSyncedMemory(vault: VaultService, conversationId: string, ranges: readonly [number, number][]): Promise<void> {
+    const file = this.trashFile(conversationId);
+    if (!existsSync(file)) return;
+    const before = readFileSync(file, 'utf8');
+    const lines = before.split('\n');
+    let changed = false;
+    for (const [i, line] of lines.entries()) {
+      if (!line.trim()) continue;
+      const record = privateRecordSchema.parse(JSON.parse(line));
+      if (record.conversationId.toLowerCase() !== conversationId.toLowerCase()) return;
+      if (record.sealedMemory && ranges.some(([low,high]) => low <= record.sequence && record.sequence <= high)) {
+        await this.verifyRecord(vault, record);
+        lines[i] = JSON.stringify({ ...JSON.parse(line), sealedMemory: null });
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    if (!vault.isUnlocked() || readFileSync(file, 'utf8') !== before) throw new VaultError('La memoria local cambió durante la limpieza.');
+    replaceFileAtomically(file, lines.join('\n'));
+  }
+
+  restoreMemory(conversationId: string, snapshots: readonly PrivateRecord[]): void {
+    const file = fileFor(this.directory, conversationId);
+    if (!existsSync(file)) throw new VaultError('Recupera primero la conversación que contiene esta memoria.');
+    const pending = new Map(snapshots.map((record) => [record.recordId, record]));
+    const lines = readFileSync(file, 'utf8').split('\n').map((line) => {
+      let raw;
+      try { raw = JSON.parse(line); } catch { return line; }
+      const record = privateRecordSchema.safeParse(raw);
+      if (!record.success) return line;
+      const saved = pending.get(record.data.recordId);
+      if (!saved) return line;
+      if (saved.conversationId !== conversationId || saved.sequence !== record.data.sequence ||
+          JSON.stringify(saved.content) !== JSON.stringify(record.data.content) ||
+          (record.data.sealedMemory && JSON.stringify(saved.sealedMemory) !== JSON.stringify(record.data.sealedMemory))) {
+        throw new VaultError('Hay una versión distinta de la memoria en esta conversación.');
+      }
+      pending.delete(saved.recordId);
+      return JSON.stringify({ ...raw, sealedMemory: saved.sealedMemory });
+    });
+    if (pending.size) throw new VaultError('Faltan mensajes necesarios para recuperar esta memoria.');
+    replaceFileAtomically(file, lines.join('\n'));
+  }
+
   delete(conversationId: string): void {
     const file = fileFor(this.directory, conversationId);
     if (existsSync(file)) unlinkSync(file);

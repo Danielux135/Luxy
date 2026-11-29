@@ -77,13 +77,20 @@ export class VaultObjectStore {
         // todos los objetos son opacos: declarar el tipo real diria si es un
         // video o una imagen sin abrir nada
         'Content-Type': 'application/octet-stream',
-        // reenviar una subida cortada no debe fallar por «ya existe»
-        'x-upsert': 'true',
+        'x-upsert': 'false',
       },
       body: bytes,
     });
 
     if (!response.ok) {
+      if (response.status === 400 || response.status === 409) {
+        const detail = await storageErrorBody(response.clone());
+        if (String(detail.statusCode) === '409' || detail.error === 'Duplicate' || detail.code === 'ResourceAlreadyExists') {
+          await response.body?.cancel();
+          await this.requireIdentical(ownerUserId,objectKey,bytes);
+          return;
+        }
+      }
       if (response.status === 404) {
         await response.body?.cancel();
         throw new ObjectStoreError('el almacen de medios no esta creado en este proyecto', 503);
@@ -97,6 +104,34 @@ export class VaultObjectStore {
       }
       throw new ObjectStoreError('no se pudo guardar el archivo', 502);
     }
+  }
+
+  /** Reintentar una subida permite confirmar los mismos bytes, jamás sustituir la copia. */
+  private async requireIdentical(ownerId: string, key: string, expected: ArrayBuffer): Promise<void> {
+    const stored = await fetch(this.baseUrl+'/'+this.pathFor(ownerId,key),{headers:this.headers});
+    if (!stored.ok || !stored.body) {
+      await stored.body?.cancel();
+      throw new ObjectStoreError('no se pudo comprobar la copia que ya existe',502);
+    }
+    const reader=stored.body.getReader();
+    const original=new Uint8Array(expected);
+    let offset=0;
+    try {
+      for (;;) {
+        const part=await reader.read();
+        if (part.done) break;
+        const chunk: Uint8Array = part.value;
+        const end=offset+chunk.byteLength;
+        if (end>original.byteLength || chunk.some((byte,index)=>byte!==original[offset+index])) {
+          await reader.cancel();
+          throw new ObjectStoreError('la clave del archivo ya identifica otro contenido',409);
+        }
+        offset=end;
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    if (offset!==original.byteLength) throw new ObjectStoreError('el archivo almacenado tiene otra longitud',409);
   }
 
   async get(ownerUserId: string, objectKey: string): Promise<ArrayBuffer> {

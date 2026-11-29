@@ -1,0 +1,1 @@
+export const PRIVATE_MESSAGE_LIMIT = 200_000;
