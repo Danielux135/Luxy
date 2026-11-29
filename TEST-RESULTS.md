@@ -1,5 +1,13 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-29 — F38-OBRA-001 · Maqueta de Trabajos
+
+Pasaron `npm run lint`, `npm run typecheck`, `npm run build` y `npm test -- --maxWorkers=5 --minWorkers=1` (7037 aprobadas, 14 omitidas, 4 min 27 s). Pasaron también las tres pruebas del ejecutor para comprobaciones bloqueadas. El paquete de Windows coincide con las 27 salidas compiladas de Studio, los preloads, el agente y la captura nativa. Se validaron los 149 archivos de la distribución y la integridad del ZIP. El actualizador local pasó en modo de verificación, sin cambiar la sesión abierta.
+
+Un repositorio Git temporal partió con cambios heredados. El agente leyó un archivo, lo editó dos veces y recuperó su contenido inicial. El inspector distinguió las dos revisiones y la diferencia vacía al final. La primera suite detectó que un archivo creado a mitad del trabajo aparecía en el catálogo inicial. Tras corregirlo, las 11 pruebas de grabación, recorrido temporal e historial antiguo pasaron en 13 segundos. La papelera se probó con grabaciones válidas, un diario dañado y una carpeta que cambió durante el descarte.
+
+En Electron aislado se comprobó la maqueta con datos de prueba, en claro y oscuro, a 325 píxeles de ancho y con movimiento reducido. Desde la pantalla real de Trabajos se abrió el ejemplo y se seleccionaron dos trabajos distintos de la cola. Los cuatro diálogos de Aplicar y Descartar mostraron el identificador correspondiente. Volver recibió el foco y canceló las cuatro operaciones. Esta prueba no abrió ninguna ventana de escritorio ni envió decisiones o peticiones de red.
+
 ### 2026-11-29 — F38-ISLA-001 · Isla de escritorio
 
 Pasaron `npm run lint`, `npm run typecheck` y `npm run build`. La ejecución completa de Vitest aprobó 6977 pruebas con 14 omitidas. Tras los ajustes de foco y atajo pasaron de nuevo las 34 pruebas de la isla, más las dos pruebas de cancelación del cliente de trabajos. Se probaron en Electron los modos oscuro, claro y de movimiento reducido, una ventana estrecha, ampliación, envío de texto/imagen y resultado con proveedor simulado.

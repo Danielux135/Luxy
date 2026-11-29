@@ -333,7 +333,7 @@ function parseWorktreeList(porcelain: string): Array<{ path: string; branch: str
  * esta en un repositorio. Desde la carpeta principal o una subcarpeta suya git
  * la da relativa a la ruta, y desde un worktree enlazado, absoluta.
  */
-async function gitCommonDirectory(path: string): Promise<string | null> {
+export async function gitCommonDirectory(path: string): Promise<string | null> {
   const result = await git(['rev-parse', '--git-common-dir'], path, 20_000);
   const value = result.stdout.trim();
   if (result.exitCode !== 0 || value.length === 0) return null;

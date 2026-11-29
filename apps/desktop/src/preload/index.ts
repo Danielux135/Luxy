@@ -62,7 +62,8 @@ const bridge: LuxyBridge = {
   getStudioOptions: () => ipcRenderer.invoke(IPC_INVOKE.studioOptions),
   createStudioJob: (args: unknown) => ipcRenderer.invoke(IPC_INVOKE.studioJobCreate, args),
   listStudioJobs: (args = { limit: 30 }) => ipcRenderer.invoke(IPC_INVOKE.studioJobsList, args),
-  getStudioJob: (jobId: string) => ipcRenderer.invoke(IPC_INVOKE.studioJobGet, { jobId }),
+  getStudioJob: (jobId: string, includeWorksite?: boolean) =>
+    ipcRenderer.invoke(IPC_INVOKE.studioJobGet, { jobId, ...(includeWorksite ? { includeWorksite } : {}) }),
   cancelStudioJob: (jobId: string) => ipcRenderer.invoke(IPC_INVOKE.studioJobCancel, { jobId }),
   rateStudioJob: (args: unknown) => ipcRenderer.invoke(IPC_INVOKE.studioJobFeedback, args),
   updateStudioConversation: (args: unknown) =>

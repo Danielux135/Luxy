@@ -11,14 +11,18 @@ import type {
   StudioJobCreateRequest,
   StudioJobEvent,
   StudioMachine,
+  WorksiteRecording,
 } from '@luxy/shared';
 import { CONVERSATION_OPTIONS_TTL_MS, conversationPollDelayMs } from './conversation.js';
 import { historyNeedsScopeFallback, jobsForProject } from './project-context.js';
 import { callBridge } from './bridge-call.js';
+import { parseStudioDecision } from './studio-decision.js';
 
 export interface StudioDetail {
   job: StudioJob;
   events: StudioJobEvent[];
+  worksite?: WorksiteRecording | undefined;
+  worksiteNotice?: string | undefined;
 }
 
 export function workspaceBindingMatches(
@@ -66,7 +70,7 @@ export function useStudio(projectScope: string | null = null, initialJobId: stri
     }
     selectedId.current = jobId;
     const request = ++detailRequest.current;
-    const result = await callBridge(() => window.luxy.getStudioJob(jobId));
+    const result = await callBridge(() => window.luxy.getStudioJob(jobId, true));
     if (selectedId.current !== jobId || detailRequest.current !== request) return;
     if (result.ok) {
       detailRef.current = result.value;
@@ -123,7 +127,8 @@ export function useStudio(projectScope: string | null = null, initialJobId: stri
       (TERMINAL_JOB_STATUSES as readonly string[]).includes(listed.status) &&
       cached.job.status === listed.status &&
       cached.job.completedAt === listed.completedAt &&
-      cached.job.resultSummary === listed.resultSummary;
+      cached.job.resultSummary === listed.resultSummary && !cached.worksiteNotice &&
+      parseStudioDecision(cached.job.metadata)?.state === parseStudioDecision(listed.metadata)?.state;
     if (unchanged) return;
 
     await loadDetail(current);
@@ -244,6 +249,12 @@ export function useStudio(projectScope: string | null = null, initialJobId: stri
         if (!result.ok) {
           setError(result.error);
           return false;
+        }
+        if (selectedId.current === jobId) {
+          // tras llevar el trabajo a Privado se retira también la copia del diff que pintaba Studio.
+          detailRequest.current++;
+          detailRef.current = null;
+          setDetail(null);
         }
         await reload();
         return true;

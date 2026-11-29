@@ -12,6 +12,7 @@ import { privatePromptReceiptSchema } from './private-prompt-receipt.js';
 import type { HordeQueueProgress } from './horde-progress.js';
 import type { TrashOwnerCheck } from './trash-access.js';
 import type { IslandStudioBridge } from './island.js';
+import { worksiteRecordingSchema } from '@luxy/shared';
 // el vocabulario de la sonda de compatibilidad: es puro y no toca electron ni
 // zod, asi que se puede nombrar desde aqui sin arrastrar nada al preload
 import { REPLY_KINDS } from './refusal.js';
@@ -2722,6 +2723,7 @@ export const studioJobsListArgsSchema = z.object({
   offset: z.number().int().min(0).max(100_000).optional(),
 });
 export const studioJobIdArgsSchema = z.object({ jobId: z.string().uuid() });
+export const studioReviewArgsSchema = studioJobIdArgsSchema.extend({ includeWorksite: z.boolean().optional() }).strict();
 export const studioJobActionArgsSchema = studioJobActionRequestSchema.extend({
   jobId: z.string().uuid(),
 });
@@ -2734,7 +2736,9 @@ export const studioConversationUpdateArgsSchema = studioConversationUpdateReques
 
 export const studioOptionsResultSchema = studioOptionsResponseSchema;
 export const studioJobsListResultSchema = studioJobsResponseSchema;
-export const studioJobResultSchema = studioJobResponseSchema;
+export const studioJobResultSchema = studioJobResponseSchema.extend({
+  worksite: worksiteRecordingSchema.optional(), worksiteNotice: z.string().optional(),
+});
 export const studioJobActionResultSchema = studioJobActionResponseSchema;
 export const studioJobFeedbackResultSchema = studioJobFeedbackResponseSchema;
 export const studioConversationUpdateResultSchema = studioConversationUpdateResponseSchema;
@@ -2829,7 +2833,7 @@ export interface LuxyBridge extends IslandStudioBridge {
   listStudioJobs(
     args?: z.infer<typeof studioJobsListArgsSchema>,
   ): Promise<IpcResult<z.infer<typeof studioJobsListResultSchema>>>;
-  getStudioJob(jobId: string): Promise<IpcResult<z.infer<typeof studioJobResultSchema>>>;
+  getStudioJob(jobId: string, includeWorksite?: boolean): Promise<IpcResult<z.infer<typeof studioJobResultSchema>>>;
   cancelStudioJob(jobId: string): Promise<IpcResult<{ cancelled: boolean }>>;
   rateStudioJob(
     args: z.infer<typeof studioJobFeedbackArgsSchema>,

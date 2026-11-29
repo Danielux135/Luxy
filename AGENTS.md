@@ -44,6 +44,8 @@ los cinco duplicados renumerados el 2026-10-14 (tabla en `LOCAL-ACTIONS.md`).
 
 ## Estructura del repositorio
 
+La grabación de la obra vive en la administración Git local de cada worktree y se valida con `worksiteRecordingSchema`. El gateway conserva sus eventos y estadísticas habituales. La papelera cifra los diarios con los demás archivos del trabajo. El detalle de Trabajos sólo solicita los parches de la máquina de ejecución.
+
 La isla de Windows vive en `apps/desktop/src/main/island/` y tiene su propio preload y renderer. Su documento sólo recibe estados públicos cerrados. Una selección o captura se liga a la ventana externa del gesto, se revisa en memoria y sólo sale después de la acción explícita. Abrir la bóveda retira la isla e invalida cualquier captura o respuesta pendiente.
 
 ```
@@ -418,6 +420,8 @@ rojo y uno arreglado pide salir de la lista.
   no confiables.
 
 ## Pruebas obligatorias
+
+Durante el desarrollo habitual comprueba los cambios por CLI con datos de prueba. Para verificar composición, animación o comportamiento nativo, usa también una vista aislada con datos ficticios cuando haga falta. Daniel puede seguir usando el PC durante las pruebas. Evita tomar el foco, enviar entradas a sus ventanas o capturar su escritorio. Si queda una propiedad sin verificar, indícala.
 
 Con cada cambio importante, añade o actualiza pruebas. Las pruebas **nunca**
 consumen tokens reales: Telegram, Supabase, Claude, Codex y las APIs HTTP están

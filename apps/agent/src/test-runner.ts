@@ -33,6 +33,8 @@ export interface TestRunnerOptions {
   project: ProjectConfig;
   signal: AbortSignal;
   onEvent: (message: string, metadata?: Record<string, unknown>) => void;
+  /** las pruebas y el CLI comparten el diario local; sus salidas solo se inspeccionan en memoria. */
+  onResult?: (passed: boolean, stdout: string, stderr: string) => Promise<void>;
 }
 
 /**
@@ -55,6 +57,7 @@ export async function runProjectTests(options: TestRunnerOptions): Promise<TestR
 
     if (!validation.allowed) {
       options.onEvent(`comando de comprobacion rechazado: ${validation.reason}`);
+      await options.onResult?.(false, '', '');
       results.push({
         command: executable,
         args,
@@ -96,6 +99,7 @@ export async function runProjectTests(options: TestRunnerOptions): Promise<TestR
         `${executable} ${args.join(' ')} -> ${passed ? 'ok' : 'fallo'} (${Math.round(result.durationMs / 1000)}s, codigo ${result.exitCode})`,
         { exitCode: result.exitCode, passed },
       );
+      await options.onResult?.(passed, result.stdout, result.stderr);
     } catch (error) {
       results.push({
         command: executable,
@@ -108,6 +112,7 @@ export async function runProjectTests(options: TestRunnerOptions): Promise<TestR
         passed: false,
       });
       options.onEvent(`no se pudo ejecutar ${executable}: ${String(error).slice(0, 200)}`);
+      await options.onResult?.(false, '', '');
     }
   }
 

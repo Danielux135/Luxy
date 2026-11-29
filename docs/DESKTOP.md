@@ -7,6 +7,16 @@ Telegram permanece como canal secundario.
 
 ## Moverse por el escritorio
 
+### La obra en directo
+
+En **Trabajos → Probar la obra en directo**, el ejemplo de imprenta se abre justo donde falla la prueba de medidas. El triángulo rojo identifica el archivo. Púlsalo para ver qué devolvía la función en ese instante. **Cambio siguiente** muestra la corrección que añade la unidad «mm». La barra de tiempo permite volver a la primera edición. Puedes girar el plano arrastrando o con las flechas y elegir un archivo por nombre con el selector del inspector.
+
+Al elegir un trabajo público, la maqueta usa sus propios datos. Cada barrio representa una carpeta y cada bloque, un archivo. Una lectura confirmada enciende el bloque. El volumen refleja la magnitud de la edición cuando se conoce. Un barrido indica una comprobación. Un fallo que identifica un archivo deja su marca en ese bloque. El inspector compara con el contenido que había al empezar ese trabajo, incluso si la carpeta se había reutilizado. **Seguir en vivo** vuelve al último evento después de consultar uno anterior.
+
+Las herramientas de Luxy identifican sus lecturas. Un CLI externo puede modificar archivos entre dos muestras sin identificar qué leyó. Los archivos binarios, sensibles o que superan los límites pueden carecer de parche. La maqueta indica si el registro es parcial. Los trabajos antiguos y los consultados desde otro ordenador muestran los eventos y las estadísticas que conservó el gateway. Sus nombres de archivos aparecen al llegar al cierre.
+
+Desde el último instante, **Aplicar cambios** solicita confirmar el commit del trabajo completo en su rama aislada. **Descartar trabajo** abre la confirmación de su traslado a **Privado → Papelera**, recuperable durante siete días. El diario normalmente vive en este equipo, en el directorio administrativo de Git asociado a cada worktree. Cada carpeta conserva hasta 24 diarios. Al descartar la carpeta, su copia cifrada incluye esos diarios. Si se restaura, quedan identificados por trabajo en **Artefactos → Grabaciones de obra**.
+
 ### Usar la isla desde otra ventana de Windows
 
 Selecciona una frase en el programa que tengas delante y pulsa **Ctrl + Alt + Espacio**. En la isla, elige **Texto seleccionado** para ver las palabras que expone ese programa, o **Capturar ventana** para ver una imagen de su ventana. Puedes ampliar la imagen antes de decidir qué compartir. Algunos editores no exponen su selección a Windows. En ese caso puedes usar la captura.

@@ -1,5 +1,7 @@
 # Luxy — acciones locales de Daniel
 
+**29/11/2026 · F38-OBRA-001.** Cuando quieras pasar a la edición con la maqueta, cierra Luxy y abre `apps/desktop/release/obra/Actualizar y abrir Luxy.cmd` en este equipo. El acceso habitual seguirá abriendo esa edición. En **Trabajos → Probar la obra en directo**, selecciona el bloque rojo y pulsa **Cambio siguiente** para comparar el fallo de la unidad de medida con su corrección. En un trabajo propio puedes decidir sobre el conjunto desde el último instante.
+
 Para usar la isla de Windows, cierra la bóveda, selecciona texto en otra ventana y pulsa **Ctrl + Alt + Espacio**. **Ajustes → Apariencia** incluye el interruptor y una alternativa para abrir la barra si otro programa ya usa el atajo. La acción de crear un trabajo usa el agente y el gateway configurados en ese equipo.
 
 **29/11/2026 · F38-FUENTES-001.** Abre **Inicio → Probar «Antes de enviar»** y retira las dos fuentes que mencionan «azul cobalto». En **Texto completo** queda el encargo de imprenta. Para repetirlo con un borrador propio, abre **Antes de enviar** en el compositor de Conversaciones o de Privado.

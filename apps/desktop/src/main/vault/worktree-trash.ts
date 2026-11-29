@@ -21,6 +21,7 @@ import type { HandlerContext } from '../ipc/handlers.js';
 import { ContentTrash } from './content-trash.js';
 import { VaultError } from './vault-service.js';
 import { withTrashSession, type TrashContext } from './trash-session.js';
+import { captureWorksiteBackup, checkedWorksiteBlobs, journalRefs, recoverWorksiteFiles } from './worksite-trash.js';
 
 const run = promisify(execFile);
 const item = z.object({
@@ -33,6 +34,7 @@ const item = z.object({
 const backup = z.object({
   jobId: z.string().uuid(),
   files: z.array(item),
+  journals: journalRefs.optional(),
   staged: z
     .string()
     .regex(/^[a-f0-9]{64}$/)
@@ -136,11 +138,13 @@ export async function trashWorktree(
       throw new VaultError('La rama ha cambiado. Actualiza el trabajo.');
     const original = await capture(directory, true);
     const staged = await stagedChanges(directory);
+    const journals = await captureWorksiteBackup(context.worktreesDirectory, project.path, directory);
     const itemId = await new ContentTrash(access).save(
       'worktree',
       'Archivos de ' + job.shortId,
-      { jobId: job.id, files: original.files, ...(staged.length ? { staged: sha(staged) } : {}) },
-      staged.length ? [...original.blobs, staged] : original.blobs,
+      { jobId: job.id, files: original.files, ...(staged.length ? { staged: sha(staged) } : {}),
+        ...(journals.refs.length ? { journals: journals.refs } : {}) },
+      [...original.blobs, ...(staged.length ? [staged] : []), ...journals.blobs],
       sha('worktree:' + job.id),
     );
     const parked = join(dirname(directory), '.luxy-papelera-' + randomUUID());
@@ -148,11 +152,13 @@ export async function trashWorktree(
       run('git', args, { cwd: verified.baseRepository, windowsHide: true, timeout: 60_000 });
     await git('worktree', 'move', '--', directory, parked);
     try {
+      const parkedJournals = await captureWorksiteBackup(context.worktreesDirectory, project.path, parked);
       if (
         JSON.stringify((await capture(parked, false)).files) !== JSON.stringify(original.files) ||
+        JSON.stringify(parkedJournals.refs) !== JSON.stringify(journals.refs) ||
         !(await stagedChanges(parked)).equals(staged)
       ) {
-        throw new VaultError('Los archivos cambiaron durante la copia. Se conserva el trabajo.');
+        throw new VaultError('Los archivos o sus grabaciones cambiaron durante la copia. Se conserva el trabajo.');
       }
       await withTrashSession(access, async ({ post }) =>
         z.object({ status: z.literal('discarded'), jobId: z.literal(job.id) }).parse(
@@ -180,7 +186,11 @@ export async function restoreWorktree(
   checkLive: () => void = () => undefined,
 ): Promise<void> {
   checkLive();
-  const { jobId, files, staged } = backup.parse(manifest);
+  const { jobId, files, staged, journals = [] } = backup.parse(manifest);
+  const fileCount = files.filter((entry) => entry.digest !== null).length;
+  const dataCount = fileCount + (staged ? 1 : 0);
+  if (blobs.length !== dataCount + journals.length) throw new VaultError('La lista de archivos no coincide con la copia.');
+  const evidence = checkedWorksiteBlobs(journals, blobs.slice(dataCount));
   const root = resolve(artifacts);
   await mkdir(root, { recursive: true });
   const parent = join(root, jobId);
@@ -188,7 +198,7 @@ export async function restoreWorktree(
   if (relative(await realpath(root), await realpath(parent)) !== jobId)
     throw new VaultError('La carpeta de artefactos no es segura.');
   if (staged) {
-    const bytes = blobs.at(-1);
+    const bytes = blobs[fileCount];
     if (!bytes || sha(bytes) !== staged)
       throw new VaultError('Los cambios preparados están incompletos.');
     checkLive();
@@ -214,8 +224,10 @@ export async function restoreWorktree(
     if (
       (await realpath(dest)) === join(await realpath(parent), basename(dest)) &&
       JSON.stringify((await capture(dest, false)).files) === JSON.stringify(files)
-    )
+    ) {
+      await recoverWorksiteFiles(parent, evidence, checkLive);
       return;
+    }
     throw new VaultError(
       'Ya hay otros archivos recuperados en este trabajo. Se conserva la copia en la papelera.',
     );
@@ -238,10 +250,11 @@ export async function restoreWorktree(
         await writeFile(file, bytes, { flag: 'wx', flush: true });
       }
     }
-    if (index !== blobs.length - (staged ? 1 : 0))
+    if (index !== fileCount)
       throw new VaultError('La lista de archivos no coincide con la copia.');
     checkLive();
     await rename(stage, dest);
+    await recoverWorksiteFiles(parent, evidence, checkLive);
   } finally {
     await rm(stage, { recursive: true, force: true });
   }

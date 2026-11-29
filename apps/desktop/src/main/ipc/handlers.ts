@@ -96,6 +96,7 @@ import { detectEnvironment } from '@luxy/agent/dist/detect.js';
 import { readCliAccountStatus, startCliLogin } from '@luxy/agent/dist/cli-account.js';
 import { GatewayClient } from '@luxy/agent/dist/gateway-client.js';
 import { studioClient } from '../studio-client.js';
+import { localWorksiteDetail } from '../worksite-detail.js';
 import { buildMachineIdentity } from '@luxy/agent/dist/agent.js';
 import { worktreesDir } from '@luxy/agent/dist/paths.js';
 import type { StoredAgentConfig } from '@luxy/shared';
@@ -120,6 +121,7 @@ import {
   studioTrashRestoreArgsSchema,
   studioJobActionArgsSchema,
   studioJobIdArgsSchema,
+  studioReviewArgsSchema,
   studioJobsListArgsSchema,
   gatewayCheckArgsSchema,
   remoteViewerOpenArgsSchema,
@@ -1028,9 +1030,14 @@ export function registerIpcHandlers(context: HandlerContext): void {
     jobs: await studioClient(context).listStudioJobs(args),
   }));
 
-  handle(IPC_INVOKE.studioJobGet, studioJobIdArgsSchema, async (args) =>
-    studioClient(context).getStudioJob(args.jobId),
-  );
+  handle(IPC_INVOKE.studioJobGet, studioReviewArgsSchema, async (args) => {
+    const origin = args.includeWorksite ? context.configStore.load() : null;
+    const detail = await studioClient(context).getStudioJob(args.jobId);
+    if (!origin || detail.job.id !== args.jobId) return detail;
+    const current = context.configStore.load();
+    if (current?.gatewayUrl !== origin.gatewayUrl || current.machineId !== origin.machineId) return detail;
+    return { ...detail, ...await localWorksiteDetail(detail.job, () => context.configStore.load(), context.worktreesDirectory) };
+  });
 
   handle(IPC_INVOKE.studioJobCancel, studioJobIdArgsSchema, async (args) => {
     await studioClient(context).cancelStudioJob(args.jobId);

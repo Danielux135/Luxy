@@ -23,6 +23,9 @@ import {
 } from '../studio-workspace.js';
 import { ProjectScopeBar } from '../ui/ProjectScopeBar.js';
 import { useStudio } from '../useStudio.js';
+import { Worksite } from '../worksite/Worksite.js';
+import { worksiteExample } from '../worksite/worksite-example.js';
+import { recordedEvents } from '../worksite/recorded-events.js';
 
 const WORKSPACE_STORAGE_KEY = 'luxy:studio-workspace';
 
@@ -91,13 +94,15 @@ export function StudioPage({
   const studio = useStudio(projectScope, initialJobId);
   const [composing, setComposing] = useState(initialCompose);
   const [inspecting, setInspecting] = useState(initialJobId !== null);
+  const [sampleOpen, setSampleOpen] = useState(false);
+  const worksitePanel = useRef<HTMLDivElement>(null);
   const [includeSessions, setIncludeSessions] = useState(false);
   const requestedDetail = useRef(initialJobId);
   const detailPanel = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (requestedDetail.current && studio.detail?.job.id === requestedDetail.current) {
       requestedDetail.current = null;
-      detailPanel.current?.focus();
+      (worksitePanel.current ?? detailPanel.current)?.focus();
     }
   }, [studio.detail?.job.id]);
   const [machineId, setMachineId] = useState('');
@@ -190,6 +195,13 @@ export function StudioPage({
   const workspaceInUse =
     workspace !== null && worktreePath !== null && workspace.path === worktreePath;
   const canDecide = studio.detail !== null && canDecideStudioJob(studio.detail.job);
+  const publicTask = studio.detail && decision?.state !== 'discarded' &&
+    !['conversation','evaluation'].includes(String(metadata['studioMode']));
+  const showingWorksite = !composing && (sampleOpen || (inspecting && publicTask));
+  const film = useMemo(() => sampleOpen ? worksiteExample : showingWorksite && studio.detail ?
+    studio.detail.worksite ?? recordedEvents(studio.detail) : null, [sampleOpen, showingWorksite, studio.detail]);
+  const filmNotice = studio.detail?.worksiteNotice ?? (studio.detail?.worksite ? undefined :
+    'Vista a partir de los eventos guardados. El resumen final identifica archivos. Los parches por instante se conservan en el equipo que ejecuta los trabajos nuevos.');
 
   // descartar borra la carpeta: si era el espacio elegido, la proxima tarea iria
   // a una ruta que ya no existe y el boton seguiria diciendo «En uso». El
@@ -322,8 +334,12 @@ export function StudioPage({
     <>
       <div className="op-heading">
         <h1 className="page__title">Trabajos</h1>
+        <button type="button" className="btn" aria-expanded={sampleOpen} onClick={() => {
+          setSampleOpen(!sampleOpen); setComposing(false);
+          if (!sampleOpen) requestAnimationFrame(() => worksitePanel.current?.focus());
+        }}>{sampleOpen ? 'Cerrar ejemplo' : 'Probar la obra en directo'}</button>
         <button type="button" className={composing ? 'btn' : 'btn btn--primary'} aria-expanded={composing}
-          onClick={() => setComposing(!composing)}>{composing ? 'Volver a la cola' : 'Nueva tarea'}</button>
+          onClick={() => { setSampleOpen(false); setComposing(!composing); }}>{composing ? 'Volver a la cola' : 'Nueva tarea'}</button>
       </div>
       {projectScope !== null && (
         <ProjectScopeBar label={projectLabel} onClear={onClearProjectScope} />
@@ -454,12 +470,20 @@ export function StudioPage({
         )}
       </Panel>}
       <div hidden={composing} className="job-queue-wrap">
+      {showingWorksite && film && <div ref={worksitePanel} tabIndex={-1} aria-label={sampleOpen ? 'Ejemplo de la obra' : 'Obra de ' + studio.detail?.job.shortId}>
+        <Worksite key={sampleOpen ? 'sample' : reviewJobId} recording={film} sample={sampleOpen}
+          jobLabel={sampleOpen ? 'Prueba de imprenta' : [studio.detail?.job.shortId, studio.detail?.job.projectAlias].filter(Boolean).join(' · ')}
+          live={!sampleOpen && !!studio.detail && !isTerminal(studio.detail.job)}
+          busy={studio.busy} canDecide={!sampleOpen && canDecide}
+          {...(!sampleOpen && filmNotice ? { notice: filmNotice } : {})}
+          decide={action => { if (!sampleOpen && canDecide && reviewJobId && !studio.busy) setPendingAction({kind:'decide', jobId:reviewJobId, action}); }}/>
+      </div>}
       <JobQueue jobs={orderedJobs} selected={studio.detail?.job.id ?? null} inspect={inspecting} loading={studio.loading}
         failed={studio.error !== null} includeSessions={includeSessions} changeSessions={setIncludeSessions}
-        back={() => setInspecting(false)}
+        back={() => { setInspecting(false); setSampleOpen(false); }}
         select={(job) => {
-          setInspecting(true); setPendingAction(null); requestedDetail.current = job.id;
-          if (studio.detail?.job.id === job.id) requestAnimationFrame(() => detailPanel.current?.focus());
+          setSampleOpen(false); setInspecting(true); setPendingAction(null); requestedDetail.current = job.id;
+          if (studio.detail?.job.id === job.id) requestAnimationFrame(() => (worksitePanel.current ?? detailPanel.current)?.focus());
           else void studio.select(job.id);
         }}
         badge={(job) => <Tag tone={tone(job.status)}>{STATUS[job.status]}</Tag>}>
@@ -637,7 +661,8 @@ export function StudioPage({
                 ) : (
                   <>
                     ¿Mover los archivos de <strong>{studio.detail.job.shortId}</strong> a la papelera?
-                    Puedes recuperar los cambios sin guardar desde Privado → Papelera durante siete días.
+                    Los archivos, los cambios preparados y las grabaciones de obra de esta carpeta irán a tu papelera privada durante siete días.
+                    Al recuperarlos, encontrarás los diarios en la carpeta de artefactos, dentro de «Grabaciones de obra».
                   </>
                 )}
               </p>

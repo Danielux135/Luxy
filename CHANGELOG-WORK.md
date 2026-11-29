@@ -1,5 +1,11 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-29 — Codex — F38-OBRA-001 completado
+
+El agente registra observaciones locales por trabajo en `worksite-recorder.ts`, `worksite-source.ts`, `worksite-diff.ts` y `worksite-journal.ts`. Studio valida el contrato compartido y abre el diario del proyecto y máquina correspondientes. En la vista `renderer/worksite`, cada bloque se puede seleccionar, girar con el plano y recorrer por su historial. Una marca señala la prueba fallida cuando identifica un archivo. Al descartar el worktree, la papelera cifra los diarios junto a los demás artefactos. Se conservan hasta 24 grabaciones por carpeta.
+
+Un repositorio Git de prueba confirmó dos ediciones sucesivas, la reversión al estado heredado y el registro de un fallo de comprobación con su ruta. La suite detectó que los archivos recién creados aparecían en el catálogo inicial. Se corrigió su entrada al plano para que aparezcan a partir de su primer cambio. Se verificaron también las decisiones de la cola en Electron, el contraste entre las vistas clara y oscura y el diseño estrecho. El ejecutable y el ZIP se prepararon en paralelo a la sesión abierta. Los comandos y resultados finales se registran en TEST-RESULTS.md. El estreno desde el acceso habitual queda recogido en LOCAL-ACTIONS.md.
+
 ### 2026-11-29 — Codex — F38-ISLA-001 completado
 
 Tras la comprobación del escritorio real se añadió un segundo atajo para cuando Windows ya tiene ocupado el primero. Se validó el hover sin quitar foco al editor y el retorno con Escape. Pasaron lint, tipos y compilación. La suite completa aprobó 6977 pruebas con 14 omitidas y se ejecutaron de nuevo las pruebas específicas de la versión final. El lint había coincidido con un fichero transitorio de Vite durante otra compilación. Al repetirlo con la compilación terminada pasó. La instalación abre las dos ventanas del mismo ejecutable, y el ZIP portable verificó 149 archivos.

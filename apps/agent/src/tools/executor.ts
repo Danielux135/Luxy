@@ -37,7 +37,7 @@ import {
 import { confinePath, isForbiddenName, PathConfinementError } from './confine.js';
 import { TOOL_SCHEMAS, TOOL_DESCRIPTIONS, isToolName } from './definitions.js';
 import { status as gitStatus, collectDiff } from '../git.js';
-import { hostChecksBlockedReason, runProjectTests } from '../test-runner.js';
+import { hostChecksBlockedReason, runProjectTests, type TestRunnerOptions } from '../test-runner.js';
 import {
   detectManifestChanges,
   describeManifestChanges,
@@ -67,6 +67,9 @@ export interface ToolContext {
   signal: AbortSignal;
   /** se invoca por cada herramienta ejecutada, para auditar y para la interfaz */
   onInvocation: (invocation: ToolInvocation) => void;
+  /** solo las operaciones de archivo que terminaron; nunca recibe búsquedas, contenido o líneas de comandos. */
+  onFileAction?: (kind: 'read' | 'edit', path: string) => Promise<void>;
+  onResult?: TestRunnerOptions['onResult'];
 }
 
 export interface ToolResult {
@@ -198,6 +201,10 @@ export class ToolExecutor {
 
     try {
       const { content, detail } = await this.dispatch(name, parsed.data as never);
+      if (this.context.onFileAction && (name === 'read_file' || name === 'write_file' || name === 'apply_patch' || name === 'delete_file') &&
+          'path' in parsed.data && typeof parsed.data.path === 'string') {
+        await this.context.onFileAction(name === 'read_file' ? 'read' : 'edit', parsed.data.path);
+      }
       return finish(true, content, detail);
     } catch (error) {
       if (error instanceof ToolLimitError) throw error;
@@ -581,6 +588,7 @@ export class ToolExecutor {
       },
       signal: this.context.signal,
       onEvent: () => undefined,
+      ...(this.context.onResult ? { onResult: this.context.onResult } : {}),
     });
 
     const lines = results.map(

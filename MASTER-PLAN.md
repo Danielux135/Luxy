@@ -1,5 +1,7 @@
 # Luxy — plan maestro
 
+> F38-OBRA-001 (29/11/2026), completado. En Trabajos se puede explorar la maqueta, localizar un fallo por archivo y comparar sus cambios entre instantes. Las decisiones del trabajo completo se confirman desde el final. Verificado con Git real, Electron aislado y una distribución portátil comprobada.
+
 > **AVISO (2026-09-23): este archivo NO es el estado actual.** Se quedó el
 > 2026-09-02 y termina en F9.29; desde entonces el trabajo real ha ido de F16 a
 > F31 —la bóveda privada, el prompt de imagen, la memoria y las promesas— y nada

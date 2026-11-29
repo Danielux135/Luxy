@@ -1,5 +1,7 @@
 # Luxy — estado canónico del proyecto
 
+**29/11/2026 · F38-OBRA-001.** En Trabajos, la maqueta muestra el proyecto en el instante elegido y el cambio acumulado de cada archivo desde que empezó ese trabajo. Los trabajos locales nuevos pueden aportar lecturas, parches y fallos por archivo. Para uno anterior o ejecutado en otro equipo, Studio muestra los hitos y el resumen final disponibles. Hay un ejemplo interactivo de imprenta. La distribución preparada mantiene abierta la sesión anterior hasta que el usuario decida actualizarla.
+
 **29/11/2026 · F38-ISLA-001.** Isla instalada y abierta junto a Studio, con consulta directa, cola de trabajos y captura revisable. La selección y el OCR se comprobaron en ventanas externas sintéticas. La apertura de Privado invalida la sesión de la isla. En este ordenador Windows concedió el atajo alternativo.
 
 **29/11/2026 · F38-FUENTES-001.** Inicio permite probar la inspección de las fuentes con un encargo de imprenta. Los compositores de Conversaciones y Privado usan el mismo inspector. Studio conserva un índice local de los textos que registró el gateway. La bóveda sólo conserva en memoria el desglose de la última respuesta del hilo abierto. La entrega y las verificaciones constan en CURRENT-TASK.md y TEST-RESULTS.md.

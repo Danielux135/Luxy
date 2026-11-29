@@ -43,6 +43,8 @@ import {
   MAX_TASK_RESULT_CHARS,
 } from '@luxy/shared';
 import { writeJobArtifact } from './artifacts.js';
+import { WorksiteRecorder } from './worksite-recorder.js';
+import { openWorksiteJournal } from './worksite-journal.js';
 import { ToolExecutor } from './tools/executor.js';
 import { findMediaModel, runMediaJob } from './media-runner.js';
 import { runBatchJob } from './batch/runner.js';
@@ -343,6 +345,7 @@ export function buildAgenticContext(
   project: ProjectConfig,
   signal: AbortSignal,
   provider?: Pick<ProviderExecution, 'toolProtocolFor' | 'toolStepsFor'>,
+  worksite?: WorksiteRecorder,
 ): AgenticContext | undefined {
   const definition = toolContractFor(resolveJobModel(job, deps.config), deps.config, provider);
   if (definition === undefined) return undefined;
@@ -353,6 +356,10 @@ export function buildAgenticContext(
     limits: definition.limits,
     allowedTools: definition.allowedTools,
     signal,
+    ...(worksite ? {
+      onFileAction: (kind: 'read' | 'edit', path: string) => worksite.tool(kind, path),
+      onResult: worksite.check.bind(worksite),
+    } : {}),
     onInvocation: (invocation) => {
       deps.emit(
         invocation.ok ? 'phase' : 'warning',
@@ -825,6 +832,7 @@ export async function runJob(
   // negativa no pasa el esquema del resultado y la respuesta entera se pierde
   const startedAt = performance.now();
   let worktree: Worktree | null = null;
+  let worksite: WorksiteRecorder | undefined;
   let executedModel: string | undefined;
 
   const elapsed = (): number => Math.round(performance.now() - startedAt);
@@ -1005,6 +1013,13 @@ export async function runJob(
         deps.emit('log', `worktree en ${worktree.path} (rama ${worktree.branch})`);
       }
       workingDirectory = worktree.path;
+      if (!signal.aborted && !readOnlyStudioRun && !job.metadata['luxyPrivateLocalTurn'] && !job.metadata['luxyTechnicalTurn']) {
+        const reportFailure = (): void => deps.logger.warn('No se pudo completar la grabación local de la obra.');
+        try {
+          const journal = await openWorksiteJournal(worktree.path, job.id, project.path, deps.worktreesDirectory);
+          worksite = await WorksiteRecorder.open(worktree.path, (recording) => journal.save(recording), reportFailure);
+        } catch { reportFailure(); }
+      }
     }
 
     if (signal.aborted) {
@@ -1074,7 +1089,7 @@ export async function runJob(
     // si el modelo es agentic y hay worktree, se le dan herramientas locales
     const agentic = readOnlyStudioRun
       ? undefined
-      : buildAgenticContext(job, deps, workingDirectory, project, signal, provider);
+      : buildAgenticContext(job, deps, workingDirectory, project, signal, provider, worksite);
     // lo que ya habia en el worktree ANTES de este trabajo.
     //
     // Si el bucle se para por un corte o por un limite, el desenlace depende de
@@ -1100,6 +1115,7 @@ export async function runJob(
     };
     let providerResult;
     try {
+      worksite?.note('phase', 'Proveedor en ejecución');
       providerResult = await provider.run({
         prompt: buildProviderPrompt(job, project, { tools: !sinHerramientas }),
         // sin imagenes el campo no se manda: ausente y vacio significan lo
@@ -1160,6 +1176,7 @@ export async function runJob(
     } finally {
       latido.stop();
     }
+    if (!providerResult.ok) worksite?.note('error', 'El proveedor comunicó un fallo');
     // el proveedor manda sobre lo que se pidio, porque puede haber resuelto un
     // alias del lado del servidor. Pero si difiere, se DICE: una sustitucion
     // silenciosa de modelo es exactamente lo que CLAUDE.md prohibe, y ademas
@@ -1326,19 +1343,23 @@ export async function runJob(
       );
     } else if (checksBlocked !== null) {
       testsSkippedReason = checksBlocked;
+      worksite?.note('phase', 'Comprobaciones desactivadas en este equipo');
       deps.emit('warning', checksBlocked);
     } else if (manifestChanges.length > 0) {
+      worksite?.note('phase', 'Comprobaciones bloqueadas por cambios en los manifiestos');
       // el modelo cambio algo que decide que se ejecuta: no se lanza nada
       testsSkippedReason = describeManifestChanges(manifestChanges);
       deps.emit('warning', testsSkippedReason);
     } else if (manifestsBefore !== null && !signal.aborted) {
       // la condicion es la huella y no los comandos: nada se ejecuta sin ella
       deps.emit('phase', 'ejecutando las pruebas del proyecto');
+      worksite?.note('test', 'Inicio de las comprobaciones del proyecto');
       testLogs = await runProjectTests({
         workingDirectory,
         project,
         signal,
         onEvent: (message) => deps.emit('test_result', message),
+        ...(worksite ? { onResult: worksite.check.bind(worksite) } : {}),
       });
       const summary = summarizeTests(testLogs);
       testsPassed = summary.passed;
@@ -1530,6 +1551,7 @@ export async function runJob(
   } catch (error) {
     const described = describeError(error);
     deps.logger.error('fallo ejecutando el trabajo', { jobId: job.id, ...described });
+    worksite?.note('error', 'El trabajo encontró un error');
 
     // aunque haya fallado, se informa de si quedaron cambios sin guardar
     const diff = worktree ? await safeCollectDiff(worktree.path) : null;
@@ -1541,6 +1563,8 @@ export async function runJob(
       durationMs: elapsed(),
       ...(executedModel === undefined ? {} : { executedModel }),
     };
+  } finally {
+    await worksite?.close(signal.aborted);
   }
 }
 

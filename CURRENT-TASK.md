@@ -1,5 +1,9 @@
 # Luxy — tarea activa
 
+## F38-OBRA-001 — La obra en directo en Trabajos (29/11/2026)
+
+Estado: `done`. La maqueta, el inspector por instante y la revisión del trabajo están disponibles en la edición preparada. El ejemplo se abre desde Trabajos. Se verificaron el diario con Git real, la vista de Electron aislada, las cuatro confirmaciones y el paquete portátil. Pasaron lint, tipos, compilación y la suite completa, con 7037 pruebas aprobadas y 14 omitidas. La sesión abierta puede continuar hasta que el usuario elija la actualización de LOCAL-ACTIONS.md.
+
 ## F38-ISLA-001 — Consultar desde la ventana en uso (29/11/2026)
 
 Estado: `done`. La isla está instalada junto a Studio, con atajo global y captura revisada de una ventana externa. En este Windows se reservó **Ctrl + Mayús + Espacio**. Se comprobaron físicamente el despliegue por proximidad, el foco, la selección, la captura y la retirada de la ventana al abrir la bóveda. La consulta y el trabajo se probaron con servicios simulados.
