@@ -26,6 +26,8 @@ namespace Luxy.WindowsCapture
         {
             try
             {
+                if (args.Length > 0 && args[0].StartsWith("--island-", StringComparison.Ordinal))
+                    return IslandContext.Run(args);
                 if (args.Length == 1 && args[0] == "--border-status") return BorderlessCapture.Status();
                 if (args.Length == 1 && args[0] == "--prepare-borderless") return BorderlessCapture.Request();
 #if CAPTURE_TEST

@@ -9,8 +9,10 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC_EVENT, IPC_INVOKE } from '../shared/channels.js';
 import type { LuxyBridge } from '../shared/ipc.js';
+import { islandStudio } from './island-studio.js';
 
 const bridge: LuxyBridge = {
+  ...islandStudio,
   getAppInfo: () => ipcRenderer.invoke(IPC_INVOKE.appInfo),
   openRemoteViewer: (origin) => ipcRenderer.invoke(IPC_INVOKE.remoteViewerOpen, { origin }),
   getAgentStatus: () => ipcRenderer.invoke(IPC_INVOKE.agentStatus),

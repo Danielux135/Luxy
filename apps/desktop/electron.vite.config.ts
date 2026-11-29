@@ -66,6 +66,7 @@ export default defineConfig({
         input: {
           index: resolve(import.meta.dirname, 'src/renderer/index.html'),
           capture: resolve(import.meta.dirname, 'src/renderer/capture.html'),
+          island: resolve(import.meta.dirname, 'src/renderer/island.html'),
         },
       },
     },

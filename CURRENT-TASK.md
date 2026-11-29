@@ -1,5 +1,9 @@
 # Luxy — tarea activa
 
+## F38-ISLA-001 — Consultar desde la ventana en uso (29/11/2026)
+
+Estado: `done`. La isla está instalada junto a Studio, con atajo global y captura revisada de una ventana externa. En este Windows se reservó **Ctrl + Mayús + Espacio**. Se comprobaron físicamente el despliegue por proximidad, el foco, la selección, la captura y la retirada de la ventana al abrir la bóveda. La consulta y el trabajo se probaron con servicios simulados.
+
 ## F38-FUENTES-001 — Ver qué información se envía al modelo (29/11/2026)
 
 Estado: `done`. La edición instalada de Luxy quedó abierta en **Inicio → Probar «Antes de enviar»** con el ejemplo de imprenta. En Studio se comprobó que retirar un turno cambia tanto el texto que se despacha como el que vuelve a mostrar el recibo. En Privado se verificaron la retirada del historial y el cierre del inspector al bloquear la bóveda. Pasaron lint, tipos, compilación y la suite completa con 6970 pruebas aprobadas y 14 omitidas. El ZIP portátil está verificado. El ensayo físico de Remote en LA-094 sigue siendo independiente de esta entrega.

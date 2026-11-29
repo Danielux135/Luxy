@@ -22,17 +22,17 @@ import { resolve } from 'node:path';
 export default defineConfig(({ mode }) => ({
   build: {
     // El modo dev reconstruye out/preload al arrancar. Conserva el puente del visor en su propia carpeta.
-    outDir: mode === 'viewer' ? 'out/viewer-preload' : 'out/preload',
+    outDir: mode === 'island' ? 'out/island-preload' : mode === 'viewer' ? 'out/viewer-preload' : 'out/preload',
     emptyOutDir: false,
     ssr: true,
     minify: false,
     rollupOptions: {
-      input: resolve(import.meta.dirname, mode === 'viewer' ? 'src/preload/viewer.ts' : 'src/preload/capture.ts'),
+      input: resolve(import.meta.dirname, mode === 'island' ? 'src/preload/island.ts' : mode === 'viewer' ? 'src/preload/viewer.ts' : 'src/preload/capture.ts'),
       output: {
         // CommonJS por lo mismo que el otro preload: con sandbox:true se ejecuta
         // como javascript plano, sin contexto de modulos ES
         format: 'cjs',
-        entryFileNames: mode === 'viewer' ? 'viewer.cjs' : 'capture.cjs',
+        entryFileNames: mode === 'island' ? 'island.cjs' : mode === 'viewer' ? 'viewer.cjs' : 'capture.cjs',
         inlineDynamicImports: true,
       },
       external: ['electron'],

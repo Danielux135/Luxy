@@ -44,6 +44,8 @@ los cinco duplicados renumerados el 2026-10-14 (tabla en `LOCAL-ACTIONS.md`).
 
 ## Estructura del repositorio
 
+La isla de Windows vive en `apps/desktop/src/main/island/` y tiene su propio preload y renderer. Su documento sólo recibe estados públicos cerrados. Una selección o captura se liga a la ventana externa del gesto, se revisa en memoria y sólo sale después de la acción explícita. Abrir la bóveda retira la isla e invalida cualquier captura o respuesta pendiente.
+
 ```
 packages/shared/      logica pura compartida: tipos, Zod, parser de comandos,
                       router, seleccion de maquina, redaccion, rutas.

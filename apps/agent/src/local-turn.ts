@@ -27,7 +27,7 @@ import type {
 } from '@luxy/shared';
 import { runJob, type JobOutcome } from './job-runner.js';
 import type { AgentLogger } from './logger.js';
-import type { ProviderExecution } from '@luxy/shared';
+import type { ProviderExecution, ResponseOutcome } from '@luxy/shared';
 
 export interface LocalTurnInput {
   localTurnId: string;
@@ -95,7 +95,7 @@ export interface LocalTurnResult {
   billedInputTokens: number | null;
   billedOutputTokens: number | null;
   /** como termino de verdad; `completed` no garantiza respuesta entera */
-  responseOutcome: string | null;
+  responseOutcome: ResponseOutcome | null;
   /**
    * la memoria del turno, ya separada de la respuesta por el job-runner.
    *

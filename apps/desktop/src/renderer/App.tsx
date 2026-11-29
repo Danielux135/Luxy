@@ -25,6 +25,8 @@ import { Notice } from './ui/primitives.js';
 import { useDetectedCatalog } from './useCatalog.js';
 import { useVault } from './useVault.js';
 import { projectDisplayLabel } from './project-context.js';
+import { observeIslandJobs } from './island-activity.js';
+import { parseConversationMetadata } from './conversation.js';
 
 export function App(): JSX.Element {
   const { status, activity, pending, approve, busy, error, hint, start, stop, restart } =
@@ -62,6 +64,23 @@ export function App(): JSX.Element {
   const [setupAbierto, setSetupAbierto] = useState(false);
 
   const mostrarSetup = setupAbierto || (!loading && !summary.configured);
+  const islandPaused = vault.status.unlocked || seccion === 'privado' || mostrarSetup;
+  useEffect(() => {
+    const bridge = window.luxy;
+    if (!bridge.setIslandActivity) return;
+    // también admite el preload antiguo mientras se actualiza una instalación abierta.
+    const report = (): void => console.warn('La isla no pudo actualizar su indicador de actividad.');
+    const jobs = observeIslandJobs(async (id) => {
+      try {
+        const result = await bridge.getStudioJob(id);
+        return result.ok ? parseConversationMetadata(result.value.job)?.conversationId ?? null : null;
+      } catch { report(); return null; }
+    }, (activity) => { void bridge.setIslandActivity(activity).catch(report); });
+    void bridge.setIslandActivity('idle').catch(report);
+    const stop = islandPaused ? undefined : bridge.onAgentEvent(jobs.event);
+    const unlink = bridge.onIslandActivityOpen((activity, id) => dispatch(jobs.location(activity, id)));
+    return () => { jobs.dispose(); stop?.(); unlink(); };
+  }, [origin, islandPaused]);
 
   if (mostrarSetup) {
     return (

@@ -5,6 +5,7 @@ import { Empty, Field, Notice, Panel, Skeleton, Tag } from '../ui/primitives.js'
 import type { ConfigSummary } from '../useConfig.js';
 import { AppearanceSettings } from '../ui/AppearanceSettings.js';
 import { ChoiceRail } from '../ui/ChoiceRail.js';
+import { IslandSettings } from '../ui/IslandSettings.js';
 
 export function SettingsPage({
   summary,
@@ -50,7 +51,7 @@ export function SettingsPage({
       <ChoiceRail label="Secciones de ajustes" options={['Apariencia', 'Equipo y arranque', 'Seguridad', 'Acerca de'].map((id) => ({id, label:id}))}
         value={section} change={setSection}/>
       <div key={section} className="settings-content desk-reveal">
-      {section === 'Apariencia' && <AppearanceSettings />}
+      {section === 'Apariencia' && <><IslandSettings/><AppearanceSettings /></>}
       {section === 'Equipo y arranque' && <>
       <Panel
         title="Máquina"

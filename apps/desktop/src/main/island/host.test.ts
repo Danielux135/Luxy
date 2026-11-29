@@ -1,0 +1,167 @@
+// recorre ventana, atajo, IPC, sesión de Windows y bóveda con ventanas Electron simuladas.
+import { EventEmitter } from 'node:events';
+import type { BrowserWindow, BrowserWindowConstructorOptions, IpcMainInvokeEvent } from 'electron';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ISLAND_CHANNELS } from '../../shared/island-channels.js';
+import type { IslandState } from '../../shared/island.js';
+import { IslandHost } from './host.js';
+
+const electron = vi.hoisted(() => ({
+  shortcut: vi.fn<(accelerator: string, callback: () => void) => boolean>(),
+  unregister: vi.fn(),
+  handle: vi.fn<(channel: string, listener: (event: IpcMainInvokeEvent, input?: unknown) => Promise<unknown>) => void>(),
+  removeHandler: vi.fn(),
+}));
+let system: EventEmitter, displays: EventEmitter;
+let pointer: { x: number; y: number };
+const area = { x: 0, y: 0, width: 1920, height: 1080 };
+const instances: FakeWindow[] = [];
+class FakeWindow extends EventEmitter {
+  webContents = Object.assign(new EventEmitter(), {
+    mainFrame: { url: '' }, setWindowOpenHandler: vi.fn(), send: vi.fn(),
+    session: { setPermissionRequestHandler: vi.fn(), setPermissionCheckHandler: vi.fn(), webRequest: { onBeforeRequest: vi.fn() } },
+  });
+  closed = false;
+  constructor(readonly options: BrowserWindowConstructorOptions) { super(); instances.push(this); }
+  setContentProtection = vi.fn();
+  setMenu = vi.fn();
+  bounds = { x: 0, y: 0, width: 200, height: 46 };
+  setBounds = (value: typeof this.bounds) => { this.bounds = value; };
+  getBounds = () => this.bounds;
+  setFocusable = vi.fn();
+  showInactive = vi.fn();
+  focus = vi.fn();
+  show = vi.fn();
+  isFocused = () => false;
+  isDestroyed = () => this.closed;
+  destroy = () => { this.closed = true; this.emit('closed'); };
+  loadURL = async (url: string) => { this.webContents.mainFrame.url = url; this.webContents.emit('did-finish-load'); };
+}
+vi.mock('electron', () => ({
+  app: { getAppPath: () => '/studio' },
+  get BrowserWindow() { return FakeWindow; },
+  globalShortcut: { register: electron.shortcut, unregister: electron.unregister },
+  ipcMain: { handle: electron.handle, removeHandler: electron.removeHandler },
+  get powerMonitor() { return Object.assign(system, { getSystemIdleState: () => 'active' }); },
+  get screen() { return Object.assign(displays, {
+    getDisplayNearestPoint: () => ({ id: 1, workArea: area }), getAllDisplays: () => [{ id: 1, workArea: area }],
+    getCursorScreenPoint: () => pointer, screenToDipPoint: (point: unknown) => point,
+  }); },
+}));
+vi.mock('./preferences.js', () => ({ islandEnabled: () => true, saveIslandEnabled: vi.fn() }));
+vi.mock('../windows.js', () => ({ revealWindow: vi.fn() }));
+
+const base = 'http://localhost:5173/';
+let host: IslandHost;
+function setup() {
+  let unlocked = false, remote = false;
+  const changes = new EventEmitter();
+  const vault = { isUnlocked: () => unlocked,
+    onUnlock: (callback: () => void) => { changes.on('open', callback); return () => { changes.off('open', callback); }; },
+    onLock: (callback: () => void) => { changes.on('close', callback); return () => { changes.off('close', callback); }; },
+  };
+  const main = new FakeWindow({});
+  main.webContents.mainFrame.url = base;
+  const bind = vi.fn(async () => ({ hwnd: '12', pid: 3, started: '456', app: 'Editor', focus: '', point: { x: 42, y: 42 } }));
+  const read = vi.fn(async () => ({ text: 'ejemplo' }));
+  const run = vi.fn(async () => ({ text: 'trabajo creado', jobId: 'a' }));
+  host = new IslandHost({ vault, mainWindow: () => main as unknown as BrowserWindow, remote: () => remote, rendererUrl: base,
+    log: vi.fn(), preferences: 'island.json', operations: { bind, read, run, targets: () => ({ projects: ['p'], providers: ['m'] }) } });
+  host.start();
+  const invoke = async (window: FakeWindow, channel: string, input?: unknown) => {
+    const pair = electron.handle.mock.calls.find(([name]) => name === channel);
+    if (!pair) throw Error('canal desconocido');
+    return pair[1]({ sender: window.webContents, senderFrame: window.webContents.mainFrame } as unknown as IpcMainInvokeEvent, input);
+  };
+  const state = (window: FakeWindow): Promise<IslandState> => invoke(window, ISLAND_CHANNELS.state) as Promise<IslandState>;
+  const setVault = (open: boolean): void => { unlocked = open; changes.emit(open ? 'open' : 'close'); };
+  return { main, island: instances[1]!, bind, read, run, invoke, state, setVault,
+    setRemote: (active: boolean) => { remote = active; } };
+}
+beforeEach(() => {
+  system = new EventEmitter(); displays = new EventEmitter(); instances.length = 0; pointer = { x: 1, y: 1 };
+  vi.clearAllMocks(); electron.shortcut.mockReturnValue(true);
+});
+afterEach(() => host.dispose());
+
+describe('host nativo de la isla', () => {
+  it('el compacto y la vista de actividad no toman el foco, y el atajo enfoca tras identificar la ventana', async () => {
+    const { main, island, bind, read, run, invoke, state, setRemote } = setup();
+    expect(island.options).toMatchObject({ focusable: false, skipTaskbar: true, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } });
+    expect(island.setContentProtection).toHaveBeenCalledWith(true);
+    expect(island.showInactive).toHaveBeenCalled();
+    pointer = { x: island.bounds.x + 45, y: island.bounds.y + 15 };
+    await vi.waitFor(() => expect(island.bounds.height).toBe(200));
+    expect((await state(island)).mode).toBe('peek');
+    expect(island.focus).not.toHaveBeenCalled();
+    pointer = { x: 1, y: 1 };
+    await vi.waitFor(() => expect(island.bounds.height).toBe(46));
+    await invoke(main, ISLAND_CHANNELS.activity, 'work');
+    expect((await state(island)).activity).toBe('work');
+    setRemote(true);
+    expect((await state(island)).activity).toBe('remote');
+    electron.shortcut.mock.calls[0]![1]();
+    await vi.waitFor(() => expect(island.focus).toHaveBeenCalled());
+    expect(bind).toHaveBeenCalledTimes(1);
+    expect(read).not.toHaveBeenCalled();
+    const current = await state(island);
+    await invoke(island, ISLAND_CHANNELS.action, { type: 'capture', kind: 'selection', session: current.session });
+    expect(run).not.toHaveBeenCalled();
+    await invoke(island, ISLAND_CHANNELS.action, { type: 'handoff', destination: 'job', attachment: 'text', provider: 'm',
+      project: 'p', prompt: 'Hazlo', model: '', session: current.session });
+    await invoke(island, ISLAND_CHANNELS.action, { type: 'openActivity' });
+    expect(main.webContents.send).toHaveBeenCalledWith(ISLAND_CHANNELS.destination, 'work', 'a');
+  });
+
+  it('al abrir la bóveda, suspender o desactivar, destruye la ventana y rechaza remitentes antiguos', async () => {
+    const { main, island, setVault, invoke, state } = setup();
+    await expect(invoke(island, ISLAND_CHANNELS.enable, false)).rejects.toThrow('ventana');
+    await expect(state(main)).rejects.toThrow('ventana');
+    await expect(invoke(main, ISLAND_CHANNELS.activity, 'contenido privado')).rejects.toThrow();
+    setVault(true);
+    expect(host.trayItem().enabled).toBe(false);
+    expect(island.closed).toBe(true);
+    expect(electron.unregister).toHaveBeenCalledTimes(1);
+    await expect(state(island)).rejects.toThrow('ventana');
+    setVault(false);
+    const second = instances[2]!;
+    expect((await state(second)).context).toBeNull();
+    await expect(state(island)).rejects.toThrow('ventana');
+    system.emit('lock-screen');
+    expect(second.closed).toBe(true);
+    system.emit('unlock-screen');
+    const third = instances[3]!;
+    system.emit('suspend');
+    expect(third.closed).toBe(true);
+    system.emit('resume');
+    const last = instances[4]!;
+    await invoke(main, ISLAND_CHANNELS.enable, false);
+    expect(last.closed).toBe(true);
+    expect(await invoke(main, ISLAND_CHANNELS.settings)).toEqual({ enabled: false, shortcutAvailable: false, shortcutLabel: '' });
+    await expect(invoke(main, ISLAND_CHANNELS.open)).rejects.toThrow('Activa');
+    host.dispose();
+    expect(electron.removeHandler.mock.calls.length).toBe(electron.handle.mock.calls.length);
+    expect(system.listenerCount('lock-screen')).toBe(0);
+  });
+
+  it('informa si el sistema reserva el atajo y deja abrir el compositor desde la bandeja', async () => {
+    electron.shortcut.mockReturnValue(false);
+    const { main, island, bind, invoke, state } = setup();
+    expect(await invoke(main, ISLAND_CHANNELS.settings)).toEqual({ enabled: true, shortcutAvailable: false, shortcutLabel: '' });
+    host.trayItem().click();
+    await vi.waitFor(() => expect(island.focus).toHaveBeenCalled());
+    expect(bind).not.toHaveBeenCalled();
+    expect((await state(island)).sourceAvailable).toBe(false);
+    host.dispose();
+    expect(electron.unregister).not.toHaveBeenCalled();
+  });
+
+  it('si el primer atajo está reservado enseña y libera el que Windows sí ha concedido', async () => {
+    electron.shortcut.mockReturnValueOnce(false).mockReturnValueOnce(true);
+    const { island, state } = setup();
+    expect((await state(island)).shortcutLabel).toBe('Ctrl + Mayús + Espacio');
+    host.dispose();
+    expect(electron.unregister).toHaveBeenCalledWith('Control+Shift+Space');
+    expect(electron.unregister).not.toHaveBeenCalledWith('Control+Alt+Space');
+  });
+});

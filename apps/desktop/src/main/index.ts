@@ -16,6 +16,9 @@ import {
 } from 'electron';
 import { shouldShowDesktopNotification } from './notification-policy.js';
 import { join } from 'node:path';
+import { IslandHost } from './island/host.js';
+import { bindIslandWindow, readIslandWindow } from './island/capture.js';
+import { createIslandCommands } from './island/command.js';
 import { resolveStoredConfig } from '@luxy/shared';
 import { AgentController, resolveAgentEntry } from './agent-controller.js';
 import { AgentLogger } from '@luxy/agent/dist/logger.js';
@@ -70,6 +73,7 @@ const rendererUrl = process.env['ELECTRON_RENDERER_URL'];
 const startHidden = process.argv.includes('--hidden');
 
 let mainWindow: BrowserWindow | null = null;
+let island: IslandHost | null = null;
 let tray: LuxyTray | null = null;
 let controller: AgentController | null = null;
 let configStore: ConfigStore | null = null;
@@ -437,6 +441,13 @@ async function bootstrap(): Promise<void> {
     window: new RemoteViewerWindow(),
     openExternal: (url) => shell.openExternal(url),
   });
+  const commands = createIslandCommands({ configStore, secretStore, controller, log });
+  const helper = join(app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'out'), 'native', 'windows-capture.exe');
+  island = new IslandHost({ vault, rendererUrl, preferences: join(luxyConfigDir(), 'island.json'),
+    mainWindow: () => mainWindow, remote: () => remoteSessions.isViewing(), log,
+    operations: { targets: () => commands.targets(), run: (input, signal) => commands.run(input, signal),
+      bind: (signal) => bindIslandWindow(helper, signal),
+      read: (target, kind, signal) => readIslandWindow(helper, target, kind, signal) } });
   registerIpcHandlers({
     controller,
     remoteViewer,
@@ -473,6 +484,7 @@ async function bootstrap(): Promise<void> {
     catalogDirectory: catalogDirectory(),
     migrationCandidateFiles: migrationCandidateFiles(),
     getMainWindow: () => mainWindow,
+    trustStudioSender: (event) => island?.ownsStudio(event) === true,
     log,
     reconfigureAgent,
   });
@@ -492,6 +504,7 @@ async function bootstrap(): Promise<void> {
   // Tras una suspension con bloqueo, solo unlock-screen permite volver a aceptar.
   powerMonitor.on('resume', onRemoteResume);
   tray = new LuxyTray({
+    islandMenuItems: () => process.platform === 'win32' && island ? [island.trayItem()] : [],
     remoteMenuItems: () => [...(remoteReceiver?.menuItems() ?? []), directAccess.menuItem(reportRemote),
       motionPatternMenu(reportRemote)],
     onOpen: () => {
@@ -507,6 +520,7 @@ async function bootstrap(): Promise<void> {
   tray.create();
 
   openMainWindow();
+  if (process.platform === 'win32') island.start();
 
   // la configuracion se carga despues de abrir la ventana para que el arranque
   // se vea de inmediato; si esta configurada, el agente arranca solo
@@ -555,6 +569,8 @@ function openMainWindow(): void {
 }
 
 async function quitCompletely(): Promise<void> {
+  island?.dispose();
+  island = null;
   // al salir se cierra la boveda explicitamente: no se deja la llave viva en
   // memoria esperando a que el proceso termine de morir
   vault?.lock('salida');

@@ -95,6 +95,7 @@ import type { RemoteViewerLauncher } from '../remote-viewer-launcher.js';
 import { detectEnvironment } from '@luxy/agent/dist/detect.js';
 import { readCliAccountStatus, startCliLogin } from '@luxy/agent/dist/cli-account.js';
 import { GatewayClient } from '@luxy/agent/dist/gateway-client.js';
+import { studioClient } from '../studio-client.js';
 import { buildMachineIdentity } from '@luxy/agent/dist/agent.js';
 import { worktreesDir } from '@luxy/agent/dist/paths.js';
 import type { StoredAgentConfig } from '@luxy/shared';
@@ -489,6 +490,8 @@ export interface HandlerContext {
   /** archivos en claro donde pueden quedar secretos de versiones anteriores */
   migrationCandidateFiles: string[];
   getMainWindow: () => BrowserWindow | null;
+  /** el proceso de escritorio enlaza su documento superior al registrar los canales. */
+  trustStudioSender?: (event: Electron.IpcMainInvokeEvent) => boolean;
   log: (message: string, fields?: Record<string, unknown>) => void;
   /** vuelve a cargar configuracion y secretos y se los pasa al agente */
   reconfigureAgent: () => Promise<void>;
@@ -578,9 +581,13 @@ function registerHandler<S extends z.ZodTypeAny, T>(
   channel: string,
   schema: S,
   handler: (args: z.infer<S>) => Promise<T> | T,
+  trustStudioSender: HandlerContext['trustStudioSender'],
 ): void {
   ipcMain.removeHandler(channel);
-  ipcMain.handle(channel, async (_event, rawArgs: unknown): Promise<IpcResult<T>> => {
+  ipcMain.handle(channel, async (event, rawArgs: unknown): Promise<IpcResult<T>> => {
+    if (trustStudioSender && !trustStudioSender(event)) {
+      return { ok: false, error: 'Esta operación pertenece a la ventana principal de Luxy.', hint: null };
+    }
     const parsed = schema.safeParse(rawArgs ?? {});
     if (!parsed.success) {
       return { ok: false, error: 'la peticion no es valida', hint: null };
@@ -638,18 +645,6 @@ function sanitizeConfig(config: StoredAgentConfig | null): unknown {
   return resto;
 }
 
-/** cliente autenticado para Studio; el token nunca sale del proceso principal */
-function studioClient(context: HandlerContext): GatewayClient {
-  const stored = context.configStore.load();
-  if (stored === null) throw new Error('Luxy no esta configurado en esta maquina');
-
-  const token = context.secretStore.get(MACHINE_TOKEN_SECRET) ?? stored.machineToken;
-  if (token === undefined) {
-    throw new Error('falta el token de maquina; vuelve a registrar esta instalacion');
-  }
-  return new GatewayClient({ gatewayUrl: stored.gatewayUrl, machineToken: token });
-}
-
 export function registerIpcHandlers(context: HandlerContext): void {
   function handle<S extends z.ZodTypeAny, T>(channel: string, schema: S, handler: (args: z.infer<S>) => Promise<T> | T): void {
     registerHandler(channel, schema, async (args) => {
@@ -659,7 +654,7 @@ export function registerIpcHandlers(context: HandlerContext): void {
         if (typeof args?.conversationId === 'string') context.privateConversations.assertVisible(args.conversationId);
       }
       return handler(args);
-    });
+    }, context.trustStudioSender);
   }
   handle(IPC_INVOKE.appInfo, emptyArgsSchema, () => ({
     appVersion: app.getVersion(),

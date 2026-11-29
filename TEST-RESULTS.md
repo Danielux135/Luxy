@@ -1,5 +1,11 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-29 — F38-ISLA-001 · Isla de escritorio
+
+Pasaron `npm run lint`, `npm run typecheck` y `npm run build`. La ejecución completa de Vitest aprobó 6977 pruebas con 14 omitidas. Tras los ajustes de foco y atajo pasaron de nuevo las 34 pruebas de la isla, más las dos pruebas de cancelación del cliente de trabajos. Se probaron en Electron los modos oscuro, claro y de movimiento reducido, una ventana estrecha, ampliación, envío de texto/imagen y resultado con proveedor simulado.
+
+En Windows real se verificaron una selección de WPF antes y después de perder foco, captura de la ventana elegida y OCR. Un origen con contraseña y una identidad caducada fueron rechazados. En un host aislado pasaron hover por puntero físico sin tomar el foco, apertura global, entrada de teclado, resultado simulado, Escape y cierre por Privado. La edición empaquetada incluyó el capturador y el preload separado. Se observaron sus dos ventanas en ejecución tras la instalación. Ningún ensayo de consulta consumió una generación real.
+
 ### 2026-11-29 — F38-FUENTES-001 · Seguir una frase hasta el envío
 
 Pasaron `npm run lint`, `npm run typecheck`, `npm run build` y la suite completa con `npm test -- --maxWorkers=4 --minWorkers=1`. La ejecución final aprobó 6970 pruebas en 370 archivos, con 14 pruebas omitidas.

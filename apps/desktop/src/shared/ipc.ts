@@ -11,6 +11,7 @@ import { PRIVATE_MESSAGE_LIMIT } from './private-message-limit.js';
 import { privatePromptReceiptSchema } from './private-prompt-receipt.js';
 import type { HordeQueueProgress } from './horde-progress.js';
 import type { TrashOwnerCheck } from './trash-access.js';
+import type { IslandStudioBridge } from './island.js';
 // el vocabulario de la sonda de compatibilidad: es puro y no toca electron ni
 // zod, asi que se puede nombrar desde aqui sin arrastrar nada al preload
 import { REPLY_KINDS } from './refusal.js';
@@ -2758,7 +2759,7 @@ export interface PrivateTrashItem {
 export type IpcResult<T> =
   { ok: true; value: T } | { ok: false; error: string; hint: string | null };
 
-export interface LuxyBridge {
+export interface LuxyBridge extends IslandStudioBridge {
   getAppInfo(): Promise<IpcResult<AppInfo>>;
   openRemoteViewer(origin: RemoteViewerOrigin): Promise<IpcResult<RemoteViewerOpenResult>>;
   getAgentStatus(): Promise<IpcResult<z.infer<typeof agentStatusResultSchema>>>;

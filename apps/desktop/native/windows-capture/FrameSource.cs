@@ -88,7 +88,10 @@ namespace Luxy.WindowsCapture
         internal Windows.Graphics.SizeInt32 TestSize { get { return item.Size; } }
         internal GraphicsCaptureSession TestSession { get { return session; } }
 
-        internal static FrameSource ForOwnWindow(IntPtr hwnd)
+        internal static FrameSource ForOwnWindow(IntPtr hwnd) { return ForWindow(hwnd); }
+#endif
+
+        internal static FrameSource ForWindow(IntPtr hwnd)
         {
             if (hwnd == IntPtr.Zero || !GraphicsCaptureSession.IsSupported()) throw new CaptureFailure(5);
             IntPtr value;
@@ -97,7 +100,13 @@ namespace Luxy.WindowsCapture
             factory.CreateForWindow(hwnd, ref iid, out value);
             return FromItem(value);
         }
-#endif
+
+        // una instantánea de la isla usa el borde normal de Windows y el tamaño del propio elemento.
+        internal byte[] ReadWindow(Action validate, out int width, out int height)
+        {
+            var size = item.Size;
+            return Read(size.Width, size.Height, validate, out width, out height, null, true);
+        }
 
         private static FrameSource FromItem(IntPtr value)
         {
@@ -106,7 +115,7 @@ namespace Luxy.WindowsCapture
             finally { Marshal.Release(value); }
         }
 
-        internal byte[] Read(int expectedWidth, int expectedHeight, Action validate, out int width, out int height, SharedFrames shared = null)
+        internal byte[] Read(int expectedWidth, int expectedHeight, Action validate, out int width, out int height, SharedFrames shared = null, bool windowSnapshot = false)
         {
             validate();
             var size = item.Size;
@@ -134,7 +143,8 @@ namespace Luxy.WindowsCapture
 #if CAPTURE_TEST
                 session.StartCapture();
 #else
-                BorderlessCapture.Start(session);
+                if (windowSnapshot) session.StartCapture();
+                else BorderlessCapture.Start(session);
 #endif
             }
             var clock = Stopwatch.StartNew();

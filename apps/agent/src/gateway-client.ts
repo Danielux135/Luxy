@@ -195,8 +195,10 @@ export class GatewayClient {
   /** crea una tarea desde Studio sin depender de Telegram */
   async createStudioJob(
     payload: StudioJobCreateRequest,
+    signal?: AbortSignal,
   ): Promise<{ job: StudioJob; events: StudioJobEvent[] }> {
-    const raw = await this.request('POST', '/api/studio/jobs', payload);
+    signal?.throwIfAborted();
+    const raw = await this.request('POST', '/api/studio/jobs', payload, signal ? { signal } : {});
     return studioJobResponseSchema.parse(raw);
   }
 

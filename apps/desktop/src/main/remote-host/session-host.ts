@@ -178,6 +178,7 @@ export class SessionHost {
   private released = false;
 
   isReleased(): boolean { return this.released; }
+  isViewing(): boolean { return !this.released && this.session?.snapshot().state === 'active'; }
   private captureStarted = false;
   private directHints: DirectCandidateHints | null = null;
   private addressReady: Promise<void> | undefined;
@@ -946,6 +947,7 @@ export class SessionHost {
  * misma pantalla y el mismo teclado.
  */
 export class SessionHostSlot {
+  isViewing(): boolean { return this.active?.isViewing() ?? false; }
   fileInProgress(): string | null { return this.active?.fileInProgress() ?? null; }
   canOfferFile(): boolean { return this.active?.canOfferFile() ?? false; }
   offerFile(): void { this.active?.offerFile(); }

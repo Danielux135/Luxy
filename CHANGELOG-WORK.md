@@ -1,5 +1,13 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-29 — Codex — F38-ISLA-001 completado
+
+Tras la comprobación del escritorio real se añadió un segundo atajo para cuando Windows ya tiene ocupado el primero. Se validó el hover sin quitar foco al editor y el retorno con Escape. Pasaron lint, tipos y compilación. La suite completa aprobó 6977 pruebas con 14 omitidas y se ejecutaron de nuevo las pruebas específicas de la versión final. El lint había coincidido con un fichero transitorio de Vite durante otra compilación. Al repetirlo con la compilación terminada pasó. La instalación abre las dos ventanas del mismo ejecutable, y el ZIP portable verificó 149 archivos.
+
+Se integraron una ventana y un preload independientes, la anulación al abrir la bóveda, el indicador de actividad y los ajustes. El auxiliar de Windows usa UI Automation y Graphics Capture para una ventana vinculada por identificador y proceso. La prueba con un editor WPF y una segunda ventana recuperó la selección tras cambiar el foco. El OCR leyó «Error de imprenta 4725». Se rechazaron una ventana con contraseña y una identidad caducada. La primera compilación detectó que el protocolo entre procesos perdía el motivo de una respuesta parcial. Se añadió al contrato como campo opcional para conservar la compatibilidad.
+
+Se revisaron la captura de Remote, el proceso del agente, los contratos de las tareas de Studio y la sesión de la bóveda. La isla utilizará su propia ventana de Electron. El usuario podrá leer una respuesta en ella y crear trabajos para el equipo. La consulta puede llevar una imagen en memoria. La cola de trabajos admite texto y utilizará la transcripción revisada. Las pruebas se harán con documentos de muestra y proveedores simulados.
+
 ### 2026-11-29 — Codex — F38-FUENTES-001 completado
 
 Se revisaron la composición real de Studio, el envío privado y su tratamiento de la memoria. La vista se integrará en los dos compositores y en la lectura de respuestas con los datos que conserve cada recorrido. Los casos de aceptación incluyen buscar una misma expresión en dos fuentes, retirar una fuente sin perder el borrador, comparar con el mensaje preparado y comprobar el cierre de la bóveda.

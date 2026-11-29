@@ -10,6 +10,7 @@ import {
 import type { AgentHostStatus } from '@luxy/shared';
 
 export interface TrayActions {
+  islandMenuItems?: () => MenuItemConstructorOptions[];
   onOpen: () => void;
   onStart: () => void;
   onStop: () => void;
@@ -100,6 +101,7 @@ export class LuxyTray {
     const busy = this.status.runState === 'starting' || this.status.runState === 'stopping';
     const menu = Menu.buildFromTemplate([
       { label: 'Abrir Luxy', click: () => this.actions.onOpen() },
+      ...(this.actions.islandMenuItems?.() ?? []),
       { type: 'separator' },
       { label: describeStatus(this.status), enabled: false },
       { label: describeActiveJob(this.status), enabled: false },

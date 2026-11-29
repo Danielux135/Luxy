@@ -9,6 +9,8 @@
 >
 > **Para saber qué se hace ahora, ve a la cabecera de `CURRENT-TASK.md`.**
 >
+> F38-ISLA-001 (29/11/2026), completado. Consultar al agente o encolar un trabajo desde la isla flotante de Windows con contexto revisado. Verificados la captura, la selección, el atajo alternativo y la respuesta en un ensayo con ventana externa. Ventanas de Studio e isla localizadas en la edición instalada.
+>
 > F38-FUENTES-001 completado (29/11/2026). Inspección por fuentes antes y después de enviar, retirada de contexto opcional, recibo privado en memoria y demostración interactiva desde Inicio. Se verificaron los envíos simulados, el bloqueo de la bóveda y el ejemplo en la aplicación instalada.
 >
 > F38-CORTE-001 (29/11/2026). Localizar y citar texto por turno y autor desde los dos lectores. La selección conserva el borrador, respeta los límites de cada compositor y vuelve al mensaje de origen.

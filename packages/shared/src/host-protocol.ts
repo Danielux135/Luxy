@@ -10,7 +10,7 @@
 import { z } from 'zod';
 import { agentEventSchema, agentHostStatusSchema } from './agent-events.js';
 import { PROVIDER_FAILURE_REASONS, REASONING_EFFORTS } from './constants.js';
-import { conversationMemorySchema, conversationMemoryStatusSchema } from './schemas.js';
+import { conversationMemorySchema, conversationMemoryStatusSchema, responseOutcomeSchema } from './schemas.js';
 
 /**
  * tope de imagenes en un turno privado.
@@ -221,6 +221,7 @@ export const hostResponseSchema = z.discriminatedUnion('type', [
     requestId: z.string(),
     localTurnId: z.string(),
     outcome: z.enum(['completed', 'failed', 'cancelled']),
+    responseOutcome: responseOutcomeSchema.nullable().optional(),
     text: z.string(),
     error: z.string().nullable(),
     executedModel: z.string().nullable(),

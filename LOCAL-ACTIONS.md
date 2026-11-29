@@ -1,5 +1,7 @@
 # Luxy — acciones locales de Daniel
 
+Para usar la isla de Windows, cierra la bóveda, selecciona texto en otra ventana y pulsa **Ctrl + Alt + Espacio**. **Ajustes → Apariencia** incluye el interruptor y una alternativa para abrir la barra si otro programa ya usa el atajo. La acción de crear un trabajo usa el agente y el gateway configurados en ese equipo.
+
 **29/11/2026 · F38-FUENTES-001.** Abre **Inicio → Probar «Antes de enviar»** y retira las dos fuentes que mencionan «azul cobalto». En **Texto completo** queda el encargo de imprenta. Para repetirlo con un borrador propio, abre **Antes de enviar** en el compositor de Conversaciones o de Privado.
 
 **29/11/2026 · F38-CORTE-001.** En una conversación con mensajes, pulsa «Buscar y citar». Escribe una frase, compara en qué turnos aparece y selecciona un pasaje. El borrador se edita en esa misma ventana. La acción «Ir al mensaje» vuelve al lector y sitúa el foco en la fuente.

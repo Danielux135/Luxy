@@ -18,12 +18,15 @@ try {
     foreach ($name in @('System.Runtime','System.Runtime.InteropServices.WindowsRuntime','System.Runtime.WindowsRuntime')) {
         $flags += '/reference:' + (Join-Path $fx ($name + '.dll'))
     }
-    foreach ($name in @('Foundation','Graphics','Security')) {
+    foreach ($name in @('Foundation','Graphics','Security','Media','Globalization','Storage')) {
         $flags += '/reference:' + (Join-Path $meta ('Windows.' + $name + '.winmd'))
     }
-    $flags += @('/reference:System.Windows.Forms.dll','/reference:System.Drawing.dll')
+    $flags += @('/reference:System.Windows.Forms.dll','/reference:System.Drawing.dll','/reference:System.Web.Extensions.dll')
+    foreach ($name in @('UIAutomationClient','UIAutomationTypes','WindowsBase')) {
+        $flags += '/reference:' + (Join-Path $fx ('WPF\' + $name + '.dll'))
+    }
     $sources = @('Program.cs','MonitorBinding.cs','DesktopEvents.cs','FrameSource.cs','BorderlessCapture.cs')
-    $sources += 'SharedFrames.cs'
+    $sources += @('SharedFrames.cs','IslandContext.cs','IslandWindow.cs')
     if ($SelfTest) {
         $flags += '/define:CAPTURE_TEST'
         $sources += 'SyntheticTest.cs'

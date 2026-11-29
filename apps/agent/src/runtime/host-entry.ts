@@ -177,6 +177,7 @@ export function startHostEntry(port: ParentPort): void {
           requestId: request.requestId,
           localTurnId: request.localTurnId,
           outcome: result.outcome,
+          responseOutcome: result.responseOutcome,
           text: result.text,
           error: result.error,
           executedModel: result.executedModel,
