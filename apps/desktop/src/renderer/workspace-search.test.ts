@@ -4,6 +4,11 @@ import { finderMarks, indexWorkspace, workspaceHits } from './workspace-search.j
 import { workspaceJob } from './workspace-job.fixture.js';
 
 describe('explorador del escritorio', () => {
+  it('abre directamente las preferencias de la isla al buscar su posición', () => {
+    expect(workspaceHits('posición isla', [])[0]?.target).toEqual({
+      section: 'ajustes', intent: 'island', recordId: null, projectScope: null,
+    });
+  });
   it('permite examinar un tipo antes de escribir y guarda el contexto de la respuesta encontrada', () => {
     const chat = workspaceJob();
     const task = workspaceJob({ id: 'task', prompt: 'Tipografía del proyecto', metadata: {} });

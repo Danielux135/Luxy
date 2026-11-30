@@ -19,8 +19,10 @@ export interface DesktopLocation {
   projectScope: string | null;
   recordId: string | null;
   turnId?: string;
-  intent?: 'compose' | 'archive' | 'trash';
+  intent?: 'compose' | 'archive' | 'trash' | 'island';
 }
+
+export const islandSettingsLocation: DesktopLocation = { section: 'ajustes', projectScope: null, recordId: null, intent: 'island' };
 
 export interface NavigationHistory {
   current: DesktopLocation;

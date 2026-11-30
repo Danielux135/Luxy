@@ -1,15 +1,15 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { z } from 'zod';
+import { islandPreferencesSchema, type IslandPreferences } from '../../shared/island.js';
 
-const preference = z.object({ enabled: z.boolean() }).strict();
-export function islandEnabled(file: string): boolean {
-  if (!existsSync(file)) return true;
-  return preference.parse(JSON.parse(readFileSync(file, 'utf8'))).enabled;
+export function readIslandPreferences(file: string): IslandPreferences {
+  if (!existsSync(file)) return islandPreferencesSchema.parse({ enabled: true });
+  return islandPreferencesSchema.parse(JSON.parse(readFileSync(file, 'utf8')));
 }
 
-export function saveIslandEnabled(file: string, enabled: boolean): void {
+export function saveIslandPreferences(file: string, preferences: IslandPreferences): void {
+  const snapshot = islandPreferencesSchema.parse(preferences);
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file + '.tmp', JSON.stringify({ enabled }), 'utf8');
+  writeFileSync(file + '.tmp', JSON.stringify(snapshot), 'utf8');
   renameSync(file + '.tmp', file);
 }

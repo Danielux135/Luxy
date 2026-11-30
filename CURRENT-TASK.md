@@ -1,5 +1,9 @@
 # Luxy — tarea activa
 
+## F38-ISLA-003 — Visibilidad y posición de la isla (30/11/2026)
+
+Estado: `done`. La instalación habitual arrancó con el atajo activo y la isla oculta. Se dejó Studio en **Ajustes → Isla de Luxy**, con **Solo al abrirla** seleccionado. Se probaron el arrastre nativo, su persistencia y los caminos hacia los ajustes. Las cuatro comprobaciones del proyecto pasaron.
+
 ## F38-ISLA-002 — Recuperar el atajo y entregar la obra (30/11/2026)
 
 Estado: `done`. Instalada y reiniciada la edición que reúne la isla y la obra. El proceso en la ruta habitual registró Ctrl + Shift + Espacio. Se observaron ambas ventanas y se verificaron el ejemplo abierto en Trabajos y su inspector. Pasaron las cuatro comprobaciones del proyecto.

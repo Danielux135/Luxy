@@ -3,11 +3,11 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { z } from 'zod';
 import { ISLAND_CHANNELS } from '../../shared/island-channels.js';
-import { ISLAND_SHORTCUTS, islandActionSchema, islandPublicActivitySchema, type IslandActivity, type IslandSettings, type IslandState } from '../../shared/island.js';
+import { ISLAND_SHORTCUTS, islandActionSchema, islandConfigChangeSchema, islandPublicActivitySchema, type IslandActivity, type IslandSettings, type IslandState } from '../../shared/island.js';
 import { revealWindow } from '../windows.js';
 import { IslandSession, type IslandOperations } from './session.js';
-import { islandBounds } from './placement.js';
-import { islandEnabled, saveIslandEnabled } from './preferences.js';
+import { islandBounds, islandCorner, islandPosition, islandPositionCorner } from './placement.js';
+import { readIslandPreferences, saveIslandPreferences } from './preferences.js';
 import { isWindowSender, islandDevRequestAllowed, sameIslandDocument } from './trusted-window.js';
 
 interface Options {
@@ -29,7 +29,7 @@ export class IslandHost {
   private readonly session: IslandSession;
   private readonly page: string;
   private readonly mainPage: string;
-  private enabled = false;
+  private preferences: ReturnType<typeof readIslandPreferences> = { enabled: false, visibility: 'shortcut', position: null };
   private shortcut: (typeof ISLAND_SHORTCUTS)[number] | undefined;
   private power: 'awake' | 'sleeping' | 'waking' = 'awake';
   private screenLocked = false;
@@ -41,6 +41,8 @@ export class IslandHost {
   private ready = false;
   private hoverStarted: number | null = null;
   private suppressHover = false;
+  private moving = false;
+  private hiddenForSettings = false;
   private binding: number | null = null;
   private readonly clean: Array<() => void> = [];
 
@@ -52,7 +54,7 @@ export class IslandHost {
   }
 
   start(): void {
-    try { this.enabled = islandEnabled(this.options.preferences); }
+    try { this.preferences = readIslandPreferences(this.options.preferences); }
     catch { this.options.log('no se pudo leer la preferencia de la isla; queda desactivada'); }
     const locked = (): void => { this.screenLocked = true; this.sync(); };
     const unlocked = (): void => {
@@ -101,14 +103,31 @@ export class IslandHost {
   }
 
   private allowed(): boolean {
-    return this.enabled && !this.disposed && !this.pausedBy();
+    return this.preferences.enabled && !this.disposed && !this.pausedBy();
   }
 
   private activity(): IslandActivity { return this.options.remote() ? 'remote' : this.publicActivity; }
   ownsStudio(event: IpcMainInvokeEvent): boolean { return isWindowSender(event, this.options.mainWindow(), this.mainPage); }
   trayItem() { return { label: 'Abrir la isla de Luxy', enabled: this.allowed(), click: () => { void this.open(false); } }; }
+  settingsTrayItem() {
+    return { label: 'Configurar la isla de Luxy', enabled: !this.disposed && !this.pausedBy(), click: () => this.openSettings() };
+  }
+  private openSettings(): void {
+    if (this.disposed || this.pausedBy()) return;
+    const main = this.options.mainWindow();
+    if (!main || main.isDestroyed() || main.webContents.isDestroyed() || !sameIslandDocument(main.webContents.getURL(), this.mainPage)) return;
+    if (this.session.state.mode === 'compose') {
+      // el borrador sigue montado hasta que el usuario vuelve o la bóveda invalida la sesión.
+      this.hiddenForSettings = true;
+      this.window?.hide();
+    } else if (this.session.state.mode === 'peek') this.compact();
+    main.webContents.send(ISLAND_CHANNELS.showSettings);
+    revealWindow(main);
+  }
   private settings(): IslandSettings {
-    return { enabled: this.enabled, shortcutAvailable: !!this.shortcut, shortcutLabel: this.shortcut?.label ?? '', pausedBy: this.pausedBy() };
+    return { enabled: this.preferences.enabled, visibility: this.preferences.visibility, positioned: !!this.preferences.position,
+      corner: islandPositionCorner(this.preferences.position),
+      shortcutAvailable: !!this.shortcut, shortcutLabel: this.shortcut?.label ?? '', pausedBy: this.pausedBy() };
   }
   private notifyStudio(): void {
     const main = this.options.mainWindow();
@@ -133,6 +152,9 @@ export class IslandHost {
   private destroyWindow(): void {
     this.hoverStarted = null;
     this.suppressHover = false;
+    this.moving = false;
+    this.hiddenForSettings = false;
+    this.binding = null;
     this.session.discard();
     this.ready = false;
     const win = this.window;
@@ -162,23 +184,56 @@ export class IslandHost {
       if (this.shortcut) this.options.log('Isla de Luxy: atajo registrado ' + this.shortcut.label);
     }
     this.nextShortcutAttempt = Date.now() + 15_000;
-    if (!this.window) this.createWindow();
+    if (this.preferences.visibility === 'always') {
+      if (!this.window) this.createWindow();
+      else if (!this.window.isVisible() && !this.hiddenForSettings && this.binding === null) this.present();
+    } else if (this.window && this.session.state.mode !== 'compose') {
+      this.session.state.mode = 'compact';
+      this.window.hide();
+    }
     this.broadcast();
     this.notifyStudio();
   }
 
   private place(): void {
-    if (!this.window || this.window.isDestroyed()) return;
-    const monitor = screen.getAllDisplays().find((display) => display.id === this.monitorId) ??
-      screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+    if (!this.window || this.window.isDestroyed() || this.moving) return;
+    const position = this.preferences.position;
+    const displays = screen.getAllDisplays();
+    const monitor = displays.find(display => display.id === position?.displayId) ??
+      displays.find(display => display.id === this.monitorId) ?? screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
     this.monitorId = monitor.id;
-    this.window.setBounds(islandBounds(this.session.state.mode, monitor.workArea, this.activity()));
+    this.window.setBounds(islandBounds(this.session.state.mode, monitor.workArea, this.activity(), position));
+  }
+
+  private settingsDisplayId(): number {
+    const saved = screen.getAllDisplays().find(display => display.id === this.preferences.position?.displayId);
+    if (saved) return saved.id;
+    const win = this.window ?? this.options.mainWindow();
+    return win && !win.isDestroyed() ? screen.getDisplayMatching(win.getBounds()).id : screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).id;
+  }
+
+  private finishMove(win: BrowserWindow): void {
+    if (win !== this.window || !this.moving || !this.allowed()) return;
+    this.moving = false;
+    this.suppressHover = true;
+    const bounds = win.getBounds();
+    const monitor = screen.getDisplayMatching(bounds);
+    this.monitorId = monitor.id;
+    this.preferences = { ...this.preferences, position: islandPosition(bounds, monitor.workArea, monitor.id) };
+    try { saveIslandPreferences(this.options.preferences, this.preferences); }
+    catch {
+      this.options.log('No se pudo guardar la posición de la isla.');
+      this.session.state.error = 'No se pudo guardar esta posición para la próxima vez.';
+      this.broadcast();
+    }
+    this.place();
+    this.notifyStudio();
   }
 
   private trackPointer(): void {
     const win = this.window;
     const mode = this.session.state.mode;
-    if (!win || !this.ready || !this.allowed() || mode === 'compose' || this.binding !== null) return;
+    if (!win || !this.ready || !this.allowed() || this.moving || !win.isVisible() || mode === 'compose' || this.binding !== null) return;
     const point = screen.getCursorScreenPoint();
     const bounds = win.getBounds();
     const inside = point.x >= bounds.x && point.x < bounds.x + bounds.width &&
@@ -206,6 +261,13 @@ export class IslandHost {
     });
     this.window = win;
     this.ready = false;
+    // will-move solo se emite en el arrastre nativo. setBounds también emite moved en algunas plataformas.
+    win.on('will-move', () => {
+      if (win !== this.window || !this.allowed()) return;
+      this.moving = true;
+      this.hoverStarted = null;
+    });
+    win.on('moved', () => this.finishMove(win));
     win.setContentProtection(true);
     win.setMenu(null);
     const contents = win.webContents;
@@ -225,7 +287,7 @@ export class IslandHost {
       this.present();
     });
     win.on('closed', () => {
-      if (this.window === win) { this.window = null; this.ready = false; this.session.discard(); }
+      if (this.window === win) { this.window = null; this.destroyWindow(); }
     });
     void win.loadURL(this.page).catch(() => {
       if (this.window !== win) return;
@@ -235,18 +297,24 @@ export class IslandHost {
   }
 
   private present(): void {
-    if (!this.window || !this.ready || !this.allowed()) return;
+    if (!this.window || !this.ready || !this.allowed() || this.hiddenForSettings || this.binding !== null) return;
     this.place();
     const compose = this.session.state.mode === 'compose';
     this.window.setFocusable(compose);
     if (compose) { this.window.show(); this.window.focus(); }
-    else this.window.showInactive();
+    else if (this.preferences.visibility === 'always') this.window.showInactive();
+    else this.window.hide();
     this.broadcast();
   }
 
   private async open(bind: boolean, reuseSource = false): Promise<void> {
     if (!this.allowed()) return;
-    if (!this.window) this.createWindow();
+    const resumeDraft = this.hiddenForSettings && this.window && this.session.state.mode === 'compose';
+    this.hiddenForSettings = false;
+    if (resumeDraft) {
+      this.present();
+      return;
+    }
     this.monitorId = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).id;
     const pending = this.session.compose(bind, reuseSource);
     // el enlace al primer plano termina antes de que el compositor reciba el foco.
@@ -256,11 +324,14 @@ export class IslandHost {
     if (this.binding === started) this.binding = null;
     if (started !== this.session.state.session || !this.allowed()) return;
     if (target?.point) this.monitorId = screen.getDisplayNearestPoint(screen.screenToDipPoint(target.point)).id;
-    this.present();
+    if (!this.window) this.createWindow();
+    else this.present();
   }
 
   private compact(): void {
     this.suppressHover = true;
+    this.hiddenForSettings = false;
+    this.binding = null;
     this.hoverStarted = null;
     this.session.discard();
     this.present();
@@ -280,8 +351,20 @@ export class IslandHost {
     register(ISLAND_CHANNELS.settings, true, () => this.settings());
     register(ISLAND_CHANNELS.enable, true, (raw) => {
       const enabled = z.boolean().parse(raw);
-      saveIslandEnabled(this.options.preferences, enabled);
-      this.enabled = enabled;
+      const next = { ...this.preferences, enabled };
+      saveIslandPreferences(this.options.preferences, next);
+      this.preferences = next;
+      this.sync();
+      return this.settings();
+    });
+    register(ISLAND_CHANNELS.configure, true, (raw) => {
+      const change = islandConfigChangeSchema.parse(raw);
+      const next = { ...this.preferences };
+      if ('visibility' in change) next.visibility = change.visibility;
+      else next.position = 'corner' in change ? islandCorner(change.corner, this.settingsDisplayId()) : null;
+      saveIslandPreferences(this.options.preferences, next);
+      this.preferences = next;
+      if (!('visibility' in change)) { this.monitorId = null; this.place(); }
       this.sync();
       return this.settings();
     });
@@ -306,6 +389,7 @@ export class IslandHost {
           break;
         }
         case 'collapse': this.compact(); break;
+        case 'openSettings': this.openSettings(); break;
         case 'openActivity': {
           const jobId = this.session.state.result?.jobId;
           const activity = jobId ? 'work' : this.activity();

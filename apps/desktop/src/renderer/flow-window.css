@@ -109,6 +109,9 @@
 @keyframes flow-enter { from { opacity: .35; transform: translateY(5px); } to { opacity: 1; transform: none; } }
 @keyframes finder-open { from { opacity: .2; transform: translateY(-10px) scale(.975); } to { opacity: 1; transform: none; } }
 @keyframes flow-count { from { transform: scale(.75); } to { transform: none; } }
+@media (max-width: 1020px) {
+  .flow-bar { grid-template-columns: minmax(0, 1fr) auto max-content; }
+}
 @media (max-width: 730px) {
   .flow-window > .status { gap: 10px; padding-inline: 10px; }
   .flow-bar { padding-inline: 9px; gap: 7px; }

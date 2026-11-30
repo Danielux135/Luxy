@@ -10,11 +10,26 @@ export type IslandActivity = z.infer<typeof islandPublicActivitySchema> | 'remot
 export type IslandMode = 'compact' | 'peek' | 'compose';
 
 const session = z.number().int().nonnegative();
+const visibility = z.enum(['shortcut', 'always']);
+const corner = z.enum(['top-left', 'top-right', 'bottom-left', 'bottom-right']);
+export type IslandCorner = z.infer<typeof corner>;
+const position = z.object({
+  displayId: z.number().int(), x: z.number().min(0).max(1), y: z.number().min(0).max(1),
+}).strict();
+export type IslandPosition = z.infer<typeof position>;
+export const islandPreferencesSchema = z.object({
+  enabled: z.boolean(), visibility: visibility.default('shortcut'), position: position.nullable().default(null),
+}).strict();
+export type IslandPreferences = z.infer<typeof islandPreferencesSchema>;
+export const islandConfigChangeSchema = z.union([
+  z.object({ visibility }).strict(), z.object({ corner }).strict(), z.object({ resetPosition: z.literal(true) }).strict(),
+]);
 export const islandActionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('compose') }).strict(),
   z.object({ type: z.literal('collapse') }).strict(),
   z.object({ type: z.literal('clear'), session }).strict(),
   z.object({ type: z.literal('openActivity') }).strict(),
+  z.object({ type: z.literal('openSettings') }).strict(),
   z.object({ type: z.literal('capture'), kind: z.enum(['selection', 'window']), session }).strict(),
   z.object({
     type: z.literal('handoff'), destination: z.enum(['conversation', 'job']), session,
@@ -43,6 +58,9 @@ export interface IslandBridge {
 }
 export interface IslandSettings {
   enabled: boolean;
+  visibility: IslandPreferences['visibility'];
+  positioned: boolean;
+  corner: IslandCorner | null;
   shortcutAvailable: boolean;
   shortcutLabel: string;
   pausedBy: 'vault' | 'windows' | null;
@@ -51,6 +69,8 @@ export interface IslandStudioBridge {
   getIslandSettings(): Promise<IslandSettings>;
   onIslandSettingsChanged(callback: (settings: IslandSettings) => void): () => void;
   setIslandEnabled(enabled: boolean): Promise<IslandSettings>;
+  configureIsland(change: z.infer<typeof islandConfigChangeSchema>): Promise<IslandSettings>;
+  onIslandSettingsOpen(callback: () => void): () => void;
   openIsland(): Promise<IslandSettings>;
   setIslandActivity(activity: z.infer<typeof islandPublicActivitySchema>): Promise<void>;
   onIslandActivityOpen(callback: (activity: IslandActivity, jobId?: string) => void): () => void;

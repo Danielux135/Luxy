@@ -2,7 +2,7 @@
 
 **30/11/2026 · F38-ISLA-002.** La actualización con la maqueta ya está instalada en el acceso habitual. En **Trabajos → Probar la obra en directo**, selecciona el bloque rojo y pulsa **Cambio siguiente** para comparar el fallo de la unidad de medida con su corrección. En un trabajo propio puedes decidir sobre el conjunto desde el último instante.
 
-Para usar la isla de Windows, bloquea la bóveda si está abierta y usa la combinación indicada en **Ajustes → Apariencia → La isla de Luxy**. En el reinicio de este equipo Windows concedió **Ctrl + Shift + Espacio**. Shift es la tecla de la flecha hacia arriba. También se puede pulsar **Abrir la barra**. La acción de crear un trabajo usa el agente y el gateway configurados en ese equipo.
+**30/11/2026 · F38-ISLA-003.** Para configurar la isla desde Studio pulsa **Ajustes → Isla de Luxy** en la barra superior. El engranaje de la ventana flotante y el menú de la bandeja abren ese mismo panel. Allí puedes elegir cuándo aparece y colocarla en una esquina. Arrastra el asa de seis puntos para una posición libre. En **Solo al abrirla**, usa el atajo indicado o **Abrir la barra** y pulsa Esc para ocultarla. La bóveda debe estar bloqueada. [Uso de la isla](docs/DESKTOP.md#usar-la-isla-desde-otra-ventana-de-windows).
 
 **29/11/2026 · F38-FUENTES-001.** Abre **Inicio → Probar «Antes de enviar»** y retira las dos fuentes que mencionan «azul cobalto». En **Texto completo** queda el encargo de imprenta. Para repetirlo con un borrador propio, abre **Antes de enviar** en el compositor de Conversaciones o de Privado.
 

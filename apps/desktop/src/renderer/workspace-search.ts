@@ -5,6 +5,7 @@ import {
   normalizedSearchText,
 } from './conversation.js';
 import {
+  islandSettingsLocation,
   searchSections,
   type desktopSections,
   type DesktopLocation,
@@ -31,6 +32,14 @@ interface SearchEntry {
 }
 
 const actions: WorkspaceHit[] = [
+  {
+    key: 'island-settings',
+    label: 'Ajustes de la isla',
+    detail: 'Cambiar la visibilidad y posición de la isla flotante o consultar su atajo',
+    kind: 'Acción',
+    icon: 'settings',
+    target: islandSettingsLocation,
+  },
   {
     key: 'compose',
     label: 'Escribir un mensaje',

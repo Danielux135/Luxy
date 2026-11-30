@@ -1,5 +1,13 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-30 — F38-ISLA-003 · Isla bajo demanda, arrastre y ajustes
+
+Pasaron `npm run lint`, `npm run typecheck`, `npm run build` y `npm test -- --maxWorkers=6 --minWorkers=1` (7052 aprobadas y 14 omitidas). Se verificaron el ZIP y sus 149 archivos. Tras la salida ordenada y la instalación en la ruta habitual, Windows enumeró solo la ventana principal de Luxy y el proceso registró Ctrl + Shift + Espacio. Se verificó por accesibilidad que el panel instalado mostraba «Solo al abrirla» seleccionado, «Siempre visible» desmarcado y «Abrir la barra» habilitado. Para verificar la sesión real se usó el estado de los controles porque una captura dirigida a Studio devolvió otra ventana.
+
+El banco de Electron usó un perfil sintético en un escritorio de Windows independiente. Pasaron 11 comprobaciones del host, el preload y los controles. Windows devolvió HTCAPTION sobre el asa y HTCLIENT sobre los botones y el editor en compacto, vista previa y compositor. Mensajes de movimiento dirigidos a la ventana desplazaron su rectángulo y provocaron los eventos nativos de Electron. El guardado sobrevivió a la reconstrucción del host. También se probaron la selección de esquina, el restablecimiento, el retorno desde Ajustes con borrador y la retirada de la isla al abrir Privado.
+
+Se comprobaron 14 composiciones de la isla en Electron, incluyendo los dos temas y el compositor a 300 píxeles. Los controles del panel de ajustes respondieron a 322 píxeles. Las comprobaciones se hicieron con datos ficticios, sin mover el puntero del escritorio del usuario.
+
 ### 2026-11-30 — F38-ISLA-002 · Atajo al reanudar y edición instalada
 
 Antes de corregir el host fallaron las tres pruebas nuevas de reanudación y bloqueo. Después pasaron las diez de host y documento de confianza, incluida la recuperación de una combinación que otra aplicación libera. Pasaron `npm run lint`, `npm run typecheck`, `npm run build` y `npm test -- --maxWorkers=6 --minWorkers=1`, con 7041 aprobadas y 14 omitidas.

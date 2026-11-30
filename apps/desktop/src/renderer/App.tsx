@@ -1,7 +1,9 @@
 // shell de Luxy Desktop: barra de estado permanente, navegacion y panel.
 import { useEffect, useMemo, useReducer, useRef, useState, type JSX } from 'react';
 import { DesktopNavigation } from './ui/DesktopNavigation.js';
-import { desktopSections, initialNavigation, updateNavigation, type DesktopLocation, type DesktopSection } from './desktop-navigation.js';
+import { desktopSections, initialNavigation, islandSettingsLocation, updateNavigation, type DesktopLocation, type DesktopSection } from './desktop-navigation.js';
+import { IslandSettings } from './ui/IslandSettings.js';
+import { StudioDialog } from './ui/StudioDialog.js';
 import { addDeskClip, composeClips, moveDeskClip, type ClipSource, type DeskClip } from './clips.js';
 import { ClipDesk } from './ui/ClipDesk.js';
 import { queueNewChatDraft } from './pages/chat-draft-key.js';
@@ -62,6 +64,17 @@ export function App(): JSX.Element {
   const mainPanel = useRef<HTMLElement>(null);
   // el onboarding se abre solo la primera vez, y a mano desde Ajustes
   const [setupAbierto, setSetupAbierto] = useState(false);
+  const closeIslandPreferences = useRef<HTMLButtonElement>(null);
+  const islandPreferencesOpen = navigation.current.section === 'ajustes' && navigation.current.intent === 'island';
+  useEffect(() => window.luxy.onIslandSettingsOpen?.(() => {
+    setDeskOpen(false);
+    returnToEntry();
+    dispatch(islandSettingsLocation);
+    requestAnimationFrame(() => {
+      mainPanel.current?.focus({ preventScroll: true });
+      mainPanel.current?.scrollTo(0, 0);
+    });
+  }), []);
 
   const mostrarSetup = setupAbierto || (!loading && !summary.configured);
   const islandPaused = vault.status.unlocked || seccion === 'privado' || mostrarSetup;
@@ -84,7 +97,7 @@ export function App(): JSX.Element {
 
   if (mostrarSetup) {
     return (
-      <SetupPage
+      <><SetupPage
         summary={summary}
         onSave={save}
         onSetSecret={setSecret}
@@ -95,6 +108,13 @@ export function App(): JSX.Element {
         }}
         onCancel={() => setSetupAbierto(false)}
       />
+        {islandPreferencesOpen && <StudioDialog className="studio-dialog" labelledBy="island-setup-settings"
+          initialFocus={closeIslandPreferences} onCancel={() => dispatch('back')}>
+          <h2 id="island-setup-settings">Ajustes</h2>
+          <IslandSettings />
+          <button type="button" className="btn" ref={closeIslandPreferences} onClick={() => dispatch('back')}>Volver a la configuración inicial</button>
+        </StudioDialog>}
+      </>
     );
   }
 
@@ -138,7 +158,7 @@ export function App(): JSX.Element {
 
   return (
     <div className="app flow-window">
-      <DesktopNavigation key={origin} current={seccion} navigate={navigate} projects={summary.config?.projects ?? {}}
+      <DesktopNavigation key={JSON.stringify([origin, entryEpoch])} current={seccion} navigate={navigate} projects={summary.config?.projects ?? {}}
         connected={Boolean(summary.config?.gatewayUrl)} previous={navigation.previous.at(-1)?.section} next={navigation.next.at(-1)?.section}
         history={navigation} travel={travel} back={() => travel(-1)} forward={() => travel(1)}
         clipCount={items.length} openClips={openDesk} clipNotice={desk.origin===origin ? desk.notice : ''}/>
@@ -254,6 +274,8 @@ export function App(): JSX.Element {
           {seccion === 'registros' && <LogsPage />}
           {seccion === 'ajustes' && (
             <SettingsPage
+              key={JSON.stringify([navigation.current.intent, entryEpoch])}
+              initialIsland={islandPreferencesOpen}
               summary={summary}
               onSave={save}
               onDeleteSecret={deleteSecret}

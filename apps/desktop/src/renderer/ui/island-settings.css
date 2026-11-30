@@ -1,0 +1,25 @@
+.island-preferences { display: grid; gap: 18px; max-width: 46rem; }
+.island-preferences .check { margin: 0; }
+.island-visibility { min-width: 0; padding: 0; border: 0; margin: 0; }
+.island-visibility legend, .island-position > label {
+  padding: 0; margin-bottom: 7px; color: var(--text); font-size: 14px; font-weight: 650;
+}
+.island-visibility-options { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 13.5rem),1fr)); gap: 8px; }
+.island-visibility-option {
+  display: flex; align-items: flex-start; gap: 9px; padding: 11px 12px; border: 1px solid var(--field-rule);
+  border-radius: var(--corner); color: var(--text); background: var(--panel); cursor: pointer;
+}
+.island-visibility-option:has(:checked) { background: var(--selection); border-color: var(--signal); }
+.island-visibility-option:focus-within, .island-position select:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+.island-visibility-option input { flex: none; width: 15px; height: 15px; margin: 3px 0 0; accent-color: var(--signal); }
+.island-visibility-option strong { display: block; color: var(--text); font-size: 14px; font-weight: 650; }
+.island-visibility-option small, .island-position small { display: block; margin-top: 3px; color: var(--dim); font-size: 13px; }
+.island-position > label { display: block; }
+.island-position-controls, .island-launch { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.island-position-controls select {
+  max-width: 100%; min-height: 36px; padding: 5px 10px; border: 1px solid var(--field-rule); border-radius: var(--corner);
+  background: var(--panel); color: var(--text); font: inherit;
+}
+.island-position-controls .btn { display: inline-flex; align-items: center; gap: 5px; }
+.island-launch { padding-top: 12px; border-top: 1px solid var(--rule); }
+.island-launch kbd { display: inline-block; font-size: inherit; }

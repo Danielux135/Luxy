@@ -1,5 +1,7 @@
 # Luxy — plan maestro
 
+> F38-ISLA-003 (30/11/2026), completado. La visibilidad y la ubicación de la isla son configurables en Studio. Verificados el arrastre y el retorno desde Ajustes en Electron y la opción de arranque seleccionada en la edición instalada.
+
 > F38-ISLA-002 (30/11/2026), completado. La isla recupera el atajo aunque Windows informe de inactividad al reanudar. La edición instalada reúne la corrección y la obra de Trabajos. Comprobados el registro del atajo y la apertura del ejemplo en la instalación habitual.
 
 > F38-OBRA-001 (29/11/2026), completado. En Trabajos se puede explorar la maqueta, localizar un fallo por archivo y comparar sus cambios entre instantes. Las decisiones del trabajo completo se confirman desde el final. Verificado con Git real, Electron aislado y una distribución portátil comprobada.

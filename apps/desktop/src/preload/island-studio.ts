@@ -10,6 +10,12 @@ export const islandStudio: IslandStudioBridge = {
     return () => { ipcRenderer.off(ISLAND_CHANNELS.settingsChanged, listener); };
   },
   setIslandEnabled: (enabled) => ipcRenderer.invoke(ISLAND_CHANNELS.enable, enabled),
+  configureIsland: (change) => ipcRenderer.invoke(ISLAND_CHANNELS.configure, change),
+  onIslandSettingsOpen: (callback) => {
+    const listener = (): void => callback();
+    ipcRenderer.on(ISLAND_CHANNELS.showSettings, listener);
+    return () => { ipcRenderer.off(ISLAND_CHANNELS.showSettings, listener); };
+  },
   openIsland: () => ipcRenderer.invoke(ISLAND_CHANNELS.open),
   setIslandActivity: (activity) => ipcRenderer.invoke(ISLAND_CHANNELS.activity, activity),
   onIslandActivityOpen: (callback) => {

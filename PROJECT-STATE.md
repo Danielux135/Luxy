@@ -1,5 +1,7 @@
 # Luxy — estado canónico del proyecto
 
+**30/11/2026 · F38-ISLA-003.** La edición instalada permite ocultar la isla hasta invocarla, fijarla siempre visible y arrastrarla entre monitores. Guarda la posición y ofrece esquinas accesibles con teclado. Los ajustes se abren con el botón de Studio, el engranaje de la isla, el buscador y el menú de bandeja. Se comprobó el arranque de la edición instalada sin píldora y con el atajo registrado.
+
 **30/11/2026 · F38-ISLA-002.** La edición habitual de Windows ya contiene la maqueta de Trabajos y la corrección del atajo al volver de suspensión. El proceso registró Ctrl + Shift + Espacio tras el reinicio autorizado. Ajustes muestra qué combinación concedió Windows y cuándo la bóveda mantiene la isla en pausa.
 
 **29/11/2026 · F38-OBRA-001.** En Trabajos, la maqueta muestra el proyecto en el instante elegido y el cambio acumulado de cada archivo desde que empezó ese trabajo. Los trabajos locales nuevos pueden aportar lecturas, parches y fallos por archivo. Para uno anterior o ejecutado en otro equipo, Studio muestra los hitos y el resumen final disponibles. Hay un ejemplo interactivo de imprenta. La distribución preparada mantiene abierta la sesión anterior hasta que el usuario decida actualizarla.

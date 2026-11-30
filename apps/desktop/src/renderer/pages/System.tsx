@@ -9,17 +9,19 @@ import { IslandSettings } from '../ui/IslandSettings.js';
 
 export function SettingsPage({
   summary,
+  initialIsland = false,
   onSave,
   onDeleteSecret,
   onOpenSetup,
 }: {
   summary: ConfigSummary;
+  initialIsland?: boolean;
   onSave: (config: unknown) => Promise<boolean>;
   onDeleteSecret: (name: string) => Promise<boolean>;
   onOpenSetup: () => void;
 }): JSX.Element {
   const [info, setInfo] = useState<AppInfo | null>(null);
-  const [section, setSection] = useState('Apariencia');
+  const [section, setSection] = useState(initialIsland ? 'Isla de Luxy' : 'Apariencia');
 
   useEffect(() => {
     let active = true;
@@ -48,10 +50,11 @@ export function SettingsPage({
         </Notice>
       )}
 
-      <ChoiceRail label="Secciones de ajustes" options={['Apariencia', 'Equipo y arranque', 'Seguridad', 'Acerca de'].map((id) => ({id, label:id}))}
+      <ChoiceRail label="Secciones de ajustes" options={['Apariencia', 'Isla de Luxy', 'Equipo y arranque', 'Seguridad', 'Acerca de'].map((id) => ({id, label:id}))}
         value={section} change={setSection}/>
       <div key={section} className="settings-content desk-reveal">
-      {section === 'Apariencia' && <><IslandSettings/><AppearanceSettings /></>}
+      {section === 'Apariencia' && <AppearanceSettings />}
+      {section === 'Isla de Luxy' && <IslandSettings />}
       {section === 'Equipo y arranque' && <>
       <Panel
         title="Máquina"

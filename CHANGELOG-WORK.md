@@ -1,5 +1,11 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-30 — Codex — F38-ISLA-003 completado
+
+El host mostraba la píldora al arrancar y su cálculo de posición solo admitía el centro superior. En `main/island` se añadieron la visibilidad bajo demanda, las preferencias compatibles con el antiguo interruptor y la posición por monitor. La ventana en modo bajo demanda se crea al abrir la barra. Un arrastre del usuario guarda la posición relativa en el área útil, que se adapta al tamaño del panel. El renderer distingue la zona nativa de arrastre de los botones, el campo de texto y el engranaje. Los ajustes comparten una ruta en la barra superior, el buscador, la bandeja y la isla. Al regresar de Ajustes, la consulta conserva su borrador y su ventana de origen.
+
+Las pruebas aisladas recorrieron el guardado, la reanudación, la protección de Privado y el límite de la pantalla. La comprobación visual encontró un recorte de dos píxeles en «Respuesta lista». Se ajustó el espacio del compacto y se volvieron a medir los controles. Consultar TEST-RESULTS.md para la verificación de la entrega.
+
 ### 2026-11-30 — Codex — F38-ISLA-002 completado
 
 Windows tenía abierto el ejecutable habitual, sin ventana de isla y con Ctrl + Shift + Espacio disponible. El registro del sistema confirmó una reanudación esa mañana. La causa exacta del estado del proceso anterior no quedó registrada. Se reprodujo en `main/island/host.test.ts` que, tras reanudar con estado inactivo o desconocido, el atajo seguía ausente incluso al regresar la actividad. El archivo `main/island/host.ts` ahora distingue suspensión, reanudación y bloqueo de pantalla, y reintenta los atajos ocupados. El puente de preload avisa de los cambios a Ajustes, que explica la protección de Privado y enseña la combinación realmente registrada.

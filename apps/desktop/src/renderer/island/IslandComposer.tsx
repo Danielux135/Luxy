@@ -3,6 +3,7 @@ import { ISLAND_DRAFT_LIMIT, islandDraftText, type IslandAction, type IslandStat
 import { FormattedResponse } from '../formatted-response.js';
 import { Icon } from '../ui/Icon.js';
 import { IslandContext } from './IslandContext.js';
+import { IslandHandle, IslandSettingsButton } from './IslandChrome.js';
 import { IslandMark } from './IslandMark.js';
 import { currentTarget } from './island-controls.js';
 
@@ -49,7 +50,9 @@ export function IslandComposer({state,act,localError}: Props): JSX.Element {
 
   return <main className="isl-sheet" aria-labelledby={prefix+'title'}>
     <header className="isl-sheet-header">
+      <IslandHandle/>
       <div className="isl-identity"><IslandMark/><strong>Luxy</strong><i/><span>Isla</span></div>
+      <IslandSettingsButton open={() => act({type:'openSettings'})}/>
       <button className="isl-icon-btn" type="button" title="Cerrar isla (Esc)" aria-label="Cerrar isla" onClick={() => act({type:'collapse'})}><Icon name="close" size={16}/></button>
     </header>
     {state.result ? <section className="isl-answer" ref={resultPanel} tabIndex={-1}>

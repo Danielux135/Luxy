@@ -19,11 +19,15 @@ Desde el último instante, **Aplicar cambios** solicita confirmar el commit del 
 
 ### Usar la isla desde otra ventana de Windows
 
-Consulta el atajo activo en **Ajustes → Apariencia → La isla de Luxy**. Selecciona una frase en el programa que tengas delante y pulsa esa combinación. Si incluye **Shift**, usa la tecla con la flecha hacia arriba (⇧). En la isla, elige **Texto seleccionado** para ver las palabras que expone ese programa, o **Capturar ventana** para ver una imagen de su ventana. Puedes ampliar la imagen antes de decidir qué compartir. Algunos editores no exponen su selección a Windows. En ese caso puedes usar la captura.
+Por defecto, **Solo al abrirla** mantiene la isla oculta hasta que uses su atajo o pulses **Abrir la barra**. Consulta el atajo en la barra superior de Studio, **Ajustes → Isla de Luxy**. También puedes llegar con el engranaje de la isla, buscando «isla» en **Explorar**, o con **Configurar la isla de Luxy** en el menú del icono de la bandeja de Windows.
+
+Arrastra el asa de seis puntos para colocar la isla donde te resulte cómoda, incluso en otra pantalla. Luxy recuerda el monitor y la posición después de reiniciar. En **Posición** puedes elegir una de las cuatro esquinas con el teclado. **Restablecer posición** la devuelve arriba, al centro. Con **Siempre visible** permanece la píldora de actividad. Con **Solo al abrirla**, Esc vuelve a ocultarla.
+
+Selecciona una frase en el programa que tengas delante y pulsa el atajo. Si incluye **Shift**, usa la tecla con la flecha hacia arriba (⇧). En la isla, elige **Texto seleccionado** para ver las palabras que expone ese programa, o **Capturar ventana** para ver una imagen de su ventana. Puedes ampliar la imagen antes de decidir qué compartir. Algunos editores no exponen su selección a Windows. En ese caso puedes usar la captura.
 
 Escoge el proyecto y el proveedor. Para **Preguntar**, puedes adjuntar la imagen o el texto reconocido y leer la respuesta en la propia isla. **Crear trabajo** usa el texto revisado y devuelve un acceso al trabajo en Studio. El envío sólo sale al pulsar la acción final. Al cerrar la barra se pierde la consulta que había en ella.
 
-La píldora muestra actividad de Trabajos, Conversaciones públicas y Remote. Pasa el puntero sobre ella para desplegar el panel. **Ajustes → Apariencia → La isla de Luxy** enseña el atajo disponible en ese ordenador y permite desactivarla. Si Windows tiene ocupado **Ctrl + Alt + Espacio**, Luxy intenta **Ctrl + Mayús + Espacio**. Mientras la bóveda está abierta, Luxy destruye la ventana de la isla, descarta su contenido y libera el atajo. La captura está limitada a la ventana externa vinculada al abrir la barra.
+En **Siempre visible**, la píldora muestra actividad de Trabajos, Conversaciones públicas y Remote. Pasa el puntero sobre ella para desplegar el panel. Si Windows tiene ocupado **Ctrl + Alt + Espacio**, Luxy intenta **Ctrl + Shift + Espacio**. Mientras la bóveda está abierta, Luxy destruye la ventana de la isla, descarta su contenido y libera el atajo. La captura está limitada a la ventana externa vinculada al abrir la barra.
 
 Desde **Inicio → Probar «Antes de enviar»** puedes probar el inspector con un encargo de imprenta. La expresión «azul cobalto» aparece en dos turnos de ejemplo. Elige uno y pulsa **Retirar del envío**. El otro sigue aportando el color. Retira los dos y abre **Texto completo** para leer la pregunta que queda. **Volver a incluir** recupera el turno. Puedes cerrar y repetir el ejemplo sin cuenta y sin gastar una generación.
 

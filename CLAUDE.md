@@ -51,7 +51,7 @@ Code, Codex CLI o APIs HTTP configurables.
 
 La grabación de la obra vive en la administración Git local de cada worktree y se valida con `worksiteRecordingSchema`. El gateway conserva sus eventos y estadísticas habituales. La papelera cifra los diarios con los demás archivos del trabajo. El detalle de Trabajos sólo solicita los parches de la máquina de ejecución.
 
-La isla de Windows vive en `apps/desktop/src/main/island/` y tiene su propio preload y renderer. Su documento sólo recibe estados públicos cerrados. Una selección o captura se liga a la ventana externa del gesto, se revisa en memoria y sólo sale después de la acción explícita. Abrir la bóveda retira la isla e invalida cualquier captura o respuesta pendiente.
+La isla de Windows vive en `apps/desktop/src/main/island/` y tiene su propio preload y renderer. Su documento sólo recibe estados públicos cerrados. Una selección o captura se liga a la ventana externa del gesto, se revisa en memoria y sólo sale después de la acción explícita. Abrir la bóveda retira la isla e invalida cualquier captura o respuesta pendiente. La visibilidad y la posición por monitor viven en las preferencias locales de la isla. El modo bajo demanda registra el atajo sin mostrar una ventana al arrancar.
 
 ```
 packages/shared/   tipos, esquemas Zod y logica PURA (sin E/S)

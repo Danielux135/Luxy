@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type JSX } from 'react';
 import type { IslandAction, IslandBridge, IslandState } from '../../shared/island.js';
 import { Icon } from '../ui/Icon.js';
 import { IslandComposer } from './IslandComposer.js';
+import { IslandHandle, IslandSettingsButton } from './IslandChrome.js';
 import { ActivityRelief, ActivitySignal, IslandMark } from './IslandMark.js';
 import { islandActivityCopy } from './island-controls.js';
 
@@ -51,13 +52,21 @@ export function Island({bridge}: {bridge: IslandBridge}): JSX.Element {
   const error = localError ?? state.error;
   return <div className="isl-window" data-mode={mode} data-activity={state.activity}>
     {mode === 'compose' ? <IslandComposer key={state.session} state={state} act={act} localError={localError}/>
-      : mode === 'compact' ? <button className="isl-pill" type="button" onClick={() => act({type:'compose'})}
-        aria-label={'Abrir isla de Luxy · ' + copy.compact}>
-        <IslandMark/><strong>Luxy</strong><i className="isl-divider"/><span>{copy.compact}</span><ActivitySignal/>
-      </button> : <main className="isl-peek">
-        <button type="button" className="isl-peek-head" title="Escribir una petición" onClick={() => act({type:'compose'})}>
-          <span className="isl-identity"><IslandMark/><strong>Luxy</strong><i/><span>Isla</span></span><ActivitySignal/>
+      : mode === 'compact' ? <div className="isl-pill">
+        <IslandHandle/>
+        <button className="isl-pill-open" type="button" onClick={() => act({type:'compose'})}
+          aria-label={'Abrir isla de Luxy · ' + copy.compact}>
+          <IslandMark/><strong>Luxy</strong><span className="isl-pill-label">{copy.compact}</span><ActivitySignal/>
         </button>
+        <IslandSettingsButton compact open={() => act({type:'openSettings'})}/>
+      </div> : <main className="isl-peek">
+        <header className="isl-peek-head">
+          <IslandHandle/>
+          <button type="button" className="isl-peek-open" title="Escribir una petición" onClick={() => act({type:'compose'})}>
+            <span className="isl-identity"><IslandMark/><strong>Luxy</strong><i/><span>Isla</span></span><ActivitySignal/>
+          </button>
+          <IslandSettingsButton open={() => act({type:'openSettings'})}/>
+        </header>
         <div className="isl-peek-body">
           <ActivityRelief activity={state.activity}/>
           <div className="isl-peek-line"><span className="isl-dot"/><h1>{copy.title}</h1></div>

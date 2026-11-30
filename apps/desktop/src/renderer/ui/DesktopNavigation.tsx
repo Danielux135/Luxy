@@ -44,6 +44,9 @@ export function DesktopNavigation({ current, previous, next, back, forward, navi
       {next && <button className="flow-icon flow-history forward" type="button" aria-label="Adelante" title="Adelante (Alt + →)" onClick={forward}><Icon name="back" size={16}/></button>}
       <button className="flow-clips" type="button" aria-label={`Mesa de recortes (${clipCount})`} title="Mesa de recortes" onClick={openClips}>
         <Icon name="clips" size={17}/><span>Recortes</span>{clipCount>0 && <b key={clipCount}>{clipCount}</b>}</button>
+      <button className="flow-clips" type="button" title="Ajustes de Luxy" aria-label="Ajustes de Luxy" aria-current={current === 'ajustes' ? 'page' : undefined}
+        onClick={() => navigate({ section: 'ajustes', projectScope: null, recordId: null })}>
+        <Icon name="settings" size={17}/><span>Ajustes</span></button>
       <button className="flow-write" type="button" title="Escribir un mensaje" aria-label="Escribir un mensaje" onClick={compose}>
         <Icon name="edit" size={16}/><span>Escribir</span></button>
     </div>
