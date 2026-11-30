@@ -7,6 +7,7 @@ import type { IslandState } from '../../shared/island.js';
 import { IslandHost } from './host.js';
 
 const electron = vi.hoisted(() => ({
+  idle: vi.fn<() => 'active' | 'idle' | 'locked' | 'unknown'>(),
   shortcut: vi.fn<(accelerator: string, callback: () => void) => boolean>(),
   unregister: vi.fn(),
   handle: vi.fn<(channel: string, listener: (event: IpcMainInvokeEvent, input?: unknown) => Promise<unknown>) => void>(),
@@ -18,7 +19,8 @@ const area = { x: 0, y: 0, width: 1920, height: 1080 };
 const instances: FakeWindow[] = [];
 class FakeWindow extends EventEmitter {
   webContents = Object.assign(new EventEmitter(), {
-    mainFrame: { url: '' }, setWindowOpenHandler: vi.fn(), send: vi.fn(),
+    mainFrame: { url: '' }, setWindowOpenHandler: vi.fn(), send: vi.fn(), isDestroyed: () => false,
+    getURL: (): string => this.webContents.mainFrame.url,
     session: { setPermissionRequestHandler: vi.fn(), setPermissionCheckHandler: vi.fn(), webRequest: { onBeforeRequest: vi.fn() } },
   });
   closed = false;
@@ -42,7 +44,7 @@ vi.mock('electron', () => ({
   get BrowserWindow() { return FakeWindow; },
   globalShortcut: { register: electron.shortcut, unregister: electron.unregister },
   ipcMain: { handle: electron.handle, removeHandler: electron.removeHandler },
-  get powerMonitor() { return Object.assign(system, { getSystemIdleState: () => 'active' }); },
+  get powerMonitor() { return Object.assign(system, { getSystemIdleState: electron.idle }); },
   get screen() { return Object.assign(displays, {
     getDisplayNearestPoint: () => ({ id: 1, workArea: area }), getAllDisplays: () => [{ id: 1, workArea: area }],
     getCursorScreenPoint: () => pointer, screenToDipPoint: (point: unknown) => point,
@@ -80,11 +82,45 @@ function setup() {
 }
 beforeEach(() => {
   system = new EventEmitter(); displays = new EventEmitter(); instances.length = 0; pointer = { x: 1, y: 1 };
-  vi.clearAllMocks(); electron.shortcut.mockReturnValue(true);
+  vi.clearAllMocks(); electron.shortcut.mockReturnValue(true); electron.idle.mockReturnValue('active');
 });
 afterEach(() => host.dispose());
 
 describe('host nativo de la isla', () => {
+  it.each(['idle', 'unknown'] as const)('tras reanudar en estado %s, recupera el atajo al volver la actividad sin otro unlock', async (wakeState) => {
+    vi.useFakeTimers();
+    try {
+      const { island, main, invoke } = setup();
+      system.emit('suspend');
+      expect(island.closed).toBe(true);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(instances).toHaveLength(2);
+      electron.idle.mockReturnValue(wakeState);
+      system.emit('resume');
+      expect(instances).toHaveLength(2);
+      electron.idle.mockReturnValue('active');
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(instances).toHaveLength(3);
+      expect(await invoke(main, ISLAND_CHANNELS.settings)).toMatchObject({ shortcutAvailable: true });
+    } finally { vi.useRealTimers(); }
+  });
+  it('reanudar no sustituye el desbloqueo explícito de Windows ni el cierre de Privado', async () => {
+    vi.useFakeTimers();
+    try {
+      const { main, invoke, setVault } = setup();
+      system.emit('lock-screen'); system.emit('suspend'); system.emit('resume');
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(instances).toHaveLength(2);
+      expect(await invoke(main, ISLAND_CHANNELS.settings)).toMatchObject({ pausedBy: 'windows' });
+      setVault(true);
+      system.emit('unlock-screen');
+      expect(await invoke(main, ISLAND_CHANNELS.settings)).toMatchObject({ pausedBy: 'vault', shortcutAvailable: false });
+      expect(main.webContents.send).toHaveBeenCalledWith(ISLAND_CHANNELS.settingsChanged, expect.objectContaining({ pausedBy: 'vault' }));
+      expect(instances).toHaveLength(2);
+      setVault(false);
+      expect(instances).toHaveLength(3);
+    } finally { vi.useRealTimers(); }
+  });
   it('el compacto y la vista de actividad no toman el foco, y el atajo enfoca tras identificar la ventana', async () => {
     const { main, island, bind, read, run, invoke, state, setRemote } = setup();
     expect(island.options).toMatchObject({ focusable: false, skipTaskbar: true, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } });
@@ -137,7 +173,7 @@ describe('host nativo de la isla', () => {
     const last = instances[4]!;
     await invoke(main, ISLAND_CHANNELS.enable, false);
     expect(last.closed).toBe(true);
-    expect(await invoke(main, ISLAND_CHANNELS.settings)).toEqual({ enabled: false, shortcutAvailable: false, shortcutLabel: '' });
+    expect(await invoke(main, ISLAND_CHANNELS.settings)).toEqual({ enabled: false, shortcutAvailable: false, shortcutLabel: '', pausedBy: null });
     await expect(invoke(main, ISLAND_CHANNELS.open)).rejects.toThrow('Activa');
     host.dispose();
     expect(electron.removeHandler.mock.calls.length).toBe(electron.handle.mock.calls.length);
@@ -147,7 +183,7 @@ describe('host nativo de la isla', () => {
   it('informa si el sistema reserva el atajo y deja abrir el compositor desde la bandeja', async () => {
     electron.shortcut.mockReturnValue(false);
     const { main, island, bind, invoke, state } = setup();
-    expect(await invoke(main, ISLAND_CHANNELS.settings)).toEqual({ enabled: true, shortcutAvailable: false, shortcutLabel: '' });
+    expect(await invoke(main, ISLAND_CHANNELS.settings)).toEqual({ enabled: true, shortcutAvailable: false, shortcutLabel: '', pausedBy: null });
     host.trayItem().click();
     await vi.waitFor(() => expect(island.focus).toHaveBeenCalled());
     expect(bind).not.toHaveBeenCalled();
@@ -156,10 +192,25 @@ describe('host nativo de la isla', () => {
     expect(electron.unregister).not.toHaveBeenCalled();
   });
 
+  it('vuelve a registrar al liberarse una combinación y actualiza Ajustes mientras sigue abierto', async () => {
+    vi.useFakeTimers();
+    try {
+      electron.shortcut.mockReturnValue(false);
+      const { main, invoke } = setup();
+      electron.shortcut.mockReturnValue(true);
+      await vi.advanceTimersByTimeAsync(14_999);
+      expect(electron.shortcut).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await invoke(main, ISLAND_CHANNELS.settings)).toMatchObject({ shortcutAvailable: true });
+      expect(main.webContents.send).toHaveBeenLastCalledWith(ISLAND_CHANNELS.settingsChanged,
+        expect.objectContaining({ shortcutLabel: 'Ctrl + Alt + Espacio' }));
+    } finally { vi.useRealTimers(); }
+  });
+
   it('si el primer atajo está reservado enseña y libera el que Windows sí ha concedido', async () => {
     electron.shortcut.mockReturnValueOnce(false).mockReturnValueOnce(true);
     const { island, state } = setup();
-    expect((await state(island)).shortcutLabel).toBe('Ctrl + Mayús + Espacio');
+    expect((await state(island)).shortcutLabel).toBe('Ctrl + Shift + Espacio');
     host.dispose();
     expect(electron.unregister).toHaveBeenCalledWith('Control+Shift+Space');
     expect(electron.unregister).not.toHaveBeenCalledWith('Control+Alt+Space');

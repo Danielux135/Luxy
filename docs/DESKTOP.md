@@ -19,7 +19,7 @@ Desde el último instante, **Aplicar cambios** solicita confirmar el commit del 
 
 ### Usar la isla desde otra ventana de Windows
 
-Selecciona una frase en el programa que tengas delante y pulsa **Ctrl + Alt + Espacio**. En la isla, elige **Texto seleccionado** para ver las palabras que expone ese programa, o **Capturar ventana** para ver una imagen de su ventana. Puedes ampliar la imagen antes de decidir qué compartir. Algunos editores no exponen su selección a Windows. En ese caso puedes usar la captura.
+Consulta el atajo activo en **Ajustes → Apariencia → La isla de Luxy**. Selecciona una frase en el programa que tengas delante y pulsa esa combinación. Si incluye **Shift**, usa la tecla con la flecha hacia arriba (⇧). En la isla, elige **Texto seleccionado** para ver las palabras que expone ese programa, o **Capturar ventana** para ver una imagen de su ventana. Puedes ampliar la imagen antes de decidir qué compartir. Algunos editores no exponen su selección a Windows. En ese caso puedes usar la captura.
 
 Escoge el proyecto y el proveedor. Para **Preguntar**, puedes adjuntar la imagen o el texto reconocido y leer la respuesta en la propia isla. **Crear trabajo** usa el texto revisado y devuelve un acceso al trabajo en Studio. El envío sólo sale al pulsar la acción final. Al cerrar la barra se pierde la consulta que había en ella.
 

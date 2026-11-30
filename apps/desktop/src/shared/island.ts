@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 export const ISLAND_SHORTCUTS = [
   { accelerator: 'Control+Alt+Space', label: 'Ctrl + Alt + Espacio' },
-  { accelerator: 'Control+Shift+Space', label: 'Ctrl + Mayús + Espacio' },
+  { accelerator: 'Control+Shift+Space', label: 'Ctrl + Shift + Espacio' },
 ] as const;
 export const ISLAND_DRAFT_LIMIT = 6000;
 export const islandPublicActivitySchema = z.enum(['idle', 'work', 'reply']);
@@ -41,9 +41,15 @@ export interface IslandBridge {
   action(action: IslandAction): Promise<IslandState>;
   onState(callback: (state: IslandState) => void): () => void;
 }
-interface IslandSettings { enabled: boolean; shortcutAvailable: boolean; shortcutLabel: string }
+export interface IslandSettings {
+  enabled: boolean;
+  shortcutAvailable: boolean;
+  shortcutLabel: string;
+  pausedBy: 'vault' | 'windows' | null;
+}
 export interface IslandStudioBridge {
   getIslandSettings(): Promise<IslandSettings>;
+  onIslandSettingsChanged(callback: (settings: IslandSettings) => void): () => void;
   setIslandEnabled(enabled: boolean): Promise<IslandSettings>;
   openIsland(): Promise<IslandSettings>;
   setIslandActivity(activity: z.infer<typeof islandPublicActivitySchema>): Promise<void>;

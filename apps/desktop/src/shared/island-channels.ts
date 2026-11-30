@@ -4,6 +4,7 @@ export const ISLAND_CHANNELS = {
   changed: 'luxy:island:changed',
   action: 'luxy:island:action',
   settings: 'luxy:island:settings',
+  settingsChanged: 'luxy:island:settings-changed',
   enable: 'luxy:island:enable',
   open: 'luxy:island:open',
   activity: 'luxy:island:activity',

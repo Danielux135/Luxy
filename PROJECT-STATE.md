@@ -1,5 +1,7 @@
 # Luxy — estado canónico del proyecto
 
+**30/11/2026 · F38-ISLA-002.** La edición habitual de Windows ya contiene la maqueta de Trabajos y la corrección del atajo al volver de suspensión. El proceso registró Ctrl + Shift + Espacio tras el reinicio autorizado. Ajustes muestra qué combinación concedió Windows y cuándo la bóveda mantiene la isla en pausa.
+
 **29/11/2026 · F38-OBRA-001.** En Trabajos, la maqueta muestra el proyecto en el instante elegido y el cambio acumulado de cada archivo desde que empezó ese trabajo. Los trabajos locales nuevos pueden aportar lecturas, parches y fallos por archivo. Para uno anterior o ejecutado en otro equipo, Studio muestra los hitos y el resumen final disponibles. Hay un ejemplo interactivo de imprenta. La distribución preparada mantiene abierta la sesión anterior hasta que el usuario decida actualizarla.
 
 **29/11/2026 · F38-ISLA-001.** Isla instalada y abierta junto a Studio, con consulta directa, cola de trabajos y captura revisable. La selección y el OCR se comprobaron en ventanas externas sintéticas. La apertura de Privado invalida la sesión de la isla. En este ordenador Windows concedió el atajo alternativo.

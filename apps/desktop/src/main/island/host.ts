@@ -3,12 +3,12 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { z } from 'zod';
 import { ISLAND_CHANNELS } from '../../shared/island-channels.js';
-import { ISLAND_SHORTCUTS, islandActionSchema, islandPublicActivitySchema, type IslandActivity, type IslandState } from '../../shared/island.js';
+import { ISLAND_SHORTCUTS, islandActionSchema, islandPublicActivitySchema, type IslandActivity, type IslandSettings, type IslandState } from '../../shared/island.js';
 import { revealWindow } from '../windows.js';
 import { IslandSession, type IslandOperations } from './session.js';
 import { islandBounds } from './placement.js';
 import { islandEnabled, saveIslandEnabled } from './preferences.js';
-import { isWindowSender, islandDevRequestAllowed } from './trusted-window.js';
+import { isWindowSender, islandDevRequestAllowed, sameIslandDocument } from './trusted-window.js';
 
 interface Options {
   vault: {
@@ -31,7 +31,9 @@ export class IslandHost {
   private readonly mainPage: string;
   private enabled = false;
   private shortcut: (typeof ISLAND_SHORTCUTS)[number] | undefined;
-  private suspended = false;
+  private power: 'awake' | 'sleeping' | 'waking' = 'awake';
+  private screenLocked = false;
+  private nextShortcutAttempt = 0;
   private disposed = false;
   private publicActivity: z.infer<typeof islandPublicActivitySchema> = 'idle';
   private lastActivity: IslandActivity = 'idle';
@@ -52,19 +54,26 @@ export class IslandHost {
   start(): void {
     try { this.enabled = islandEnabled(this.options.preferences); }
     catch { this.options.log('no se pudo leer la preferencia de la isla; queda desactivada'); }
-    const unavailable = (): void => { this.suspended = true; this.sync(); };
-    const unlocked = (): void => { this.suspended = false; this.sync(); };
-    const resumed = (): void => { if (powerMonitor.getSystemIdleState(1) === 'active') unlocked(); };
+    const locked = (): void => { this.screenLocked = true; this.sync(); };
+    const unlocked = (): void => {
+      this.screenLocked = false;
+      if (this.power === 'waking') this.power = 'awake';
+      this.sync();
+    };
+    const suspended = (): void => { this.power = 'sleeping'; this.sync(); };
+    const resumed = (): void => { this.power = 'waking'; this.checkWake(); };
     this.clean.push(this.options.vault.onUnlock(() => this.sync()), this.options.vault.onLock(() => this.sync()));
-    powerMonitor.on('lock-screen', unavailable).on('suspend', unavailable).on('unlock-screen', unlocked).on('resume', resumed);
+    powerMonitor.on('lock-screen', locked).on('suspend', suspended).on('unlock-screen', unlocked).on('resume', resumed);
     this.clean.push(() => {
-      powerMonitor.off('lock-screen', unavailable).off('suspend', unavailable).off('unlock-screen', unlocked).off('resume', resumed);
+      powerMonitor.off('lock-screen', locked).off('suspend', suspended).off('unlock-screen', unlocked).off('resume', resumed);
     });
     const place = (): void => this.place();
     screen.on('display-added', place).on('display-removed', place).on('display-metrics-changed', place);
     this.clean.push(() => { screen.off('display-added', place).off('display-removed', place).off('display-metrics-changed', place); });
     this.handleChannels();
     const timer = setInterval(() => {
+      this.checkWake();
+      if (!this.shortcut && this.allowed() && Date.now() >= this.nextShortcutAttempt) this.sync();
       const next = this.activity();
       if (this.lastActivity !== next) this.broadcast();
     }, 1000);
@@ -75,18 +84,37 @@ export class IslandHost {
     const pointer = setInterval(() => this.trackPointer(), 80);
     pointer.unref();
     this.clean.push(() => clearInterval(pointer));
-    this.suspended = powerMonitor.getSystemIdleState(1) === 'locked';
+    this.screenLocked = powerMonitor.getSystemIdleState(1) === 'locked';
     this.sync();
   }
 
+  private checkWake(): void {
+    // Windows puede anunciar la reanudación antes de reconocer la primera entrada del usuario.
+    if (this.power !== 'waking' || powerMonitor.getSystemIdleState(1) !== 'active') return;
+    this.power = 'awake';
+    this.sync();
+  }
+
+  private pausedBy(): IslandSettings['pausedBy'] {
+    if (this.options.vault.isUnlocked()) return 'vault';
+    return this.power !== 'awake' || this.screenLocked ? 'windows' : null;
+  }
+
   private allowed(): boolean {
-    return this.enabled && !this.disposed && !this.suspended && !this.options.vault.isUnlocked();
+    return this.enabled && !this.disposed && !this.pausedBy();
   }
 
   private activity(): IslandActivity { return this.options.remote() ? 'remote' : this.publicActivity; }
   ownsStudio(event: IpcMainInvokeEvent): boolean { return isWindowSender(event, this.options.mainWindow(), this.mainPage); }
   trayItem() { return { label: 'Abrir la isla de Luxy', enabled: this.allowed(), click: () => { void this.open(false); } }; }
-  private settings() { return { enabled: this.enabled, shortcutAvailable: !!this.shortcut, shortcutLabel: this.shortcut?.label ?? '' }; }
+  private settings(): IslandSettings {
+    return { enabled: this.enabled, shortcutAvailable: !!this.shortcut, shortcutLabel: this.shortcut?.label ?? '', pausedBy: this.pausedBy() };
+  }
+  private notifyStudio(): void {
+    const main = this.options.mainWindow();
+    if (main && !main.isDestroyed() && !main.webContents.isDestroyed() && sameIslandDocument(main.webContents.getURL(), this.mainPage))
+      main.webContents.send(ISLAND_CHANNELS.settingsChanged, this.settings());
+  }
   private snapshot(): IslandState {
     const { shortcutAvailable, shortcutLabel } = this.settings();
     return { ...this.session.state, shortcutAvailable, shortcutLabel, activity: this.activity() };
@@ -122,15 +150,21 @@ export class IslandHost {
       this.unregisterShortcut();
       this.destroyWindow();
       this.publicActivity = 'idle';
+      this.notifyStudio();
       return;
     }
     const toggle = (): void => {
       if (this.session.state.mode === 'compose' && this.window?.isFocused()) this.compact();
       else void this.open(true);
     };
-    this.shortcut ??= ISLAND_SHORTCUTS.find(({ accelerator }) => globalShortcut.register(accelerator, toggle));
+    if (!this.shortcut) {
+      this.shortcut = ISLAND_SHORTCUTS.find(({ accelerator }) => globalShortcut.register(accelerator, toggle));
+      if (this.shortcut) this.options.log('Isla de Luxy: atajo registrado ' + this.shortcut.label);
+    }
+    this.nextShortcutAttempt = Date.now() + 15_000;
     if (!this.window) this.createWindow();
     this.broadcast();
+    this.notifyStudio();
   }
 
   private place(): void {

@@ -1,5 +1,11 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-30 — Codex — F38-ISLA-002 completado
+
+Windows tenía abierto el ejecutable habitual, sin ventana de isla y con Ctrl + Shift + Espacio disponible. El registro del sistema confirmó una reanudación esa mañana. La causa exacta del estado del proceso anterior no quedó registrada. Se reprodujo en `main/island/host.test.ts` que, tras reanudar con estado inactivo o desconocido, el atajo seguía ausente incluso al regresar la actividad. El archivo `main/island/host.ts` ahora distingue suspensión, reanudación y bloqueo de pantalla, y reintenta los atajos ocupados. El puente de preload avisa de los cambios a Ajustes, que explica la protección de Privado y enseña la combinación realmente registrada.
+
+El paquete antiguo carecía del botón «Probar la obra en directo». Se compiló y se instaló la edición completa en el acceso habitual, guardando la anterior. La verificación del actualizador encontró que `Get-FileHash` no estaba disponible en una invocación de PowerShell; se repitió con el lector SHA-256 de .NET. Tras el reinicio autorizado se verificaron ambas ventanas, el registro del atajo y los controles de la maqueta visible en Studio. Comandos y pruebas en TEST-RESULTS.md.
+
 ### 2026-11-29 — Codex — F38-OBRA-001 completado
 
 El agente registra observaciones locales por trabajo en `worksite-recorder.ts`, `worksite-source.ts`, `worksite-diff.ts` y `worksite-journal.ts`. Studio valida el contrato compartido y abre el diario del proyecto y máquina correspondientes. En la vista `renderer/worksite`, cada bloque se puede seleccionar, girar con el plano y recorrer por su historial. Una marca señala la prueba fallida cuando identifica un archivo. Al descartar el worktree, la papelera cifra los diarios junto a los demás artefactos. Se conservan hasta 24 grabaciones por carpeta.

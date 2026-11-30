@@ -1,5 +1,9 @@
 # Luxy — tarea activa
 
+## F38-ISLA-002 — Recuperar el atajo y entregar la obra (30/11/2026)
+
+Estado: `done`. Instalada y reiniciada la edición que reúne la isla y la obra. El proceso en la ruta habitual registró Ctrl + Shift + Espacio. Se observaron ambas ventanas y se verificaron el ejemplo abierto en Trabajos y su inspector. Pasaron las cuatro comprobaciones del proyecto.
+
 ## F38-OBRA-001 — La obra en directo en Trabajos (29/11/2026)
 
 Estado: `done`. La maqueta, el inspector por instante y la revisión del trabajo están disponibles en la edición preparada. El ejemplo se abre desde Trabajos. Se verificaron el diario con Git real, la vista de Electron aislada, las cuatro confirmaciones y el paquete portátil. Pasaron lint, tipos, compilación y la suite completa, con 7037 pruebas aprobadas y 14 omitidas. La sesión abierta puede continuar hasta que el usuario elija la actualización de LOCAL-ACTIONS.md.

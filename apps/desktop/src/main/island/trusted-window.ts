@@ -1,15 +1,21 @@
 import type { BrowserWindow, IpcMainInvokeEvent } from 'electron';
 
+export function sameIslandDocument(url: string, page: string): boolean {
+  try {
+    const actual = new URL(url);
+    const expected = new URL(page);
+    actual.hash = '';
+    expected.hash = '';
+    return actual.href === expected.href;
+  } catch { return false; }
+}
+
 /** los puentes sólo atienden al documento superior que pertenece a su propia ventana. */
 export function isWindowSender(event: IpcMainInvokeEvent, window: BrowserWindow | null, page: string): boolean {
   try {
     if (!window || window.isDestroyed() || event.sender !== window.webContents || !event.senderFrame ||
         event.senderFrame !== window.webContents.mainFrame) return false;
-    const actual = new URL(event.senderFrame.url);
-    const expected = new URL(page);
-    actual.hash = '';
-    expected.hash = '';
-    return actual.href === expected.href;
+    return sameIslandDocument(event.senderFrame.url, page);
   } catch { return false; }
 }
 

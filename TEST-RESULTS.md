@@ -1,5 +1,11 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-30 — F38-ISLA-002 · Atajo al reanudar y edición instalada
+
+Antes de corregir el host fallaron las tres pruebas nuevas de reanudación y bloqueo. Después pasaron las diez de host y documento de confianza, incluida la recuperación de una combinación que otra aplicación libera. Pasaron `npm run lint`, `npm run typecheck`, `npm run build` y `npm test -- --maxWorkers=6 --minWorkers=1`, con 7041 aprobadas y 14 omitidas.
+
+En el equipo se observó que la ventana flotante faltaba y la tecla global alternativa estaba libre antes de la intervención. El ejecutable anterior carecía de «Probar la obra en directo». Después del reinicio, el registro del proceso nuevo confirmó Ctrl + Shift + Espacio y Windows mostró Studio y la isla. En la pantalla instalada se encontraron «Cerrar ejemplo», «Ejemplo de la obra», «La obra en directo» y «Cambios hasta aquí». La distribución y el ZIP validaron 149 archivos, y la verificación comparó los módulos de Studio, preloads, agente y captura nativa con la compilación.
+
 ### 2026-11-29 — F38-OBRA-001 · Maqueta de Trabajos
 
 Pasaron `npm run lint`, `npm run typecheck`, `npm run build` y `npm test -- --maxWorkers=5 --minWorkers=1` (7037 aprobadas, 14 omitidas, 4 min 27 s). Pasaron también las tres pruebas del ejecutor para comprobaciones bloqueadas. El paquete de Windows coincide con las 27 salidas compiladas de Studio, los preloads, el agente y la captura nativa. Se validaron los 149 archivos de la distribución y la integridad del ZIP. El actualizador local pasó en modo de verificación, sin cambiar la sesión abierta.
