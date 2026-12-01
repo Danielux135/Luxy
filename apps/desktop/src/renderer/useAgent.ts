@@ -5,6 +5,7 @@
 // que evita listeners duplicados al navegar entre vistas.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AgentEvent, AgentHostStatus } from '@luxy/shared';
+import { applyHeartbeat } from './agent-status.js';
 
 const INITIAL: AgentHostStatus = { runState: 'stopped', agent: null, lastError: null };
 
@@ -112,6 +113,11 @@ export function useAgent(): {
     const unsubscribe = window.luxy.onAgentEvent((event) => {
       if (!active) return;
       if (event.type === 'status.updated') setStatus(event.status);
+
+      // el latido no republica el estado entero; el porque, en `applyHeartbeat`
+      if (event.type === 'heartbeat.updated') {
+        setStatus((previous) => applyHeartbeat(previous, event.at));
+      }
 
       // un trabajo terminado con worktree deja cambios que hay que decidir
       if (event.type === 'job.completed' && event.worktreePath !== null && event.branch !== null) {

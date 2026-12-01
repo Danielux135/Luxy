@@ -1,5 +1,33 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-12-01 13:35 — Claude — UI-LATIDO-001
+
+- Estado anterior: Daniel abrió Luxy y el panel «Equipo y conexiones» mostraba
+  «Último latido: nunca» con el agente en marcha. Dijo que creía no haber visto
+  nunca cambiar ese texto, y tenía razón.
+- Causa demostrada: el host publica `status.updated` sólo en tres sitios
+  (`runtime/host.ts` 90, 123 y 220): al cambiar el estado de marcha, al cambiar
+  la configuración y al redetectar los CLI. En el instante en que pasa a «en
+  marcha» el agente acaba de arrancar y su `lastHeartbeatAt` todavía es `null`,
+  así que el campo se congelaba ahí. El evento `heartbeat.updated` **sí** llega
+  al renderer (`useAgent.ts` escucha todos), pero no lo miraba nadie: los únicos
+  usos en el repositorio eran el emisor y dos pruebas. `HeartbeatTrace`
+  (`StatusRail.tsx`) lleva desde que existe dibujando un pulso que no llegaba.
+- Archivos modificados: `useAgent.ts`; `agent-status.ts` y
+  `agent-status.test.ts` nuevos.
+- Resultado real: `applyHeartbeat` como función pura, y `useAgent` la aplica al
+  recibir el evento. Devuelve el **mismo** objeto si no hay nada que anotar
+  —sin agente, o con la misma marca— para no repintar de balde.
+- Pruebas: cinco nuevas. No había **ninguna** de `useAgent` ni de los eventos
+  del agente en el renderer, de ahí la función aparte. `npm run check` en verde:
+  395 archivos y 7133 pruebas aprobadas, 14 omitidas.
+- Riesgos o límites: es anterior a `D-121`, no una regresión suya. Vive en el
+  renderer, así que necesita reconstruir y reiniciar. **No comprobado en la
+  aplicación real.** El panel pasa a repintar en cada contacto con el gateway,
+  que es lo que `HeartbeatTrace` espera.
+- Estado nuevo: implementado y verificado automáticamente, sin comprobar a ojo.
+- Siguiente paso exacto: Daniel reinicia Luxy y mira si el latido avanza.
+
 ### 2026-12-01 12:40 — Claude — OPS-SONDEO-002
 
 - Estado anterior: `OPS-SONDEO-001` commiteado en `fbb3fd6`. Su revisión

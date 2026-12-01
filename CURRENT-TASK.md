@@ -1,5 +1,27 @@
 # Luxy — tarea activa
 
+## UI-LATIDO-001 — «Último latido» no se actualizaba nunca (01/12/2026)
+
+Estado: `done` en el repositorio. **Sin comprobar a ojo**: vive en el renderer,
+así que necesita reconstruir y reiniciar Luxy.
+
+Origen: Daniel abrió Luxy, vio «Último latido: nunca» con el agente en marcha y
+dijo que creía no haber visto nunca cambiar ese texto. Tenía razón, y es un
+fallo anterior a `D-121`, no una regresión suya.
+
+El host publica `status.updated` sólo al cambiar el estado de marcha, al cambiar
+la configuración y al redetectar los CLI (`runtime/host.ts` 90, 123 y 220).
+Cuando pasa a «en marcha», el agente acaba de arrancar y su `lastHeartbeatAt`
+todavía es `null`: el campo se quedaba ahí. El evento `heartbeat.updated` sí
+llega al renderer, pero no lo miraba nadie. `HeartbeatTrace` llevaba desde que
+existe dibujando un pulso que no llegaba nunca.
+
+Corregido con `applyHeartbeat` (`agent-status.ts`), función pura con sus cinco
+pruebas, que `useAgent` aplica al recibir el evento. Devuelve el mismo objeto
+cuando no hay nada que anotar, para no repintar de balde.
+
+Siguiente paso exacto: Daniel reinicia Luxy y comprueba que el latido avanza.
+
 ## OPS-SONDEO-002 — un trabajo que espera a una persona no se sondea deprisa (01/12/2026)
 
 Estado: `done` en el repositorio. **Sin instalar**: vive en el renderer, así que

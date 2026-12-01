@@ -1,5 +1,13 @@
 # Luxy — resultados de comprobación
 
+### 2026-12-01 — UI-LATIDO-001 · «Último latido» no se actualizaba nunca
+
+`npm run check` en verde: **7133 pruebas aprobadas y 14 omitidas, 395 archivos aprobados y uno omitido**, y build completo. Cinco pruebas nuevas, todas de `applyHeartbeat`: que anota el latido que el host no republica, que no toca el resto del estado, que devuelve el **mismo** objeto si la marca se repite —`HeartbeatTrace` dibuja un pico cuando el valor cambia, así que repetirla repintaría sin noticia—, que sin agente no se inventa uno, y que un latido posterior sustituye al anterior.
+
+La función se extrajo precisamente para poder probarla: no existía **ninguna** prueba de `useAgent` ni de los eventos del agente en el renderer, y el fallo llevaba ahí desde que se añadió el campo.
+
+**No comprobado a ojo en la aplicación real.** Vive en el renderer, así que hace falta reconstruir y reiniciar Luxy para verlo.
+
 ### 2026-12-01 — OPS-SONDEO-002 · Un trabajo que espera a una persona no se sondea deprisa
 
 Suite de escritorio completa antes de la comprobación general: **248 archivos y 3552 pruebas aprobadas**, 119,68 s, sin ningún fallo. Era la que importaba, porque el cambio vive entero en el renderer.
