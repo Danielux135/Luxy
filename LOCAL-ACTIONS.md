@@ -75,7 +75,9 @@ El orden importa: **primero el gateway, después las máquinas.** Al revés tamb
 
 5. **Comprobar el consumo al día siguiente.** En el panel de Cloudflare, Workers & Pages → uso diario de la cuenta. Lo esperable con el ordenador encendido y Studio cerrado son unas 6.500 peticiones diarias, frente a las 70.560 de la base anterior. Con Studio abierto sube: su sondeo de conversaciones va contra Supabase, no contra Cloudflare, pero sus llamadas al gateway sí cuentan.
 
-Dos avisos. El `apps/gateway/wrangler.toml` local no está versionado y sigue con el cron de cada minuto; sólo lo usa `wrangler dev`, y el despliegue no lo mira. Y si una aprobación se queda sin consumir, el trabajo se queda en `waiting_for_approval`, estado que dispara el sondeo rápido de Studio: eso es un fallo anterior, no de este cambio, pero por sí solo puede gastar más que todo el límite.
+Un aviso: el `apps/gateway/wrangler.toml` local no está versionado y sigue con el cron de cada minuto; sólo lo usa `wrangler dev`, y el despliegue no lo mira.
+
+El otro agujero que había aquí anotado —una aprobación sin consumir dejaba el trabajo en `waiting_for_approval` y eso disparaba el sondeo rápido de Studio, capaz por sí solo de gastar más que todo el límite— **ya está arreglado** (`OPS-SONDEO-002`). Como vive en el renderer, para que surta efecto hace falta el paso 2 de esta misma lista: reconstruir y reiniciar Luxy. Ese sondeo también va contra el gateway, así que cuenta en el mismo presupuesto de Cloudflare que el del agente.
 
 ## LA-090 — comprobar los selectores con el perfil habitual
 

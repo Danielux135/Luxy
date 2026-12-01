@@ -13,7 +13,12 @@ import type {
   StudioMachine,
   WorksiteRecording,
 } from '@luxy/shared';
-import { CONVERSATION_OPTIONS_TTL_MS, conversationPollDelayMs } from './conversation.js';
+import {
+  CONVERSATION_OPTIONS_TTL_MS,
+  activeJobsAwaitPerson,
+  conversationPollDelayMs,
+  isConversationRunning,
+} from './conversation.js';
 import { historyNeedsScopeFallback, jobsForProject } from './project-context.js';
 import { callBridge } from './bridge-call.js';
 import { parseStudioDecision } from './studio-decision.js';
@@ -60,6 +65,8 @@ export function useStudio(projectScope: string | null = null, initialJobId: stri
   const historyRequest = useRef(0);
   const detailRef = useRef<StudioDetail | null>(null);
   const activeJobsRef = useRef(false);
+  /** todo lo activo espera a una persona: nada cambia hasta que decida */
+  const awaitingPersonRef = useRef(false);
   const optionsAtRef = useRef(0);
   const machinesRef = useRef<StudioMachine[] | null>(null);
 
@@ -111,9 +118,11 @@ export function useStudio(projectScope: string | null = null, initialJobId: stri
     setJobs(visibleJobs);
     setScopeFallback(historyNeedsScopeFallback(history.value.jobs, projectScope));
     setError(null);
-    activeJobsRef.current = visibleJobs.some(
-      (job) => !(TERMINAL_JOB_STATUSES as readonly string[]).includes(job.status),
-    );
+    // la misma regla que usa `activeJobsAwaitPerson` justo debajo, escrita una
+    // sola vez: si divergieran, el ritmo y lo que se considera activo dejarian
+    // de cuadrar
+    activeJobsRef.current = visibleJobs.some(isConversationRunning);
+    awaitingPersonRef.current = activeJobsAwaitPerson(visibleJobs);
 
     const current = selectedId.current;
     if (current === null) return;
@@ -148,6 +157,7 @@ export function useStudio(projectScope: string | null = null, initialJobId: stri
         conversationPollDelayMs({
           hasActiveJob: activeJobsRef.current,
           hidden: document.visibilityState === 'hidden',
+          awaitingPerson: awaitingPersonRef.current,
         }),
       );
     };
@@ -211,6 +221,8 @@ export function useStudio(projectScope: string | null = null, initialJobId: stri
         detailRef.current = result.value;
         setDetail(result.value);
         activeJobsRef.current = true;
+        // un trabajo recien creado no espera a nadie: el ritmo vuelve al rapido
+        awaitingPersonRef.current = false;
         await reload();
         return true;
       } finally {

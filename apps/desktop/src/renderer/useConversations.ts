@@ -8,6 +8,7 @@ import {
   activeJobsAreLocal,
   composeConversationPrompt,
   conversationDetailsToFetch,
+  activeJobsAwaitPerson,
   conversationPollDelayMs,
   conversationTitleFrom,
   groupConversations,
@@ -186,6 +187,8 @@ export function useConversations(
   const refreshingRef = useRef(false);
   const detailsRef = useRef<Record<string, ConversationDetail>>({});
   const activeJobsRef = useRef(false);
+  /** todo lo activo espera a una persona: nada cambia hasta que decida */
+  const awaitingPersonRef = useRef(false);
   const optionsAtRef = useRef(0);
   const machinesRef = useRef<StudioMachine[] | null>(null);
   // recarga inmediata y reprograma el ritmo; la rellena el bucle de sondeo
@@ -277,6 +280,7 @@ export function useConversations(
 
       if (activeId === null) {
         activeJobsRef.current = false;
+        awaitingPersonRef.current = false;
         detailsRef.current = {};
         setDetails({});
         return;
@@ -286,6 +290,7 @@ export function useConversations(
         .filter((job) => parseConversationMetadata(job)?.conversationId === activeId)
         .slice(-20);
       activeJobsRef.current = visible.some(isConversationRunning);
+      awaitingPersonRef.current = activeJobsAwaitPerson(visible);
       localOnlyRef.current = activeJobsAreLocal(visible, localStreamsRef.current);
 
       // solo se piden los detalles que pueden haber cambiado. Los demas ya
@@ -325,6 +330,7 @@ export function useConversations(
         hasActiveJob: activeJobsRef.current,
         hidden: document.visibilityState === 'hidden',
         streamedLocally: localOnlyRef.current,
+        awaitingPerson: awaitingPersonRef.current,
       });
       timer = window.setTimeout(() => {
         void reload().finally(schedule);
@@ -517,6 +523,7 @@ export function useConversations(
         if (selection === selectionRef.current) choose({ kind: 'open', id: conversationId });
         // hay una respuesta en marcha: el sondeo vuelve al ritmo rapido ya
         activeJobsRef.current = true;
+        awaitingPersonRef.current = false;
         await reload();
         wakeRef.current();
         return failures.length === 0;

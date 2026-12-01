@@ -11,7 +11,10 @@ import {
   buildConversationPrompt,
   continuationSourceOf,
   conversationDetailsToFetch,
+  activeJobsAwaitPerson,
   conversationPollDelayMs,
+  isAwaitingPerson,
+  isConversationRunning,
   localFirstTokenMs,
   reduceLocalJobStream,
   composeConversationPrompt,
@@ -1214,6 +1217,53 @@ describe('P0.8 - sondeo que no desborda la base de datos', () => {
     expect(conversationPollDelayMs({ hasActiveJob: false, hidden: false })).toBe(10_000);
     // oculta manda sobre todo: nadie esta mirando el streaming
     expect(conversationPollDelayMs({ hasActiveJob: true, hidden: true })).toBe(60_000);
+  });
+
+  it('un trabajo que espera a una persona no se sondea deprisa', () => {
+    // la tabla de aprobaciones no caduca y el barrido solo mira leases, asi que
+    // una aprobacion sin consumir podia quedarse ahi para siempre. A 1,5 s, con
+    // los dos sondeos a la vez, eso superaba el limite diario entero del plan
+    // gratuito: mas de lo que ahorra todo `D-121`.
+    expect(
+      conversationPollDelayMs({ hasActiveJob: true, hidden: false, awaitingPerson: true }),
+    ).toBe(10_000);
+    // y oculta sigue mandando sobre todo
+    expect(conversationPollDelayMs({ hasActiveJob: true, hidden: true, awaitingPerson: true })).toBe(
+      60_000,
+    );
+  });
+
+  it('con algo de verdad en marcha manda el ritmo rapido', () => {
+    const esperando = job({ status: 'waiting_for_approval' });
+    const corriendo = job({ status: 'running' });
+
+    expect(activeJobsAwaitPerson([esperando])).toBe(true);
+    // uno esperando y otro generando: hay streaming que mirar
+    expect(activeJobsAwaitPerson([esperando, corriendo])).toBe(false);
+    expect(
+      conversationPollDelayMs({
+        hasActiveJob: true,
+        hidden: false,
+        awaitingPerson: activeJobsAwaitPerson([esperando, corriendo]),
+      }),
+    ).toBe(1500);
+  });
+
+  it('sin nada activo no se espera a nadie', () => {
+    // un terminado no cuenta como espera: si contase, una conversacion cerrada
+    // dejaria el sondeo lento creyendo que hay algo pendiente
+    expect(activeJobsAwaitPerson([])).toBe(false);
+    expect(activeJobsAwaitPerson([job({ status: 'completed' })])).toBe(false);
+    expect(activeJobsAwaitPerson([job({ status: 'cancelled' })])).toBe(false);
+  });
+
+  it('esperar a una persona no es haber terminado', () => {
+    // en la interfaz el trabajo sigue en curso: lo unico que cambia es cada
+    // cuanto se le pregunta al gateway
+    const esperando = job({ status: 'waiting_for_approval' });
+    expect(isConversationRunning(esperando)).toBe(true);
+    expect(isAwaitingPerson(esperando)).toBe(true);
+    expect(isAwaitingPerson(job({ status: 'running' }))).toBe(false);
   });
 
   it('no vuelve a pedir el detalle de una respuesta terminada', () => {

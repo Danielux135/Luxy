@@ -1458,6 +1458,22 @@ lectura, nunca la sustituye.** Dice que el agente terminó, no lo que quedó
 guardado; el final real se lee del trabajo persistido. Y basta una respuesta
 viva de otra máquina para volver al sondeo rápido.
 
+**Dónde cae ese gasto, que estaba mal contado aquí.** Lo de arriba dice «a
+Supabase», y Supabase es donde acaban los datos, pero el camino no es directo:
+`listStudioJobs` y `getStudioOptions` entran por IPC al proceso principal y de
+ahí a `GET /api/studio/jobs` y `/api/studio/options` del Worker. **Son
+peticiones del plan gratuito de Cloudflare**, igual que las del agente.
+
+**Cerrado el último agujero (`OPS-SONDEO-002`, 01/12/2026).** `waiting_for_approval`
+no está en `TERMINAL_JOB_STATUSES`, así que un trabajo parado esperando a que una
+persona aprobara contaba como activo y los **dos** sondeos —el de Trabajos y el
+de Conversaciones— se quedaban a 1,5 s indefinidamente: la tabla de aprobaciones
+no caduca y el barrido del gateway sólo mira leases. Por sí solo podía superar
+el límite diario entero, más de lo que ahorra `D-121`. Ahora ese estado baja al
+ritmo de reposo; sigue viéndose como en curso en la interfaz, que es lo correcto,
+y basta un trabajo de verdad en marcha entre los activos para volver al ritmo
+rápido.
+
 **Falta la medición real** (`LA-012`): los dos arreglos están en el renderer y
 exigen reiniciar Studio.
 

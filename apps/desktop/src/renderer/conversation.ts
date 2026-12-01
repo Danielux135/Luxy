@@ -1186,10 +1186,37 @@ export function conversationPollDelayMs(input: {
   hasActiveJob: boolean;
   hidden: boolean;
   streamedLocally?: boolean;
+  awaitingPerson?: boolean;
 }): number {
   if (input.hidden) return CONVERSATION_POLL_HIDDEN_MS;
   if (!input.hasActiveJob) return CONVERSATION_POLL_IDLE_MS;
+  // un trabajo parado esperando a que una persona decida no cambia solo, y
+  // puede quedarse asi indefinidamente: la tabla de aprobaciones no caduca y el
+  // barrido del gateway solo mira leases. Mirarlo cada segundo y medio era el
+  // mayor gasto de todo Luxy —dos sondeos a la vez, el de Trabajos y el de
+  // Conversaciones— y podia superar el limite diario entero el solo.
+  if (input.awaitingPerson === true) return CONVERSATION_POLL_IDLE_MS;
   return input.streamedLocally === true ? CONVERSATION_POLL_IDLE_MS : CONVERSATION_POLL_ACTIVE_MS;
+}
+
+/**
+ * el trabajo no avanza solo: espera a que una persona apruebe o rechace.
+ *
+ * No es lo mismo que «terminado»: en la interfaz sigue en curso, y por eso
+ * `isConversationRunning` lo cuenta como activo. Lo que cambia es el ritmo con
+ * que se le pregunta al gateway.
+ */
+export function isAwaitingPerson(job: StudioJob): boolean {
+  return job.status === 'waiting_for_approval';
+}
+
+/**
+ * todo lo que sigue vivo espera a una persona, asi que nada va a cambiar por si
+ * solo. Con un trabajo de verdad en marcha entre ellos, manda el ritmo rapido.
+ */
+export function activeJobsAwaitPerson(jobs: StudioJob[]): boolean {
+  const active = jobs.filter(isConversationRunning);
+  return active.length > 0 && active.every(isAwaitingPerson);
 }
 
 // --- streaming por el bus local del agente (`P0.9`)

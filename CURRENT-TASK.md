@@ -1,5 +1,47 @@
 # Luxy — tarea activa
 
+## OPS-SONDEO-002 — un trabajo que espera a una persona no se sondea deprisa (01/12/2026)
+
+Estado: `done` en el repositorio. **Sin instalar**: vive en el renderer, así que
+necesita el paso 2 de `LA-095` (reconstruir y reiniciar Luxy).
+
+Origen: lo encontró la revisión adversarial de `OPS-SONDEO-001`, como fallo
+anterior y mayor que el que esa tarea arreglaba.
+
+`waiting_for_approval` no está en `TERMINAL_JOB_STATUSES`, así que
+`isConversationRunning` lo cuenta como activo y `conversationPollDelayMs`
+devolvía `CONVERSATION_POLL_ACTIVE_MS` para él. Como la tabla de aprobaciones no
+tiene caducidad y el barrido del gateway sólo mira leases, una aprobación sin
+consumir dejaba el trabajo ahí indefinidamente y los **dos** sondeos del
+renderer —`useStudio` y `useConversations`, cada uno con su temporizador— se
+quedaban a 1,5 s para siempre. Por sí solo podía superar el límite diario
+entero del plan gratuito: más de lo que ahorra `D-121`.
+
+Corregido así:
+
+1. `conversation.ts`: `conversationPollDelayMs` acepta `awaitingPerson` y
+   devuelve el ritmo de reposo cuando es cierto; la ventana oculta sigue
+   mandando por encima. Dos funciones puras nuevas, `isAwaitingPerson` y
+   `activeJobsAwaitPerson`, con sus pruebas.
+2. `useStudio.ts` y `useConversations.ts`: cada uno lleva su `awaitingPersonRef`,
+   que se recalcula en la recarga y se pone a falso al enviar algo.
+
+**No** se tocó `isConversationRunning`: en la interfaz un trabajo que espera
+aprobación sigue en curso, y eso es lo correcto. Lo único que cambia es cada
+cuánto se le pregunta al gateway. Y basta un trabajo de verdad en marcha entre
+los activos para que mande el ritmo rápido.
+
+De paso quedó corregida una afirmación de `PROJECT-STATE.md` que decía que ese
+sondeo iba «a Supabase». Va por IPC al proceso principal y de ahí a
+`/api/studio/jobs` del Worker: **son peticiones de Cloudflare**, del mismo
+presupuesto que las del agente. Esa frase es la que me hizo decir al principio
+que el sondeo de Studio no contaba para el límite.
+
+Verificado: suite de escritorio completa (3552 pruebas) y `npm run check` en
+verde. **No instalado y no medido.**
+
+Siguiente paso exacto: Daniel ejecuta `LA-095`, que ahora cubre los dos cambios.
+
 ## F38-ATLAS-001 — Atlas de modelos 3D
 
 Estado: `done` en el repositorio. La página Modelos abre el atlas giratorio con medidas del Laboratorio y declaraciones fechadas del origen. Se verificaron datos incompletos, cambios de origen, teclado y paginación, sin cuentas ni modelos reales. Pasaron los cuatro controles del proyecto. No instalado ni publicado.

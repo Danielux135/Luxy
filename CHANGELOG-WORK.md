@@ -1,5 +1,43 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-12-01 12:40 — Claude — OPS-SONDEO-002
+
+- Estado anterior: `OPS-SONDEO-001` commiteado en `fbb3fd6`. Su revisión
+  adversarial había dejado señalado un fallo anterior y mayor, sin arreglar.
+- Objetivo: cerrarlo, porque mientras siguiera abierto el ahorro de `D-121` era
+  el suelo del consumo y no el consumo.
+- Causa demostrada: `waiting_for_approval` no está en `TERMINAL_JOB_STATUSES`
+  (`constants.ts`), así que `isConversationRunning` lo cuenta como activo y
+  `conversationPollDelayMs` devolvía el ritmo rápido. La tabla `approvals` no
+  tiene caducidad y `luxy_expire_leases` sólo mira leases, así que una
+  aprobación sin consumir deja el trabajo ahí indefinidamente, con los **dos**
+  temporizadores del renderer (`useStudio` y `useConversations`) a 1,5 s.
+- Archivos leídos: `conversation.ts`, `useStudio.ts`, `useConversations.ts`,
+  `ipc/handlers.ts`, `gateway/src/index.ts`, `constants.ts`.
+- Archivos modificados: `conversation.ts`, `conversation.test.ts`,
+  `useStudio.ts`, `useConversations.ts`, `PROJECT-STATE.md`, `LOCAL-ACTIONS.md`,
+  `CURRENT-TASK.md` y este registro.
+- Resultado real: `conversationPollDelayMs` acepta `awaitingPerson`; dos
+  funciones puras nuevas, `isAwaitingPerson` y `activeJobsAwaitPerson`; y cada
+  hook lleva su `awaitingPersonRef`, recalculado en la recarga y puesto a falso
+  al enviar. `isConversationRunning` **no** se toca: en la interfaz el trabajo
+  sigue en curso, que es lo correcto.
+- Pruebas: cuatro nuevas en `conversation.test.ts`, incluida la que fija que
+  esperar a una persona no es haber terminado y la que comprueba que con un
+  trabajo de verdad en marcha manda el ritmo rápido. Suite de escritorio
+  completa en verde (248 archivos, 3552 pruebas) y `npm run check` en verde.
+- Decisiones: ninguna nueva; cae bajo `D-121`. Se corrigió además una
+  afirmación de `PROJECT-STATE.md` que situaba este sondeo «a Supabase»: va por
+  IPC al proceso principal y de ahí a `/api/studio/jobs` del Worker, así que son
+  peticiones de Cloudflare. Esa frase es la que indujo el error de creer que el
+  sondeo de Studio no contaba para el límite.
+- Riesgos o límites: vive en el renderer, así que **no surte efecto hasta
+  reconstruir y reiniciar Luxy**. No medido. Si una aprobación se aprueba desde
+  Telegram, la pantalla puede tardar hasta el ritmo de reposo en enterarse, que
+  es el mismo retardo que ya tenía cualquier cambio con la ventana en reposo.
+- Estado nuevo: implementado y verificado automáticamente, sin instalar.
+- Siguiente paso exacto: Daniel ejecuta `LA-095`, que ahora cubre los dos cambios.
+
 ### 2026-11-30 — Cline — F38-ATLAS-001 completado
 
 El atlas reutiliza el catálogo guardado y los resultados de rapidez validados, sin inferir campos desde el nombre del modelo ni mezclar orígenes ambiguos. Guarda la selección en el directorio y permite llegar a un punto completo de otra página. Código y pruebas en el renderer de escritorio, ensayo en `diagnostics/model-atlas`, guía en `docs/DESKTOP.md`. Pasaron lint, tipos, pruebas y build; detalle en TEST-RESULTS.md. Se prepara sólo el cambio del atlas para commit. No se actualiza la instalación, no se hace push ni se despliegan servicios.

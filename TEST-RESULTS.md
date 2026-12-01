@@ -1,5 +1,13 @@
 # Luxy — resultados de comprobación
 
+### 2026-12-01 — OPS-SONDEO-002 · Un trabajo que espera a una persona no se sondea deprisa
+
+Suite de escritorio completa antes de la comprobación general: **248 archivos y 3552 pruebas aprobadas**, 119,68 s, sin ningún fallo. Era la que importaba, porque el cambio vive entero en el renderer.
+
+`npm run check` en verde: **7128 pruebas aprobadas y 14 omitidas, 394 archivos aprobados y uno omitido**, y build completo. Son **cuatro pruebas nuevas**, todas en `conversation.test.ts`: que un trabajo esperando a una persona baja al ritmo de reposo y que la ventana oculta sigue mandando por encima; que con un trabajo de verdad en marcha entre los activos manda el ritmo rápido; que sin nada activo no se espera a nadie, ni con un terminado ni con uno cancelado; y la que separa los dos conceptos, `isConversationRunning` cierto y `isAwaitingPerson` también, porque en la interfaz ese trabajo sigue en curso.
+
+No se ejecutó ninguna API real y no se tocó Postgres. **No se ha reinstalado Luxy**, así que el efecto no está comprobado en la aplicación real, y **no se ha medido** el consumo en el panel de Cloudflare. Como el cambio vive en el renderer, no surte efecto hasta reconstruir y reiniciar: es el paso 2 de `LA-095`.
+
 ### 2026-12-01 — OPS-SONDEO-001 · Revisión adversarial y correcciones
 
 Continúa la entrada anterior de este mismo día. El diff se sometió a una revisión adversarial de 93 agentes: seis dimensiones de búsqueda y tres escépticos por hallazgo, con instrucción explícita de refutar en la duda. Resultado: **29 hallazgos, 15 confirmados y 14 refutados**. Los 15 confirmados están corregidos y cada uno tiene su prueba de regresión.
