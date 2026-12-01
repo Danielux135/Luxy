@@ -500,7 +500,7 @@ lista (`D-114`).
 
 «Antes de enviar» usa el mismo compositor que el envío. En Studio, el índice
 local guarda el identificador del trabajo, la huella del texto y, por fuente,
-su tipo, longitud y número de turno cuando corresponde. El lector verifica la
+su tipo, longitud y número de turno cuando corresponde. Puede guardar posiciones de recortes, tamaños, exclusiones y tipos de corte, nunca el texto. Sólo una revisión de instrucciones confirmada por el ejecutor permite mostrarlas. El lector verifica la
 huella frente al texto del trabajo. En Privado, el desglose
 sale de los bloques entregados al agente y sólo vive en memoria de la sesión
 para el hilo y la respuesta correspondientes. No se registra ni se sincroniza.

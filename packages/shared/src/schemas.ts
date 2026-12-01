@@ -672,6 +672,7 @@ export const jobCompleteRequestSchema = z.object({
   responseTermination: responseTerminationSchema.optional(),
   /** apiModel que el agente resolvio y envio realmente al proveedor */
   executedModel: z.string().min(1).max(128).optional(),
+  studioFrame: z.string().min(1).max(48).optional(),
   /** llamadas observadas al modelo y a las herramientas durante este trabajo */
   callMetrics: z
     .object({

@@ -1,4 +1,4 @@
-import { clipAtWord, type StudioJob } from '@luxy/shared';
+import { clipAtWord, type PromptPart, type StudioJob } from '@luxy/shared';
 import { parseConversationMetadata } from './conversation.js';
 
 export interface ClipSource {
@@ -51,8 +51,12 @@ export function accessibleClips(clips: DeskClip[], jobs: StudioJob[]): DeskClip[
   });
 }
 
-export function composeClips(items: DeskClip[]): string {
-  return items.map((item, index) =>
-    `[${index + 1}] ${clipAtWord(item.threadTitle, 90)} · ${clipAtWord(item.model, 70)}\n${item.text}`,
-  ).join('\n\n');
+export function composeClips(items: DeskClip[], parts?: PromptPart[]): string {
+  let offset = 0;
+  return items.map((item, index) => {
+    const block = `[${index + 1}] ${clipAtWord(item.threadTitle, 90)} · ${clipAtWord(item.model, 70)}\n${item.text}`;
+    parts?.push({ kind: 'clip', ordinal: index + 1, start: offset, length: block.length, ...(item.shortened ? { shortened: true } : {}) });
+    offset += block.length + 2;
+    return block;
+  }).join('\n\n');
 }

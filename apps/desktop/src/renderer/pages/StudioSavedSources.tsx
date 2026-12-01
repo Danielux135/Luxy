@@ -1,11 +1,11 @@
-import { useEffect, useState, type JSX } from 'react';
-import type { StudioJob } from '@luxy/shared';
+import { useEffect, useState, type JSX, type ReactNode } from 'react';
+import { STUDIO_CHAT_FRAME, type StudioJob } from '@luxy/shared';
 import { readStudioReceipt } from '../studio-source-receipt.js';
 import { PromptSources } from '../ui/PromptSources.js';
-import { Icon } from '../ui/Icon.js';
+import { ResponseSourcesEntry } from '../ui/ResponseSourcesEntry.js';
 
-function SavedInspection({ id, prompt, query, close }: {
-  id: string; prompt: string; query: string; close: () => void;
+function SavedInspection({ id, prompt, frame, query, response, close }: {
+  id: string; prompt: string; frame: unknown; query: string; response: string; close: () => void;
 }): JSX.Element {
   const [result, setResult] = useState<Awaited<ReturnType<typeof readStudioReceipt>> | null>(null);
   useEffect(() => {
@@ -15,29 +15,19 @@ function SavedInspection({ id, prompt, query, close }: {
     });
     return () => { active = false; };
   }, [id, prompt]);
-  return <PromptSources mode="after" layers={result?.layers ?? []} promptText={prompt}
-    initialQuery={query} loading={result === null} notice={result?.notice ?? ''}
+  const known = frame === STUDIO_CHAT_FRAME.revision;
+  const layers = result?.layers ?? [];
+  return <PromptSources mode="after" layers={known ? [
+    { id: 'before', label: 'Instrucciones del agente', text: STUDIO_CHAT_FRAME.before, included: true, outsideBudget: true }, ...layers,
+    { id: 'after', label: 'Instrucciones de memoria', text: STUDIO_CHAT_FRAME.after, included: true, outsideBudget: true },
+  ] : layers} promptText={known ? [STUDIO_CHAT_FRAME.before, prompt, STUDIO_CHAT_FRAME.after].join('\n') : prompt}
+    budget={result?.budget} response={response} initialQuery={query} loading={result === null}
+    notice={`${result?.notice ?? ''} ${known ? 'Se incluyen las instrucciones que confirmó el agente.' : 'No consta el texto de las instrucciones del agente para esta respuesta.'} El sistema interno del proveedor no está registrado.`}
     onClose={close} />;
 }
 
-export function StudioSavedSources({ job }: { job: StudioJob }): JSX.Element {
-  const [query, setQuery] = useState<string | null>(null);
-  return <>
-    <button type="button" className="btn btn--quiet" aria-haspopup="dialog"
-      title="Busca una frase seleccionada de esta respuesta en las fuentes de su envío"
-      onMouseDown={(event) => event.preventDefault()}
-      onClick={(event) => {
-        const selection = window.getSelection();
-        const response = event.currentTarget.closest('.conversation-response')?.querySelector('.formatted-response');
-        const fromResponse = selection?.rangeCount === 1 && !selection.isCollapsed &&
-          response?.contains(selection.getRangeAt(0).commonAncestorContainer);
-        const phrase = fromResponse ? selection.toString().trim() : '';
-        event.currentTarget.focus({ preventScroll: true });
-        setQuery(phrase);
-      }}>
-      <Icon name="models" size={15} /> Ver fuentes
-    </button>
-    {query !== null && <SavedInspection key={job.id + job.prompt.length} id={job.id} prompt={job.prompt}
-      query={query} close={() => setQuery(null)} />}
-  </>;
+export function StudioSavedSources({ job, children, joined }: { job: StudioJob; children: ReactNode; joined: boolean }): JSX.Element {
+  return <ResponseSourcesEntry pointable={!joined && Boolean(job.resultSummary)} inspect={(query, close) =>
+    <SavedInspection key={job.id + ':' + job.prompt} id={job.id} prompt={job.prompt} frame={job.metadata['studioFrame']}
+      response={job.resultSummary ?? ''} query={query} close={close} />}>{children}</ResponseSourcesEntry>;
 }

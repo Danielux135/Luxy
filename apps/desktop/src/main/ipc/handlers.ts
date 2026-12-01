@@ -6738,7 +6738,7 @@ export function registerIpcHandlers(context: HandlerContext): void {
       // preguntarselo costaria otra llamada de pago por turno
       pending: pendientes?.lines ?? [],
       // el ultimo es el que se acaba de guardar: va aparte como mensaje nuevo
-      turns: history.slice(0, -1).map((turn) => ({ role: turn.role, text: turn.text })),
+      turns: history.slice(0, -1).map((turn) => ({ role: turn.role, text: turn.text, sequence: turn.sequence })),
       recentTurns,
       message: args.message,
       instructions: instructions === null || instructions.length === 0 ? null : instructions,
@@ -7274,7 +7274,8 @@ export function registerIpcHandlers(context: HandlerContext): void {
       };
       if (progress.verifySourceSession) {
         progress.verifySourceSession();
-        progress.sourceReceipt = privatePromptReceipt(conversationId, savedReply.sequence, bloques);
+        progress.sourceReceipt = privatePromptReceipt(conversationId, savedReply.sequence, bloques,
+          { total: Math.max(0, history.length - 1), limit: recentTurns });
       }
 
       // y ahora, con su texto a salvo, la imagen. Un cierre de la boveda a mitad

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { agentConfigSchema } from '@luxy/shared';
+import { agentConfigSchema, STUDIO_CHAT_FRAME } from '@luxy/shared';
 import { CONVERSATION_MEMORY_CLOSE, CONVERSATION_MEMORY_OPEN } from '@luxy/shared';
 import type { ClaimedJob, ProviderExecution, ProviderRunRequest } from '@luxy/shared';
 import { buildProviderPrompt, interactionModeFor, runJob } from './job-runner.js';
@@ -122,6 +122,7 @@ describe('trabajo de conversacion', () => {
     if (outcome.kind === 'completed') {
       expect(outcome.result).toMatchObject({
         summary: 'respuesta final',
+        studioFrame: STUDIO_CHAT_FRAME.revision,
         filesChanged: 0,
         testsPassed: 0,
         testsFailed: 0,
@@ -134,6 +135,7 @@ describe('trabajo de conversacion', () => {
       });
     }
     expect(seen).toHaveLength(1);
+    expect(seen[0]?.prompt).toBe([STUDIO_CHAT_FRAME.before, conversationJob().prompt, STUDIO_CHAT_FRAME.after].join('\n'));
     expect(seen[0]?.readOnly).toBe(true);
     // la pagina Conversaciones no es Privado: tiene su propio system
     expect(seen[0]?.interactionMode).toBe('studio-chat');

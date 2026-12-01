@@ -1,7 +1,7 @@
 // segundo corte vertical: conversaciones persistentes sobre la cola real.
 import { useStudioMachines } from './provider-catalog.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ProviderId, StudioJob, StudioJobEvent, StudioMachine } from '@luxy/shared';
+import type { PromptPart, ProviderId, StudioJob, StudioJobEvent, StudioMachine } from '@luxy/shared';
 import {
   CONVERSATION_OPTIONS_TTL_MS,
   STUDIO_LIBRARY_LIMIT,
@@ -61,6 +61,7 @@ export interface SendConversationRequest {
   /** elegidas que no estan cargadas: no entran en el prompt, pero no se borran */
   keepRecall?: string[];
   excludedSourceIds?: readonly string[];
+  clipParts?: readonly PromptPart[];
   expectedPrompt?: string;
 }
 
@@ -451,6 +452,7 @@ export function useConversations(
           continued?.resultSummary ?? null,
           recall,
           request.excludedSourceIds,
+          request.clipParts,
         );
         const pending = queueConversationTurn(window.luxy.createStudioJob, request, {
           targetMachineId: request.machineId, projectAlias: request.projectAlias,
@@ -506,7 +508,7 @@ export function useConversations(
         const accepted = results.flatMap((result) => result.ok ? [result.value.job] : []);
         const receipts = await Promise.all(accepted.map((job) => saveStudioReceipt(job, plan)));
         if (receipts.includes(false)) {
-          setRecallWarning('El envío se ha registrado. Ver fuentes mostrará la petición íntegra cuando falte su desglose local.');
+          setRecallWarning('El envío se ha registrado. «¿Cómo sabe esto?» mostrará la petición íntegra cuando falte su desglose local.');
         }
         const knownJobs = new Map(jobsRef.current.map((job) => [job.id, job]));
         for (const job of accepted) if (!knownJobs.has(job.id)) knownJobs.set(job.id, job);

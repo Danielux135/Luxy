@@ -67,6 +67,15 @@ function job(overrides: Partial<StudioJob> = {}): StudioJob {
 }
 
 describe('contrato local de Conversaciones', () => {
+  it('el recibo mide el corte del historial y nunca contiene el final descartado', () => {
+    const answer = 'azul cobalto '.repeat(800) + 'secreto descartado';
+    const plan = composeConversationPrompt([job({ resultSummary: answer })], '¿Color?');
+    const turn = plan.layers.find((entry) => entry.kind === 'turn');
+    expect(turn?.cut).toEqual({ kind: 'end', original: `Usuario:\nhola\n\nAsistente:\n${answer}`.length });
+    expect(turn?.text.endsWith('…')).toBe(true);
+    expect(plan.prompt).not.toContain('secreto descartado');
+    expect(composeConversationPrompt([job()], '¿Color?').layers[0]?.cut).toBeUndefined();
+  });
   it('ignora trabajos normales y metadata incompleta', () => {
     expect(parseConversationMetadata(job({ metadata: {} }))).toBeNull();
     expect(parseConversationMetadata(job({ metadata: { studioMode: 'conversation' } }))).toBeNull();

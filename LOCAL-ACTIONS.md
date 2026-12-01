@@ -1,5 +1,7 @@
 # Luxy — acciones locales de Daniel
 
+**30/11/2026 · F38-FRASE-001.** En la edición compilada con este cambio, pulsa una frase de una respuesta o abre **¿Cómo sabe esto?**. Prueba una frase repetida y otra ausente. En Privado usa la última respuesta del hilo y bloquea la bóveda para retirar el inspector. No es necesario enviar otro mensaje para consultar un recibo disponible. Para mostrar las instrucciones confirmadas en futuros trabajos públicos se necesitan el agente y el gateway con el nuevo campo opcional; actualizar o desplegar queda aparte.
+
 **30/11/2026 · F38-ISLA-002.** La actualización con la maqueta ya está instalada en el acceso habitual. En **Trabajos → Probar la obra en directo**, selecciona el bloque rojo y pulsa **Cambio siguiente** para comparar el fallo de la unidad de medida con su corrección. En un trabajo propio puedes decidir sobre el conjunto desde el último instante.
 
 **30/11/2026 · F38-ISLA-003.** Para configurar la isla desde Studio pulsa **Ajustes → Isla de Luxy** en la barra superior. El engranaje de la ventana flotante y el menú de la bandeja abren ese mismo panel. Allí puedes elegir cuándo aparece y colocarla en una esquina. Arrastra el asa de seis puntos para una posición libre. En **Solo al abrirla**, usa el atajo indicado o **Abrir la barra** y pulsa Esc para ocultarla. La bóveda debe estar bloqueada. [Uso de la isla](docs/DESKTOP.md#usar-la-isla-desde-otra-ventana-de-windows).

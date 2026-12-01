@@ -9,6 +9,8 @@ export * from './vault-sync-v2.js';
 export * from './vault-auth.js';
 export * from './vault-payloads.js';
 export * from './vault-prompt.js';
+export * from './prompt-parts.js';
+export * from './studio-chat-frame.js';
 export * from './self-copy.js';
 export * from './vault-reply-guidance.js';
 export * from './vault-pending-pacing.js';

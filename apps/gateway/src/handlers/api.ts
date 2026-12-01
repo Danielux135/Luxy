@@ -432,6 +432,7 @@ export const handleJobComplete = withMachineAuth(async (request, deps, machine, 
       worktreePath: result.worktreePath,
       sessionId: result.sessionId,
       ...(result.executedModel === undefined ? {} : { executedModel: result.executedModel }),
+      ...(job.metadata.studioMode === 'conversation' && result.studioFrame ? { studioFrame: result.studioFrame } : {}),
       ...(result.callMetrics === undefined ? {} : { callMetrics: result.callMetrics }),
       ...(evaluationResult === null
         ? {}

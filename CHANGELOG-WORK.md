@@ -1,5 +1,21 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-30 — Cline — F38-FRASE-001 completado
+
+Ampliados los compositores e índices de Studio y Privado, el recibo privado en memoria, la identificación de las instrucciones del agente y el lector común de fuentes. Se conservan los envíos antiguos sin inferir metadatos ausentes. Un recorte editado no conserva atribución por su cabecera y una descripción de adjunto no cuenta como imagen vista. Se actualizaron la guía de Studio y las reglas de ambas IA. Pasaron los cuatro controles y el ensayo de Electron; errores iniciales y evidencia en TEST-RESULTS.md. Siguiente acción fuera de este cambio: si se desea usar la función en la instalación habitual, actualizar la aplicación; el campo opcional de instrucciones públicas requiere también el gateway actualizado. Sin despliegue ni push.
+
+### 2026-11-30 — Cline — F38-FRASE-001, interacción y controles
+
+El ensayo oculto `diagnostics/response-sources/verify.mjs` terminó con código 0 en Electron: clic real por coordenadas dentro de una respuesta con formato, mismo texto resaltado, selector por teclado, retorno del foco y retirada de contenido privado al desmontar. Pasaron lint, tipos y compilación. La primera suite completa acabó con cuatro timeouts en `cli-failure`, `conversation-owner` y `account-manager`; Vitest informó de 49.034 s de duración. Los tres archivos pasaron después sin cambiar sus plazos (130/130). Se repite la suite completa antes del cierre.
+
+### 2026-11-30 — Cline — F38-FRASE-001 implementado, validación en curso
+
+El inspector común busca coincidencias completas y expresiones parciales; los compositores identifican intervalos y cortes sin incorporar al recibo el contenido omitido. El agente identifica la revisión de las instrucciones públicas. `npm.cmd run typecheck` pasó. En la primera tanda focal pasaron 172/173: la prueba de corrupción no alteraba el índice porque suponía un desplazamiento fijo incorrecto. Se cambió para exigir que el dato realmente cambie. Siguiente paso: repetir pruebas y comprobar la interacción en un perfil ficticio.
+
+### 2026-11-30 — Cline — F38-FRASE-001 iniciado
+
+`git status` y `git diff --stat` mostraron `main` limpia. El lector ya busca una selección en el recibo de F38-FUENTES-001. Falta la interacción por frase y la medida del contexto. Se parte de los compositores y recibos existentes; no se reconstruirá un envío con memorias posteriores.
+
 ### 2026-11-30 — Codex — F38-ISLA-003 completado
 
 El host mostraba la píldora al arrancar y su cálculo de posición solo admitía el centro superior. En `main/island` se añadieron la visibilidad bajo demanda, las preferencias compatibles con el antiguo interruptor y la posición por monitor. La ventana en modo bajo demanda se crea al abrir la barra. Un arrastre del usuario guarda la posición relativa en el área útil, que se adapta al tamaño del panel. El renderer distingue la zona nativa de arrastre de los botones, el campo de texto y el engranaje. Los ajustes comparten una ruta en la barra superior, el buscador, la bandeja y la isla. Al regresar de Ajustes, la consulta conserva su borrador y su ventana de origen.

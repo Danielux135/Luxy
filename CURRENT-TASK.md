@@ -1,5 +1,9 @@
 # Luxy — tarea activa
 
+## F38-FRASE-001 — ¿Cómo sabe esto? (30/11/2026)
+
+Estado: `done` en el repositorio. Conversaciones y Privado contrastan la frase pulsada con las fuentes reales del envío, con alternativa de teclado, coincidencias parciales diferenciadas y tamaños y cortes conocidos. Verificado en Electron aislado y con lint, tipos, compilación y la suite completa (7063 aprobadas, 14 omitidas). No se actualizó la instalación ni se desplegó el gateway.
+
 ## F38-ISLA-003 — Visibilidad y posición de la isla (30/11/2026)
 
 Estado: `done`. La instalación habitual arrancó con el atajo activo y la isla oculta. Se dejó Studio en **Ajustes → Isla de Luxy**, con **Solo al abrirla** seleccionado. Se probaron el arrastre nativo, su persistencia y los caminos hacia los ajustes. Las cuatro comprobaciones del proyecto pasaron.

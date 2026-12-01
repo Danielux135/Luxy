@@ -179,6 +179,7 @@ describe('condenseRecentMemories: la memoria entera (quinta ronda)', () => {
     }
     expect(resultado.stats.recortadas).toBe(1);
     expect(resultado.stats.fuera).toBeGreaterThan(0);
+    expect(resultado.entries[0]?.shortened).toBe(true);
     expect(resultado.stats.hechos + resultado.stats.decisiones + resultado.stats.lecciones).toBe(
       puestas.length,
     );

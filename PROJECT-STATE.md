@@ -1,5 +1,7 @@
 # Luxy — estado canónico del proyecto
 
+**30/11/2026 · F38-FRASE-001.** La compilación del repositorio permite pulsar una frase de una respuesta de Conversaciones o de la última respuesta privada con recibo. Distingue texto coincidente, expresiones parciales y ausencia de coincidencia; no infiere causalidad. Las fuentes identificadas muestran tamaños, límites y cortes cuando constan. Se comprobó la interacción en una ventana de Electron con datos ficticios. La instalación habitual y el gateway en producción no se han cambiado.
+
 **30/11/2026 · F38-ISLA-003.** La edición instalada permite ocultar la isla hasta invocarla, fijarla siempre visible y arrastrarla entre monitores. Guarda la posición y ofrece esquinas accesibles con teclado. Los ajustes se abren con el botón de Studio, el engranaje de la isla, el buscador y el menú de bandeja. Se comprobó el arranque de la edición instalada sin píldora y con el atajo registrado.
 
 **30/11/2026 · F38-ISLA-002.** La edición habitual de Windows ya contiene la maqueta de Trabajos y la corrección del atajo al volver de suspensión. El proceso registró Ctrl + Shift + Espacio tras el reinicio autorizado. Ajustes muestra qué combinación concedió Windows y cuándo la bóveda mantiene la isla en pausa.

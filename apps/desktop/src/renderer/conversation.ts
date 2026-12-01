@@ -28,6 +28,7 @@ import type {
   ResponseTermination,
   StudioJob,
   StudioJobEvent,
+  PromptPart,
 } from '@luxy/shared';
 
 import { STUDIO_PROMPT_SEPARATOR, studioPromptLayer, type StudioPromptLayer } from './studio-prompt-layers.js';
@@ -702,6 +703,7 @@ export function composeConversationPrompt(
   /** otras conversaciones que esta eligio recordar; sin ninguna, el prompt de siempre */
   recallIds: readonly string[] = [],
   excludedSourceIds: readonly string[] = [],
+  draftParts: readonly PromptPart[] = [],
 ): ConversationPromptPlan {
   const excluded = new Set(excludedSourceIds);
   const turns = groupConversationTurns(jobs).flatMap((turn, index) => {
@@ -711,7 +713,11 @@ export function composeConversationPrompt(
     return [studioPromptLayer('turn', `turn:${turn.id}`, text, index + 1)];
   });
   const previous = turns.filter((layer) => !excluded.has(layer.id));
-  const current = studioPromptLayer('draft', 'draft', clipAtWord(`Usuario:\n${nextMessage.trim()}\n\nAsistente:`, MAX_PROMPT_LENGTH));
+  const prefix = 'Usuario:\n';
+  const draftText = `${prefix}${nextMessage.trim()}\n\nAsistente:`;
+  const current = studioPromptLayer('draft', 'draft', clipAtWord(draftText, MAX_PROMPT_LENGTH));
+  if (draftText !== current.text) current.cut = { kind: 'end', original: draftText.length };
+  else if (draftParts.length) current.parts = draftParts.map((part) => ({ ...part, start: part.start + prefix.length }));
   const currentId = jobs
     .map(parseConversationMetadata)
     .find((item) => item !== null)?.conversationId;
@@ -729,7 +735,10 @@ export function composeConversationPrompt(
   );
   const recalledById = new Map(recallLayers.map((layer) => [layer.id, layer]));
   const include = (layer: StudioPromptLayer, text = layer.text): StudioPromptLayer => {
-    if (text !== layer.text) layer.detail = 'Fragmento ajustado al espacio disponible';
+    if (text !== layer.text) {
+      layer.cut ??= { kind: 'end', original: layer.text.length };
+      layer.detail = 'Fragmento ajustado al espacio disponible';
+    }
     layer.text = text;
     layer.included = true;
     return layer;
@@ -756,6 +765,9 @@ export function composeConversationPrompt(
       'Retoma exactamente despues de la ultima linea de ese bloque. No lo repitas, no lo resumas y no vuelvas a empezar.',
     ].join('\n');
     const layer = studioPromptLayer('continuation', 'continuation', block);
+    if (continuedPartial && continuedPartial.trim().length > tail.length) {
+      layer.cut = { kind: 'start', original: block.length + continuedPartial.trim().length - tail.length };
+    }
     continuation.push(layer);
     if (block.length + separator.length <= remaining) {
       include(layer);
@@ -875,7 +887,10 @@ export function composeConversationPrompt(
   for (const item of requested) {
     const layer = recalledById.get(`recall:${item.conversationId}`);
     const text = recallBlocks.get(item.conversationId);
-    if (layer && text !== undefined) include(layer, text);
+    if (layer && text !== undefined) {
+      if (text !== layer.text) layer.cut = { kind: text === recallBlock(item, 'summary') ? 'summary' : 'summary-end', original: layer.text.length };
+      include(layer, text);
+    }
     if (layer && excluded.has(layer.id)) recall.push({ conversationId: item.conversationId, title: item.title, form: 'excluded' });
   }
 

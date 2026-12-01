@@ -41,6 +41,7 @@ import {
 // `verbatimModuleSyntax` esta linea se borra al compilar y el ciclo no existe.
 import type { MemorySource } from './vault-recap.js';
 import type { RecentMemoryEntry } from './vault-recent-memories.js';
+import type { PromptPart } from './prompt-parts.js';
 
 /**
  * cuantos turnos recientes se envian literalmente.
@@ -61,6 +62,7 @@ export interface VaultPromptBlock {
   /** nombre corto para el registro; nunca se envia al modelo */
   label: string;
   text: string;
+  parts?: PromptPart[] | undefined;
 }
 
 /** lo que ocupa un bloque, para poder repartir */
@@ -102,6 +104,7 @@ export function measureVaultPrompt(blocks: readonly VaultPromptBlock[]): VaultPr
 }
 
 export interface VaultPromptTurn {
+  sequence?: number;
   role: 'user' | 'assistant';
   text: string;
 }
@@ -612,7 +615,7 @@ const MEMORY_NO_INVENTION = [
  * que lo separa una regla: lo primero sigue valiendo y lo segundo era de
  * entonces. Que el modelo la siga no esta medido.
  */
-function formatRecentMemories(entries: readonly RecentMemoryEntry[]): string {
+function recentMemoryGuide(entries: readonly RecentMemoryEntry[]): string {
   const una = entries.length === 1;
   return [
     una
@@ -636,7 +639,6 @@ function formatRecentMemories(entries: readonly RecentMemoryEntry[]): string {
     'haga aqui.',
     // la cabecera ya no empieza por «- »: ahora las listas de dentro lo usan, y
     // una linea en blanco separa una conversacion de otra
-    ...entries.flatMap((entry) => ['', `Conversacion del ${entry.date} · «${entry.title}»`, entry.text]),
   ].join('\n');
 }
 
@@ -742,16 +744,18 @@ function formatQuotedEpisode(quoted: QuotedEpisode): string {
   ].join('\n');
 }
 
-/**
- * compone el prompt en bloques ETIQUETADOS.
- *
- * Devuelve las piezas en vez de la cadena para poder medir cada una. Antes
- * hacia `blocks.join` y devolvia un string, asi que nadie sabia lo que ocupaba
- * el bloque de imagen ni el de turnos recientes y cualquier reparto del
- * presupuesto era una opinion. La etiqueta NO viaja al modelo.
- *
- * El texto que ve el modelo no cambia: es el mismo `join`, un nivel arriba.
- */
+function indexedBlock(label: string, prefix: string, entries: { text: string; ordinal: number; shortened?: true | undefined }[], kind: 'turn' | 'memory'): VaultPromptBlock {
+  let text = prefix;
+  const parts: PromptPart[] = [];
+  for (const entry of entries) {
+    if (parts.length) text += '\n\n';
+    parts.push({ kind, ordinal: entry.ordinal, start: text.length, length: entry.text.length, ...(entry.shortened ? { shortened: true } : {}) });
+    text += entry.text;
+  }
+  return { label, text, parts };
+}
+
+/** el transporte une sólo los textos; las etiquetas y posiciones sirven para medir e inspeccionar el mismo envío. */
 export function composeVaultPrompt(input: VaultPromptInput): VaultPromptBlock[] {
   const recent = input.recentTurns ?? VAULT_RECENT_TURNS;
   const blocks: VaultPromptBlock[] = [];
@@ -853,15 +857,14 @@ export function composeVaultPrompt(input: VaultPromptInput): VaultPromptBlock[] 
   // prompt gobierna la respuesta— y para que la memoria de ESTA conversacion sea
   // lo ultimo que lee antes de los turnos. Vacio, no hay push
   if (recentMemories.length > 0) {
-    blocks.push({
-      label: 'recientes',
-      text: dataBlock(
+    blocks.push(indexedBlock('recientes', dataBlock(
         recentMemories.length === 1
           ? 'DE OTRA CONVERSACION CON EL, NO DE ESTA'
           : 'DE OTRAS CONVERSACIONES CON EL, NO DE ESTA',
-        formatRecentMemories(recentMemories),
-      ),
-    });
+        recentMemoryGuide(recentMemories),
+      ) + '\n\n', recentMemories.map((entry, index) => ({
+        text: `Conversacion del ${entry.date} · «${entry.title}»\n${entry.text}`, ordinal: index + 1, shortened: entry.shortened,
+      })), 'memory'));
   }
 
   // ausente es `'turn'`: sin el campo, el prompt es el de siempre
@@ -929,15 +932,9 @@ export function composeVaultPrompt(input: VaultPromptInput): VaultPromptBlock[] 
   }
 
   if (tail.length > 0) {
-    blocks.push({
-      label: 'turnos-recientes',
-      text: dataBlock(
-        'ULTIMOS TURNOS',
-        tail
-          .map((turn) => `${turn.role === 'user' ? USER_LABEL : ASSISTANT_LABEL}: ${turn.text}`)
-          .join('\n\n'),
-      ),
-    });
+    blocks.push(indexedBlock('turnos-recientes', dataBlock('ULTIMOS TURNOS', ''),
+      tail.map((turn, index) => ({ text: `${turn.role === 'user' ? USER_LABEL : ASSISTANT_LABEL}: ${turn.text}`,
+        ordinal: turn.sequence ?? omitted + index + 1 })), 'turn'));
   }
 
   // que ya saco un pendiente, sin decir cual (`D-104`). Va detras de sus
@@ -1005,6 +1002,7 @@ export function composeVaultPrompt(input: VaultPromptInput): VaultPromptBlock[] 
     blocks.push({ label: 'imagen-pendiente', text: VAULT_IMAGE_PENDING_NOTICE });
   }
   if (input.canGenerateImage === true || existing.length > 0) {
+    const parts: PromptPart[] = [];
     blocks.push({
       label: 'imagen',
       text: buildVaultImageInstruction(
@@ -1014,7 +1012,9 @@ export function composeVaultPrompt(input: VaultPromptInput): VaultPromptBlock[] 
         fallo,
         input.imageCast ?? 'character-only',
         input.newImageRequested === true,
+        (part) => parts.push(part),
       ),
+      ...(parts.length ? { parts } : {}),
     });
   }
   // sin ninguna respuesta suya en la ventana, la nota hablaria de algo que no

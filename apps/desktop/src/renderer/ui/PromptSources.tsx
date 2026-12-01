@@ -1,7 +1,8 @@
 import { memo, useId, useLayoutEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { Icon } from './Icon.js';
 import { PromptEnvelope } from './PromptEnvelope.js';
-import { promptHighlight, searchPromptLayers, selectedPromptLayer, type PromptLayer } from './prompt-source-search.js';
+import { cutDescription, inspectionLayers, promptHighlight, searchPromptLayers, selectedPromptLayer, type PromptLayer } from './prompt-source-search.js';
+import { responsePhraseAt } from './response-phrase.js';
 import { StudioDialog } from './StudioDialog.js';
 import './prompt-sources.css';
 
@@ -17,6 +18,8 @@ interface Props {
   promptText?: string | undefined;
   loading?: boolean | undefined;
   error?: string | undefined;
+  budget?: number | undefined;
+  response?: string;
 }
 
 const SourceText = memo(function SourceText({ text, match, label }: {
@@ -51,7 +54,7 @@ function Receipt({ query, includedHits, includedCount, excludedHits }: {
   </p>;
 }
 
-export function PromptSources({ mode, layers, onClose, onToggle, initialQuery = '', notice, promptText, loading, error }: Props): JSX.Element {
+export function PromptSources({ mode, layers: blocks, onClose, onToggle, initialQuery = '', notice, promptText, loading, error, budget, response }: Props): JSX.Element {
   const title = useId();
   const description = useId();
   const close = useRef<HTMLButtonElement>(null);
@@ -59,12 +62,15 @@ export function PromptSources({ mode, layers, onClose, onToggle, initialQuery = 
   const [query, setQuery] = useState(initialQuery);
   const [selection, setSelection] = useState<{ id: string; query: string }>();
   const [whole, setWhole] = useState(false);
-  const search = useMemo(() => searchPromptLayers(layers, query), [layers, query]);
+  const [choosingPhrase, setChoosingPhrase] = useState(false);
+  const before = mode === 'before';
+  const layers = useMemo(() => before ? blocks : inspectionLayers(blocks), [before, blocks]);
+  const search = useMemo(() => searchPromptLayers(layers, query, !before), [layers, query, before]);
+  const answer = useRef<HTMLTextAreaElement>(null);
   const active = selectedPromptLayer(layers, selection?.query === search.needle ? selection.id : undefined, search.firstHit);
   const isWhole = (whole || !active) && promptText !== undefined;
   const fullMatch = useMemo(() => isWhole && promptText !== undefined ? promptHighlight(promptText, search.needle) : null, [promptText, isWhole, search.needle]);
   const select = (id: string) => { setSelection({ id, query: search.needle }); setWhole(false); };
-  const before = mode === 'before';
   useLayoutEffect(() => {
     const viewport = list.current;
     const current = viewport?.querySelector<HTMLElement>('[data-selected="true"]');
@@ -80,17 +86,26 @@ export function PromptSources({ mode, layers, onClose, onToggle, initialQuery = 
         <header className="ps-mast">
           <div>
             <span className="ps-kicker"><Icon name="models" size={15} />{before ? 'Composición del mensaje' : 'Petición preparada por Luxy'}</span>
-            <h2 id={title}>{before ? 'Antes de enviar' : 'Ver fuentes'}</h2>
+            <h2 id={title}>{before ? 'Antes de enviar' : '¿Cómo sabe esto?'}</h2>
           </div>
           <button className="ps-close" type="button" ref={close} onClick={onClose} aria-label="Cerrar"><Icon name="close" /></button>
         </header>
         <p className="ps-lead" id={description}>{before
           ? 'Abre una fuente para leer lo que aporta al mensaje que prepara Luxy.'
-          : 'Busca una frase de la respuesta para ver si aparecía en el mensaje que preparó Luxy.'}</p>
+          : 'Una coincidencia muestra dónde estaba escrito el texto, no por qué lo dijo el modelo. No encontrarla tampoco demuestra que se lo inventó.'}</p>
         {notice && <p className="ps-notice">{notice}</p>}
         {loading ? <p role="status" className="ps-status">Preparando las fuentes…</p>
           : error ? <p role="alert" className="ps-status">{error}</p>
           : <>
+            {!before && response && <details className="ps-answer" onToggle={(event) => setChoosingPhrase(event.currentTarget.open)}><summary>Elegir otra frase de esta respuesta</summary>
+              {choosingPhrase && <><label>Coloca el cursor en una frase o selecciona unas palabras.
+                <textarea ref={answer} readOnly value={response} rows={4} /></label>
+              <button type="button" className="btn btn--quiet" onClick={() => {
+                const field = answer.current;
+                if (!field) return;
+                setQuery(response.substring(field.selectionStart, field.selectionEnd).trim() || responsePhraseAt(response, Math.min(field.selectionStart, response.length - 1)));
+                setWhole(false); setSelection(undefined);
+              }}>Contrastar frase del cursor</button></>}</details>}
             <div className="ps-workbench">
               <div className="ps-object">
                 <div className="ps-figure-caption"><span>Contenido del sobre</span><Icon name="clips" size={16} /></div>
@@ -104,6 +119,7 @@ export function PromptSources({ mode, layers, onClose, onToggle, initialQuery = 
                     onChange={(event) => { setQuery(event.target.value); setSelection(undefined); }} />
                 </div>
                 <Receipt query={search.needle} includedHits={search.includedHits} includedCount={search.includedCount} excludedHits={search.hits.size - search.includedHits} />
+                {!before && search.needle && <p className="ps-receipt" role="status">{search.includedHits ? 'Coincidencia de la frase completa.' : 'Sin coincidencia de la frase completa.'} {search.echoes.size > 0 && `Expresiones parciales en ${sourceCount(search.echoes.size)}: son pistas, no citas completas.`}</p>}
                 {layers.length > 0 ? <div className="ps-layer-list" ref={list} role="group" aria-label="Fuentes del mensaje">
                   {layers.map((layer, index) => {
                     const selected = active?.id === layer.id && !isWhole;
@@ -111,7 +127,8 @@ export function PromptSources({ mode, layers, onClose, onToggle, initialQuery = 
                       data-included={layer.included} aria-pressed={selected} onClick={() => select(layer.id)}>
                       <span className="ps-index" data-tint={index % 3} aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
                       <span className="ps-row-text"><strong>{layer.label}</strong>
-                        <small>{layer.included ? 'Incluida' : layer.optional ? 'Retirada' : 'Fuera por espacio'}{search.hits.has(layer.id) && <em> · Coincide</em>}</small></span>
+                         <small>{layer.included ? 'Incluida' : layer.optional ? 'Retirada' : 'Fuera por espacio'}{search.hits.has(layer.id) ? <em> · Coincide</em> : search.echoes.has(layer.id) && <em> · Coincidencia parcial</em>}</small>
+                         {!before && <small>{layer.included ? layer.text.length : 0}{layer.outsideBudget ? ' caracteres adicionales del agente' : budget ? ` / ${budget} caracteres del envío` : ' caracteres · límite no registrado'}{layer.cut && ' · Ajustada'}</small>}</span>
                       <Icon name="chevron" size={14} />
                     </button>;
                   })}
@@ -131,10 +148,12 @@ export function PromptSources({ mode, layers, onClose, onToggle, initialQuery = 
                   </button>}
                 </div>
               </header>
-              {isWhole && <p className="ps-context-note">Este es el mensaje de Luxy. Las cabeceras y las instrucciones propias del transporte se gestionan por separado.</p>}
+              {isWhole && <p className="ps-context-note">Este es el texto que consta en Luxy. No incluye las instrucciones internas del proveedor.</p>}
               {!isWhole && active?.detail && <p className="ps-context-note">{active.detail}</p>}
+              {!isWhole && active?.cut && <p className="ps-context-note">{cutDescription(active.cut)}</p>}
               <SourceText label={isWhole || !active ? 'Mensaje completo de Luxy' : active.label}
-                text={isWhole || !active ? promptText ?? '' : active.text} match={isWhole ? fullMatch : active && search.hits.get(active.id) || null} />
+                text={isWhole || !active ? promptText ?? '' : active.text} match={isWhole ? fullMatch : active ? search.hits.get(active.id) ?? search.echoes.get(active.id) ?? null : null} />
+              {budget && <p className="ps-context-note">El límite indicado es el de Luxy en caracteres (UTF-16), no la ventana en tokens del modelo.</p>}
             </section>}
           </>}
       </div>

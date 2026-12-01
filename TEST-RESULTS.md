@@ -1,5 +1,11 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-30 — F38-FRASE-001 · ¿Cómo sabe esto?
+
+Pasaron `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd run build` y `npm.cmd test -- --maxWorkers=5 --minWorkers=1 --reporter=dot` (392 archivos y 7063 pruebas aprobadas; un archivo y 14 pruebas omitidas, 195,53 s). La primera suite completa dio cuatro timeouts en tres archivos; los tres pasaron por separado (130 pruebas) y la repetición completa pasó sin ampliar plazos. Una prueba de alteración del índice había fallado antes porque la mutación no tocaba ningún byte; ahora exige una alteración efectiva antes de afirmar que la huella la detecta.
+
+`node_modules\.bin\electron.cmd apps/desktop/diagnostics/response-sources/verify.mjs` terminó con código 0 en dos ejecuciones, con perfil ficticio, ventana oculta y red bloqueada en el renderer. Comprobó clic por coordenadas dentro de texto en negrita, frase entera, fuente y selección de teclado en Studio, respuesta sin coincidencia, retorno de foco, número de mensaje en Privado y retirada del contenido al desmontar. En la última salida, después del mensaje de éxito, Chromium indicó dos avisos de estado de GPU. Las pruebas del IPC comprueban por separado el bloqueo real del servicio de bóveda, la asociación al envío y la ausencia de contenido en los registros. No se usó el perfil personal ni una API de modelos.
+
 ### 2026-11-30 — F38-ISLA-003 · Isla bajo demanda, arrastre y ajustes
 
 Pasaron `npm run lint`, `npm run typecheck`, `npm run build` y `npm test -- --maxWorkers=6 --minWorkers=1` (7052 aprobadas y 14 omitidas). Se verificaron el ZIP y sus 149 archivos. Tras la salida ordenada y la instalación en la ruta habitual, Windows enumeró solo la ventana principal de Luxy y el proceso registró Ctrl + Shift + Espacio. Se verificó por accesibilidad que el panel instalado mostraba «Solo al abrirla» seleccionado, «Siempre visible» desmarcado y «Abrir la barra» habilitado. Para verificar la sesión real se usó el estado de los controles porque una captura dirigida a Studio devolvió otra ventana.

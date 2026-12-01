@@ -40,35 +40,51 @@ function meaningful(word: Word): boolean {
   return word.key.length >= 2 && /\p{L}/u.test(word.key) && !functionWords.has(word.key);
 }
 
+function visitPhrases(text: string, accept: (key: string, first: Word, last: Word, size: number) => void): void {
+  const words = wordsOf(text);
+  for (let i = 0; i < words.length; i++) {
+    const first = words[i]!;
+    if (!meaningful(first)) continue;
+    let phrase = first.key;
+    let distinct = false;
+    for (let j = i + 1; j < Math.min(i + MAX_WORDS, words.length); j++) {
+      const last = words[j]!;
+      if (!last.joinsPrevious) break;
+      phrase += ' ' + last.key;
+      if (!meaningful(last)) continue;
+      distinct ||= last.key !== first.key;
+      if (distinct) accept(phrase, first, last, j - i + 1);
+    }
+  }
+}
+
+/** compara sólo secuencias contiguas con dos términos distintos; no puntúa verdades ni paráfrasis. */
+export function phraseEchoMatcher(query: string) {
+  const keys = new Set<string>();
+  visitPhrases(query, (key) => keys.add(key));
+  return (text: string): { start: number; end: number } | null => {
+    let hit: { start: number; end: number } | null = null;
+    let best = 0;
+    if (keys.size) visitPhrases(text, (key, first, last, size) => {
+      if (size > best && keys.has(key)) { best = size; hit = { start: first.start, end: last.end }; }
+    });
+    return hit;
+  };
+}
+
 /** cada respuesta cuenta una sola vez, aunque se recorten varios de sus párrafos */
 export function sharedClipPhrases(clips: readonly Sample[]) {
   const candidates = new Map<string, Candidate>();
   for (const clip of clips) {
-    const words = wordsOf(clip.text);
-    for (let start = 0; start < words.length; start++) {
-      const first = words[start]!;
-      if (!meaningful(first)) continue;
-      const keys = [first.key];
-      const original = [first.text];
-      let hasSecondTerm = false;
-      for (let offset = 1; offset < MAX_WORDS && start + offset < words.length; offset++) {
-        const word = words[start + offset]!;
-        if (!word.joinsPrevious) break;
-        keys.push(word.key);
-        original.push(word.text);
-        if (!meaningful(word)) continue;
-        if (word.key !== first.key) hasSecondTerm = true;
-        if (!hasSecondTerm) continue;
-        const key = keys.join(' ');
-        let candidate = candidates.get(key);
-        if (!candidate) {
-          candidate = { key, label: original.join(' '), size: keys.length, sources: new Set(), occurrences: 0 };
-          candidates.set(key, candidate);
-        }
-        candidate.sources.add(clip.jobId);
-        candidate.occurrences++;
+    visitPhrases(clip.text, (key, first, last, size) => {
+      let candidate = candidates.get(key);
+      if (!candidate) {
+        candidate = { key, label: clip.text.substring(first.start, last.end).replace(/\s+/gu, ' '), size, sources: new Set(), occurrences: 0 };
+        candidates.set(key, candidate);
       }
-    }
+      candidate.sources.add(clip.jobId);
+      candidate.occurrences++;
+    });
   }
   const ranked = [...candidates.values()].filter((item) => item.sources.size >= 2)
     .sort((a, b) => b.sources.size - a.sources.size || b.size - a.size ||

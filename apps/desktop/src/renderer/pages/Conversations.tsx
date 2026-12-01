@@ -44,6 +44,8 @@ import {
   MAX_CHAT_MESSAGE_LENGTH,
   applyNewChatDraft,
   chatDraftKey,
+  draftClipParts,
+  editDraftClips,
   leaveChatInsertion,
 } from './chat-draft-key.js';
 import type { ClipSource } from '../clips.js';
@@ -224,8 +226,9 @@ function ResponseCard({
           </button>
         </p>
       )}
-      {showsText && <ChatResponseText text={text} />}
-      <StudioSavedSources job={current} />
+      <StudioSavedSources key={current.id} job={current} joined={joined !== null}>
+        {showsText && <ChatResponseText text={text} />}
+      </StudioSavedSources>
       {onClipText && partial && (
         <div className="chat-clip">
           <button
@@ -556,7 +559,9 @@ export function ConversationsPage({
   const reviewing = sourceReview?.scope === draftKey ? sourceReview : null;
   const excludedSourceIds = reviewing?.excluded ?? approved?.excluded ?? NO_SOURCE_EXCLUSIONS;
   const message = drafts.get(draftKey) ?? '';
+  const clipParts = useMemo(() => draftClipParts(drafts, draftKey, message), [drafts, draftKey, message]);
   const setMessage = (value: string): void => {
+    editDraftClips(drafts, draftKey, value);
     if (value) drafts.set(draftKey, value);
     else drafts.delete(draftKey);
     refreshDraft((version) => version + 1);
@@ -694,8 +699,9 @@ export function ConversationsPage({
             continuedPartial,
             recall,
             excludedSourceIds,
+            clipParts,
           ),
-    [conversations.selected?.jobs, continuedPartial, message, projectHistory, recall, reviewing, approved, needsFreshReview, excludedSourceIds],
+    [conversations.selected?.jobs, continuedPartial, message, projectHistory, recall, reviewing, approved, needsFreshReview, excludedSourceIds, clipParts],
   );
   const recallSuggestions = useMemo(
     () =>
@@ -750,6 +756,7 @@ export function ConversationsPage({
       continuesJobId,
       recall,
       keepRecall: unloadedRecall,
+      clipParts,
       excludedSourceIds,
       ...(sourcePlan === null ? {} : { expectedPrompt: sourcePlan.prompt }),
     });

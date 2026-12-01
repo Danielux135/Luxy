@@ -86,6 +86,11 @@
 .ps-lead { margin: 9px 0 18px; }
 .ps-notice { margin: -4px 0 14px; padding-inline-start: 10px; border-inline-start: 2px solid var(--ps-jade); }
 .ps-status { padding: 12px 0; }
+.ps-pointable :is(p,li,pre,h1,h2,h3,h4,h5,h6) { cursor: help; }
+.ps-pointable a { cursor: pointer; }
+.ps-answer { margin-block: 10px; color: var(--ps-ink); }
+.ps-answer summary { cursor: pointer; }
+.ps-answer textarea { display: block; width: 100%; color: var(--ps-ink); background: var(--ps-field); }
 .ps-workbench {
   display: grid;
   grid-template-columns: minmax(215px, .9fr) minmax(0, 1.1fr);

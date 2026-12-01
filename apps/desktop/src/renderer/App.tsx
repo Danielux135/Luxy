@@ -7,6 +7,7 @@ import { StudioDialog } from './ui/StudioDialog.js';
 import { addDeskClip, composeClips, moveDeskClip, type ClipSource, type DeskClip } from './clips.js';
 import { ClipDesk } from './ui/ClipDesk.js';
 import { queueNewChatDraft } from './pages/chat-draft-key.js';
+import type { PromptPart } from '@luxy/shared';
 import { StatusRail } from './ui/StatusRail.js';
 import { ErrorBoundary } from './ui/ErrorBoundary.js';
 import { useAgent } from './useAgent.js';
@@ -169,7 +170,8 @@ export function App(): JSX.Element {
         remove={(id) => setDesk((value) => ({ ...value, items: value.items.filter((item) => item.id!==id) }))}
         openSource={(item) => {setDeskOpen(false);navigate({section:'conversaciones', recordId:item.conversationId, turnId:item.turnId, projectScope:null});}}
         draft={(verified) => {
-          if (!queueNewChatDraft(draftCache,null,composeClips(verified))) return false;
+          const parts: PromptPart[] = [];
+          if (!queueNewChatDraft(draftCache,null,composeClips(verified, parts), parts)) return false;
           setDeskOpen(false); navigate({ section:'conversaciones', recordId:null, projectScope:null, intent:'compose' });
           return true;
         }}/>}

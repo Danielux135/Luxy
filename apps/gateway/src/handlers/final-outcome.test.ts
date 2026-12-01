@@ -201,6 +201,15 @@ describe('resultado final idempotente', () => {
     );
   });
 
+  it('propaga la revisión de instrucciones que declaró el agente y no la inventa si falta', async () => {
+    const current = await run('running', { studioFrame: 'marco-de-prueba' }, { studioMode: 'conversation' });
+    expect(current.repo.updateJob).toHaveBeenCalledWith(JOB_ID, expect.objectContaining({ metadata: expect.objectContaining({ studioFrame: 'marco-de-prueba' }) }));
+    const old = await run('running', {}, { studioMode: 'conversation' });
+    expect(old.repo.updateJob.mock.calls[0]?.[1].metadata).not.toHaveProperty('studioFrame');
+    const task = await run('running', { studioFrame: 'marco-de-prueba' });
+    expect(task.repo.updateJob.mock.calls[0]?.[1].metadata).not.toHaveProperty('studioFrame');
+  });
+
   // la tarjeta de Conversaciones enseña el primer texto junto a la duracion, y
   // sacarlo de otro reloj dio «primer texto 29 s · total 22 s» (LUX-U9NX)
   it('guarda el primer texto junto a la duracion, y nada si no llega', async () => {

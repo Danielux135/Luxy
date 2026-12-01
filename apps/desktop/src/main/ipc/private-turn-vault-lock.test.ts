@@ -6,6 +6,7 @@
 // conversacion no puede quedar con un mensaje suyo sin contestar, ni la pantalla
 // puede decirle algo falso de donde esta su texto. Todo el texto es INVENTADO.
 import { describe, it, expect, vi } from 'vitest';
+import { VAULT_RECENT_TURNS } from '@luxy/shared';
 import type { PrivatePromptReceipt } from '../../shared/private-prompt-receipt.js';
 
 const canales = vi.hoisted(
@@ -322,6 +323,7 @@ describe('un envio que corta el cierre de la boveda', () => {
     if (!reply.ok) return;
     const receipt = reply.value.sourceReceipt;
     expect(receipt).toMatchObject({ conversationId: CONV, sequence: 2 });
+    expect(receipt?.history).toMatchObject({ total: 1, limit: omitRecentHistory ? 0 : VAULT_RECENT_TURNS });
     expect(receipt?.blocks?.map((block) => block.text).join('\n\n')).toBe(trace.prompts[0]);
     expect(trace.prompts[0]).toContain(message);
     expect(trace.prompts[0]?.includes(historyText)).toBe(!omitRecentHistory);

@@ -103,6 +103,7 @@ export interface RecentMemoryEntry {
   date: string;
   title: string;
   text: string;
+  shortened?: true;
 }
 
 /** lo que se sabe de una conversacion elegida */
@@ -380,7 +381,7 @@ export function condenseRecentMemories(
 
     const safeguard = applySafeguard(parts, RECENT_MEMORY_ENTRY_CHARS);
     const text = renderEntry(parts);
-    entries.push({ date: item.date, title: item.title, text });
+    entries.push({ date: item.date, title: item.title, text, ...(safeguard.cut ? { shortened: true } : {}) });
 
     phrases.push(
       ...sentencesOf(parts.summary).map((each) => ({ text: each, field: 'resumen' as const })),

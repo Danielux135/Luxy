@@ -1,5 +1,7 @@
 # Luxy — plan maestro
 
+> F38-FRASE-001 (30/11/2026), completado en código. Extiende F38-FUENTES-001 con inspección por frase, procedencia textual y medida de los límites del envío en ambos lectores. Prueba de interacción sin servicios externos y suite final en TEST-RESULTS.md.
+
 > F38-ISLA-003 (30/11/2026), completado. La visibilidad y la ubicación de la isla son configurables en Studio. Verificados el arrastre y el retorno desde Ajustes en Electron y la opción de arranque seleccionada en la edición instalada.
 
 > F38-ISLA-002 (30/11/2026), completado. La isla recupera el atajo aunque Windows informe de inactividad al reanudar. La edición instalada reúne la corrección y la obra de Trabajos. Comprobados el registro del atajo y la apertura del ejemplo en la instalación habitual.

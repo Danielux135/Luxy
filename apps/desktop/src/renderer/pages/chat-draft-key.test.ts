@@ -2,12 +2,25 @@ import { describe, expect, it } from 'vitest';
 import {
   applyNewChatDraft,
   chatDraftKey,
+  draftClipParts,
+  editDraftClips,
   leaveChatInsertion,
   MAX_CHAT_MESSAGE_LENGTH,
   queueNewChatDraft,
 } from './chat-draft-key.js';
 
 describe('borradores públicos de Studio', () => {
+  it('sigue los intervalos al editar alrededor pero no al borrar y volver a pegar el recorte', () => {
+    const cache = new Map<string, string>([['draft', '🌲']]);
+    queueNewChatDraft(cache, null, 'Azul', [{ kind: 'clip', start: 0, length: 4, ordinal: 1 }]);
+    applyNewChatDraft(cache, null, 'draft');
+    const replace = (text: string) => { editDraftClips(cache, 'draft', text); cache.set('draft', text); };
+    replace('Nota: 🌲\n\nAzul');
+    expect(draftClipParts(cache, 'draft', 'Nota: 🌲\n\nAzul')[0]?.start).toBe('Nota: 🌲\n\n'.length);
+    expect(draftClipParts(cache, 'otro', 'Azul')).toEqual([]);
+    replace('Nota: 🌲'); replace('Nota: 🌲\n\nAzul');
+    expect(draftClipParts(cache, 'draft', 'Nota: 🌲\n\nAzul')).toEqual([]);
+  });
   it('aísla por proyecto, conversación y conversación nueva sin ambigüedad', () => {
     expect(
       new Set([

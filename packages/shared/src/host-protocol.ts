@@ -12,6 +12,9 @@ import { agentEventSchema, agentHostStatusSchema } from './agent-events.js';
 import { PROVIDER_FAILURE_REASONS, REASONING_EFFORTS } from './constants.js';
 import { conversationMemorySchema, conversationMemoryStatusSchema, responseOutcomeSchema } from './schemas.js';
 
+/** presupuesto de texto del canal local; no es la ventana de contexto del modelo. */
+export const MAX_LOCAL_TURN_PROMPT_CHARS = 2_000_000;
+
 /**
  * tope de imagenes en un turno privado.
  *
@@ -128,7 +131,7 @@ export const hostRequestSchema = z.discriminatedUnion('type', [
     model: z.string().max(128).nullable().default(null),
     projectAlias: z.string().min(1).max(64),
     /** texto en claro. no se escribe en ningun log ni se devuelve al gateway */
-    prompt: z.string().min(1).max(2_000_000),
+    prompt: z.string().min(1).max(MAX_LOCAL_TURN_PROMPT_CHARS),
     /**
      * para que es el turno.
      *

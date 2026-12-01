@@ -16,6 +16,7 @@
 // gastar una generacion.
 import { z } from 'zod';
 import { trimWithMark } from './vault-describe.js';
+import type { PromptPart } from './prompt-parts.js';
 
 export const VAULT_IMAGE_OPEN = '<LUXY_IMAGEN>';
 export const VAULT_IMAGE_CLOSE = '</LUXY_IMAGEN>';
@@ -343,6 +344,7 @@ export function buildVaultImageInstruction(
    * con un fallo anterior manda el AVISO, que ya dice que escena generar.
    */
   newImageRequested = false,
+  onReference?: (part: PromptPart) => void,
 ): string {
   // reenviar solo existe si hay algo que reenviar. Sin nada guardado se
   // enviaban igual el apartado a) y CUAL DE LAS DOS entero —702 caracteres, el
@@ -604,7 +606,7 @@ export function buildVaultImageInstruction(
   );
 
   if (!canGenerate) {
-    return lines.concat(availableLines(available)).join('\n');
+    return lines.concat(availableLines(available, lines, onReference)).join('\n');
   }
 
   lines.push(
@@ -741,7 +743,7 @@ export function buildVaultImageInstruction(
     newImageRequested && canResend && lastError === null
       ? ['', VAULT_IMAGE_NEW_REQUEST_NOTICE]
       : [];
-  return lines.concat(availableLines(available), pista).join('\n');
+  return lines.concat(availableLines(available, lines, onReference), pista).join('\n');
 }
 
 /**
@@ -750,9 +752,9 @@ export function buildVaultImageInstruction(
  * Va aparte porque la necesitan los dos caminos —con y sin generacion—, y
  * porque duplicarla era garantizar que una de las dos copias se quedara atras.
  */
-function availableLines(available: VaultImageOnFile[]): string[] {
+function availableLines(available: VaultImageOnFile[], prefix: string[], onReference?: (part: PromptPart) => void): string[] {
   if (available.length === 0) return [];
-  return [
+  const heading = [
     '',
     // el orden va DICHO. Sin el, «la ultima» —que es de los determinantes que
     // mandan reenviar— no se puede resolver contra una lista sin fecha ni
@@ -761,10 +763,15 @@ function availableLines(available: VaultImageOnFile[]): string[] {
     // ser una moneda al aire. Decirlo solo vale si es cierto, y por eso la
     // ordena `PrivateMediaStore.list` antes de llegar aqui
     'IMAGENES QUE YA EXISTEN AQUI, de la mas antigua a la mas reciente (su id las reenvia):',
-    ...available.map((image) => {
+  ];
+  let start = onReference ? [...prefix, ...heading].reduce((n, line) => n + line.length + 1, 0) : 0;
+  return [...heading, ...available.map((image, index) => {
       const description =
         image.description.trim().length === 0 ? 'sin descripcion' : image.description.trim();
-      return `- ${image.mediaId}: ${description}`;
+      const line = `- ${image.mediaId}: ${description}`;
+      onReference?.({ kind: 'attachment', ordinal: index + 1, start, length: line.length });
+      start += line.length + 1;
+      return line;
     }),
     '',
     // paso de verdad: con un pie de foto que decia el color de una gata, el

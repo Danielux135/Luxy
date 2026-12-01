@@ -491,11 +491,10 @@ function ConversationPanel({
                     {/* con dueño, todas sus respuestas con su nombre, tambien las
                     de antes de engancharla (`D-108`) */}
                     <span className="vault-turn__who">{replySpeaker(turn, owner)}</span>
-                    <p className="vault-turn__text">{turn.text}</p>
                     {visible && !files && !options && turn.role === 'assistant' && vault.sourceReceipt &&
                       vault.sourceReceipt.conversationId === vault.openConversationId &&
-                      vault.sourceReceipt.sequence === turn.sequence &&
-                      <PrivateReceiptEntry receipt={vault.sourceReceipt} />}
+                      vault.sourceReceipt.sequence === turn.sequence ?
+                      <PrivateReceiptEntry key={vault.sourceReceipt.conversationId + ':' + turn.sequence} receipt={vault.sourceReceipt} response={turn.text} /> : <p className="vault-turn__text">{turn.text}</p>}
                   </div>
                   {separator !== null && turn.sequence === owner?.signedAfter && (
                     <p className="field__hint">{separator}</p>
