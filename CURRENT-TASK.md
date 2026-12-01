@@ -4,6 +4,88 @@
 
 Estado: `done` en el repositorio. La página Modelos abre el atlas giratorio con medidas del Laboratorio y declaraciones fechadas del origen. Se verificaron datos incompletos, cambios de origen, teclado y paginación, sin cuentas ni modelos reales. Pasaron los cuatro controles del proyecto. No instalado ni publicado.
 
+## OPS-SONDEO-001 — el sondeo del agente es la presencia (01/12/2026)
+
+Estado: `done` en el repositorio. **Sin desplegar ni instalar**: ver `LA-095`.
+
+Origen: siete avisos de Cloudflare del 26/11 al 01/12/2026, del 75 % al 84 % del
+límite diario de 100.000 peticiones del plan gratuito. Medido sobre el código,
+tres bucles del agente gastaban 69.120 peticiones diarias con la máquina
+encendida y sin hacer nada, más 1.440 del cron: el 71 % del límite. Decisión
+`D-121`; revisa la consecuencia caducada de la decisión 2 del ADR 0001.
+
+Qué se hizo, en el orden en que se aplicó:
+
+1. `packages/shared/src/poll-rhythm.ts` **nuevo**, con `poll-rhythm.test.ts`
+   (14 pruebas): el ritmo adaptativo como lógica pura, con el azar inyectado y
+   el techo derivado de la ventana de presencia. Reutiliza `computeBackoffDelay`.
+2. `schemas.ts`: `pendingApprovalSchema` **movido** por encima de
+   `claimResponseSchema` —referenciarlo desde abajo era zona muerta temporal y
+   habría roto la carga del módulo en los dos lados—; `claimRequestSchema` gana
+   `agentVersion` y `capabilities` (con `catch(undefined)`, o un identificador
+   raro pasaría de romper el latido a romper el claim con un 422); `claim` y
+   `control` ganan `approvals`, y `claim` además `offlineAfterSeconds`, los dos
+   opcionales y **sin** valor por defecto. `types.ts`: `JobControl.approvals`.
+3. Gateway: `handleClaim` y `handleJobControl` refrescan `last_seen_at` antes de
+   su trabajo y con `catch`; `pendingApprovalsFor` extraído; y
+   `listPendingApprovalsForMachine` reescrito —aplicaba su tope antes de filtrar
+   por máquina, así que con varias máquinas las de una podían no entregarse
+   nunca, y leía un trabajo por fila, duplicado además en el manejador—.
+4. Agente: `markGatewayContact` y `markGatewayFailure` como únicos escritores
+   del estado de conexión; `heartbeatLoop` → `legacyHeartbeatLoop`, que sólo
+   late mientras el claim no traiga `offlineAfterSeconds`; `approvalLoop` →
+   `drainApprovals(pending)`, sin peticiones propias y con guardia de
+   reentrada; `pollLoop` con ritmo adaptativo y **sin** la rama que dormía sin
+   pedir nada cuando no había proveedores; `watchForCancellation` pregunta antes
+   de dormir, lleva las aprobaciones y ya no muere al abortar.
+5. `wrangler.toml.example`: cron a cada dos minutos. **No** a cinco: es el único
+   desagüe de las tres papeleras y cada pase tiene su tope de filas.
+
+Dos arreglos de fallos anteriores que iban en el mismo cambio: la inanición y el
+N+1 de las aprobaciones (punto 3), y la autoparada por un 401, que ponía
+`stopping` sin tocar `running`, así que el `stop()` posterior salía en su guarda
+y no vaciaba las colas.
+
+No se tocó `luxy_claim_job` ni `luxy_expire_leases`, ni hay migración nueva: la
+presencia se escribe desde el manejador. `/api/machines/heartbeat` y
+`/api/approvals/pending` siguen vivos como respaldo del contrato.
+
+Resultado esperado: el reposo pasa de 70.560 a unas 6.500 peticiones diarias,
+sin migrar ningún `config.json`, porque `pollIntervalMs` pasa a ser el suelo del
+ritmo y no la cadencia. Se paga con la latencia de arranque de un trabajo en
+reposo: de ≤2 s a ≤15 s.
+
+Después se sometió el diff a una revisión adversarial —seis dimensiones de
+búsqueda y tres escépticos por hallazgo, con instrucción de refutar en la duda—
+que confirmó 15 hallazgos y refutó 14. **Todos los confirmados están
+corregidos**, y el más grave era una regresión propia: el claim esperaba a
+`drainApprovals`, así que una aprobación de push dejaba a la máquina sin ningún
+canal de presencia durante minutos, estando sana. Va ahora con `void`, como el
+control. También: `gatewayKnowsPresence` se quedaba pegado en `true` tras una
+vuelta atrás del gateway; `capabilitiesDirty` perdía una redetección en vuelo;
+un 401 en el canal del trabajo congelaba `gatewayConnected`; las aprobaciones se
+listaban después del reclamo y sin `catch`, de modo que un fallo suyo perdía un
+trabajo ya reclamado; y con un `pollIntervalMs` alto el latido de respaldo se
+callaba cuando no debía. Cada uno tiene su prueba de regresión.
+
+Verificado: `npm run check` en verde. Primera pasada en rojo con cinco errores
+de tipos en `claim.test.ts`, que `vitest` no ve porque transpila sin comprobar
+tipos y que cazó `tsconfig.tests.json`; corregidos tipando los parámetros del
+doble de `recordHeartbeat`. **No** se ha desplegado el gateway, **no** se ha
+reinstalado Luxy y **no** se ha comprobado el consumo real en el panel de
+Cloudflare: eso es `LA-095`.
+
+Las cinco unidades de `docs/revision-codex/unidades/` llevan un aviso de foto
+desactualizada y sus invariantes corregidos; lo que queda pendiente es
+regenerarlas para rehacer las citas de línea.
+
+Siguiente paso exacto: Daniel ejecuta `LA-095` —desplegar el gateway, reconstruir
+y reiniciar Luxy en cada equipo, y mirar el panel al día siguiente—.
+
+Pendiente aparte, no de este cambio: una aprobación sin consumir deja el trabajo
+en `waiting_for_approval`, estado que dispara el sondeo rápido de Studio y por sí
+solo puede gastar más que todo el límite diario. Merece su propia tarea.
+
 ## OPS-PUSH-001 — distinguir el push de desarrollo del push de un trabajo
 
 Regla y pruebas: `done`. Publicación: `blocked` en la sesión que recibió la regla anterior. Los trabajos de Studio y Telegram conservan ambas protecciones. Pasaron lint, tipos, build y la suite completa. El siguiente paso es publicar `main` y comparar su commit con GitHub, según LOCAL-ACTIONS.md.

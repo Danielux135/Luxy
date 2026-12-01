@@ -12,6 +12,114 @@ El atlas abre bajo demanda en el directorio de Modelos, usa la misma muestra de 
 
 Se contrastaron D-093, el directorio de Modelos, el historial validado del Laboratorio y la proyección de la maqueta. La carpeta contiene cambios independientes de sondeo. Daniel dio paso al atlas mientras sus revisores leen. Alcance: renderer, pruebas ficticias y guía; conservar el trabajo ajeno.
 
+### 2026-12-01 12:10 — Claude — OPS-SONDEO-001, revisión adversarial y correcciones
+
+Continúa la entrada de las 10:30 de este mismo día; no la reescribe.
+
+- Estado anterior: el cambio implementado y con `npm run check` en verde, sin
+  commitear. Daniel pidió además parchear las unidades de revisión de Codex.
+- Objetivo: no dar por bueno un cambio de este tamaño solo porque las pruebas
+  pasen, y dejar la documentación sin una sola frase falsa.
+- Comandos ejecutados: dos orquestaciones. Una de cinco agentes, uno por unidad
+  de revisión. Otra de revisión del diff: seis dimensiones de búsqueda y tres
+  escépticos por hallazgo, con instrucción de refutar en la duda; 93 agentes,
+  29 hallazgos, 15 confirmados y 14 refutados.
+- Resultado real, lo que la revisión encontró y se ha corregido:
+  1. **Regresión propia, grave.** El claim hacía `await this.drainApprovals(...)`
+     mientras el control usaba `void` con el comentario de que un git lento no
+     debe retrasarlo. Como en reposo el claim es el **único** canal, una
+     aprobación de push —cinco minutos de techo— dejaba a la máquina sin nadie
+     que escribiera `last_seen_at`: se marcaba desconectada estando sana, y el
+     lease de un trabajo que viniera en esa misma respuesta podía caducar antes
+     de empezar. Antes del cambio no ocurría, porque las aprobaciones tenían su
+     propio bucle. Ahora va con `void`, como el control.
+  2. `gatewayKnowsPresence` se quedaba pegado en `true`: una vuelta atrás del
+     gateway dejaba a la máquina sin ningún canal de presencia. La marca se
+     rehace ahora en cada vuelta.
+  3. `capabilitiesDirty` se limpiaba tras el `await` con un valor capturado
+     antes, así que una redetección en vuelo se perdía. Se compara la identidad
+     del objeto que de verdad viajó.
+  4. Un 401 en el canal del trabajo en curso congelaba `gatewayConnected` en
+     `true` durante todo el trabajo. Ahora también baja la conexión.
+  5. `pendingApprovalsFor` iba **después** del reclamo y **sin** `catch` en los
+     dos manejadores: un fallo suyo devolvía 500 con el trabajo ya reclamado y
+     su lease corriendo, o tumbaba la respuesta que lleva la cancelación. Van
+     con `catch` y el campo se **omite**, que es «no lo he dicho» y no «no hay
+     ninguna».
+  6. `claimBounds` deja que el suelo supere el techo de presencia, legal según
+     el esquema: con `pollIntervalMs` alto la máquina se caía entre dos claims.
+     El latido de respaldo ya no se calla en ese caso (`claimCoversPresence`).
+  7. Menores: dos comentarios de documentación seguidos en `isOnline`;
+     `listPendingApprovals()` sin nota de por qué sigue; y un comentario del
+     repositorio con una cifra de subpeticiones imposible.
+- Decisiones: de los 14 refutados, dos traían una observación cierta que el
+  propio escéptico reconocía al refutar el titular, y se han atendido:
+  identificadores nuevos en castellano en `poll-rhythm.ts`, `agent.ts` y
+  `api.ts`, renombrados a inglés; y un comentario de `gateway-client.ts` que
+  afirmaba una invariante que nadie comprueba, reescrito para decirlo.
+- Pruebas: pruebas nuevas de regresión, una por fallo corregido, más las
+  anteriores. `npm run check` en verde.
+- Riesgos o límites: los mismos de la entrada de las 10:30. Sigue **sin
+  desplegar, sin instalar y sin medir** en el panel de Cloudflare (`LA-095`).
+- Estado nuevo: implementado y verificado automáticamente, revisado y corregido.
+- Siguiente paso exacto: Daniel ejecuta `LA-095`.
+
+### 2026-12-01 10:30 — Claude — OPS-SONDEO-001
+
+- Estado anterior: tres bucles del agente pedían al gateway sin parar y el cron
+  corría cada minuto. Ninguna prueba cubría `heartbeatLoop`, `pollLoop`,
+  `approvalLoop` ni `watchForCancellation`.
+- Objetivo: bajar el consumo del plan gratuito de Cloudflare sin perder ninguna
+  funcionalidad y sin tocar la reclamación.
+- Causa demostrada: siete avisos de Cloudflare del 26/11 al 01/12/2026, del 75 %
+  al 84 %. Medido sobre el código y sobre el `config.json` real de esta máquina:
+  `claimJob` cada 2 s (43.200/día), `listPendingApprovals` cada 5 s (17.280/día),
+  latido cada 10 s (8.640/día, con `requestWithRetry` de 3 intentos) y cron de un
+  minuto (1.440/día). Total 70.560/día, el 71 % del límite, en reposo.
+- Archivos leídos: `agent.ts` y `gateway-client.ts` completos; `handlers/api.ts`,
+  `repository.ts`, `schemas.ts`, `types.ts`, `backoff.ts`, `constants.ts`,
+  `ratelimit.ts`, `index.ts` del gateway, `0002`/`0005` de migraciones,
+  `deploy-gateway.bat`, `AI-WORK-PROTOCOL.md`, ADR 0001 y los `CLAUDE.md` de
+  raíz, `shared`, `gateway` y `agent`.
+- Archivos modificados: `poll-rhythm.ts` y `poll-rhythm.test.ts` (nuevos),
+  `index.ts`, `schemas.ts` y `types.ts` de `shared`; `handlers/api.ts`,
+  `repository.ts`, `ratelimit.ts`, `claim.test.ts`, `lease.test.ts` y
+  `repository.test.ts` del gateway; `agent.ts`, `gateway-client.ts` y
+  `agent.test.ts` del agente; `wrangler.toml.example`; `CLAUDE.md`, `AGENTS.md`,
+  `README.md`, `docs/ARCHITECTURE.md`, `docs/CLOUDFLARE.md`,
+  `docs/ARRANQUE-ORDENADOR-NUEVO.md`, `docs/decisions/0001-luxy-architecture.md`
+  y los seis documentos de continuidad.
+- Comandos ejecutados: `tsc -b` por paquete, `vitest run` por archivo y por
+  paquete, `prettier --write apps/agent/src/agent.ts`, `npm run check` dos veces.
+- Resultado real: la presencia la escriben `handleClaim` y `handleJobControl`;
+  las aprobaciones viajan en sus respuestas, por máquina y no por trabajo; el
+  ritmo del sondeo es adaptativo con el techo derivado de `offlineAfterSeconds`;
+  el latido queda como respaldo y sólo late mientras el claim no traiga ese
+  campo. Reposo esperado ~6.500/día, un 91 % menos, sin migrar ningún
+  `config.json` porque `pollIntervalMs` pasa a ser el suelo del ritmo.
+- Pruebas: **la primera pasada de `npm run check` falló** con cinco errores
+  `TS2493`/`TS2352` en `claim.test.ts`, que `vitest` no ve porque transpila sin
+  comprobar tipos y que cazó `tsconfig.tests.json`; se corrigieron tipando los
+  parámetros del doble de `recordHeartbeat`. Segunda pasada en verde: lint,
+  tipos, 393 archivos y **7110 pruebas aprobadas**, 14 omitidas, 203,47 s, y
+  build completo. Son 46 pruebas más que las 7064 de `OPS-PUSH-001`: 14 del
+  ritmo, 11 del claim, 6 del control, 4 del repositorio y 11 del agente.
+- Decisiones: `D-121`. Tres correcciones al plan del panel de diseño: latir cada
+  60 s en modo compatibilidad habría hecho parpadear la máquina contra la ventana
+  de 45 s, así que ese camino queda con su ritmo de siempre; `recordHeartbeat`
+  guarda con `if (patch.capabilities)`, así que un `undefined` no borra nada y no
+  hace falta construir el parche a mano; y `deploy-gateway.bat` despliega desde
+  `wrangler.toml.example`, así que no hay que editar el `wrangler.toml` local.
+- Riesgos o límites: **no se desplegó el gateway, no se reinstaló Luxy y no se
+  midió el consumo real** (`LA-095`). La latencia de arranque en reposo pasa de
+  ≤2 s a ≤15 s. Las cinco unidades de `docs/revision-codex/unidades/` quedan con
+  su foto invalidada y **sin parchear**, por `docs/REVISION-CODEX.md` §5. Y sigue
+  abierto un fallo anterior: una aprobación sin consumir deja el trabajo en
+  `waiting_for_approval` y ese estado dispara el sondeo rápido de Studio.
+- Estado nuevo: implementado y verificado automáticamente; sin confirmar en
+  Windows ni en el panel de Cloudflare.
+- Siguiente paso exacto: Daniel ejecuta `LA-095`.
+
 ### 2026-11-30 — Cline — OPS-PUSH-001 validado; publicación pendiente
 
 La compilación pasó y la suite terminó con 7064 pruebas aprobadas y 14 omitidas. Los cuatro controles están documentados en TEST-RESULTS.md. La regla queda lista para el commit local. No se ejecutó `git push` ni se cambió el permiso de la máquina; LOCAL-ACTIONS.md recoge cómo completar la publicación sin debilitar los controles de los trabajos automáticos.

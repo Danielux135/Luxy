@@ -74,7 +74,11 @@ export function getWebhookLimiter(limitPerMinute: number): SlidingWindowRateLimi
 }
 
 export function getMachineLimiter(): SlidingWindowRateLimiter {
-  // el agente consulta cada 2 segundos: 120 por minuto deja margen sobrado
+  // se dimensiona por el SUELO del ritmo del agente (`pollIntervalMs`), no por
+  // su cadencia media: el sondeo se espacia cuando no pasa nada, pero vuelve al
+  // suelo en cuanto hay actividad, y es ese caso el que tiene que caber.
+  //
+  // El comentario anterior decia 120 y el codigo ya ponia este valor.
   machineLimiter ??= new SlidingWindowRateLimiter(240, 60_000);
   return machineLimiter;
 }

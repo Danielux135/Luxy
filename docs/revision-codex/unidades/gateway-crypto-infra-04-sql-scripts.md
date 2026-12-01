@@ -1,5 +1,11 @@
 # U-INFRA-01 · Migraciones SQL, scripts de Windows y configuración de la raíz
 
+> **Foto desactualizada el 2026-12-01 (`D-121`).** Los numeros de linea de esta unidad son
+> anteriores a `OPS-SONDEO-001`, que reparte la presencia de la maquina entre el claim y el
+> control y deja el latido como respaldo. **Las citas de linea de este archivo hay que volver a
+> localizarlas**; los invariantes y las descripciones si estan actualizados. Regenera la unidad
+> antes de una revision a fondo: `docs/REVISION-CODEX.md` §5.
+
 Orden: 6 de 43 (tramo 1). Modo: informe en `supabase/migrations/`; arreglos en los scripts y la configuración. Esfuerzo: max.
 Los números de línea son de `main` en `80848e4`; el código de esta unidad no cambia desde `5bde157`.
 
@@ -46,7 +52,7 @@ Las ocho migraciones definen en el Postgres de Supabase la cola de trabajos con 
 
 ## Reglas del repositorio que lo fijan
 - `supabase/CLAUDE.md`: las migraciones son acumulativas y se aplican por número; una aplicada no se modifica; RLS activo en todas las tablas; nada para `anon` ni `authenticated` sin una razón escrita en el propio SQL. La reclamación conserva `limit 1`, `FOR UPDATE SKIP LOCKED`, `cancel_requested_at is null`, `m.enabled`, `target_machine_id` nulo o igual a la máquina, `provider = any(...)` y `project_alias = any(...)`, y recupera un lease caducado SOLO con `started_at is null` (43-50); lo empezado pasa a `interrupted` y espera una decisión del usuario (52-61); `machine_tokens` guarda solo `token_hash` (63-69); cancelar no borra y ninguna migración lleva `delete from` sobre datos de trabajo (71-76). Convenciones: `create table if not exists`, `create or replace function`, y `security definer` con `set search_path = public` (17-24).
-- `CLAUDE.md`, «Leases y heartbeats»: heartbeat cada 10 s, máquina desconectada a los 45 s, lease de 120 s; un `claimed` sin empezar vuelve a la cola y lo ya empezado pasa a `interrupted` y no se reasigna. Es «la regla más importante del sistema».
+- `CLAUDE.md`, «Leases y presencia»: la presencia la escriben el claim y el control, con el latido ya solo de respaldo a su ritmo de siempre, máquina desconectada a los 45 s, lease de 120 s; un `claimed` sin empezar vuelve a la cola y lo ya empezado pasa a `interrupted` y no se reasigna. Es «la regla más importante del sistema».
 - `CLAUDE.md`, «Un tipo de trabajo»: un estado nuevo exige `JOB_STATUSES`, el enum en una migración nueva y revisar `luxy_claim_job` y `luxy_expire_leases`.
 - `CLAUDE.md`, «Reglas obligatorias», Operaciones: no desplegar servicios externos ni aplicar migraciones contra producción sin autorización.
 - `CLAUDE.md`, «Consola en Windows», regla 6: lo que corre Daniel es PowerShell 5.1, sin `&&`; `pwsh` 7 no es el shell por defecto; la política es `Restricted`, así que `npx` falla y se usan los atajos `node_modules\.bin\*.cmd`. De ahí (no lo dice la regla, se deduce) que un `.ps1` que se cambie tenga que seguir funcionando en PowerShell 5.1: nada de `&&`, `||`, `??` ni ternario.

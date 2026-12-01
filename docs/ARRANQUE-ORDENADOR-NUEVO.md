@@ -194,7 +194,7 @@ por delante, y el síntoma aparece por detrás.
 | El worker no arranca           | Falta un valor en `.dev.vars`; `envSchema` los exige todos         |
 | `setup:machine` falla          | El gateway no responde, o la URL no es `https://`                  |
 | El agente no recoge trabajos   | No hay `config.json`, o el token no vale                           |
-| Studio no ve máquinas          | El agente no manda heartbeat: sin él, 45 s y se marca desconectada |
+| Studio no ve máquinas          | El agente no está sondeando el gateway: sin contacto, 45 s y se marca desconectada |
 | Las pruebas fallan al importar | Falta `npm run build`                                              |
 
 Más casos en `TROUBLESHOOTING.md`.

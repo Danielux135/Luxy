@@ -466,6 +466,31 @@ incluian las pruebas.
   `.gitignore`, inicializa Git y hace el commit local `estado inicial` antes de
   crear el worktree. Si `allowEdits` es falso, sigue siendo solo lectura.
 
+## Presencia y leases
+
+**La presencia de una máquina la escribe su propio sondeo** (`D-121`): el claim
+y la consulta de control refrescan `last_seen_at` en el gateway, así que una
+máquina se ve conectada por el hecho de estar preguntando. No hay un bucle de
+latido con peticiones propias; queda uno de compatibilidad que solo late
+mientras la respuesta del claim no traiga `offlineAfterSeconds`, es decir contra
+un gateway sin redesplegar.
+
+El ritmo del sondeo es **adaptativo** (`poll-rhythm.ts`, lógica pura con su
+prueba): parte de `pollIntervalMs`, se espacia cuando no pasa nada y vuelve al
+suelo en un paso ante cualquier actividad. El techo lo deriva de la ventana de
+presencia que anuncia el gateway, nunca de una constante local, y mientras hay
+un trabajo manda el más corto de los dos plazos: la ventana o el lease.
+
+**Las aprobaciones pendientes viajan en las respuestas** del claim y del
+control, por máquina y no por trabajo. Ausentes significa «el gateway no lo ha
+dicho», nunca «no hay ninguna»: el agente poda su caché por ausencia y
+confundirlo repetiría un commit. Por eso el campo es opcional y sin valor por
+defecto.
+
+Lo demás no cambia: lease de 120 s, un `claimed` sin empezar vuelve a la cola y
+uno ya empezado pasa a `interrupted` y **no se reasigna**. El cron que lo barre
+corre cada dos minutos y es también el único desagüe de las papeleras.
+
 ## Prohibido hacer automáticamente
 
 `git push` · desplegar · publicar · migraciones destructivas · borrar

@@ -35,6 +35,7 @@ export * from './artifacts.js';
 export * from './ids.js';
 export * from './redact.js';
 export * from './backoff.js';
+export * from './poll-rhythm.js';
 export * from './paths.js';
 export * from './worksite.js';
 export * from './test-commands.js';

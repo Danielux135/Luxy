@@ -576,7 +576,7 @@ async function createJobFromRequest(
           `Pediste ${providerLabel(substitution.requested)}, pero ninguna maquina conectada lo ofrece.`,
           `Luxy usara ${providerLabel(substitution.chosen)} en su lugar.`,
           'Si esa maquina tiene la conexion configurada, comprueba que su agente este arrancado:',
-          'las capacidades se anuncian en cada latido.',
+          'las capacidades se anuncian al pedir trabajo, y solo cuando cambian.',
           '',
           '',
         ].join('\n');

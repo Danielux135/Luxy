@@ -1,5 +1,11 @@
 # U-SHARED-04 · Operación pura: redacción, rutas, comprobaciones, máquinas y leases, presupuesto, reintentos, router v1 y Telegram
 
+> **Foto desactualizada el 2026-12-01 (`D-121`).** Los numeros de linea de esta unidad son
+> anteriores a `OPS-SONDEO-001`, que reparte la presencia de la maquina entre el claim y el
+> control y deja el latido como respaldo. **Las citas de linea de este archivo hay que volver a
+> localizarlas**; los invariantes y las descripciones si estan actualizados. Regenera la unidad
+> antes de una revision a fondo: `docs/REVISION-CODEX.md` §5.
+
 Orden: 2 de 43 (tramo 1). Modo: arreglos. Esfuerzo: max.
 Los números de línea son de `main` en `80848e4`; el código de esta unidad no cambia desde `35ba11b` (2026-09-16).
 
@@ -38,7 +44,7 @@ Piezas puras que usan el gateway, el agente y Studio. `redact` y `redactDeep` li
 - **F26-LLAMADAS-VACIAS-001** (sin D; el bloque no está en esta copia): con una pasarela que cobra por llamada, el presupuesto por tokens es ciego. Se aprobó contar todos los intentos en el presupuesto, un límite diario de llamadas que se comprueba también entre reintentos, y no repetir sola una llamada ya cobrada. De ahí salen `checkCallBudget` y la regla del JSDoc de `recordUsage` (budget.ts 119-122).
 
 ## Reglas del repositorio que lo fijan
-- `CLAUDE.md`, «Leases y heartbeats»: heartbeat cada 10 s; sin heartbeat en 45 s, la máquina está desconectada (`DEFAULT_MACHINE_OFFLINE_SECONDS`, constants.ts 19); lease de 120 s; un `claimed` con `started_at` nulo vuelve a la cola, y uno ya empezado pasa a `interrupted` y no se reasigna. Es, según el propio archivo, la regla más importante del sistema.
+- `CLAUDE.md`, «Leases y presencia»: la presencia la escribe el propio sondeo, el claim y el control, y el latido queda como respaldo para un gateway sin redesplegar; sin contacto en 45 s, la máquina está desconectada (`DEFAULT_MACHINE_OFFLINE_SECONDS`, constants.ts 19); lease de 120 s; un `claimed` con `started_at` nulo vuelve a la cola, y uno ya empezado pasa a `interrupted` y no se reasigna. Es, según el propio archivo, la regla más importante del sistema.
 - `CLAUDE.md`, «Un comando de Telegram»: va en `CONTROL_COMMANDS` o `TASK_COMMANDS` (telegram/commands.ts 10 y 31), se maneja en `handleControlCommand` y se añade a `HELP_TEXT` (apps/gateway/src/handlers/commands.ts) y a `docs/TELEGRAM.md`, con pruebas del parser en commands.test.ts.
 - `CLAUDE.md`: todo nombre de campo nuevo del registro se comprueba con `isSecretKeyName`, que tapa cualquiera que acabe en key, token, secret, password o credential, en singular o plural y en camelCase, snake o kebab. Los logs son JSON de una línea y siempre pasan por `redact()`. Toda entrada externa se valida con Zod.
 - `packages/shared/CLAUDE.md`: este paquete no importa `node:*` ni tipos de Workers; sus funciones son deterministas y reciben el tiempo y el azar por parámetro (`now`, `random`), con `generateShortId` como única excepción declarada.

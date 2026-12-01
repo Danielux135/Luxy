@@ -419,7 +419,9 @@ Ejecuta `npm run setup:machine` en el ordenador que quieras usar.
 
 **La máquina aparece desconectada**
 Luxy tiene que estar corriendo (`.\scripts\start-luxy.ps1`). Se considera
-desconectada tras 45 s sin heartbeat.
+desconectada tras 45 s sin contacto con el gateway. El contacto lo hace el
+propio sondeo de trabajos, así que si Luxy está corriendo y aun así aparece
+desconectada, el problema está en la red o en el token, no en un latido aparte.
 
 **"Claude Code no tiene sesión iniciada"**
 Ejecuta `claude` en una terminal de ese ordenador y autentícate. Las sesiones

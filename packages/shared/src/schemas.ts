@@ -135,6 +135,21 @@ export const claimRequestSchema = z.object({
   // alias de proyecto configurados en esta maquina
   projects: z.array(projectAliasSchema).max(64),
   leaseSeconds: z.number().int().min(30).max(3600).optional(),
+  /**
+   * version del agente y capacidades de la maquina, que antes solo viajaban en
+   * el latido.
+   *
+   * Sin esto el gateway se queda con las capacidades del registro y nunca se
+   * entera de las conexiones que configures despues, que es lo que hacia que
+   * `/deepseek` acabase en Claude.
+   *
+   * `catch(undefined)` no es un adorno: `httpProviders` valida cada
+   * identificador con una expresion regular, y sin el un identificador raro
+   * dejaria de romper solo el latido para romper el CLAIM con un 422 que el
+   * agente atribuye a un gateway desplegado de una version anterior.
+   */
+  agentVersion: z.string().max(32).optional(),
+  capabilities: machineCapabilitiesSchema.optional().catch(undefined),
 });
 
 export const claimedJobSchema = z.object({
@@ -153,8 +168,60 @@ export const claimedJobSchema = z.object({
   metadata: z.record(z.unknown()).default({}),
 });
 
+/**
+ * aprobacion pendiente que el agente debe ejecutar.
+ *
+ * el gateway solo devuelve las de trabajos reclamados por esa maquina, y el
+ * agente vuelve a comprobar las politicas del proyecto antes de hacer nada:
+ * que el gateway la envie no significa que se pueda ejecutar.
+ *
+ * Vive aqui arriba, y no junto al resto de lo de Studio, porque la respuesta
+ * del claim y la del control la referencian: declararla despues la dejaba en
+ * zona muerta temporal y romper la carga del modulo en los dos lados.
+ */
+export const pendingApprovalSchema = z.object({
+  approvalId: z.string(),
+  jobId: z.string(),
+  shortId: z.string(),
+  action: approvalActionSchema,
+  projectAlias: projectAliasSchema,
+  worktreePath: z.string().max(1024),
+  branch: z.string().max(256),
+  message: z.string().max(500).nullable().default(null),
+  /** el usuario confirmo dos veces; imprescindible para el push */
+  confirmedTwice: z.boolean().default(false),
+  requestedBy: z.string().max(64).default(''),
+  source: z.enum(['telegram', 'desktop']).default('telegram'),
+});
+
+export const pendingApprovalsResponseSchema = z.object({
+  approvals: z.array(pendingApprovalSchema).max(20),
+});
+
+export type PendingApproval = z.infer<typeof pendingApprovalSchema>;
+
+/**
+ * los dos campos nuevos van OPCIONALES y sin `default`, a proposito.
+ *
+ * `approvals` ausente significa «este gateway no lo ha dicho», que no es lo
+ * mismo que «no hay ninguna»: el agente poda su cache de resultados por
+ * ausencia del identificador, asi que confundir las dos cosas ejecutaria un
+ * commit dos veces. Y un campo obligatorio haria lanzar al `parse` del agente
+ * contra un gateway sin redesplegar, perdiendo un trabajo YA reclamado en la
+ * base.
+ *
+ * `offlineAfterSeconds` tiene doble uso: fija el techo del ritmo de sondeo y,
+ * por su ausencia, delata al gateway que todavia no refresca `last_seen_at`,
+ * que es lo que mantiene encendido el latido de compatibilidad.
+ *
+ * Que el gateway nuevo los rellene SIEMPRE no lo garantiza este esquema: lo
+ * garantiza la prueba del manejador, que parsea la respuesta real con un
+ * esquema extendido que si los exige.
+ */
 export const claimResponseSchema = z.object({
   job: claimedJobSchema.nullable(),
+  approvals: z.array(pendingApprovalSchema).max(20).optional(),
+  offlineAfterSeconds: z.number().int().positive().optional(),
 });
 
 export const jobEventInputSchema = z.object({
@@ -750,6 +817,17 @@ export const jobControlResponseSchema = z.object({
   status: jobStatusSchema,
   cancelRequested: z.boolean(),
   leaseExpiresAt: z.string().nullable(),
+  /**
+   * aprobaciones pendientes de la MAQUINA, no del trabajo que se consulta.
+   *
+   * Nacen siempre sobre un trabajo ya terminado, nunca sobre el que se esta
+   * ejecutando, asi que filtrarlas por el trabajo en curso dejaria invisible
+   * la del anterior hasta que venciese el plazo del trabajo.
+   *
+   * Opcional por el mismo motivo que en la respuesta del claim: ausente es «no
+   * lo ha dicho», y el agente no debe tomarlo por «no hay ninguna».
+   */
+  approvals: z.array(pendingApprovalSchema).max(20).optional(),
 });
 
 export const approvalResolveRequestSchema = z.object({
@@ -1007,34 +1085,6 @@ export type StudioConversationUpdateRequest = z.infer<typeof studioConversationU
 export type StudioJob = z.infer<typeof studioJobSchema>;
 export type StudioJobEvent = z.infer<typeof studioJobEventSchema>;
 export type StudioMachine = z.infer<typeof studioMachineSchema>;
-
-/**
- * aprobacion pendiente que el agente debe ejecutar.
- *
- * el gateway solo devuelve las de trabajos reclamados por esa maquina, y el
- * agente vuelve a comprobar las politicas del proyecto antes de hacer nada:
- * que el gateway la envie no significa que se pueda ejecutar.
- */
-export const pendingApprovalSchema = z.object({
-  approvalId: z.string(),
-  jobId: z.string(),
-  shortId: z.string(),
-  action: approvalActionSchema,
-  projectAlias: projectAliasSchema,
-  worktreePath: z.string().max(1024),
-  branch: z.string().max(256),
-  message: z.string().max(500).nullable().default(null),
-  /** el usuario confirmo dos veces; imprescindible para el push */
-  confirmedTwice: z.boolean().default(false),
-  requestedBy: z.string().max(64).default(''),
-  source: z.enum(['telegram', 'desktop']).default('telegram'),
-});
-
-export const pendingApprovalsResponseSchema = z.object({
-  approvals: z.array(pendingApprovalSchema).max(20),
-});
-
-export type PendingApproval = z.infer<typeof pendingApprovalSchema>;
 
 // -----------------------------------------------------------------------------
 // configuracion local de la maquina (%APPDATA%\Luxy\config.json)

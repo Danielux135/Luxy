@@ -38,7 +38,8 @@ Telegram y Supabase viven en Cloudflare, no en casa, lo cual es una ventaja.
 ## Decisión 2: el agente local hace polling, no recibe conexiones
 
 **Decisión.** El agente consulta el gateway cada 2 s. **Solo hace conexiones
-salientes HTTPS.**
+salientes HTTPS.** *(Esos 2 s son hoy el suelo de un ritmo adaptativo, no la
+cadencia: ver la revisión por `D-121` al final de esta decisión.)*
 
 **Por qué.** Es la decisión que más simplifica la seguridad y la operación:
 
@@ -56,8 +57,31 @@ salientes HTTPS.**
   daemon más que mantener. Descartada.
 
 **Consecuencias.** Hasta 2 s de latencia al empezar una tarea — irrelevante
-cuando la tarea dura minutos. Genera peticiones constantes, dentro de sobra del
-plan gratuito.
+cuando la tarea dura minutos. Genera peticiones constantes, ~~dentro de sobra
+del plan gratuito~~.
+
+**Revisada por `D-121` (2026-12-01).** Lo tachado dejó de ser cierto. Medido con
+los avisos de Cloudflare del 26 de noviembre al 1 de diciembre de 2026: tres
+bucles de sondeo (claim cada 2 s, aprobaciones cada 5 s, latido cada 10 s) más
+el cron de cada minuto sumaban 70.560 peticiones diarias, el 71 % del límite del
+plan gratuito **con el ordenador encendido y sin hacer nada**, y los avisos
+llegaron al 84 %.
+
+La decisión se mantiene —el agente sigue sin recibir conexiones— pero su forma
+cambia: un único canal de sondeo con ritmo adaptativo, que además transporta la
+presencia de la máquina y sus aprobaciones pendientes. El reposo baja a ~6.500
+peticiones diarias sin perder ninguna funcionalidad, y sin migrar ningún
+`config.json`, porque `pollIntervalMs` pasa a ser el suelo del ritmo y no la
+cadencia.
+
+Lo que **no** se revisa aquí es la alternativa del WebSocket. Sus dos premisas
+de 2026-07-27 han caducado: el coste ya no es despreciable, y los Durable
+Objects con WebSockets hibernables ya están en producción en este repositorio
+para Luxy Remote, así que la complejidad que se temía está pagada. Un socket que
+marca el agente hacia fuera cumple igual el motivo real de esta decisión —nada
+escucha en la red de casa—, y dejaría el reposo en dos órdenes de magnitud menos
+con arranque instantáneo. Es un cambio de arquitectura con su propia fase, no un
+ajuste: sigue sin decidirse.
 
 ---
 

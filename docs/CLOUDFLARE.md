@@ -181,10 +181,27 @@ Todos los privados exigen `Authorization: Bearer <token de máquina>`, y una
 máquina **solo** puede tocar sus propios trabajos.
 
 `/api/studio/jobs/:jobId/action` registra `commit` o `discard` tras la
-confirmación de Studio. La máquina propietaria lo recoge por
-`/api/approvals/pending` y cierra la orden con `/complete`. Las aprobaciones
-consumidas pasan a `expired`, de modo que conservan auditoría sin volver a
-ejecutarse.
+confirmación de Studio. Las aprobaciones consumidas pasan a `expired`, de modo
+que conservan auditoría sin volver a ejecutarse.
+
+**El claim y el control hacen tres cosas, no una** (`D-121`):
+
+- refrescan `last_seen_at` de la máquina, así que el sondeo **es** la presencia
+  y no hace falta un latido aparte;
+- devuelven `approvals`, las pendientes de esa **máquina** —no las del trabajo
+  consultado, que nacen sobre trabajos ya terminados—, con el mismo tope que
+  declara el contrato;
+- el claim devuelve además `offlineAfterSeconds`, la ventana de presencia, de la
+  que el agente deriva su ritmo de sondeo.
+
+Los dos campos son **opcionales y sin valor por defecto**, a propósito: un
+agente nuevo tiene que seguir reclamando contra un gateway sin redesplegar, y la
+ausencia de `approvals` significa «no lo he dicho» y nunca «no hay ninguna»,
+porque el agente poda su caché de resultados por ausencia. La ausencia de
+`offlineAfterSeconds` es lo que mantiene encendido el latido de compatibilidad.
+
+`/api/machines/heartbeat` y `/api/approvals/pending` siguen existiendo: son el
+respaldo del contrato para un agente anterior.
 
 `/api/studio/jobs/:jobId/feedback` acepta `helpful` o `not_helpful` solo para
 respuestas completadas creadas por ese mismo Studio. La valoracion queda en la
@@ -322,11 +339,18 @@ borrado.
 
 ```toml
 [triggers]
-crons = ["*/1 * * * *"]
+crons = ["*/2 * * * *"]
 ```
 
-Cada minuto ejecuta `luxy_expire_leases()`, que detecta máquinas que dejaron de
-responder. Sin este cron, un trabajo cuya máquina se apagó se quedaría colgado.
+Cada dos minutos ejecuta `luxy_expire_leases()`, que detecta máquinas que
+dejaron de responder, **y además** las tres purgas de papelera
+(`purgeExpiredStudioTrash`, `purgeExpiredAppTrash`, `purgeExpiredVaultSources`).
+Sin este cron, un trabajo cuya máquina se apagó se quedaría colgado y las
+papeleras no se vaciarían nunca.
+
+Cada invocación cuenta como petición del plan gratuito, de ahí los dos minutos
+en vez de uno. No se espacia más porque cada purga tiene su tope de filas por
+pase: este cron es su único desagüe, y alargarlo divide ese caudal.
 
 Probarlo en local:
 

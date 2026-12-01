@@ -72,6 +72,14 @@ LOG_LEVEL = "info"
 # -----------------------------------------------------------------------------
 # Barrido periodico de leases caducados (opcional pero recomendado).
 # Marca como interrumpidos los trabajos cuya maquina dejo de responder.
+#
+# Cada dos minutos, no cada uno: cada invocacion cuenta como peticion del plan
+# gratuito, y el lease dura mucho mas que eso, asi que un trabajo sin empezar de
+# una maquina caida vuelve a la cola con dos minutos de retraso como mucho.
+#
+# No se baja mas porque este cron es tambien el UNICO desague de las tres
+# papeleras (Studio, aplicacion y fuentes de la boveda), y cada pase tiene su
+# propio tope de filas: espaciarlo divide ese caudal.
 # -----------------------------------------------------------------------------
 [triggers]
-crons = ["*/1 * * * *"]
+crons = ["*/2 * * * *"]

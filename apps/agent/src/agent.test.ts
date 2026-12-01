@@ -47,8 +47,14 @@ import {
   validateTestCommand,
   ALLOWED_TEST_EXECUTABLES,
 } from '@luxy/shared';
-import { familyProviderConfig } from './agent.js';
-import type { JobEventInput, TestRunResult, ClaimedJob } from '@luxy/shared';
+import { AGENT_VERSION, LuxyAgent, familyProviderConfig } from './agent.js';
+import type {
+  JobEventInput,
+  TestRunResult,
+  ClaimedJob,
+  MachineCapabilities,
+  PendingApproval,
+} from '@luxy/shared';
 import { runProcess, BASE_ENV_ALLOWLIST } from './process.js';
 
 let temporal: string;
@@ -1300,5 +1306,379 @@ describe('familyProviderConfig', () => {
     const config = familyProviderConfig('deepseek', { ...conexion, modelSampling }, preferido);
     expect(config.modelSampling).toEqual(modelSampling);
     expect('temperature' in config).toBe(false);
+  });
+});
+
+// recorre varias piezas: el bucle de sondeo, el estado de la conexion y el
+// reparto de aprobaciones. Posible solo desde que el agente deja inyectar el
+// cliente del gateway, el azar y la espera.
+describe('presencia y sondeo del agente', () => {
+  const temporales: string[] = [];
+
+  afterEach(() => {
+    for (const dir of temporales.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+
+  interface RespuestaClaim {
+    job: ClaimedJob | null;
+    approvals: PendingApproval[] | null;
+    offlineAfterSeconds: number | null;
+  }
+
+  const RESPUESTA_VACIA: RespuestaClaim = {
+    job: null,
+    approvals: [],
+    offlineAfterSeconds: 45,
+  };
+
+  interface Interna {
+    pollLoop(): Promise<void>;
+    legacyHeartbeatLoop(): Promise<void>;
+    drainApprovals(pending: PendingApproval[] | null): Promise<void>;
+    markGatewayContact(): void;
+    markGatewayFailure(
+      error: unknown,
+      failures: number,
+      options?: { tolerateFirst?: boolean },
+    ): boolean;
+    stopping: boolean;
+    gatewayConnected: boolean;
+    gatewayKnowsPresence: boolean;
+    capabilities: MachineCapabilities | null;
+    capabilitiesDirty: boolean;
+    availableProviders: string[];
+    approvalOutcomes: Map<string, { ok: boolean; message: string }>;
+  }
+
+  function buildAgent(
+    options: {
+      claims?: RespuestaClaim[];
+      turns?: number;
+      config?: Record<string, unknown>;
+      /** se ejecuta DENTRO del claim, para simular algo que cambia en vuelo */
+      onClaim?: () => void;
+    } = {},
+  ) {
+    const { claims = [RESPUESTA_VACIA], turns = 1, config: extra = {}, onClaim } = options;
+
+    const dir = mkdtempSync(join(tmpdir(), 'luxy-bucles-'));
+    temporales.push(dir);
+    mkdirSync(join(dir, 'state'), { recursive: true });
+
+    const peticiones: string[] = [];
+    let vuelta = 0;
+
+    const client = {
+      claimJob: async (payload: unknown) => {
+        peticiones.push('claim');
+        const respuesta = claims[Math.min(vuelta, claims.length - 1)] ?? RESPUESTA_VACIA;
+        vuelta += 1;
+        if (vuelta >= turns) internals.stopping = true;
+        cuerpos.push(payload);
+        onClaim?.();
+        return respuesta;
+      },
+      heartbeat: async () => {
+        peticiones.push('heartbeat');
+        if (++latidos >= turns) internals.stopping = true;
+        return { offlineAfterSeconds: 45 };
+      },
+      listPendingApprovals: async () => {
+        peticiones.push('aprobaciones');
+        return [];
+      },
+      completeApproval: async () => undefined,
+      getJobControl: async () => {
+        peticiones.push('control');
+        return { status: 'running', cancelRequested: false, leaseExpiresAt: null, approvals: null };
+      },
+    };
+    const cuerpos: unknown[] = [];
+    let latidos = 0;
+
+    const eventos: { type: string }[] = [];
+    const config = agentConfigSchema.parse({
+      machineName: 'maquina-de-pruebas',
+      // puerto 1 esta cerrado: nada de esto debe salir a la red de verdad
+      gatewayUrl: 'http://127.0.0.1:1',
+      machineToken: 'token-de-pruebas-suficientemente-largo',
+      providers: { claude: { enabled: false }, codex: { enabled: false }, http: [] },
+      projects: {},
+      ...extra,
+    });
+
+    const agent = new LuxyAgent(
+      config,
+      { info: () => undefined, warn: () => undefined, error: () => undefined, debug: () => undefined } as never,
+      {},
+      {
+        stateDirectory: join(dir, 'state'),
+        worktreesDirectory: join(dir, 'wt'),
+        client: client as never,
+        // anula el jitter y hace instantaneas las esperas
+        random: () => 0.5,
+        sleep: async () => undefined,
+        onEvent: (event) => eventos.push(event),
+      },
+    );
+    const internals = agent as never as Interna;
+
+    return { agent, internals, peticiones, cuerpos, eventos };
+  }
+
+  it('una vuelta de sondeo en reposo hace UNA peticion, no tres', async () => {
+    // es lo que resume el cambio: antes cada vuelta eran un claim, un latido y
+    // una consulta de aprobaciones, cada uno en su bucle
+    const { internals, peticiones } = buildAgent();
+
+    await internals.pollLoop();
+
+    expect(peticiones).toEqual(['claim']);
+  });
+
+  it('se reclama aunque la maquina no tenga ningun proveedor disponible', async () => {
+    // antes esa maquina dormia sin pedir nada y solo la veia el latido: al ser
+    // el claim el unico canal, quedaria invisible justo cuando hay que verla
+    const { internals, peticiones, cuerpos } = buildAgent();
+    internals.availableProviders = [];
+
+    await internals.pollLoop();
+
+    expect(peticiones).toEqual(['claim']);
+    expect((cuerpos[0] as { supportedProviders: string[] }).supportedProviders).toEqual([]);
+  });
+
+  it('el claim anuncia la version y las capacidades, y deja de repetirlas', async () => {
+    const { internals, cuerpos } = buildAgent({ turns: 2 });
+    internals.capabilities = { httpProviders: [] } as never;
+    internals.capabilitiesDirty = true;
+
+    await internals.pollLoop();
+
+    expect((cuerpos[0] as { agentVersion?: string }).agentVersion).toBe(AGENT_VERSION);
+    expect((cuerpos[0] as { capabilities?: unknown }).capabilities).toBeDefined();
+    // la segunda vuelta ya no las repite: son seis presencias mas las conexiones
+    expect((cuerpos[1] as { capabilities?: unknown }).capabilities).toBeUndefined();
+    expect(internals.capabilitiesDirty).toBe(false);
+  });
+
+  it('el latido de compatibilidad se apaga cuando el gateway anuncia la ventana', async () => {
+    const { internals, peticiones } = buildAgent();
+
+    await internals.pollLoop();
+    expect(internals.gatewayKnowsPresence).toBe(true);
+
+    // con la presencia ya cubierta, el latido no gasta ni una peticion
+    internals.stopping = true;
+    await internals.legacyHeartbeatLoop();
+    expect(peticiones.filter((p) => p === 'heartbeat')).toEqual([]);
+  });
+
+  it('si el gateway vuelve atras y deja de anunciarla, el latido se reenciende', async () => {
+    // la marca se rehace en cada vuelta. Si se quedase pegada en true, un
+    // rollback del gateway dejaria a la maquina sin NADIE que escriba su
+    // presencia: el claim ya no la escribe y el latido seguiria dormido.
+    const { internals } = buildAgent({
+      claims: [
+        { job: null, approvals: [], offlineAfterSeconds: 45 },
+        { job: null, approvals: null, offlineAfterSeconds: null },
+      ],
+      turns: 2,
+    });
+
+    await internals.pollLoop();
+
+    expect(internals.gatewayKnowsPresence).toBe(false);
+  });
+
+  it('un sondeo mas lento que la ventana NO apaga el latido', async () => {
+    // `pollIntervalMs` es el suelo del ritmo y el esquema lo admite mayor que
+    // la ventana: ahi dos claims se separan mas de 45 s y la presencia se
+    // caeria entre uno y otro aunque el gateway la escriba en cada uno
+    const { internals, peticiones } = buildAgent({ config: { pollIntervalMs: 60_000 } });
+
+    await internals.pollLoop();
+    expect(internals.gatewayKnowsPresence).toBe(true);
+
+    internals.stopping = false;
+    await internals.legacyHeartbeatLoop();
+    expect(peticiones).toContain('heartbeat');
+  });
+
+  it('unas capacidades que cambian en vuelo no se dan por anunciadas', async () => {
+    // el flag se limpiaba despues del await con un valor capturado antes, asi
+    // que una redeteccion a mitad de peticion se perdia para siempre
+    const previas = { httpProviders: [] } as never;
+    const { internals } = buildAgent({
+      onClaim: () => {
+        // `refreshCliProviders` construye un objeto nuevo, como esto
+        internals.capabilities = { httpProviders: ['nuevo'] } as never;
+        internals.capabilitiesDirty = true;
+      },
+    });
+    internals.capabilities = previas;
+    internals.capabilitiesDirty = true;
+
+    await internals.pollLoop();
+
+    expect(internals.capabilitiesDirty).toBe(true);
+  });
+
+  it('contra un gateway que no la anuncia, el latido sigue latiendo', async () => {
+    // es lo que hace que el orden de despliegue no importe: sin esto nadie
+    // escribiria last_seen_at y la maquina desapareceria de la seleccion
+    const { internals, peticiones } = buildAgent({
+      claims: [{ job: null, approvals: null, offlineAfterSeconds: null }],
+    });
+
+    await internals.pollLoop();
+    expect(internals.gatewayKnowsPresence).toBe(false);
+
+    internals.stopping = false;
+    await internals.legacyHeartbeatLoop();
+    expect(peticiones).toContain('heartbeat');
+  });
+});
+
+// el estado de la conexion y la poda de la cache de aprobaciones: las dos
+// cosas que sostenia el bucle de latido y que al repartirse podian perderse
+describe('estado de la conexion y aprobaciones del agente', () => {
+  const temporales: string[] = [];
+
+  afterEach(() => {
+    for (const dir of temporales.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+
+  interface Interna {
+    drainApprovals(pending: PendingApproval[] | null): Promise<void>;
+    markGatewayContact(): void;
+    markGatewayFailure(
+      error: unknown,
+      failures: number,
+      options?: { tolerateFirst?: boolean },
+    ): boolean;
+    gatewayConnected: boolean;
+    approvalOutcomes: Map<string, { ok: boolean; message: string }>;
+  }
+
+  function buildAgent() {
+    const dir = mkdtempSync(join(tmpdir(), 'luxy-conexion-'));
+    temporales.push(dir);
+    mkdirSync(join(dir, 'state'), { recursive: true });
+
+    const eventos: { type: string }[] = [];
+    const config = agentConfigSchema.parse({
+      machineName: 'maquina-de-pruebas',
+      gatewayUrl: 'http://127.0.0.1:1',
+      machineToken: 'token-de-pruebas-suficientemente-largo',
+      providers: { claude: { enabled: false }, codex: { enabled: false }, http: [] },
+      projects: {},
+    });
+
+    const agent = new LuxyAgent(
+      config,
+      { info: () => undefined, warn: () => undefined, error: () => undefined, debug: () => undefined } as never,
+      {},
+      {
+        stateDirectory: join(dir, 'state'),
+        worktreesDirectory: join(dir, 'wt'),
+        client: {} as never,
+        random: () => 0.5,
+        sleep: async () => undefined,
+        onEvent: (event) => eventos.push(event),
+      },
+    );
+
+    return { internals: agent as never as Interna, eventos };
+  }
+
+  const tipos = (eventos: { type: string }[]): string[] => eventos.map((e) => e.type);
+
+  it('un silencio del gateway NO borra la cache de resultados', async () => {
+    // la poda es lo unico que evita repetir un commit, y se hace por ausencia
+    // del identificador: tomar «no lo ha dicho» por «no hay ninguna» lo
+    // repetiria
+    const { internals } = buildAgent();
+    internals.approvalOutcomes.set('ap-1', { ok: true, message: 'hecho' });
+
+    await internals.drainApprovals(null);
+
+    expect(internals.approvalOutcomes.has('ap-1')).toBe(true);
+  });
+
+  it('una lista vacia de verdad si la borra', async () => {
+    const { internals } = buildAgent();
+    internals.approvalOutcomes.set('ap-1', { ok: true, message: 'hecho' });
+
+    await internals.drainApprovals([]);
+
+    expect(internals.approvalOutcomes.has('ap-1')).toBe(false);
+  });
+
+  it('avisa de la conexion solo en el flanco de subida', () => {
+    const { internals, eventos } = buildAgent();
+
+    internals.markGatewayContact();
+    internals.markGatewayContact();
+
+    // dos contactos, un solo aviso de conexion, dos de latido
+    expect(tipos(eventos).filter((t) => t === 'gateway.connected')).toHaveLength(1);
+    expect(tipos(eventos).filter((t) => t === 'heartbeat.updated')).toHaveLength(2);
+    expect(internals.gatewayConnected).toBe(true);
+  });
+
+  it('avisa de la desconexion solo en el flanco de bajada', () => {
+    const { internals, eventos } = buildAgent();
+    internals.markGatewayContact();
+    eventos.length = 0;
+
+    internals.markGatewayFailure(new Error('sin red'), 1);
+    internals.markGatewayFailure(new Error('sin red'), 2);
+
+    expect(tipos(eventos).filter((t) => t === 'gateway.disconnected')).toHaveLength(1);
+    expect(internals.gatewayConnected).toBe(false);
+  });
+
+  it('el canal del trabajo en curso tolera el primer fallo', () => {
+    // un paquete perdido en medio de un trabajo no debe pintar «sin conexion»
+    const { internals, eventos } = buildAgent();
+    internals.markGatewayContact();
+    eventos.length = 0;
+
+    internals.markGatewayFailure(new Error('sin red'), 1, { tolerateFirst: true });
+    expect(internals.gatewayConnected).toBe(true);
+    expect(tipos(eventos)).not.toContain('gateway.disconnected');
+
+    // del segundo seguido en adelante se comporta igual que el resto
+    internals.markGatewayFailure(new Error('sin red'), 2, { tolerateFirst: true });
+    expect(internals.gatewayConnected).toBe(false);
+    expect(tipos(eventos)).toContain('gateway.disconnected');
+  });
+
+  it('un token rechazado se avisa una sola vez y lo ven los tres canales', () => {
+    const { internals, eventos } = buildAgent();
+    const noAutorizado = Object.assign(new Error('no autorizado'), { status: 401 });
+
+    expect(internals.markGatewayFailure(noAutorizado, 1)).toBe(true);
+    expect(internals.markGatewayFailure(noAutorizado, 2, { tolerateFirst: true })).toBe(true);
+    expect(internals.markGatewayFailure(noAutorizado, 3)).toBe(true);
+
+    // tres canales lo detectan, pero al usuario se le dice una vez
+    expect(tipos(eventos).filter((t) => t === 'agent.error')).toHaveLength(1);
+  });
+
+  it('un token rechazado tambien baja la conexion', () => {
+    // el canal que vigila un trabajo en curso no para el agente, asi que sin
+    // esto la bandeja decia «conectado» durante todo el trabajo con un token
+    // que ya no valia
+    const { internals, eventos } = buildAgent();
+    internals.markGatewayContact();
+    eventos.length = 0;
+
+    const noAutorizado = Object.assign(new Error('no autorizado'), { status: 401 });
+    internals.markGatewayFailure(noAutorizado, 1, { tolerateFirst: true });
+
+    expect(internals.gatewayConnected).toBe(false);
+    expect(tipos(eventos)).toContain('gateway.disconnected');
   });
 });

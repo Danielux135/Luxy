@@ -49,6 +49,34 @@
 > cabecera `## LA-NNN` aquí o `## D-NNN` en `DECISIONS.md`. Un número nuevo
 > sigue al mayor número ya asignado.
 
+## LA-095 — desplegar el gateway y reiniciar las máquinas para que baje el consumo de Cloudflare
+
+Estado: abierta. Cierra `D-121`. **Nada se rompe si no se hace hoy**: mientras el gateway no esté desplegado, el agente nuevo detecta que la respuesta del claim no trae `offlineAfterSeconds` y mantiene su latido de compatibilidad, así que la máquina se sigue viendo conectada. Lo único que no ocurre es el ahorro.
+
+El orden importa: **primero el gateway, después las máquinas.** Al revés también funciona, por el latido de compatibilidad, pero así el ahorro empieza desde el primer claim.
+
+1. **Desplegar el gateway.** Desde la raíz del repositorio, el lanzador habitual; pide escribir `DESPLEGAR` para confirmar. Compila desde `apps/gateway/wrangler.toml.example`, que ya lleva el cron de dos minutos.
+
+   ```
+   .\deploy-gateway.bat
+   ```
+
+   No hay migraciones nuevas y no se toca `luxy_claim_job` ni `luxy_expire_leases`: la presencia se escribe desde el manejador.
+
+2. **Reconstruir y reiniciar Luxy en cada ordenador**, para que corra el agente nuevo. `npm run desktop:dev` no reconstruye el agente empaquetado.
+
+   ```
+   npm run build
+   ```
+
+3. **Comprobar que la máquina sigue conectada.** Abre Studio y mira el selector de máquinas, o el icono de la bandeja. Si aparece desconectada más de un minuto, el ahorro no vale: devuelve lo que diga el log del agente.
+
+4. **Comprobar que un trabajo arranca.** Lanza uno desde Studio o Telegram. En reposo puede tardar hasta unos quince segundos en recogerse, frente a los dos de antes; el segundo trabajo seguido arranca casi al instante. Si quince segundos molestan en el uso real, dilo: se ajusta sin tocar el agente, relajando la ventana de presencia en el gateway.
+
+5. **Comprobar el consumo al día siguiente.** En el panel de Cloudflare, Workers & Pages → uso diario de la cuenta. Lo esperable con el ordenador encendido y Studio cerrado son unas 6.500 peticiones diarias, frente a las 70.560 de la base anterior. Con Studio abierto sube: su sondeo de conversaciones va contra Supabase, no contra Cloudflare, pero sus llamadas al gateway sí cuentan.
+
+Dos avisos. El `apps/gateway/wrangler.toml` local no está versionado y sigue con el cron de cada minuto; sólo lo usa `wrangler dev`, y el despliegue no lo mira. Y si una aprobación se queda sin consumir, el trabajo se queda en `waiting_for_approval`, estado que dispara el sondeo rápido de Studio: eso es un fallo anterior, no de este cambio, pero por sí solo puede gastar más que todo el límite.
+
 ## LA-090 — comprobar los selectores con el perfil habitual
 
 El 27/11 Daniel confirmó un refresco de 48 modelos de ByNara y mostró una coincidencia de 49 al buscar un nombre escrito a mano. `F38-LISTA-MODELOS-003` corrige el recuento. Para comprobarlo con el mismo borrador, vuelve a abrir la compilación corregida y busca el nombre. Mientras siga ausente del catálogo, la selección dirá «fuera de la lista» y el buscador indicará que ningún modelo coincide. Basta con abrir el selector.

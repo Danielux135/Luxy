@@ -1,10 +1,34 @@
 # Luxy — resultados de comprobación
 
+### 2026-12-01 — OPS-SONDEO-001 · Revisión adversarial y correcciones
+
+Continúa la entrada anterior de este mismo día. El diff se sometió a una revisión adversarial de 93 agentes: seis dimensiones de búsqueda y tres escépticos por hallazgo, con instrucción explícita de refutar en la duda. Resultado: **29 hallazgos, 15 confirmados y 14 refutados**. Los 15 confirmados están corregidos y cada uno tiene su prueba de regresión.
+
+El más grave era una regresión propia que ninguna prueba cubría: el claim esperaba a `drainApprovals`, mientras el control ya usaba `void` con el comentario de que un git lento no debe retrasarlo. Como en reposo el claim es el único canal, una aprobación de push —cinco minutos de techo— dejaba a la máquina sin nadie que escribiera `last_seen_at`. No lo habría detectado ninguna suite: las pruebas nuevas inyectan un cliente falso con esperas instantáneas, así que ninguna aprobación llegaba a bloquear el bucle. Lo encontró la lectura del código, no la ejecución.
+
+Dos de los 14 refutados traían una observación cierta que el propio escéptico reconocía al refutar el titular, y se atendieron: identificadores nuevos en castellano, renombrados a inglés en `poll-rhythm.ts`, `agent.ts` y `api.ts`; y un comentario de `gateway-client.ts` que afirmaba que el techo del ritmo más el timeout caben en la ventana de presencia, invariante que nadie comprueba, reescrito para decirlo.
+
+`npm run check` final en verde: **7124 pruebas aprobadas y 14 omitidas, 394 archivos aprobados y uno omitido, 208,15 s**, y build completo. **53 de esas pruebas son nuevas de esta tarea**, contadas archivo a archivo contra `HEAD`: `poll-rhythm.test.ts` 0 → 14, `claim.test.ts` 4 → 17, `lease.test.ts` 5 → 12, `repository.test.ts` 11 → 15 y `agent.test.ts` 89 → 104. El resto del crecimiento del total viene de los commits `ea9bec3` y `28289be`, que otra sesión dejó en este mismo checkout mientras duraba el trabajo; su propia medición de 7117 ya se tomó con este cambio presente en el árbol.
+
+Sigue **sin desplegar, sin instalar y sin medir** en el panel de Cloudflare (`LA-095`).
+
 ### 2026-11-30 — F38-ATLAS-001 · Atlas de modelos 3D
 
 Pasaron `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd run build` y `npm.cmd test -- --maxWorkers=5 --minWorkers=1 --reporter=dot` en la carpeta de trabajo, con el cambio paralelo de sondeo presente: **7117 aprobadas, 14 omitidas** (394 archivos aprobados y uno omitido; 362,44 s). Pasaron además 41 pruebas focales: medición fechada y atribuible, ceros no utilizables, catálogo sin fecha, campos de precio inaccesibles, alias, origen ambiguo, modelos sólo medidos y proyección.
 
 `node_modules\.bin\electron.cmd apps/desktop/diagnostics/model-atlas/verify.mjs` pasó con dos catálogos ficticios y red bloqueada. Comprobó una lectura de historial, estado de carga y error, giro, inclinación y centrado desde teclado, selección de punto hueco, fechas independientes, paginación, salto a un modelo completo, cambio de origen sin heredar velocidad y una columna a 325 píxeles. También pasó `diagnostics/response-sources/verify.mjs` con su lanzador compartido. No se abrió el perfil habitual ni se gastaron tokens.
+
+### 2026-12-01 — OPS-SONDEO-001 · El sondeo del agente es la presencia
+
+Antes de las pruebas nuevas, el cambio puso en rojo nueve pruebas en dos archivos (`claim.test.ts` y `lease.test.ts`), todas con `TypeError: deps.repo.recordHeartbeat is not a function`: el repo falso de esos manejadores sólo exponía `claimJob`, `getJobById` y `renewLease`. Era el fallo esperado, y se arregló ampliando el andamio antes de añadir afirmaciones.
+
+**La primera pasada de `npm run check` falló**, y no en las pruebas: `tsc -p apps/gateway/tsconfig.tests.json` dio cinco errores en `claim.test.ts` —dos `TS2352` y tres `TS2493`— porque el doble de `recordHeartbeat` se declaró sin parámetros y `mock.calls` quedaba como tupla vacía. `vitest` había pasado en verde sobre ese mismo archivo, que es exactamente el hueco que documenta `CLAUDE.md`: vitest transpila sin comprobar tipos y el tsconfig normal excluye las pruebas. Se corrigió tipando los parámetros del doble.
+
+Segunda pasada de `npm run check` (lint, tipos, pruebas y build) en verde: **7110 pruebas aprobadas y 14 omitidas, 393 archivos aprobados y uno omitido, 203,47 s**, y el build completo de los cuatro paquetes. Son 46 pruebas más que las 7064 de `OPS-PUSH-001`, repartidas así: 14 de `poll-rhythm.test.ts` (la serie del ritmo con el azar fijado a 0,5, que ninguna espera agote la ventana de presencia, que el lease corto manda sobre la presencia y la vuelta al suelo en un paso), 11 de `claim.test.ts` (el latido en las dos ramas y sobre todo en la de `job: null`, que unas capacidades inválidas no tumben el claim, que un fallo del latido no cueste el trabajo ya reclamado, y la respuesta real parseada con un esquema extendido que sí exige los campos nuevos), 6 de `lease.test.ts` (presencia con y sin renovación, y las aprobaciones de la máquina), 4 de `repository.test.ts` (el filtro por máquina viajando en la consulta, dos consultas en total y el recorte aplicado al final) y 11 de `agent.test.ts` (una vuelta de sondeo hace **una** petición y no tres, se reclama sin proveedores, las capacidades dejan de repetirse, el latido se apaga y vuelve según la ventana, un silencio no borra la caché de aprobaciones, los flancos de conexión y el 401 avisado una sola vez).
+
+Comprobado también por separado antes de la suite completa: `tsc -b` de cada paquete, y `tsc -p apps/agent/tsconfig.tests.json` y el del gateway tras la corrección.
+
+No se ejecutó ninguna API real, no se tocó Postgres, **no se desplegó el gateway y no se midió el consumo real en el panel de Cloudflare**. La cifra de ~6.500 peticiones diarias en reposo es aritmética sobre el código y la configuración real de esta máquina, no una medición: eso es `LA-095`.
 
 ### 2026-11-30 — OPS-PUSH-001 · Separación de autorizaciones Git
 

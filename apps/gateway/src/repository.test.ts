@@ -44,6 +44,76 @@ describe('Repository.listPendingApprovalsForMachine', () => {
       }),
     );
   });
+
+  it('el filtro por maquina viaja EN la consulta de trabajos', async () => {
+    // antes se leia un trabajo por fila y se descartaba en codigo: con las
+    // aprobaciones colgando de la respuesta del claim eso rozaba el techo de
+    // subpeticiones del Worker
+    const select = vi.fn(async (table: string) =>
+      table === 'approvals'
+        ? [{ id: 'ap-1', job_id: 'job-1', action: 'commit', metadata: null }]
+        : [{ id: 'job-1', short_id: 'LUX-1', project_alias: 'test', metadata: null }],
+    );
+    const repo = new Repository({ select } as never);
+
+    const pending = await repo.listPendingApprovalsForMachine('machine-1');
+
+    expect(select).toHaveBeenCalledTimes(2);
+    expect(select).toHaveBeenLastCalledWith(
+      'jobs',
+      expect.objectContaining({
+        filters: { id: 'in.(job-1)', claimed_by: 'eq.machine-1' },
+      }),
+    );
+    expect(pending).toHaveLength(1);
+    expect(pending[0]?.job).toEqual({ shortId: 'LUX-1', projectAlias: 'test', metadata: {} });
+  });
+
+  it('una aprobacion de otra maquina no se devuelve', async () => {
+    // la consulta de trabajos ya filtra por dueño: si no vuelve, no es suya
+    const select = vi.fn(async (table: string) =>
+      table === 'approvals'
+        ? [{ id: 'ap-1', job_id: 'job-ajeno', action: 'commit', metadata: null }]
+        : [],
+    );
+    const repo = new Repository({ select } as never);
+
+    expect(await repo.listPendingApprovalsForMachine('machine-1')).toEqual([]);
+  });
+
+  it('no consulta trabajos si no hay ninguna aprobacion pendiente', async () => {
+    const select = vi.fn(async () => []);
+    const repo = new Repository({ select } as never);
+
+    expect(await repo.listPendingApprovalsForMachine('machine-1')).toEqual([]);
+    expect(select).toHaveBeenCalledTimes(1);
+  });
+
+  it('mira mas aprobaciones de las que entrega y recorta al final', async () => {
+    // el recorte se aplicaba ANTES de descartar las de otras maquinas, asi que
+    // con varias maquinas las de una podian no entregarse nunca:
+    // `APPROVAL_SCAN_LIMIT` holgado al leer, `PENDING_APPROVALS_LIMIT` al final
+    const rows = Array.from({ length: 30 }, (_, i) => ({
+      id: `ap-${i}`,
+      job_id: `job-${i}`,
+      action: 'commit',
+      metadata: null,
+    }));
+    const jobs = rows.map((row) => ({
+      id: row.job_id,
+      short_id: 'LUX-X',
+      project_alias: 'test',
+      metadata: null,
+    }));
+    const select = vi.fn(async (table: string) => (table === 'approvals' ? rows : jobs));
+    const repo = new Repository({ select } as never);
+
+    const pending = await repo.listPendingApprovalsForMachine('machine-1');
+
+    expect(select).toHaveBeenCalledWith('approvals', expect.objectContaining({ limit: 100 }));
+    expect(pending).toHaveLength(20);
+    expect(pending[0]?.id).toBe('ap-0');
+  });
 });
 
 describe('Repository.completeApproval', () => {

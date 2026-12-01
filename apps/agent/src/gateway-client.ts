@@ -59,6 +59,19 @@ export interface GatewayClientOptions {
   timeoutMs?: number;
 }
 
+/**
+ * timeout de las dos llamadas que sostienen la presencia de la maquina.
+ *
+ * Mas corto que el general a proposito: una peticion colgada marcaria la
+ * maquina como desconectada aunque el sondeo fuese puntual, asi que el techo
+ * del ritmo mas este timeout tienen que caber en la ventana de presencia. Con
+ * la ventana que usa hoy el gateway caben con margen —el techo es una fraccion
+ * de la ventana y este valor es menor que el resto—, pero NADIE lo comprueba:
+ * si algun dia se anunciase una ventana mucho mas corta, habria que recortar
+ * tambien este valor.
+ */
+const PRESENCE_TIMEOUT_MS = 10_000;
+
 export class GatewayClient {
   private readonly baseUrl: string;
   private readonly timeoutMs: number;
@@ -72,16 +85,20 @@ export class GatewayClient {
     method: string,
     path: string,
     body?: unknown,
-    options: { auth?: boolean; signal?: AbortSignal } = {},
+    options: { auth?: boolean; signal?: AbortSignal; timeoutMs?: number } = {},
   ): Promise<T> {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (options.auth !== false) {
       headers.Authorization = `Bearer ${this.options.machineToken}`;
     }
 
-    // timeout propio combinado con la cancelacion externa
+    // timeout propio combinado con la cancelacion externa.
+    //
+    // El de la llamada puede ser mas corto que el del cliente: con el claim y
+    // el control como unicos canales de presencia, el hueco real no lo fija el
+    // intervalo del sondeo sino lo que puede tardar una peticion colgada.
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? this.timeoutMs);
     const onExternalAbort = (): void => controller.abort();
     options.signal?.addEventListener('abort', onExternalAbort, { once: true });
 
@@ -176,14 +193,39 @@ export class GatewayClient {
     return heartbeatResponseSchema.parse(raw);
   }
 
-  /** intenta reclamar un trabajo. devuelve null si no hay ninguno pendiente. */
+  /**
+   * intenta reclamar un trabajo, y de paso hace de latido de la maquina.
+   *
+   * Devuelve tres cosas porque es el unico canal del agente en reposo: el
+   * trabajo (null si no hay ninguno pendiente), las aprobaciones pendientes de
+   * la maquina y la ventana de presencia que anuncia el gateway.
+   *
+   * `null` en las dos ultimas significa «este gateway no lo ha dicho», que no
+   * es lo mismo que «no hay ninguna»: el agente poda su cache de resultados por
+   * ausencia, y tomar lo uno por lo otro repetiria un commit. La ausencia de
+   * `offlineAfterSeconds` delata ademas a un gateway que todavia no refresca la
+   * presencia en el claim, y es lo que mantiene vivo el latido degradado.
+   */
   async claimJob(payload: {
     supportedProviders: string[];
     projects: string[];
     leaseSeconds?: number;
-  }): Promise<ClaimedJob | null> {
-    const raw = await this.request('POST', '/api/jobs/claim', payload);
-    return claimResponseSchema.parse(raw).job;
+    capabilities?: MachineCapabilities;
+    agentVersion?: string;
+  }): Promise<{
+    job: ClaimedJob | null;
+    approvals: PendingApproval[] | null;
+    offlineAfterSeconds: number | null;
+  }> {
+    const raw = await this.request('POST', '/api/jobs/claim', payload, {
+      timeoutMs: PRESENCE_TIMEOUT_MS,
+    });
+    const parsed = claimResponseSchema.parse(raw);
+    return {
+      job: parsed.job,
+      approvals: parsed.approvals ?? null,
+      offlineAfterSeconds: parsed.offlineAfterSeconds ?? null,
+    };
   }
 
   /** opciones reales de maquina, proyecto y proveedor para Luxy Studio */
@@ -291,6 +333,14 @@ export class GatewayClient {
   }
 
   /** aprobaciones que esta maquina debe ejecutar */
+  /**
+   * ruta antigua de aprobaciones pendientes.
+   *
+   * Ya no la llama nadie: desde `D-121` las pendientes viajan en la respuesta
+   * del claim y del control. Se conserva, con su endpoint en el gateway, como
+   * respaldo del contrato para un agente anterior y para poder volver atras sin
+   * desplegar: es lo mismo que se hace con `heartbeat()`.
+   */
   async listPendingApprovals(): Promise<PendingApproval[]> {
     const raw = await this.request('GET', '/api/approvals/pending');
     return pendingApprovalsResponseSchema.parse(raw).approvals;
@@ -307,20 +357,29 @@ export class GatewayClient {
   /**
    * consulta si se pidio cancelar el trabajo y, de paso, renueva el lease.
    *
-   * la renovacion va aqui porque esta consulta ocurre cada pocos segundos
-   * mientras el trabajo vive. Cuando solo viajaba con los eventos, un modelo
-   * lento y callado dejaba caducar el lease y el barrido daba el trabajo por
-   * interrumpido mientras seguia ejecutandose.
+   * la renovacion va aqui porque esta consulta es el unico canal mientras el
+   * trabajo vive, y `controlBounds` garantiza varias por lease aunque el ritmo
+   * se espacie. Cuando solo viajaba con los eventos, un modelo lento y callado
+   * dejaba caducar el lease y el barrido daba el trabajo por interrumpido
+   * mientras seguia ejecutandose.
    */
   async getJobControl(jobId: string, renewLeaseSeconds?: number): Promise<JobControl> {
     const query =
       renewLeaseSeconds === undefined ? '' : `?renewLease=${encodeURIComponent(renewLeaseSeconds)}`;
-    const raw = await this.request('GET', `/api/jobs/${encodeURIComponent(jobId)}/control${query}`);
+    const raw = await this.request(
+      'GET',
+      `/api/jobs/${encodeURIComponent(jobId)}/control${query}`,
+      undefined,
+      { timeoutMs: PRESENCE_TIMEOUT_MS },
+    );
     const parsed = jobControlResponseSchema.parse(raw);
     return {
       status: parsed.status,
       cancelRequested: parsed.cancelRequested,
       leaseExpiresAt: parsed.leaseExpiresAt,
+      // mientras hay trabajo el claim calla, asi que las aprobaciones llegan
+      // por aqui. `null` es «no lo ha dicho», nunca «no hay ninguna».
+      approvals: parsed.approvals ?? null,
     };
   }
 

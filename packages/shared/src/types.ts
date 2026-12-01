@@ -2,7 +2,7 @@
 import type { ModelLimits } from './models/types.js';
 import type { SamplingParameters, ToolProtocol, ToolSteps } from './sampling.js';
 import type { ReasoningMode } from './reasoning-control.js';
-import type { ResponseTermination } from './schemas.js';
+import type { PendingApproval, ResponseTermination } from './schemas.js';
 import type {
   JOB_STATUSES,
   PROVIDER_IDS,
@@ -157,6 +157,13 @@ export interface JobControl {
   status: JobStatus;
   cancelRequested: boolean;
   leaseExpiresAt: string | null;
+  /**
+   * aprobaciones pendientes de la maquina que viajan de vuelta en el control.
+   *
+   * `null` es «el gateway no lo ha dicho» y nunca «no hay ninguna»: el agente
+   * poda su cache por ausencia, y tomar lo uno por lo otro repetiria un commit.
+   */
+  approvals?: PendingApproval[] | null;
 }
 
 // definicion de un proveedor http compatible con apis tipo openai

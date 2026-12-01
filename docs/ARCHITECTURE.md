@@ -117,12 +117,23 @@ ser la memoria canónica; sin feedback se usa la columna A. La recomendación de
 modelo pondera tipo de tarea, finalizaciones, fallos, duración y valoraciones,
 pero solo cambia la selección cuando el usuario pulsa **Usar recomendación**.
 
-## Leases y heartbeats
+## Leases y presencia
 
-- **Heartbeat** cada 10 s. Sin heartbeat durante 45 s (configurable), la
-  máquina se considera desconectada.
-- **Lease** de 120 s sobre el trabajo reclamado, renovado al enviar eventos.
-- Un cron cada minuto ejecuta `luxy_expire_leases`:
+- **La presencia la escribe el propio sondeo** (`D-121`). El claim y la consulta
+  de control refrescan `last_seen_at`, así que una máquina se ve conectada por
+  el hecho de estar preguntando. Sin contacto durante 45 s (configurable), se
+  considera desconectada, y esa ventana la anuncia el gateway en la respuesta
+  del claim para que el agente derive de ella su ritmo.
+- **El ritmo del sondeo es adaptativo**: parte de `pollIntervalMs`, se espacia
+  cuando no pasa nada y vuelve al suelo en un paso ante cualquier actividad. El
+  techo deja varios contactos dentro de la ventana de presencia, así que
+  espaciarse nunca puede marcar la máquina como caída.
+- Queda un **latido de compatibilidad** que solo late contra un gateway que
+  todavía no refresca la presencia en el claim. En condiciones normales no gasta
+  ninguna petición.
+- **Lease** de 120 s sobre el trabajo reclamado, renovado al enviar eventos y en
+  cada consulta de control, con varias renovaciones garantizadas por lease.
+- Un cron cada dos minutos ejecuta `luxy_expire_leases`:
   - Trabajo `claimed` que **nunca empezó** → vuelve a la cola. Es seguro.
   - Trabajo que **ya empezó** → pasa a `interrupted`. **No se reasigna**,
     porque pudo dejar cambios sin guardar en su worktree. Decides tú.

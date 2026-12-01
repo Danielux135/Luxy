@@ -457,17 +457,37 @@ locales ni pongas rutas absolutas del equipo de nadie en archivos del repo.**
 
 Esquema: `agentConfigSchema` en `shared/schemas.ts`.
 
-## Leases y heartbeats
+## Leases y presencia
 
-- Heartbeat cada 10 s; sin heartbeat 45 s → máquina desconectada.
-- Lease de 120 s sobre el trabajo, renovado al enviar eventos.
-- `luxy_expire_leases` (cron cada minuto):
+- **La presencia la escribe el propio sondeo**, no un latido aparte (`D-121`).
+  `handleClaim` y `handleJobControl` refrescan `last_seen_at`, así que la
+  máquina se ve conectada por el hecho de estar preguntando. Sin heartbeat 45 s
+  → máquina desconectada, y esa ventana la **anuncia el gateway** en
+  `offlineAfterSeconds` dentro de la respuesta del claim.
+- **El ritmo del sondeo es adaptativo**, no una cadencia fija: `poll-rhythm.ts`
+  parte de `pollIntervalMs` y se espacia cuando no pasa nada, con el techo
+  derivado de la ventana de presencia (`PRESENCE_SAFETY_TICKS` contactos deben
+  caber en ella). Cualquier actividad vuelve al suelo en un paso.
+- **Las aprobaciones pendientes viajan en las respuestas** del claim y del
+  control, por máquina y no por trabajo. Ausentes significa «el gateway no lo ha
+  dicho», nunca «no hay ninguna»: el agente poda su caché por ausencia, y
+  confundirlo repetiría un commit.
+- Queda un **latido de compatibilidad** que solo late mientras la respuesta del
+  claim no traiga `offlineAfterSeconds`, es decir contra un gateway sin
+  redesplegar. Es lo que hace que el orden de despliegue no importe.
+- Lease de 120 s sobre el trabajo, renovado al enviar eventos y en cada consulta
+  de control. `controlBounds` garantiza `LEASE_SAFETY_TICKS` renovaciones por
+  lease, también con el lease más corto que admite el esquema.
+- `luxy_expire_leases` (cron cada dos minutos):
   - `claimed` + `started_at is null` → vuelve a la cola. **Seguro.**
   - Ya empezado → `interrupted`. **No se reasigna**, porque puede haber cambios
     sin guardar en su worktree.
 
 Esa distinción es la regla más importante del sistema. Si tocas la reclamación,
 no la rompas.
+
+El cron es además el único desagüe de las tres papeleras, y cada pase tiene su
+tope de filas: espaciarlo más divide ese caudal.
 
 ## Git worktrees
 

@@ -1,4 +1,4 @@
-// bucle principal del agente: heartbeats, polling, ejecucion y cancelacion
+// bucle principal del agente: sondeo, presencia, ejecucion y cancelacion
 import { mkdirSync } from 'node:fs';
 import { hostname, platform, release } from 'node:os';
 import type {
@@ -10,10 +10,12 @@ import type {
   ConnectionProfile,
   HttpProviderConfig,
   ModelDefinition,
+  PendingApproval,
   ProviderExecution,
   ProviderId,
   MachineCapabilities,
   ProviderCallRecord,
+  RhythmState,
 } from '@luxy/shared';
 import {
   defaultSleep,
@@ -25,6 +27,13 @@ import {
   ModelRegistry,
   PROVIDER_IDS,
   PROVIDER_CALL_LOG_MESSAGE,
+  DEFAULT_MACHINE_OFFLINE_SECONDS,
+  INITIAL_RHYTHM,
+  advanceRhythm,
+  claimBounds,
+  controlBounds,
+  nextRhythmDelay,
+  presenceCeilingMs,
 } from '@luxy/shared';
 import { GatewayClient } from './gateway-client.js';
 import { EventQueue } from './event-queue.js';
@@ -45,6 +54,18 @@ export const AGENT_VERSION = '0.1.0';
 
 /** techo de espera del apagado: ni se cuelga ni corta el trabajo de inmediato */
 const STOP_GRACE_MS = 15_000;
+
+/**
+ * cada cuanto vuelve a mirar el latido de compatibilidad cuando no hace falta.
+ *
+ * No cuesta ninguna peticion: solo relee si el gateway ya anuncia la ventana de
+ * presencia, que es lo que le dice que puede seguir callado.
+ */
+const LEGACY_HEARTBEAT_IDLE_MS = 60_000;
+
+/** lo que se le dice al usuario cuando el token de la maquina ya no vale */
+const MACHINE_TOKEN_REJECTED_MESSAGE =
+  'El token de la maquina no es valido o no se ha cargado. Vuelve a registrar la maquina.';
 
 /** espera a la promesa con un techo. devuelve true si termino a tiempo */
 async function withTimeout(promise: Promise<void> | null, ms: number): Promise<boolean> {
@@ -117,6 +138,16 @@ export interface LuxyAgentOptions {
   onEvent?: AgentEventSink;
   /** avisa cuando el trabajo actual ya libero por completo el agente */
   onIdle?: () => void;
+  /**
+   * costura para las pruebas de los bucles.
+   *
+   * Sin ella no habia forma de afirmar lo que resume el sondeo —que una vuelta
+   * hace UNA peticion y no tres— porque el cliente se construia dentro del
+   * constructor y el reloj y el azar se leian por dentro.
+   */
+  client?: GatewayClient;
+  random?: () => number;
+  sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
 }
 
 /**
@@ -142,6 +173,9 @@ export class LuxyAgent {
   private readonly stateDirectory: string;
   private readonly emitEvent: AgentEventSink;
   private readonly notifyIdle: () => void;
+  /** inyectables para que las pruebas fijen el azar y el tiempo */
+  private readonly random: () => number;
+  private readonly sleepFn: (ms: number, signal?: AbortSignal) => Promise<void>;
 
   private running = false;
   private stopping = false;
@@ -154,13 +188,41 @@ export class LuxyAgent {
   /**
    * capacidades detectadas al arrancar.
    *
-   * se reanuncian en cada latido: antes solo se enviaban al REGISTRAR la
-   * maquina, asi que el gateway seguia creyendo lo que era cierto ese dia. Si
-   * despues configurabas una conexion de API, el gateway no se enteraba nunca y
-   * rechazaba /deepseek por "no disponible", sustituyendolo por claude.
+   * se reanuncian en el claim, y solo cuando cambian: antes solo se enviaban al
+   * REGISTRAR la maquina, asi que el gateway seguia creyendo lo que era cierto
+   * ese dia. Si despues configurabas una conexion de API, el gateway no se
+   * enteraba nunca y rechazaba /deepseek por "no disponible", sustituyendolo
+   * por claude. Viajaron un tiempo en el latido; hoy el latido es solo un
+   * respaldo, asi que el canal es el claim.
    */
   private capabilities: MachineCapabilities | null = null;
-  /** promesa de los tres bucles; permite esperar el apagado de verdad */
+  /**
+   * las capacidades han cambiado y todavia no han llegado al gateway.
+   *
+   * Viajan en el claim, que sale miles de veces al dia, asi que no se mandan en
+   * cada vuelta: son seis presencias de herramienta mas la lista de conexiones.
+   * Se marca al detectarlas y se limpia solo cuando un claim con exito las ha
+   * llevado, que es lo que hace que configurar una conexion llegue al gateway
+   * sin reiniciar.
+   */
+  private capabilitiesDirty = true;
+  /**
+   * ventana de presencia que anuncia el gateway, y si la anuncia.
+   *
+   * Mientras no la anuncie, ese gateway todavia no refresca `last_seen_at` en
+   * el claim y el latido degradado tiene que seguir latiendo: es lo que hace
+   * que el orden de despliegue no importe.
+   */
+  private offlineAfterSeconds: number | null = null;
+  private gatewayKnowsPresence = false;
+  /** ritmo del claim en reposo y del control mientras hay trabajo */
+  private claimRhythm: RhythmState = INITIAL_RHYTHM;
+  private controlRhythm: RhythmState = INITIAL_RHYTHM;
+  /** evita que dos caminos ejecuten la misma aprobacion a la vez */
+  private approvalsRunning = false;
+  /** el token ya se dio por invalido: no se repite el aviso en cada canal */
+  private tokenRejected = false;
+  /** promesa de los bucles; permite esperar el apagado de verdad */
   private loops: Promise<void> | null = null;
   /** promesa del trabajo en curso; stop() la espera en vez de dormir a ciegas */
   private activeJobPromise: Promise<void> | null = null;
@@ -178,10 +240,14 @@ export class LuxyAgent {
     private readonly providerKeys: Record<string, string> = {},
     options: LuxyAgentOptions = {},
   ) {
-    this.client = new GatewayClient({
-      gatewayUrl: config.gatewayUrl,
-      machineToken: config.machineToken,
-    });
+    this.client =
+      options.client ??
+      new GatewayClient({
+        gatewayUrl: config.gatewayUrl,
+        machineToken: config.machineToken,
+      });
+    this.random = options.random ?? Math.random;
+    this.sleepFn = options.sleep ?? defaultSleep;
     const stateDirectory = options.stateDirectory ?? stateDir();
     this.stateDirectory = stateDirectory;
     this.queue = new EventQueue(this.client, {
@@ -247,12 +313,11 @@ export class LuxyAgent {
     }
 
     // 3. bucles independientes que se ejecutan en paralelo
-    this.loops = Promise.all([
-      this.heartbeatLoop(),
-      this.pollLoop(),
-      this.flushLoop(),
-      this.approvalLoop(),
-    ]).then(() => undefined);
+    // el sondeo lleva la presencia y las aprobaciones; el latido solo queda
+    // como respaldo contra un gateway que todavia no las trae
+    this.loops = Promise.all([this.pollLoop(), this.flushLoop(), this.legacyHeartbeatLoop()]).then(
+      () => undefined,
+    );
     // un fallo de un bucle no debe quedar como rechazo sin capturar
     this.loops.catch((error) => {
       this.logger.error('un bucle del agente termino con error', describeError(error));
@@ -357,6 +422,9 @@ export class LuxyAgent {
         claude: detection.capabilities.claude,
         codex: detection.capabilities.codex,
       };
+      // el siguiente claim las lleva: asi un CLI que aparece o desaparece llega
+      // al gateway sin reiniciar el agente
+      this.capabilitiesDirty = true;
     }
     this.logger.info(`CLI vueltos a detectar; disponibles: ${confirmed.join(', ') || 'ninguno'}`);
   }
@@ -422,6 +490,9 @@ export class LuxyAgent {
           (id) => !LOCAL_CLI_PROVIDERS.includes(id as (typeof LOCAL_CLI_PROVIDERS)[number]),
         ),
       };
+      // el siguiente claim las lleva: es lo que hace que configurar una
+      // conexion de API llegue al gateway sin reiniciar
+      this.capabilitiesDirty = true;
     }
 
     this.logger.info(
@@ -515,13 +586,104 @@ export class LuxyAgent {
   }
 
   // ---------------------------------------------------------------------------
+  // estado de la conexion
+  //
+  // Todo esto lo sostenia el bucle de latido, que era el unico que lo escribia.
+  // Al repartirse la presencia entre el claim y el control habria quedado
+  // copiado en tres sitios, asi que vive aqui: estos dos metodos son los UNICOS
+  // que mueven `gatewayConnected` y `lastHeartbeatAt`.
+  // ---------------------------------------------------------------------------
+
+  /** un contacto con el gateway que salio bien, venga del canal que venga */
+  private markGatewayContact(): void {
+    this.lastHeartbeatAt = new Date().toISOString();
+    if (!this.gatewayConnected) {
+      this.logger.info('conexion con el gateway restablecida');
+      this.emit({ type: 'gateway.connected', at: this.now() });
+    }
+    this.gatewayConnected = true;
+    this.emit({ type: 'heartbeat.updated', at: this.lastHeartbeatAt });
+  }
+
+  /**
+   * un contacto que fallo. Devuelve true si el token ya no vale.
+   *
+   * `tolerateFirst` es para el canal que habla mientras un trabajo corre: ahi
+   * un paquete perdido no debe pintar «sin conexion», asi que el primer fallo
+   * seguido no cambia nada. Del segundo en adelante se comporta igual.
+   */
+  private markGatewayFailure(
+    error: unknown,
+    failures: number,
+    options: { tolerateFirst?: boolean } = {},
+  ): boolean {
+    // un 401 no es un corte de red: el token no vale, y reintentar en bucle
+    // solo esconde el problema. Se dice lo que hay que hacer.
+    const status = (error as { status?: number }).status;
+    if (status === 401 || status === 403) {
+      // la conexion tambien baja. Sin esto, el canal que vigila un trabajo en
+      // curso dejaba la bandeja y la pantalla diciendo «conectado» durante todo
+      // el trabajo, con un token que ya no vale.
+      const wasConnected = this.gatewayConnected;
+      this.gatewayConnected = false;
+      // se dice una sola vez: lo ven tres canales, y el que vigila un trabajo
+      // en curso sigue intentandolo hasta que termina
+      if (!this.tokenRejected) {
+        this.tokenRejected = true;
+        this.logger.error(MACHINE_TOKEN_REJECTED_MESSAGE, { status });
+        this.emit({ type: 'agent.error', at: this.now(), message: MACHINE_TOKEN_REJECTED_MESSAGE });
+      }
+      if (wasConnected) {
+        this.emit({
+          type: 'gateway.disconnected',
+          at: this.now(),
+          message: redact(describeError(error).message),
+        });
+      }
+      return true;
+    }
+
+    if (options.tolerateFirst === true && failures <= 1) return false;
+
+    const wasConnected = this.gatewayConnected;
+    this.gatewayConnected = false;
+    if (wasConnected) {
+      this.emit({
+        type: 'gateway.disconnected',
+        at: this.now(),
+        message: redact(describeError(error).message),
+      });
+    }
+    return false;
+  }
+
+  // ---------------------------------------------------------------------------
   // bucles
   // ---------------------------------------------------------------------------
 
-  /** heartbeats periodicos: es lo que marca la maquina como conectada */
-  private async heartbeatLoop(): Promise<void> {
+  /**
+   * latido de compatibilidad con un gateway que todavia no refresca la presencia.
+   *
+   * El claim y el control ya la refrescan, asi que en condiciones normales este
+   * bucle no gasta ni una peticion. Sigue existiendo porque un agente nuevo
+   * contra un gateway sin redesplegar no tendria quien escribiese
+   * `last_seen_at`: la maquina desapareceria de la seleccion y los trabajos se
+   * encolarian para siempre. La ausencia de `offlineAfterSeconds` en la
+   * respuesta del claim es lo que delata ese caso.
+   *
+   * Mientras late lo hace al ritmo de siempre, y no mas despacio: la ventana de
+   * presencia es la misma, asi que espaciarlo aqui haria parpadear la maquina.
+   */
+  private async legacyHeartbeatLoop(): Promise<void> {
     let failures = 0;
     while (!this.stopping) {
+      if (this.gatewayKnowsPresence && this.claimCoversPresence()) {
+        // el gateway ya se encarga y el sondeo llega a tiempo: solo se vuelve a
+        // mirar de vez en cuando, sin gastar ninguna peticion
+        await this.sleep(LEGACY_HEARTBEAT_IDLE_MS);
+        continue;
+      }
+
       try {
         await this.client.heartbeat({
           activeJobId: this.activeJob?.id ?? null,
@@ -531,48 +693,25 @@ export class LuxyAgent {
           // nunca se entera de las conexiones que configures despues
           ...(this.capabilities === null ? {} : { capabilities: this.capabilities }),
         });
-        this.lastHeartbeatAt = new Date().toISOString();
-        if (!this.gatewayConnected) {
-          this.logger.info('conexion con el gateway restablecida');
-          this.emit({ type: 'gateway.connected', at: this.now() });
-        }
-        this.gatewayConnected = true;
         failures = 0;
-        this.emit({ type: 'heartbeat.updated', at: this.lastHeartbeatAt });
+        this.markGatewayContact();
       } catch (error) {
-        const wasConnected = this.gatewayConnected;
-        this.gatewayConnected = false;
         failures += 1;
-
-        // un 401 no es un corte de red: el token no vale, y reintentar en bucle
-        // solo esconde el problema. Se dice lo que hay que hacer.
-        const status = (error as { status?: number }).status;
-        if (status === 401 || status === 403) {
-          const message =
-            'El token de la maquina no es valido o no se ha cargado. Vuelve a registrar la maquina.';
-          this.logger.error(message, { status });
-          this.emit({ type: 'agent.error', at: this.now(), message });
-          this.stopping = true;
-          break;
+        if (this.markGatewayFailure(error, failures)) {
+          void this.stop('token de maquina invalido');
+          return;
         }
-
         // solo se avisa las primeras veces, para no llenar el log en un corte largo
-        if (failures <= 3) this.logger.warn('fallo el heartbeat', describeError(error));
-        if (wasConnected) {
-          this.emit({
-            type: 'gateway.disconnected',
-            at: this.now(),
-            message: redact(describeError(error).message),
-          });
-        }
+        if (failures <= 3) this.logger.warn('fallo el latido', describeError(error));
       }
 
       const delay =
         failures > 0
-          ? computeBackoffDelay(failures - 1, {
-              baseDelayMs: this.config.heartbeatIntervalMs,
-              maxDelayMs: 60_000,
-            })
+          ? computeBackoffDelay(
+              failures - 1,
+              { baseDelayMs: this.config.heartbeatIntervalMs, maxDelayMs: 60_000 },
+              this.random,
+            )
           : this.config.heartbeatIntervalMs;
       await this.sleep(delay);
     }
@@ -582,25 +721,64 @@ export class LuxyAgent {
   private async pollLoop(): Promise<void> {
     let failures = 0;
     while (!this.stopping) {
-      // con un trabajo en curso no se reclama otro
+      // con un trabajo en curso no se reclama otro: ahi habla el control
       if (this.activeJob !== null) {
         await this.sleep(this.config.pollIntervalMs);
         continue;
       }
-      if (this.availableProviders.length === 0) {
-        await this.sleep(5000);
-        continue;
-      }
 
       try {
-        const job = await this.client.claimJob({
+        // se reclama aunque no haya ningun proveedor disponible.
+        //
+        // Antes esa maquina dormia sin pedir nada y solo la veia el latido. Al
+        // ser el claim el unico canal, callar aqui la dejaria invisible en
+        // Studio justo en el estado en que hace falta verla para arreglarla.
+        // Con la lista vacia el SQL no devuelve ningun trabajo, asi que
+        // reclamar es inofensivo.
+        const announcesCapabilities = this.capabilitiesDirty && this.capabilities !== null;
+        // se guarda LO QUE SE ENVIA para poder comprobar despues que no ha
+        // cambiado mientras volaba la peticion
+        const sentCapabilities = announcesCapabilities ? this.capabilities : null;
+        const claimed = await this.client.claimJob({
           supportedProviders: this.availableProviders,
           projects: Object.keys(this.config.projects),
           leaseSeconds: this.config.leaseSeconds,
+          agentVersion: AGENT_VERSION,
+          // no se mandan en cada vuelta: son seis presencias de herramienta mas
+          // la lista de conexiones, y el claim sale miles de veces al dia
+          ...(announcesCapabilities ? { capabilities: this.capabilities as MachineCapabilities } : {}),
         });
+        const wasFailing = failures > 0;
         failures = 0;
+        // solo se da por anunciado lo que de verdad viajo: si una deteccion
+        // cambio las capacidades mientras volaba la peticion, siguen sucias y
+        // las lleva el siguiente claim. `refreshCliProviders` construye un
+        // objeto nuevo, asi que comparar la identidad basta.
+        if (sentCapabilities !== null && this.capabilities === sentCapabilities) this.capabilitiesDirty = false;
+
+        // la marca se rehace en CADA vuelta, no solo cuando llega: si el
+        // gateway vuelve atras y deja de anunciar la ventana, el latido de
+        // respaldo tiene que volver a encenderse solo
+        this.offlineAfterSeconds = claimed.offlineAfterSeconds;
+        this.gatewayKnowsPresence = claimed.offlineAfterSeconds !== null;
+        this.markGatewayContact();
+
+        const job = claimed.job;
+        const hadApprovals = (claimed.approvals?.length ?? 0) > 0;
+        // SIN await, igual que en el control y por el mismo motivo.
+        //
+        // `executeApproval` lanza git, y un push tiene cinco minutos de techo.
+        // Esperarlo aqui dejaria a la maquina sin ningun canal durante todo ese
+        // rato —en reposo el claim es el unico que refresca la presencia—, asi
+        // que se marcaria como desconectada estando sana, y el lease del
+        // trabajo que viniera en esa misma respuesta podria caducar antes de
+        // empezar. La reentrada ya la corta `approvalsRunning`, y
+        // `drainApprovals` no rechaza nunca: atrapa dentro.
+        void this.drainApprovals(claimed.approvals);
 
         if (job) {
+          // con trabajo se vuelve a reclamar sin dormir: una cola no espera
+          this.claimRhythm = advanceRhythm(this.claimRhythm, 'activity');
           // se guarda la promesa para que stop() pueda esperarla de verdad
           this.activeJobPromise = this.executeJob(job);
           try {
@@ -609,10 +787,20 @@ export class LuxyAgent {
             this.activeJobPromise = null;
           }
         } else {
-          await this.sleep(this.config.pollIntervalMs);
+          // recuperarse de un corte tambien es actividad: tras volver, lo
+          // primero que hay que hacer es preguntar deprisa
+          this.claimRhythm = advanceRhythm(
+            this.claimRhythm,
+            hadApprovals || wasFailing ? 'activity' : 'quiet',
+          );
+          await this.sleep(this.nextClaimDelay());
         }
       } catch (error) {
         failures += 1;
+        if (this.markGatewayFailure(error, failures)) {
+          void this.stop('token de maquina invalido');
+          return;
+        }
 
         // un 422 al reclamar no es un corte de red: el gateway no entiende lo
         // que le mandamos, casi siempre porque esta desplegada una version
@@ -629,14 +817,52 @@ export class LuxyAgent {
         } else if (failures <= 3) {
           this.logger.warn('fallo consultando trabajos', describeError(error));
         }
+        // el backoff arranca en `pollIntervalMs`, no en el techo del ritmo:
+        // hacen falta varios fallos seguidos para separar dos intentos mas de
+        // lo que dura la ventana de presencia
         await this.sleep(
-          computeBackoffDelay(failures - 1, {
-            baseDelayMs: this.config.pollIntervalMs,
-            maxDelayMs: 60_000,
-          }),
+          computeBackoffDelay(
+            failures - 1,
+            { baseDelayMs: this.config.pollIntervalMs, maxDelayMs: 60_000 },
+            this.random,
+          ),
         );
       }
     }
+  }
+
+  /**
+   * el sondeo refresca la presencia lo bastante a menudo como para que el
+   * latido de respaldo pueda callarse.
+   *
+   * `pollIntervalMs` es el SUELO del ritmo, y el esquema lo admite mayor que la
+   * ventana de presencia. Cuando eso pasa, dos claims pueden separarse mas de
+   * lo que dura la ventana y la maquina parpadearia a desconectada aunque el
+   * gateway escriba `last_seen_at` en cada uno: ahi el latido tiene que seguir.
+   */
+  private claimCoversPresence(): boolean {
+    const presenceWindow = this.offlineAfterSeconds ?? DEFAULT_MACHINE_OFFLINE_SECONDS;
+    return this.config.pollIntervalMs <= presenceCeilingMs(presenceWindow);
+  }
+
+  /** espera de la siguiente vuelta del claim, segun el ritmo y la ventana */
+  private nextClaimDelay(): number {
+    const presenceWindow = this.offlineAfterSeconds ?? DEFAULT_MACHINE_OFFLINE_SECONDS;
+    return nextRhythmDelay(
+      this.claimRhythm,
+      claimBounds(this.config.pollIntervalMs, presenceWindow),
+      this.random,
+    );
+  }
+
+  /** espera de la siguiente consulta de control mientras un trabajo corre */
+  private nextControlDelay(): number {
+    const presenceWindow = this.offlineAfterSeconds ?? DEFAULT_MACHINE_OFFLINE_SECONDS;
+    return nextRhythmDelay(
+      this.controlRhythm,
+      controlBounds(presenceWindow, this.config.leaseSeconds),
+      this.random,
+    );
   }
 
   /**
@@ -646,78 +872,89 @@ export class LuxyAgent {
    * basta: las politicas del proyecto se vuelven a comprobar en executeApproval
    * antes de tocar nada. Que llegue una orden no significa que se pueda hacer.
    */
-  private async approvalLoop(): Promise<void> {
-    while (!this.stopping) {
-      try {
-        const pending = await this.client.listPendingApprovals();
-        const visible = new Set(pending.map((approval) => approval.approvalId));
-        for (const approvalId of this.approvalOutcomes.keys()) {
-          if (!visible.has(approvalId)) this.approvalOutcomes.delete(approvalId);
-        }
-        for (const approval of pending) {
-          if (this.stopping) break;
+  private async drainApprovals(pending: PendingApproval[] | null): Promise<void> {
+    // `null` es «el gateway no lo ha dicho», nunca «no hay ninguna».
+    //
+    // La poda de abajo es lo UNICO que evita volver a ejecutar un commit, y se
+    // hace por AUSENCIA del identificador en la lista: tomar un silencio por
+    // una lista vacia borraria la cache y repetiria el git.
+    if (pending === null) return;
 
-          let cached = this.approvalOutcomes.get(approval.approvalId);
-          if (cached === undefined) {
-            const outcome = await executeApproval(
-              {
-                approvalId: approval.approvalId,
-                jobId: approval.jobId,
-                shortId: approval.shortId,
-                action: approval.action,
-                projectAlias: approval.projectAlias,
-                worktreePath: approval.worktreePath,
-                branch: approval.branch,
-                message: approval.message ?? undefined,
-                confirmedTwice: approval.confirmedTwice,
-                source: approval.source,
-                requestedBy: approval.requestedBy,
-              },
-              {
-                config: this.config,
-                worktreesDirectory: this.worktreesDirectory,
-                auditFile: auditFilePath(logsDir()),
-              },
-            );
+    // ahora la llaman dos caminos, el claim y el control, y executeApproval
+    // toca git: dos a la vez ejecutarian la misma aprobacion
+    if (this.approvalsRunning) return;
+    this.approvalsRunning = true;
 
-            cached = {
-              ok: outcome.ok,
-              message: outcome.message,
-            };
-            this.approvalOutcomes.set(approval.approvalId, cached);
-            this.logger.info(`aprobacion ${approval.action} de ${approval.shortId}`, {
-              ok: outcome.ok,
-              deniedBy: outcome.deniedBy,
-            });
-            this.queue.push(
-              approval.jobId,
-              outcome.ok ? 'phase' : 'warning',
-              `${approval.action}: ${outcome.message}`,
-            );
-            void this.queue.flush().catch(() => undefined);
-            this.emit({
-              type: 'approval.resolved',
-              at: this.now(),
+    try {
+      const visible = new Set(pending.map((approval) => approval.approvalId));
+      for (const approvalId of this.approvalOutcomes.keys()) {
+        if (!visible.has(approvalId)) this.approvalOutcomes.delete(approvalId);
+      }
+      for (const approval of pending) {
+        if (this.stopping) break;
+
+        let cached = this.approvalOutcomes.get(approval.approvalId);
+        if (cached === undefined) {
+          const outcome = await executeApproval(
+            {
+              approvalId: approval.approvalId,
               jobId: approval.jobId,
               shortId: approval.shortId,
               action: approval.action,
-              ok: outcome.ok,
-              message: outcome.message,
-            });
-          }
+              projectAlias: approval.projectAlias,
+              worktreePath: approval.worktreePath,
+              branch: approval.branch,
+              message: approval.message ?? undefined,
+              confirmedTwice: approval.confirmedTwice,
+              source: approval.source,
+              requestedBy: approval.requestedBy,
+            },
+            {
+              config: this.config,
+              worktreesDirectory: this.worktreesDirectory,
+              auditFile: auditFilePath(logsDir()),
+            },
+          );
 
-          try {
-            await this.client.completeApproval(approval.approvalId, cached.ok, cached.message);
-            this.approvalOutcomes.delete(approval.approvalId);
-          } catch {
-            // la accion ya ocurrio: el siguiente polling reenvia el resultado,
-            // nunca vuelve a tocar git ni convierte un exito en un rechazo
-          }
+          cached = {
+            ok: outcome.ok,
+            message: outcome.message,
+          };
+          this.approvalOutcomes.set(approval.approvalId, cached);
+          this.logger.info(`aprobacion ${approval.action} de ${approval.shortId}`, {
+            ok: outcome.ok,
+            deniedBy: outcome.deniedBy,
+          });
+          this.queue.push(
+            approval.jobId,
+            outcome.ok ? 'phase' : 'warning',
+            `${approval.action}: ${outcome.message}`,
+          );
+          void this.queue.flush().catch(() => undefined);
+          this.emit({
+            type: 'approval.resolved',
+            at: this.now(),
+            jobId: approval.jobId,
+            shortId: approval.shortId,
+            action: approval.action,
+            ok: outcome.ok,
+            message: outcome.message,
+          });
         }
-      } catch (error) {
-        this.logger.debug('no se pudieron consultar las aprobaciones', describeError(error));
+
+        try {
+          await this.client.completeApproval(approval.approvalId, cached.ok, cached.message);
+          this.approvalOutcomes.delete(approval.approvalId);
+        } catch {
+          // la accion ya ocurrio: la siguiente respuesta reenvia el
+          // resultado, nunca vuelve a tocar git ni convierte un exito en un
+          // rechazo
+        }
       }
-      await this.sleep(5000);
+    } catch (error) {
+      this.logger.debug('fallo ejecutando una aprobacion', describeError(error));
+    } finally {
+      this.approvalsRunning = false;
     }
   }
 
@@ -741,6 +978,9 @@ export class LuxyAgent {
   private async executeJob(job: ClaimedJob): Promise<void> {
     this.activeJob = job;
     this.activeJobStartedAt = new Date().toISOString();
+    // cada trabajo empieza preguntando deprisa: quien acaba de lanzarlo es
+    // quien lo cancela, y es al principio cuando eso pasa
+    this.controlRhythm = INITIAL_RHYTHM;
     const abort = new AbortController();
     this.activeAbort = abort;
 
@@ -921,22 +1161,44 @@ export class LuxyAgent {
     let stopped = false;
 
     const tick = async (): Promise<void> => {
-      while (!stopped && !abort.signal.aborted && !this.stopping) {
-        await defaultSleep(3000).catch(() => undefined);
-        if (stopped) return;
+      let failures = 0;
+      let cancelSeen = false;
 
+      // se pregunta ANTES de dormir: antes los primeros segundos de cada
+      // trabajo no tenian ningun canal al gateway
+      //
+      // Y NO se sale al abortar. Mientras se desmonta una cancelacion —matar el
+      // arbol, calcular diffs, reportar— el bucle de sondeo esta bloqueado
+      // esperando el trabajo, asi que si el vigilante muriese aqui ese rato se
+      // quedaria sin presencia y sin renovacion de lease.
+      while (!stopped && !this.stopping) {
         try {
           const control = await this.client.getJobControl(job.id, this.config.leaseSeconds);
-          if (control.cancelRequested) {
+          failures = 0;
+          this.markGatewayContact();
+
+          // las aprobaciones llegan por aqui mientras el claim calla. Sin
+          // await: un git lento no debe retrasar la renovacion del lease
+          void this.drainApprovals(control.approvals ?? null);
+
+          if (control.cancelRequested && !cancelSeen) {
+            cancelSeen = true;
             this.logger.info(`cancelacion recibida para ${job.shortId}`);
             // esto propaga el AbortSignal y mata el arbol de procesos
             abort.abort();
-            return;
           }
+          this.controlRhythm = advanceRhythm(this.controlRhythm, cancelSeen ? 'activity' : 'quiet');
         } catch (error) {
-          // un corte de red no debe cancelar el trabajo en curso
+          failures += 1;
+          // un corte de red no debe cancelar el trabajo en curso: el fallo solo
+          // mueve el estado de conexion, y con tolerancia al primero. Un token
+          // rechazado tampoco lo para; lo recoge el sondeo al terminar.
+          this.markGatewayFailure(error, failures, { tolerateFirst: true });
           this.logger.debug('no se pudo consultar el control del trabajo', describeError(error));
         }
+
+        if (stopped || this.stopping) return;
+        await this.sleep(this.nextControlDelay());
       }
     };
 
@@ -974,9 +1236,20 @@ export class LuxyAgent {
     };
   }
 
-  /** true si la maquina se considera conectada segun su ultimo heartbeat */
+  /**
+   * true si el ultimo contacto con el gateway cabe en su ventana de presencia.
+   *
+   * `lastHeartbeatAt` ya no significa «el ultimo latido» sino «el ultimo
+   * contacto con el gateway», venga del claim, del control o del latido de
+   * respaldo: es lo que de verdad significa para quien lo pinta. Y la ventana
+   * es la que anuncia el gateway, no una constante local.
+   */
   isOnline(): boolean {
-    return isMachineOnline({ lastSeenAt: this.lastHeartbeatAt, enabled: true });
+    return isMachineOnline(
+      { lastSeenAt: this.lastHeartbeatAt, enabled: true },
+      new Date(),
+      this.offlineAfterSeconds ?? DEFAULT_MACHINE_OFFLINE_SECONDS,
+    );
   }
 
   /**
@@ -1032,7 +1305,7 @@ export class LuxyAgent {
     const step = 250;
     let waited = 0;
     while (waited < ms && !this.stopping) {
-      await defaultSleep(Math.min(step, ms - waited)).catch(() => undefined);
+      await this.sleepFn(Math.min(step, ms - waited)).catch(() => undefined);
       waited += step;
     }
   }

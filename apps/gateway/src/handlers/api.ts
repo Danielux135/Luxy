@@ -4,6 +4,7 @@ import {
   machineRegisterRequestSchema,
   heartbeatRequestSchema,
   claimRequestSchema,
+  pendingApprovalSchema,
   jobEventsRequestSchema,
   jobCompleteRequestSchema,
   evaluateModelEvaluationCompletion,
@@ -17,7 +18,7 @@ import {
   TERMINAL_JOB_STATUSES,
   MAX_TELEGRAM_SUMMARY_CHARS,
 } from '@luxy/shared';
-import type { Job, JobAttachment, JobStatus, ProviderId } from '@luxy/shared';
+import type { Job, JobAttachment, JobStatus, PendingApproval, ProviderId } from '@luxy/shared';
 import type { GatewayConfig } from '../env.js';
 import type { Repository } from '../repository.js';
 import type { RemoteRepository } from '../remote-repository.js';
@@ -193,6 +194,24 @@ export const handleClaim = withMachineAuth(async (request, deps, machine) => {
 
   const leaseSeconds = body.data.leaseSeconds ?? deps.config.JOB_LEASE_SECONDS;
 
+  // el claim ES el latido de la maquina.
+  //
+  // Antes esto lo hacia un bucle propio del agente cada diez segundos, y el
+  // claim llegaba de todas formas mucho mas a menudo: eran 8.640 peticiones
+  // diarias para escribir una marca de tiempo que esta ya trae.
+  //
+  // Va ANTES del reclamo y con catch a proposito. Si fuera despues y Supabase
+  // fallara, el trabajo ya estaria reclamado con su lease pero el manejador
+  // lanzaria un 500, y el prompt no saldria del gateway hasta que caducase.
+  // Y un fallo al refrescar la presencia nunca debe costar un trabajo.
+  await deps.repo
+    .recordHeartbeat(machine.id, {
+      capabilities: body.data.capabilities,
+      projects: body.data.projects,
+      agentVersion: body.data.agentVersion,
+    })
+    .catch(() => undefined);
+
   // la exclusion mutua la garantiza la funcion postgres, no este codigo
   const claimed = await deps.repo.claimJob(
     machine.id,
@@ -201,7 +220,22 @@ export const handleClaim = withMachineAuth(async (request, deps, machine) => {
     leaseSeconds,
   );
 
-  if (!claimed) return json({ job: null });
+  // las aprobaciones viajan de vuelta en esta misma respuesta: con el agente
+  // sin bucle propio, esta es la rama que de verdad las transporta, porque es
+  // la del 99,9 % de las peticiones.
+  //
+  // Con catch, y por el mismo motivo que el latido: el trabajo ya esta
+  // reclamado con su lease, asi que lanzar aqui lo dejaria clavado hasta que
+  // caducase. El campo se OMITE, que para el agente significa «no lo he dicho»
+  // y nunca «no hay ninguna», asi que no poda su cache ni repite un commit.
+  const approvals = await pendingApprovalsFor(deps, machine.id).catch((error: unknown) => {
+    deps.logger.warn('no se pudieron listar las aprobaciones', describeError(error));
+    return null;
+  });
+  const offlineAfterSeconds = deps.config.MACHINE_OFFLINE_SECONDS;
+  const withApprovals = approvals === null ? {} : { approvals };
+
+  if (!claimed) return json({ job: null, ...withApprovals, offlineAfterSeconds });
 
   deps.logger.info('trabajo reclamado', {
     jobId: claimed.id,
@@ -248,6 +282,8 @@ export const handleClaim = withMachineAuth(async (request, deps, machine) => {
       // el usuario ya habia enviado
       attachment: attachmentOf(claimed.metadata),
     },
+    ...withApprovals,
+    offlineAfterSeconds,
   });
 });
 
@@ -266,6 +302,11 @@ export const handleJobControl = withMachineAuth(async (request, deps, machine, p
   const jobId = params.jobId;
   if (!jobId) return errorResponse('falta el identificador del trabajo', 400);
 
+  // mientras un trabajo corre, el agente no reclama: este endpoint es su unico
+  // canal, asi que tambien es aqui donde se refresca la presencia. Con catch,
+  // por lo mismo que en el claim: perder el latido no debe costar la respuesta.
+  await deps.repo.recordHeartbeat(machine.id, {}).catch(() => undefined);
+
   const job = await deps.repo.getJobById(jobId);
   if (!job) return errorResponse('trabajo no encontrado', 404);
   // una maquina solo puede consultar sus propios trabajos
@@ -278,9 +319,11 @@ export const handleJobControl = withMachineAuth(async (request, deps, machine, p
   // dejaba caducar el lease a los dos, y el barrido marcaba el trabajo como
   // interrumpido mientras seguia ejecutandose de verdad.
   //
-  // El agente ya consulta este endpoint cada pocos segundos para ver si le han
-  // pedido cancelar: que la renovacion viaje aqui la hace independiente de que
-  // el modelo tenga algo que contar.
+  // El agente ya consulta este endpoint para ver si le han pedido cancelar:
+  // que la renovacion viaje aqui la hace independiente de que el modelo tenga
+  // algo que contar. Su cadencia se espacia mientras el trabajo no dice nada,
+  // pero nunca mas alla de `LEASE_SAFETY_TICKS` renovaciones por lease, asi que
+  // la renovacion sigue holgada.
   let leaseExpiresAt = job.leaseExpiresAt;
   const solicitado = new URL(request.url).searchParams.get('renewLease');
   if (solicitado !== null) {
@@ -295,10 +338,22 @@ export const handleJobControl = withMachineAuth(async (request, deps, machine, p
     }
   }
 
+  // las de la MAQUINA, no las de este trabajo: nacen sobre trabajos ya
+  // terminados, asi que filtrarlas por el que corre las dejaria invisibles.
+  //
+  // Con catch: esta respuesta es tambien la que lleva la cancelacion y renueva
+  // el lease, asi que un fallo al listarlas no puede tumbarla. Omitido es «no
+  // lo he dicho», nunca «no hay ninguna».
+  const approvals = await pendingApprovalsFor(deps, machine.id).catch((error: unknown) => {
+    deps.logger.warn('no se pudieron listar las aprobaciones', describeError(error));
+    return null;
+  });
+
   return json({
     status: job.status,
     cancelRequested: job.cancelRequestedAt !== null,
     leaseExpiresAt,
+    ...(approvals === null ? {} : { approvals }),
   });
 });
 
@@ -723,22 +778,28 @@ export const handleJobAttachment = withMachineAuth(async (_request, deps, machin
 });
 
 /** aprobaciones que esta maquina debe ejecutar */
-export const handleApprovalsPending = withMachineAuth(async (_request, deps, machine) => {
-  const rows = await deps.repo.listPendingApprovalsForMachine(machine.id);
+/**
+ * aprobaciones pendientes de una maquina, en la forma del contrato del agente.
+ *
+ * Vive aparte del manejador porque ahora la piden tres sitios: su propia ruta,
+ * la respuesta del claim y la del control. Antes cada fila costaba una lectura
+ * del trabajo aqui y otra en el repositorio; ahora el repositorio ya devuelve
+ * lo que hace falta de cada trabajo y aqui no se lee ninguno.
+ */
+async function pendingApprovalsFor(deps: ApiDeps, machineId: string): Promise<PendingApproval[]> {
+  const rows = await deps.repo.listPendingApprovalsForMachine(machineId);
 
-  const approvals = [];
+  const approvals: PendingApproval[] = [];
   for (const row of rows) {
     // Los agentes antiguos ejecutan discard con git worktree remove --force.
     if (row.action === 'discard') continue;
-    const job = await deps.repo.getJobById(row.job_id);
-    if (!job) continue;
-    const metadata = job.metadata as Record<string, unknown>;
-    approvals.push({
+    const metadata = row.job.metadata;
+    const parsed = pendingApprovalSchema.safeParse({
       approvalId: row.id,
       jobId: row.job_id,
-      shortId: job.shortId,
+      shortId: row.job.shortId,
       action: row.action,
-      projectAlias: job.projectAlias,
+      projectAlias: row.job.projectAlias,
       worktreePath: typeof metadata['worktreePath'] === 'string' ? metadata['worktreePath'] : '',
       branch: typeof metadata['branch'] === 'string' ? metadata['branch'] : '',
       message: typeof row.metadata['message'] === 'string' ? row.metadata['message'] : null,
@@ -747,9 +808,19 @@ export const handleApprovalsPending = withMachineAuth(async (_request, deps, mac
       requestedBy: String(row.metadata['requestedBy'] ?? ''),
       source: row.metadata['source'] === 'studio' ? 'desktop' : 'telegram',
     });
+    // una fila dañada se aparta con aviso; las demas siguen entregandose
+    if (!parsed.success) {
+      deps.logger.warn('aprobacion pendiente con forma invalida', { approvalId: row.id });
+      continue;
+    }
+    approvals.push(parsed.data);
   }
 
-  return json({ approvals });
+  return approvals;
+}
+
+export const handleApprovalsPending = withMachineAuth(async (_request, deps, machine) => {
+  return json({ approvals: await pendingApprovalsFor(deps, machine.id) });
 });
 
 export const handleApprovalResolve = withMachineAuth(async (request, deps, machine, params) => {

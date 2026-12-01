@@ -2,6 +2,12 @@
 
 **30/11/2026 · F38-ATLAS-001.** En la compilación del repositorio, Modelos permite explorar rapidez efectiva, contexto y capacidades. Las dos últimas son declaraciones del catálogo, no resultados de la prueba. Los modelos incompletos siguen disponibles en una órbita hueca sin escala. No se consultan precios ni se ejecutan evaluaciones al abrir el atlas.
 
+**01/12/2026 · OPS-SONDEO-001.** El sondeo del agente **es** la presencia de la máquina: el claim y la consulta de control refrescan `last_seen_at`, y las aprobaciones pendientes viajan en sus respuestas. El ritmo del sondeo es adaptativo, con el techo derivado de la ventana que anuncia el gateway. Queda un latido de compatibilidad que sólo late contra un gateway sin redesplegar. El cron pasa a cada dos minutos. En el repositorio y verificado con `npm run check`; **no desplegado, no instalado y sin medir en el panel de Cloudflare** (`LA-095`, `D-121`).
+
+**01/12/2026 · Discrepancia resuelta.** La decisión 2 del ADR 0001 afirmaba que el sondeo cabía «dentro de sobra del plan gratuito». Era falso desde hacía tiempo y nadie lo había registrado: tres bucles fijos más el cron gastaban el 71 % del límite diario con el ordenador encendido y sin hacer nada, y los avisos de Cloudflare llegaron al 84 %. La frase queda tachada en el ADR con su medición al lado y revisada por `D-121`.
+
+**01/12/2026 · Foto de revisión de Codex desactualizada, con sus invariantes ya corregidos.** Este cambio toca `apps/agent/src/agent.ts`, `apps/gateway/src/handlers/api.ts`, `apps/gateway/src/repository.ts` y `packages/shared/src/schemas.ts`, y desplaza los números de línea de las unidades `agent-05-nucleo-host`, `gateway-crypto-infra-03-cola-api`, `gateway-crypto-infra-04-sql-scripts`, `shared-02-seguridad-operacion` y `shared-04-contrato`. Las cinco llevan ahora un aviso de foto desactualizada al principio y **sus invariantes y descripciones están actualizados**: ninguna afirma ya el diseño anterior, así que una revisión lanzada con ellas no marcaría como fallo el código correcto. Lo que **sigue pendiente** es regenerarlas para rehacer las citas de línea, como pide `docs/REVISION-CODEX.md` §5: no se re-derivaron a mano porque eso es justamente regenerar la foto. La primera comprobación de las seis del proceso («V1, la cita existe») descarta sola un hallazgo que cite mal.
+
 **30/11/2026 · OPS-PUSH-001.** Para publicar el repositorio de Luxy desde desarrollo basta la orden explícita de Daniel para ese envío. Los trabajos de Studio y Telegram siguen sujetos a D-005; no se ha cambiado ninguna ficha de proyecto.
 
 **30/11/2026 · F38-FRASE-001.** La compilación del repositorio permite pulsar una frase de una respuesta de Conversaciones o de la última respuesta privada con recibo. Distingue texto coincidente, expresiones parciales y ausencia de coincidencia; no infiere causalidad. Las fuentes identificadas muestran tamaños, límites y cortes cuando constan. Se comprobó la interacción en una ventana de Electron con datos ficticios. La instalación habitual y el gateway en producción no se han cambiado.
@@ -1455,9 +1461,13 @@ viva de otra máquina para volver al sondeo rápido.
 **Falta la medición real** (`LA-012`): los dos arreglos están en el renderer y
 exigen reiniciar Studio.
 
-Lo que sigue sondeando por diseño: el agente, con `pollIntervalMs` de 2 s
-(≈1.800 reclamaciones/h) y heartbeat cada 10 s. Es la decisión `0001` — sin
+Lo que sigue sondeando por diseño: el agente. Es la decisión `0001` — sin
 puertos abiertos, sondea él — y su ajuste vive en la configuración de máquina.
+Desde `D-121` ese sondeo es un **único canal con ritmo adaptativo**: `pollIntervalMs`
+(2 s) pasa a ser el suelo y no la cadencia, el techo se deriva de la ventana de
+presencia que anuncia el gateway, y el claim lleva de paso la presencia de la
+máquina y sus aprobaciones pendientes. En reposo son unas 5.760 reclamaciones al
+día, no ≈1.800 a la hora.
 
 ## 8. Estado de migraciones: no inferir
 

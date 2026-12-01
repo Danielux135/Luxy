@@ -106,6 +106,33 @@ const JOB_COLUMNS =
   'prompt,status,priority,claimed_by,claimed_at,lease_expires_at,cancel_requested_at,' +
   'started_at,completed_at,result_summary,error_message,metadata,created_at';
 
+/**
+ * aprobaciones que se entregan como mucho en una respuesta.
+ *
+ * Es el mismo tope que declara `pendingApprovalSchema` en el contrato: pasarse
+ * haria fallar el `parse` del agente.
+ */
+const PENDING_APPROVALS_LIMIT = 20;
+
+/**
+ * aprobaciones que se miran antes de saber de que maquina son.
+ *
+ * El dueño esta en el trabajo, no en la aprobacion, asi que hay que leer un
+ * puñado y filtrar despues. Mas holgado que `PENDING_APPROVALS_LIMIT` para que
+ * las de una maquina no tapen a las de otra, y acotado para no leer la tabla
+ * entera en cada sondeo.
+ */
+const APPROVAL_SCAN_LIMIT = 100;
+
+/** aprobacion pendiente junto a lo que se necesita de su trabajo */
+export interface PendingApprovalRow {
+  id: string;
+  job_id: string;
+  action: string;
+  metadata: Record<string, unknown>;
+  job: { shortId: string; projectAlias: string; metadata: Record<string, unknown> };
+}
+
 export class Repository {
   constructor(private readonly db: SupabaseClient) {}
 
@@ -532,9 +559,21 @@ export class Repository {
    * el filtro por maquina se hace aqui, no en el handler: asi ninguna ruta
    * puede olvidarse de aplicarlo.
    */
-  async listPendingApprovalsForMachine(
-    machineId: string,
-  ): Promise<{ id: string; job_id: string; action: string; metadata: Record<string, unknown> }[]> {
+  /**
+   * aprobaciones pendientes de una maquina, con lo que haga falta de su trabajo.
+   *
+   * Antes esto hacia dos cosas mal. Aplicaba `PENDING_APPROVALS_LIMIT` ANTES de
+   * descartar las de otras maquinas, asi que con varias maquinas las de una
+   * podian no entregarse nunca; y leia el trabajo de cada fila por separado, a
+   * lo que el manejador sumaba otra lectura igual: dos por aprobacion. Con el
+   * tope lleno eso son cuarenta subpeticiones, mas las del propio reclamo, y el
+   * techo que documenta `docs/CLOUDFLARE.md` son cuarenta y ocho. Colgar las
+   * aprobaciones de la respuesta del claim habria dejado el margen en nada.
+   *
+   * Ahora el filtro por maquina viaja EN la consulta de trabajos y el recorte
+   * se aplica al final, con dos consultas en total y ninguna por fila.
+   */
+  async listPendingApprovalsForMachine(machineId: string): Promise<PendingApprovalRow[]> {
     const rows = await this.db.select<{
       id: string;
       job_id: string;
@@ -544,20 +583,41 @@ export class Repository {
       columns: 'id,job_id,action,metadata',
       filters: { status: eq('approved') },
       order: 'requested_at.asc',
-      limit: 20,
+      limit: APPROVAL_SCAN_LIMIT,
     });
+    if (rows.length === 0) return [];
 
-    const pending: {
+    // una sola lectura de trabajos, y el dueño se comprueba en el servidor
+    const jobIds = [...new Set(rows.map((row) => row.job_id))];
+    const jobRows = await this.db.select<{
       id: string;
-      job_id: string;
-      action: string;
-      metadata: Record<string, unknown>;
-    }[] = [];
+      short_id: string;
+      project_alias: string;
+      metadata: Record<string, unknown> | null;
+    }>('jobs', {
+      columns: 'id,short_id,project_alias,metadata',
+      filters: { id: inList(jobIds), claimed_by: eq(machineId) },
+    });
+    const byId = new Map(jobRows.map((row) => [row.id, row]));
+
+    const pending: PendingApprovalRow[] = [];
     for (const row of rows) {
-      const job = await this.getJobById(row.job_id);
-      // solo las de trabajos de ESTA maquina
-      if (!job || job.claimedBy !== machineId) continue;
-      pending.push({ ...row, metadata: row.metadata ?? {} });
+      const job = byId.get(row.job_id);
+      // solo las de trabajos de ESTA maquina; una huerfana se salta sin ruido
+      if (!job) continue;
+      pending.push({
+        id: row.id,
+        job_id: row.job_id,
+        action: row.action,
+        metadata: row.metadata ?? {},
+        job: {
+          shortId: job.short_id,
+          projectAlias: job.project_alias,
+          metadata: job.metadata ?? {},
+        },
+      });
+      // el recorte va al final, cuando ya solo quedan las de esta maquina
+      if (pending.length >= PENDING_APPROVALS_LIMIT) break;
     }
     return pending;
   }
