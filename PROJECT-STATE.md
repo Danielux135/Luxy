@@ -1,5 +1,7 @@
 # Luxy — estado canónico del proyecto
 
+**30/11/2026 · OPS-PUSH-001.** Para publicar el repositorio de Luxy desde desarrollo basta la orden explícita de Daniel para ese envío. Los trabajos de Studio y Telegram siguen sujetos a D-005; no se ha cambiado ninguna ficha de proyecto.
+
 **30/11/2026 · F38-FRASE-001.** La compilación del repositorio permite pulsar una frase de una respuesta de Conversaciones o de la última respuesta privada con recibo. Distingue texto coincidente, expresiones parciales y ausencia de coincidencia; no infiere causalidad. Las fuentes identificadas muestran tamaños, límites y cortes cuando constan. Se comprobó la interacción en una ventana de Electron con datos ficticios. La instalación habitual y el gateway en producción no se han cambiado.
 
 **30/11/2026 · F38-ISLA-003.** La edición instalada permite ocultar la isla hasta invocarla, fijarla siempre visible y arrastrarla entre monitores. Guarda la posición y ofrece esquinas accesibles con teclado. Los ajustes se abren con el botón de Studio, el engranaje de la isla, el buscador y el menú de bandeja. Se comprobó el arranque de la edición instalada sin píldora y con el atajo registrado.

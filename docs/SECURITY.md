@@ -160,7 +160,7 @@ credenciales · descargar y ejecutar scripts de Internet · enviar correos o
 mensajes en tu nombre.
 
 **Commits:** solo tras pulsar el botón.
-**Push:** dos confirmaciones explícitas **y** `allowPush: true` (por defecto `false`).
+**Push de un trabajo de Studio o Telegram:** dos confirmaciones explícitas **y** `allowPush: true` (por defecto `false`). No cambia por el texto del encargo ni porque el proyecto sea Luxy. La publicación del propio repositorio desde desarrollo es una operación distinta: la autoriza Daniel para ese envío según `D-005`.
 
 ## Cancelación no destructiva
 

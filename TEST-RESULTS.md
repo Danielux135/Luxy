@@ -1,5 +1,9 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-30 — OPS-PUSH-001 · Separación de autorizaciones Git
+
+Antes del cambio fallaron tres comprobaciones: faltaba la distinción en las guías, el perfil de desarrollo vetaba el push normal y un CLI simulado sin capacidad de bloquear herramientas ejecutaba el encargo de escritura. Después pasaron 362 pruebas focales en cuatro archivos. Se compararon los permisos con la revisión anterior: ninguna regla de `allow` añadida, una única denegación retirada del perfil de desarrollo y ningún cambio en el ejecutor de aprobaciones. Pasaron `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd run build` y `npm.cmd test -- --maxWorkers=5 --minWorkers=1 --reporter=dot`: 7064 pruebas aprobadas y 14 omitidas (392 archivos aprobados y uno omitido; 299,34 s). No se publicó para probar la regla.
+
 ### 2026-11-30 — F38-FRASE-001 · ¿Cómo sabe esto?
 
 Pasaron `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd run build` y `npm.cmd test -- --maxWorkers=5 --minWorkers=1 --reporter=dot` (392 archivos y 7063 pruebas aprobadas; un archivo y 14 pruebas omitidas, 195,53 s). La primera suite completa dio cuatro timeouts en tres archivos; los tres pasaron por separado (130 pruebas) y la repetición completa pasó sin ampliar plazos. Una prueba de alteración del índice había fallado antes porque la mutación no tocaba ningún byte; ahora exige una alteración efectiva antes de afirmar que la huella la detecta.

@@ -665,7 +665,9 @@ inyección de shell, pero no convierte en seguro el código que la prueba import
 **Operaciones**
 
 - Al terminar cada tarea de desarrollo de Luxy, aplica la autorización permanente para commits locales de `AGENTS.md`, sección «Prohibido hacer automáticamente».
-- No hacer `git push` sin autorización explícita del usuario.
+- No hacer `git push` automáticamente. Las autorizaciones son distintas según quién publica:
+  - **Push de desarrollo:** para publicar el propio repositorio de Luxy desde una sesión de desarrollo, basta una orden explícita de Daniel para ese envío, sin segunda confirmación y sin consultar `allowPush`. Comprueba rama, remoto y commits pendientes; verifica el commit remoto después. Pedir sólo un commit no autoriza el push, ni un push normal autoriza forzar, desplegar o publicar otros repositorios.
+  - **Push de trabajos automáticos:** los trabajos que Luxy ejecuta desde Studio o Telegram siguen exigiendo dos confirmaciones y `allowPush: true` en la ficha del proyecto de la máquina ejecutora. Una orden incluida en el trabajo no sustituye esos controles (`D-005`).
 - No desplegar servicios externos sin autorización.
 - No aplicar migraciones contra producción sin autorización.
 - No modificar archivos fuera del worktree activo.

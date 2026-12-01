@@ -1,5 +1,9 @@
 # Luxy — tarea activa
 
+## OPS-PUSH-001 — distinguir el push de desarrollo del push de un trabajo
+
+Regla y pruebas: `done`. Publicación: `blocked` en la sesión que recibió la regla anterior. Los trabajos de Studio y Telegram conservan ambas protecciones. Pasaron lint, tipos, build y la suite completa. El siguiente paso es publicar `main` y comparar su commit con GitHub, según LOCAL-ACTIONS.md.
+
 ## F38-FRASE-001 — ¿Cómo sabe esto? (30/11/2026)
 
 Estado: `done` en el repositorio. Conversaciones y Privado contrastan la frase pulsada con las fuentes reales del envío, con alternativa de teclado, coincidencias parciales diferenciadas y tamaños y cortes conocidos. Verificado en Electron aislado y con lint, tipos, compilación y la suite completa (7063 aprobadas, 14 omitidas). No se actualizó la instalación ni se desplegó el gateway.

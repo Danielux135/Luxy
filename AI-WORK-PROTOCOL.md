@@ -175,6 +175,12 @@ Sin autorización explícita, ninguna IA puede:
 Los commits locales de desarrollo tienen la autorización permanente recogida en
 `AGENTS.md`. En el relevo se registra el trabajo y se comprueba el estado de Git.
 
+Para el push del propio repositorio de Luxy, la orden explícita de Daniel en la
+sesión de desarrollo autoriza ese envío, no los siguientes. Se comprueba el
+destino y se contrasta el commit con el remoto. No hay que dar de alta este
+repositorio en Studio ni activar `allowPush`. Para un trabajo ejecutado por
+Luxy siguen siendo indispensables `allowPush: true` y las dos confirmaciones de `D-005`.
+
 Esas operaciones reservadas se escriben en `LOCAL-ACTIONS.md` con comando, motivo, resultado
 esperado, riesgo y qué evidencia debe devolver Daniel.
 

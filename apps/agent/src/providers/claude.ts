@@ -591,7 +591,8 @@ export class ClaudeCodeProvider implements ProviderExecution {
       };
     }
 
-    if (request.readOnly === true && !this.capabilities.disallowedTools) {
+    // la ficha del repositorio es de desarrollo: el trabajo debe imponer su propio veto (D-005).
+    if (!this.capabilities.disallowedTools) {
       return {
         ok: false,
         finalText: '',
@@ -599,8 +600,9 @@ export class ClaudeCodeProvider implements ProviderExecution {
         exitCode: null,
         timedOut: false,
         cancelled: false,
-        errorMessage:
-          'esta version de Claude Code no puede bloquear las herramientas de escritura; actualizala antes de usar Conversaciones',
+        errorMessage: request.readOnly === true
+          ? 'esta version de Claude Code no puede bloquear las herramientas de escritura; actualizala antes de usar Conversaciones'
+          : 'esta version de Claude Code no puede bloquear git push en un trabajo de Luxy; actualizala antes de ejecutar el trabajo',
       };
     }
 

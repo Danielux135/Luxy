@@ -529,6 +529,14 @@ describe('consulta de sesion con un ejecutable falso', () => {
 });
 
 describe('ClaudeCodeProvider con un ejecutable falso', () => {
+  it('un trabajo de escritura no llega al CLI si no puede bloquear el push por su cuenta', async () => {
+    instalar('claude', { help: AYUDA_CLAUDE.split('\n').filter(line => !line.includes('--disallowedTools')).join('\n'), runLines: NORMAL });
+    const events: ProviderStreamEvent[] = [];
+    const result = await new ClaudeCodeProvider().run({ ...peticion(events), readOnly: false, interactionMode: 'technical' });
+    expect(result).toMatchObject({ ok: false, finalText: '', exitCode: null, errorMessage: expect.stringContaining('git push') });
+    expect(events).toEqual([]);
+  }, PROCESO_LENTO);
+
   it(
     'sin sesion sigue disponible y lo dice como dato',
     async () => {

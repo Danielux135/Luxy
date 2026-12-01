@@ -154,7 +154,7 @@ Lo que se calcula para pintar se calcula una vez y se guarda: una expresión `A 
 
 ### R-04 · Borrar o descartar siempre se confirma, dentro de la app
 
-Toda acción que borra o descarta algo que no se recupera pide confirmación dentro de la app, con el patrón de `D-037` (`pendingAction` o `pendingConfirmation` con `.confirm-layer`) o con un paso de confirmación en la propia fila. La confirmación guarda desde que se abre el id de su objetivo, lo vuelve a comprobar al aceptar (lo mismo que R-24 pide a cualquier botón) y dice todo lo que se pierde. Nunca se usan `alert`, `confirm` ni `prompt`. El push conserva sus dos confirmaciones y `allowPush` (`D-005`).
+Toda acción que borra o descarta algo que no se recupera pide confirmación dentro de la app, con el patrón de `D-037` (`pendingAction` o `pendingConfirmation` con `.confirm-layer`) o con un paso de confirmación en la propia fila. La confirmación guarda desde que se abre el id de su objetivo, lo vuelve a comprobar al aceptar (lo mismo que R-24 pide a cualquier botón) y dice todo lo que se pierde. Nunca se usan `alert`, `confirm` ni `prompt`. El push de un trabajo de Studio o Telegram conserva sus dos confirmaciones y `allowPush` (`D-005`).
 
 **Vigila.** Pendiente. `npm run lint` (`no-alert` en la pantalla) y `destructive-actions.test.ts`, que lista los `onClick` que llaman a una acción destructiva sin pasar por un estado de confirmación: por el nombre (`forget*`, `delete*`, `remove*`, `erase*`, `discard*`) y por sus argumentos de texto (`onApprove(job, 'discard')`). Pendientes por pantalla y acción. Es aproximada: los verbos se apuntan a mano y un alias se le escapa. Que la confirmación quede atada a su objetivo, la revisión.
 

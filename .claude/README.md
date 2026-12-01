@@ -11,11 +11,17 @@ Define permisos para desarrollo local en este proyecto.
 `git log`, y los comandos de lint, typecheck, tests y build declarados en
 `package.json`.
 
+El perfil de desarrollo no preautoriza ni veta el `git push` normal. La orden
+explícita de Daniel autoriza una publicación concreta del repositorio de Luxy
+(`D-005`); siguen vigentes los permisos propios de la herramienta. Para los
+trabajos automáticos el ejecutor mantiene sus controles independientemente de
+este archivo.
+
 **Denegado explícitamente**:
 
 | Categoría | Por qué |
 |---|---|
-| `git push`, cambiar remotos | publicar es siempre decisión del usuario |
+| Cambiar remotos | autorizar un envío no autoriza cambiar su destino |
 | `rm -rf`, `git reset --hard`, `git clean -fdx` | borrados destructivos |
 | `wrangler deploy`, `wrangler secret` | desplegar y tocar secretos |
 | `supabase db push`, `psql` | migraciones remotas |

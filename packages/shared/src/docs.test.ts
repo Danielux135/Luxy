@@ -147,24 +147,29 @@ describe('CLAUDE.md y AGENTS.md no se contradicen', () => {
     });
   }
 
-  it('ninguno autoriza lo que el otro prohibe respecto al push', () => {
-    // ninguno debe decir que el push sea automatico
-    expect(claudeMd).not.toMatch(/push автомат|push automatico sin/i);
-    expect(agentsMd).not.toMatch(/push automatico sin/i);
+  it('distinguen la orden puntual de desarrollo del permiso de los trabajos automáticos', () => {
+    for (const rules of [agentsMd, claudeMd]) {
+      const development = rules.split('\n').find(line => line.includes('**Push de desarrollo:**'));
+      const automated = rules.split('\n').find(line => line.includes('**Push de trabajos automáticos:**'));
+      expect(development).toMatch(/repositorio de Luxy.*orden explícita de Daniel.*sin segunda confirmación.*sin consultar `allowPush`/);
+      expect(automated).toMatch(/Studio o Telegram.*dos confirmaciones.*`allowPush: true`/);
+    }
   });
 });
 
 describe('.claude/settings.json es seguro', () => {
   const settings = JSON.parse(read('.claude/settings.json')) as {
-    permissions: { allow: string[]; deny: string[] };
+    permissions: { allow: string[]; deny: string[]; ask?: string[] };
   };
 
   const allow = settings.permissions.allow.join(' ');
   const deny = settings.permissions.deny.join(' ');
 
-  it('no autoriza git push', () => {
+  it('el perfil de desarrollo no impone una segunda confirmación ni preautoriza o veta el push normal', () => {
     expect(allow).not.toMatch(/git push/i);
-    expect(deny).toMatch(/git push/i);
+    expect(settings.permissions.ask ?? []).not.toContain('Bash(git push:*)');
+    expect(settings.permissions.deny).not.toContain('Bash(git push:*)');
+    expect(settings.permissions.deny).toContain('Bash(git remote set-url:*)');
   });
 
   it('no autoriza borrados recursivos', () => {

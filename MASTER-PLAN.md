@@ -1,5 +1,7 @@
 # Luxy — plan maestro
 
+> OPS-PUSH-001 (30/11/2026): separar la publicación del repositorio en desarrollo de la aprobación de trabajos de Luxy (D-005). La publicación en GitHub se verifica aparte del commit local.
+
 > F38-FRASE-001 (30/11/2026), completado en código. Extiende F38-FUENTES-001 con inspección por frase, procedencia textual y medida de los límites del envío en ambos lectores. Prueba de interacción sin servicios externos y suite final en TEST-RESULTS.md.
 
 > F38-ISLA-003 (30/11/2026), completado. La visibilidad y la ubicación de la isla son configurables en Studio. Verificados el arrastre y el retorno desde Ajustes en Electron y la opción de arranque seleccionada en la edición instalada.

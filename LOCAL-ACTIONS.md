@@ -1,5 +1,7 @@
 # Luxy — acciones locales de Daniel
 
+**30/11/2026 · OPS-PUSH-001.** No es necesario activar «Permitir push» en Studio para publicar el repositorio de Luxy desde desarrollo. La sesión que hizo el cambio conserva la restricción anterior. Para publicar los dos commits pendientes sin modificar la configuración de los trabajos, la orden manual desde la raíz de este repositorio es `git push origin main`; `git ls-remote origin refs/heads/main` permite comparar el resultado con `git rev-parse HEAD`.
+
 **30/11/2026 · F38-FRASE-001.** En la edición compilada con este cambio, pulsa una frase de una respuesta o abre **¿Cómo sabe esto?**. Prueba una frase repetida y otra ausente. En Privado usa la última respuesta del hilo y bloquea la bóveda para retirar el inspector. No es necesario enviar otro mensaje para consultar un recibo disponible. Para mostrar las instrucciones confirmadas en futuros trabajos públicos se necesitan el agente y el gateway con el nuevo campo opcional; actualizar o desplegar queda aparte.
 
 **30/11/2026 · F38-ISLA-002.** La actualización con la maqueta ya está instalada en el acceso habitual. En **Trabajos → Probar la obra en directo**, selecciona el bloque rojo y pulsa **Cambio siguiente** para comparar el fallo de la unidad de medida con su corrección. En un trabajo propio puedes decidir sobre el conjunto desde el último instante.

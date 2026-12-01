@@ -55,6 +55,12 @@ crea `.gitignore` sólo si no existe, ejecuta `git init` y crea el commit local
 proyectos con `allowEdits: false`; `.env`, dependencias y salidas generadas
 quedan excluidos por defecto.
 
+Aclaración de Daniel, 2026-11-30: las dos confirmaciones y `allowPush` se aplican
+a los trabajos de Studio y Telegram, incluso si el proyecto es Luxy. Cuando Daniel
+pide directamente a la IA de desarrollo que publique el propio repositorio de
+Luxy, su orden explícita basta para ese envío. No se necesita una ficha de
+proyecto en Studio. Un commit local por sí solo no autoriza ninguna publicación.
+
 ## D-006 — tests sin tokens reales
 
 Fecha: 2026-07-27  

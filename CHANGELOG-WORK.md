@@ -1,5 +1,17 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-30 — Cline — OPS-PUSH-001 validado; publicación pendiente
+
+La compilación pasó y la suite terminó con 7064 pruebas aprobadas y 14 omitidas. Los cuatro controles están documentados en TEST-RESULTS.md. La regla queda lista para el commit local. No se ejecutó `git push` ni se cambió el permiso de la máquina; LOCAL-ACTIONS.md recoge cómo completar la publicación sin debilitar los controles de los trabajos automáticos.
+
+### 2026-11-30 — Cline — OPS-PUSH-001, ámbitos separados
+
+Se alinearon las instrucciones de desarrollo, D-005, las guías de seguridad y la configuración versionada de Claude. El perfil de desarrollo no veta ni preautoriza el push. El proveedor que lanza Luxy sigue imponiendo su propio veto; si el CLI no puede aplicarlo, el trabajo de escritura tampoco arranca. El sistema de aprobaciones no se modificó. Las tres pruebas focales fallaron antes del cambio; tras él pasaron los cuatro archivos de documentación, aprobaciones y proveedores (362 pruebas), además de lint y tipos. Siguiente paso: comprobación completa y commit. La autorización del envío es explícita; el permiso local exigido por las instrucciones anteriores de esta sesión no está activo.
+
+### 2026-11-30 — Cline — OPS-PUSH-001 iniciado
+
+`git status` mostró `main` limpia en `f54a0c6`; `git ls-remote` situó GitHub en `23f8c11`. La línea de push de AGENTS.md no distinguía desarrollo y ejecución de trabajos. Daniel pidió separar ambas autorizaciones, sin cambiar las protecciones de Studio y Telegram.
+
 ### 2026-11-30 — Cline — F38-FRASE-001 completado
 
 Ampliados los compositores e índices de Studio y Privado, el recibo privado en memoria, la identificación de las instrucciones del agente y el lector común de fuentes. Se conservan los envíos antiguos sin inferir metadatos ausentes. Un recorte editado no conserva atribución por su cabecera y una descripción de adjunto no cuenta como imagen vista. Se actualizaron la guía de Studio y las reglas de ambas IA. Pasaron los cuatro controles y el ensayo de Electron; errores iniciales y evidencia en TEST-RESULTS.md. Siguiente acción fuera de este cambio: si se desea usar la función en la instalación habitual, actualizar la aplicación; el campo opcional de instrucciones públicas requiere también el gateway actualizado. Sin despliegue ni push.

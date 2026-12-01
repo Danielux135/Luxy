@@ -51,6 +51,12 @@ No copies flags de otra versión ni de la documentación. Si detectas una
 incompatibilidad: adapta el código, documenta la versión y **no elimines** el
 soporte de otras versiones sin necesidad.
 
+Los trabajos con Claude no dependen de los permisos del repositorio abierto en
+desarrollo. Si el CLI no puede denegar herramientas, no se ejecuta el trabajo:
+en escritura debe poder bloquear `git push` y en solo lectura debe bloquear los
+comandos y las escrituras. El push solicitado desde Studio o Telegram pasa por
+el mecanismo de aprobaciones de `D-005`.
+
 Versiones detectadas durante el desarrollo: Claude Code 2.1.183, Codex 0.141.0.
 
 ## Ubicaciones locales

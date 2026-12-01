@@ -474,7 +474,9 @@ credenciales · descargar y ejecutar scripts de Internet · enviar correos o
 mensajes en nombre del usuario.
 
 **Commits locales de desarrollo:** el usuario ha dado autorización permanente para que la IA que desarrolla Luxy haga un commit con todos los cambios versionables pendientes al terminar cada tarea. Comprueba el estado de Git después e informa del identificador del commit. Si el usuario da una instrucción distinta para una tarea, prevalece esa instrucción.
-**Push:** dos confirmaciones **y** `allowPush: true` en la máquina (por defecto `false`).
+**Push de desarrollo:** para publicar el propio repositorio de Luxy desde una sesión de desarrollo, basta una orden explícita de Daniel para ese envío, sin segunda confirmación y sin consultar `allowPush`. Comprueba rama, remoto y commits pendientes; verifica el commit remoto después. Pedir sólo un commit no autoriza el push, ni un push normal autoriza forzar, desplegar o publicar otros repositorios.
+
+**Push de trabajos automáticos:** los trabajos que Luxy ejecuta desde Studio o Telegram siguen exigiendo dos confirmaciones y `allowPush: true` en la ficha del proyecto de la máquina ejecutora. Una orden incluida en el trabajo no sustituye esos controles (`D-005`).
 
 En Studio, **Aplicar cambios** equivale a crear el commit en la rama aislada
 tras confirmación. **Descartar trabajo** elimina el worktree tras confirmación.
