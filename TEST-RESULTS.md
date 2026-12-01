@@ -1,5 +1,11 @@
 # Luxy — resultados de comprobación
 
+### 2026-11-30 — F38-ATLAS-001 · Atlas de modelos 3D
+
+Pasaron `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd run build` y `npm.cmd test -- --maxWorkers=5 --minWorkers=1 --reporter=dot` en la carpeta de trabajo, con el cambio paralelo de sondeo presente: **7117 aprobadas, 14 omitidas** (394 archivos aprobados y uno omitido; 362,44 s). Pasaron además 41 pruebas focales: medición fechada y atribuible, ceros no utilizables, catálogo sin fecha, campos de precio inaccesibles, alias, origen ambiguo, modelos sólo medidos y proyección.
+
+`node_modules\.bin\electron.cmd apps/desktop/diagnostics/model-atlas/verify.mjs` pasó con dos catálogos ficticios y red bloqueada. Comprobó una lectura de historial, estado de carga y error, giro, inclinación y centrado desde teclado, selección de punto hueco, fechas independientes, paginación, salto a un modelo completo, cambio de origen sin heredar velocidad y una columna a 325 píxeles. También pasó `diagnostics/response-sources/verify.mjs` con su lanzador compartido. No se abrió el perfil habitual ni se gastaron tokens.
+
 ### 2026-11-30 — OPS-PUSH-001 · Separación de autorizaciones Git
 
 Antes del cambio fallaron tres comprobaciones: faltaba la distinción en las guías, el perfil de desarrollo vetaba el push normal y un CLI simulado sin capacidad de bloquear herramientas ejecutaba el encargo de escritura. Después pasaron 362 pruebas focales en cuatro archivos. Se compararon los permisos con la revisión anterior: ninguna regla de `allow` añadida, una única denegación retirada del perfil de desarrollo y ningún cambio en el ejecutor de aprobaciones. Pasaron `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd run build` y `npm.cmd test -- --maxWorkers=5 --minWorkers=1 --reporter=dot`: 7064 pruebas aprobadas y 14 omitidas (392 archivos aprobados y uno omitido; 299,34 s). No se publicó para probar la regla.

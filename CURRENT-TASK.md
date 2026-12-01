@@ -1,5 +1,9 @@
 # Luxy — tarea activa
 
+## F38-ATLAS-001 — Atlas de modelos 3D
+
+Estado: `done` en el repositorio. La página Modelos abre el atlas giratorio con medidas del Laboratorio y declaraciones fechadas del origen. Se verificaron datos incompletos, cambios de origen, teclado y paginación, sin cuentas ni modelos reales. Pasaron los cuatro controles del proyecto. No instalado ni publicado.
+
 ## OPS-PUSH-001 — distinguir el push de desarrollo del push de un trabajo
 
 Regla y pruebas: `done`. Publicación: `blocked` en la sesión que recibió la regla anterior. Los trabajos de Studio y Telegram conservan ambas protecciones. Pasaron lint, tipos, build y la suite completa. El siguiente paso es publicar `main` y comparar su commit con GitHub, según LOCAL-ACTIONS.md.

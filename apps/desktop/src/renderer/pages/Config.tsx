@@ -18,6 +18,7 @@ import {
   type StoredAgentConfig,
 } from '@luxy/shared';
 import { CatalogDirectory } from './CatalogDirectory.js';
+import { atlasSpeeds, type AtlasSpeeds } from './model-atlas.js';
 import { ConnectionDirectory, ConnectionInspector } from './ConnectionDirectory.js';
 import { connectionSecretName } from '../../shared/ipc.js';
 import { ProjectShelf } from './ProjectShelf.js';
@@ -66,6 +67,7 @@ import type { ConfigSummary } from '../useConfig.js';
 import {
   refreshModelCatalog,
   catalogOriginKey,
+  unambiguousCatalogOrigin,
   catalogOriginsOf,
   useStoredCatalog,
   type CatalogOrigin,
@@ -184,8 +186,9 @@ function useCatalogSnapshot(summary: ConfigSummary, initialOriginKey: string | n
 }
 
 /** lee una vez el historial reciente; no sondea ni ejecuta modelos */
-function useModelEvidence(): {
+function useModelEvidence(machineId: string | undefined): {
   evidence: Map<string, ModelEvidence>;
+  speeds: AtlasSpeeds;
   loading: boolean;
   error: string | null;
   sampleSize: number;
@@ -193,6 +196,7 @@ function useModelEvidence(): {
   paginationStalled: boolean;
 } {
   const [evidence, setEvidence] = useState<Map<string, ModelEvidence>>(new Map());
+  const [speeds, setSpeeds] = useState<AtlasSpeeds>(() => new Map());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [sampleSize, setSampleSize] = useState(0);
@@ -209,6 +213,7 @@ function useModelEvidence(): {
       .then((history) => {
         if (!active) return;
         setEvidence(summarizeModelEvidence(history.jobs));
+        setSpeeds(atlasSpeeds(history.jobs, machineId));
         setSampleSize(history.jobs.length);
         setCapped(history.capped);
         setPaginationStalled(history.paginationStalled);
@@ -224,9 +229,9 @@ function useModelEvidence(): {
     return () => {
       active = false;
     };
-  }, []);
+  }, [machineId]);
 
-  return { evidence, loading, error, sampleSize, capped, paginationStalled };
+  return { evidence, speeds, loading, error, sampleSize, capped, paginationStalled };
 }
 
 // -----------------------------------------------------------------------------
@@ -2575,7 +2580,7 @@ export function ConnectionsPage({
 // -----------------------------------------------------------------------------
 
 /** el selector se identifica por clase e id porque una conexión y un proveedor pueden compartir nombre */
-function OriginCatalog({ origin, origins, onOrigin, snapshot, loading, gateway, resolved, evidence }: {
+function OriginCatalog({ origin, origins, onOrigin, snapshot, loading, gateway, resolved, evidence, providers }: {
   origin: CatalogOrigin;
   origins: CatalogOrigin[];
   onOrigin: (key: string) => void;
@@ -2584,6 +2589,7 @@ function OriginCatalog({ origin, origins, onOrigin, snapshot, loading, gateway, 
   gateway: string | null;
   resolved: ResolvedModel[];
   evidence: ReturnType<typeof useModelEvidence>;
+  providers: readonly string[];
 }): JSX.Element {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -2613,7 +2619,7 @@ function OriginCatalog({ origin, origins, onOrigin, snapshot, loading, gateway, 
       </details> : <Notice tone="idle">Todavía no hay un catálogo guardado de {origin.displayName}.
         {resolved.length > 0 ? ' Se muestran las definiciones de fábrica de Luxy.' : ' Pulsa «Actualizar modelos» para consultar el origen.'}
       </Notice>}
-      <CatalogDirectory snapshot={snapshot} resolved={resolved} origin={origin.displayName}
+      <CatalogDirectory snapshot={snapshot} resolved={resolved} origin={origin} providers={providers}
         readAt={snapshot ? catalogDateLabel(snapshot.fetchedAt) : null} evidence={evidence}
         reasoningLabel={(row) => declaredReasoningTag(row, gateway)}/>
     </>}
@@ -2623,8 +2629,17 @@ function OriginCatalog({ origin, origins, onOrigin, snapshot, loading, gateway, 
 export function ModelsPage({ summary, initialOriginKey = null }: {
   summary: ConfigSummary; initialOriginKey?: string | null;
 }): JSX.Element {
+  // otra máquina o gateway no puede heredar la muestra aunque conserve nombres de proveedores.
+  return <ModelsWorkspace key={JSON.stringify([summary.config?.gatewayUrl, summary.config?.machineId])} summary={summary} initialOriginKey={initialOriginKey} />;
+}
+
+function ModelsWorkspace({ summary, initialOriginKey }: { summary: ConfigSummary; initialOriginKey: string | null }): JSX.Element {
   const { snapshot, origins, origin, setOriginKey, loading } = useCatalogSnapshot(summary, initialOriginKey);
-  const evidence = useModelEvidence();
+  const evidence = useModelEvidence(summary.config?.machineId);
+  const providers = useMemo(() => [...evidence.speeds.keys()].filter(id => {
+    const binding = unambiguousCatalogOrigin(summary.config, id);
+    return binding !== null && origin !== null && catalogOriginKey(binding) === catalogOriginKey(origin);
+  }), [evidence.speeds, origin, summary]);
   const { registry, skipped, unreadable } = useMemo(() => buildRegistry(summary, snapshot, origin), [summary, snapshot, origin]);
   const resolved = useMemo(() => registry.resolveAll(), [registry]);
   // cuenta por separado las filas ilegibles, los modelos sin definición y los conflictos del registro.
@@ -2632,7 +2647,7 @@ export function ModelsPage({ summary, initialOriginKey = null }: {
   return <>
     <div className="page__head"><h1 className="page__title">Modelos</h1></div>
     {origin ? <OriginCatalog key={catalogOriginKey(origin)} origin={origin} origins={origins} onOrigin={setOriginKey}
-      snapshot={snapshot} loading={loading} gateway={catalogGatewayLabel(summary.config, origin)} resolved={resolved} evidence={evidence}/>
+      snapshot={snapshot} loading={loading} gateway={catalogGatewayLabel(summary.config, origin)} resolved={resolved} evidence={evidence} providers={providers}/>
       : <Panel flush><Empty title="Sin orígenes de modelos">Configura una conexión o un proveedor HTTP en Conexiones.</Empty></Panel>}
     {discarded > 0 && <Notice tone="warn">El catálogo contiene {discarded} {discarded === 1 ? 'incidencia' : 'incidencias'}:
       hay entradas ilegibles, nombres que no caben o identificadores y alias repetidos. Se conservan los modelos válidos.</Notice>}

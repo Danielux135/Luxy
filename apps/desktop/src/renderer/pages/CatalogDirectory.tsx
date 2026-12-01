@@ -3,10 +3,13 @@ import type { CatalogSnapshot, ResolvedModel } from '@luxy/shared';
 import { describeModelEvidence, type ModelEvidence } from '../model-evidence.js';
 import { Icon } from '../ui/Icon.js';
 import { ModelComparison } from './ModelComparison.js';
-import { CATALOG_FACETS, catalogDirectory, directoryMatches, directoryPage, directorySelection, modelAvailability, type DirectoryRow } from './catalog-directory.js';
+import { ModelAtlas } from './ModelAtlas.js';
+import type { AtlasSpeeds } from './model-atlas.js';
+import type { CatalogOrigin } from '../useCatalog.js';
+import { CATALOG_FACETS, DIRECTORY_PAGE_SIZE, catalogDirectory, directoryMatches, directoryPage, directorySelection, modelAvailability, type DirectoryRow } from './catalog-directory.js';
 import './catalog-directory.css';
 
-type Evidence = { evidence: Map<string, ModelEvidence>; loading: boolean; error: string | null };
+type Evidence = { evidence: Map<string, ModelEvidence>; speeds: AtlasSpeeds; loading: boolean; error: string | null };
 type Detail = {
   origin: string;
   readAt: string | null;
@@ -55,10 +58,13 @@ function ModelSheet({ row, origin, readAt, evidence, reasoningLabel }: { row: Di
   </div>;
 }
 
-export function CatalogDirectory({ resolved, snapshot, origin, readAt, evidence, reasoningLabel }: {
+export function CatalogDirectory({ resolved, snapshot, origin: catalogOrigin, readAt, evidence, reasoningLabel, providers }: {
   resolved: ResolvedModel[]; snapshot: CatalogSnapshot | null;
-} & Detail): JSX.Element {
+  providers: readonly string[]; origin: CatalogOrigin;
+} & Omit<Detail, 'origin'>): JSX.Element {
+  const origin = catalogOrigin.displayName;
   const [query, setQuery] = useState('');
+  const [atlasOpen, setAtlasOpen] = useState(false);
   const [family, setFamily] = useState('');
   const [facet, setFacet] = useState<keyof typeof CATALOG_FACETS>('all');
   const [selected, setSelected] = useState<string | null>(null);
@@ -66,7 +72,8 @@ export function CatalogDirectory({ resolved, snapshot, origin, readAt, evidence,
   const [requestedPage, setPage] = useState(0);
   const lookup = useRef<HTMLInputElement>(null);
   const detail = useRef<HTMLElement>(null);
-  const rows = useMemo(() => catalogDirectory(snapshot?.models ?? [], resolved), [snapshot, resolved]);
+  const rows = useMemo(() => catalogDirectory(snapshot?.models ?? [], resolved,
+    providers.flatMap(provider => [...(evidence.speeds.get(provider)?.keys() ?? [])])), [snapshot, resolved, providers, evidence.speeds]);
   const families = useMemo(() => [...new Set(rows.map((row) => row.family))].sort(), [rows]);
   const activeFamily = families.includes(family) ? family : '';
   const matches = useMemo(() => directoryMatches(rows, query, activeFamily, facet), [rows, query, activeFamily, facet]);
@@ -75,7 +82,7 @@ export function CatalogDirectory({ resolved, snapshot, origin, readAt, evidence,
   const outside = current && !matches.includes(current);
   const reference = rows.find((row) => row.apiModel === referenceId);
   const clear = (): void => { setQuery(''); setFamily(''); setFacet('all'); setPage(0); lookup.current?.focus(); };
-  if (!rows.length) return <p className="catalog-empty">Este origen todavía no tiene modelos para explorar.</p>;
+  if (!rows.length) return <p className="catalog-empty" role="status">{evidence.loading ? 'Leyendo los modelos medidos en Laboratorio…' : 'No hay modelos para explorar en las fuentes disponibles de este origen.'}</p>;
 
   return <section className="catalog-directory" aria-label="Directorio de modelos">
     <div className="catalog-controls">
@@ -90,6 +97,14 @@ export function CatalogDirectory({ resolved, snapshot, origin, readAt, evidence,
         if (choice) { setFacet(choice[0]); setPage(0); }
       }}>{facets.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
     </div>
+    <button className="btn btn--quiet" type="button" aria-expanded={atlasOpen} onClick={() => setAtlasOpen(!atlasOpen)}>
+      <Icon name="models" size={16}/>{atlasOpen ? 'Cerrar atlas 3D' : 'Abrir atlas de modelos 3D'}
+    </button>
+    {atlasOpen && <ModelAtlas rows={rows} matches={matches} pageRows={page.rows} selected={selected} select={id => {
+      const at = matches.findIndex(row => row.apiModel === id);
+      if (at >= 0) { setSelected(id); setPage(Math.floor(at / DIRECTORY_PAGE_SIZE)); }
+    }} origin={catalogOrigin} fetchedAt={snapshot?.fetchedAt} providers={providers}
+      speeds={evidence.speeds} loading={evidence.loading} error={evidence.error}/>}
     <div className="catalog-split">
       <section className="catalog-register" aria-label="Resultados">
         <header><h3>{reference ? 'Elige el segundo modelo' : 'Directorio'}</h3><span aria-live="polite">{matches.length} de {rows.length}</span></header>

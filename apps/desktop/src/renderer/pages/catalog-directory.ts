@@ -11,6 +11,7 @@ export const CATALOG_FACETS = {
 } as const;
 type Facet = keyof typeof CATALOG_FACETS;
 export function modelAvailability(row: DirectoryRow): string {
+  if (!row.served && !row.resolved) return 'Sólo en el historial de Laboratorio';
   if (!row.resolved) return 'Fuera del registro de Luxy';
   if (row.resolved.usable) return 'Disponible';
   return row.resolved.servedByConnection === null ? 'Sin comprobar' : 'No disponible';
@@ -24,12 +25,12 @@ export type DirectoryRow = {
   search: string;
 };
 
-export function catalogDirectory(servedModels: Served[], resolvedModels: ResolvedModel[]): DirectoryRow[] {
+export function catalogDirectory(servedModels: Served[], resolvedModels: ResolvedModel[], measuredNames: Iterable<string> = []): DirectoryRow[] {
   // el registro conserva la primera fila en un conflicto. La ficha conserva esa misma declaración.
   const served = new Map<string, Served>();
   for (const row of servedModels) if (!served.has(row.apiModel)) served.set(row.apiModel, row);
   const resolved = new Map(resolvedModels.map((row) => [row.definition.apiModel, row]));
-  const names = new Set([...served.keys(), ...resolved.keys()]);
+  const names = new Set([...served.keys(), ...resolved.keys(), ...measuredNames]);
   const rows: DirectoryRow[] = [];
   for (const apiModel of names) {
     const declaration = served.get(apiModel) ?? null;

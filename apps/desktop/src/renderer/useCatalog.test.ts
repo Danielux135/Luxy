@@ -10,6 +10,7 @@ import {
 } from '@luxy/shared';
 import {
   catalogOriginForProvider,
+  unambiguousCatalogOrigin,
   refreshModelCatalog,
   catalogOriginKey,
   catalogOriginsOf,
@@ -30,6 +31,15 @@ function config(overrides: Record<string, unknown> = {}): StoredAgentConfig {
 }
 
 describe('catalogOriginsOf', () => {
+  it('no atribuye una medida histórica según las claves o el estado actual de los orígenes', () => {
+    const connection = { id: 'pasarela', displayName: 'Pasarela', baseUrl: 'https://gw.example.test/v1' };
+    const http = { id: 'qwen', displayName: 'Local', baseUrl: 'https://http.example.test/v1', apiKeyEnv: 'PENDIENTE_CLAVE', model: 'modelo', enabled: false };
+    expect(unambiguousCatalogOrigin(config({ providers: { http: [http] } }), 'qwen')?.source).toBe('http');
+    expect(unambiguousCatalogOrigin(config({ connections: [connection] }), 'qwen')?.id).toBe('pasarela');
+    expect(unambiguousCatalogOrigin(config({ connections: [connection], providers: { http: [http] } }), 'qwen')).toBeNull();
+    expect(unambiguousCatalogOrigin(config({ connections: [connection, { ...connection, id: 'otra' }] }), 'qwen')).toBeNull();
+    expect(unambiguousCatalogOrigin(null, 'qwen')).toBeNull();
+  });
   it('sin configuracion no hay a quien preguntarle', () => {
     expect(catalogOriginsOf(null)).toEqual([]);
   });

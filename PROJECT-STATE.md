@@ -1,5 +1,7 @@
 # Luxy — estado canónico del proyecto
 
+**30/11/2026 · F38-ATLAS-001.** En la compilación del repositorio, Modelos permite explorar rapidez efectiva, contexto y capacidades. Las dos últimas son declaraciones del catálogo, no resultados de la prueba. Los modelos incompletos siguen disponibles en una órbita hueca sin escala. No se consultan precios ni se ejecutan evaluaciones al abrir el atlas.
+
 **30/11/2026 · OPS-PUSH-001.** Para publicar el repositorio de Luxy desde desarrollo basta la orden explícita de Daniel para ese envío. Los trabajos de Studio y Telegram siguen sujetos a D-005; no se ha cambiado ninguna ficha de proyecto.
 
 **30/11/2026 · F38-FRASE-001.** La compilación del repositorio permite pulsar una frase de una respuesta de Conversaciones o de la última respuesta privada con recibo. Distingue texto coincidente, expresiones parciales y ausencia de coincidencia; no infiere causalidad. Las fuentes identificadas muestran tamaños, límites y cortes cuando constan. Se comprobó la interacción en una ventana de Electron con datos ficticios. La instalación habitual y el gateway en producción no se han cambiado.

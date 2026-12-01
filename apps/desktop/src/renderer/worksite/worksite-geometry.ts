@@ -6,7 +6,6 @@ export interface Plot { file: FileMoment; x: number; y: number; width: number; d
 export interface District { name: string; x: number; y: number; width: number; depth: number; plots: Plot[] }
 
 export const MAP_PAGE_SIZE = 20;
-const pitch = 0.52;
 
 export function arrangeDistricts(files: FileMoment[]): District[] {
   const groups = new Map<string, FileMoment[]>();
@@ -38,7 +37,7 @@ export function arrangeDistricts(files: FileMoment[]): District[] {
   });
 }
 
-export function projection(bearing: number) {
+export function projection(bearing: number, pitch = 0.52) {
   const radians=bearing * Math.PI/180, c=Math.cos(radians), s=Math.sin(radians);
   return (x:number,y:number,z=0): Point => ({x:x*c-y*s, y:(x*s+y*c)*pitch-z});
 }

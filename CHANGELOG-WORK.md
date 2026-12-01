@@ -1,5 +1,17 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-11-30 — Cline — F38-ATLAS-001 completado
+
+El atlas reutiliza el catálogo guardado y los resultados de rapidez validados, sin inferir campos desde el nombre del modelo ni mezclar orígenes ambiguos. Guarda la selección en el directorio y permite llegar a un punto completo de otra página. Código y pruebas en el renderer de escritorio, ensayo en `diagnostics/model-atlas`, guía en `docs/DESKTOP.md`. Pasaron lint, tipos, pruebas y build; detalle en TEST-RESULTS.md. Se prepara sólo el cambio del atlas para commit. No se actualiza la instalación, no se hace push ni se despliegan servicios.
+
+### 2026-11-30 — Cline — F38-ATLAS-001, implementación y ensayo
+
+El atlas abre bajo demanda en el directorio de Modelos, usa la misma muestra de historial y la misma proyección que la maqueta. Numera tres ejes con sus unidades; las declaraciones sin fecha y las pruebas no atribuibles no reciben coordenada. Pasaron 36 pruebas focales, tipos y un ensayo de Electron en ventana oculta con dos orígenes ficticios, paginación y composición estrecha; también pasó el ensayo anterior de fuentes tras compartir el lanzador. Siguiente paso: validación global y commit limitado al atlas.
+
+### 2026-11-30 — Cline — F38-ATLAS-001 iniciado
+
+Se contrastaron D-093, el directorio de Modelos, el historial validado del Laboratorio y la proyección de la maqueta. La carpeta contiene cambios independientes de sondeo. Daniel dio paso al atlas mientras sus revisores leen. Alcance: renderer, pruebas ficticias y guía; conservar el trabajo ajeno.
+
 ### 2026-11-30 — Cline — OPS-PUSH-001 validado; publicación pendiente
 
 La compilación pasó y la suite terminó con 7064 pruebas aprobadas y 14 omitidas. Los cuatro controles están documentados en TEST-RESULTS.md. La regla queda lista para el commit local. No se ejecutó `git push` ni se cambió el permiso de la máquina; LOCAL-ACTIONS.md recoge cómo completar la publicación sin debilitar los controles de los trabajos automáticos.

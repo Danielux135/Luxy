@@ -100,6 +100,14 @@ export function catalogOriginForProvider(
   );
 }
 
+/** los trabajos históricos guardan el proveedor, no la URL ni las claves de aquel día.
+ * si dos orígenes configurados podrían explicar ese id, la prioridad actual no es evidencia. */
+export function unambiguousCatalogOrigin(config: StoredAgentConfig | null, provider: string): CatalogOrigin | null {
+  const candidates = catalogOriginsOf(config).filter(origin => origin.source === 'http'
+    ? origin.id === provider : connectionProviders.has(provider));
+  return candidates.length === 1 ? candidates[0]! : null;
+}
+
 /** la escritura en main ya protege el catálogo anterior; sólo un éxito invalida los lectores */
 export async function refreshModelCatalog(origin: Pick<CatalogOrigin, 'id' | 'source'>) {
   const result = await callBridge(() =>
