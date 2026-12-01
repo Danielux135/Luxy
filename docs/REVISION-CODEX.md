@@ -1,6 +1,26 @@
 # Revisión del código de Luxy con Codex (REV-CODEX-001)
 
-Plan del 2026-10-20, sobre `main` en `e1a39a5` (el código no ha cambiado desde `d9bda51`). Este archivo no entra en la copia que lee Codex.
+Plan del 2026-10-20, sobre `main` en `e1a39a5` (~~el código no ha cambiado desde `d9bda51`~~). Este archivo no entra en la copia que lee Codex.
+
+> **Antes de volver a lanzar esto hay que rehacer la foto (01/12/2026).** Lo
+> tachado dejó de ser cierto. Los commits `fbb3fd6` y `73ba47d` —`D-121`,
+> tareas `OPS-SONDEO-001` y `OPS-SONDEO-002`— reparten la presencia de la
+> máquina entre el claim y el control, cambian el ritmo del sondeo en el agente
+> y en el renderer, y suman 675 líneas añadidas y 194 quitadas en cinco
+> archivos, 549 de ellas en `apps/agent/src/agent.ts`.
+>
+> Las cinco unidades afectadas —`agent-05-nucleo-host`,
+> `gateway-crypto-infra-03-cola-api`, `gateway-crypto-infra-04-sql-scripts`,
+> `shared-02-seguridad-operacion` y `shared-04-contrato`— llevan ya su aviso de
+> foto desactualizada y **sus invariantes corregidos**, así que no mandarían a
+> Codex a buscar un fallo que no existe. Lo que sigue desplazado son **sus
+> citas de línea**, y también los recuentos de líneas por archivo de sus fichas.
+>
+> Por el punto 5 de este mismo archivo, una foto que ha cambiado no se arregla:
+> se tira y se rehace de cero. Así que **cuando toque pasarle código a Codex
+> para que supervise, esas cinco unidades se regeneran primero**, con sus citas
+> y sus recuentos tomados del commit que Codex vaya a leer. Las otras 38 no las
+> toca este cambio.
 
 ## 1. Qué es
 
