@@ -196,16 +196,18 @@ function PairInspector({
 export function EvaluationPairReader({
   groups,
   history,
+  initialGroupId,
 }: {
   groups: readonly ModelEvaluationComparison[];
   history: readonly ModelEvaluationHistoryEntry[];
+  initialGroupId?: string | null;
 }): JSX.Element {
-  const [selected, setSelected] = useState<string | null>(() => groups[0]?.groupId ?? null);
-  const group = groups.find((item) => item.groupId === selected);
+  const [selected, setSelected] = useState<string | null>(() => initialGroupId ?? groups[0]?.groupId ?? null);
+  const group = selected === null ? groups[0] : groups.find((item) => item.groupId === selected);
   if (groups.length === 0)
     return (
       <Empty title="Todavía no hay pares guardados">
-        Al ejecutar la misma prueba con dos modelos desde «Preparar prueba», sus resultados
+        Al ejecutar la misma prueba con dos modelos desde «Diseñar ensayo», sus resultados
         aparecerán aquí.
       </Empty>
     );

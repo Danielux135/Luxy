@@ -51,6 +51,8 @@ Pulsa el **nombre de la sección** junto al logotipo para ver **Tu recorrido**. 
 
 En **Proyectos**, la vista de permisos permite comparar las carpetas y abrir sus trabajos o conversaciones. En **Conexiones**, selecciona una fuente para consultar o editar sus ajustes. En **Modelos**, pulsa «Comparar con otro modelo», elige el segundo del mismo origen y activa «Solo diferencias». En **Registros**, abre un evento para leer las líneas anteriores y siguientes aunque el filtro solo muestre errores.
 
+Sobre la tabla, **Probar estos dos modelos** abre los ensayos del Laboratorio con la pareja ya elegida. Escoge una prueba y revisa el proyecto y el prompt. La ejecución requiere marcar el aviso de consumo y confirmar **Ejecutar**. **Resultados guardados** permite consultar las mediciones, comprobaciones y respuestas de la pareja sin consumir tokens. Si una comparación antigua tiene un origen incierto, puedes encontrarla en el Laboratorio general.
+
 En **Modelos → Abrir atlas de modelos 3D**, elige el origen y usa los filtros y las páginas del directorio. Arrastra la nube o usa el teclado: izquierda/derecha giran y arriba/abajo inclinan. **Centrar** restablece la orientación. Selecciona un punto para leer los tres datos con su procedencia y fecha:
 
 - **X · Velocidad efectiva:** tokens de salida divididos por los segundos de duración total de la última prueba de rapidez validada y fechada en la muestra, para el mismo equipo, proveedor y modelo exacto. Incluye la espera; no mide la generación pura. Si la prueba no informó tokens utilizables, no hay velocidad que dibujar.

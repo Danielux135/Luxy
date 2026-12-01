@@ -12,7 +12,11 @@ import {
   type StudioJobCreateRequest,
   type StudioMachine,
 } from '@luxy/shared';
-import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX } from 'react';
+import { callBridge } from '../bridge-call.js';
+import { catalogOriginKey } from '../useCatalog.js';
+import { evaluationOriginScope, readEvaluationOrigins, rememberEvaluationOrigin } from '../evaluation-origin-index.js';
+import { fixedEvaluationModels, savedTestsForPair, type CatalogEvaluationPair } from '../catalog-evaluation-pair.js';
 import { createControlledEvaluationPair } from '../evaluation-comparison.js';
 import { assessModelEvaluationRecommendation } from '../evaluation-recommendation.js';
 import {
@@ -64,6 +68,10 @@ function evaluationOptionLabel(model: ModelDefinition, providers: readonly strin
       ? model.apiModel
       : `${model.displayName} · ${model.apiModel}`;
   return `${nombre} · ${quien}`;
+}
+
+function evaluationIdentity(model: ModelDefinition | null, provider: string | null) {
+  return model && [model.origin, model.connectionId, model.apiModel, provider];
 }
 
 const CATEGORY_LABELS: Record<ModelEvaluationDefinition['category'], string> = {
@@ -232,7 +240,7 @@ function EvaluationCard({ evaluation }: { evaluation: ModelEvaluationDefinition 
   );
 }
 
-export function LaboratoryPage({ summary }: { summary: ConfigSummary }): JSX.Element {
+export function LaboratoryPage({ summary, fixedPair }: { summary: ConfigSummary; fixedPair?: CatalogEvaluationPair }): JSX.Element {
   const [workspace, setWorkspace] = useState<'prepare' | 'results' | 'catalog'>('prepare');
   const [step, setStep] = useState<DesignStep>('trial');
   const [seenModels, setSeenModels] = useState(false);
@@ -249,15 +257,19 @@ export function LaboratoryPage({ summary }: { summary: ConfigSummary }): JSX.Ele
   const [evaluationId, setEvaluationId] = useState(EXECUTABLE_MODEL_EVALUATIONS[0]!.id);
   const [modelId, setModelId] = useState('');
   const [secondModelId, setSecondModelId] = useState('');
-  const [executionMode, setExecutionMode] = useState<'individual' | 'comparison'>('individual');
-  const [confirmed, setConfirmed] = useState(false);
+  const [executionMode, setExecutionMode] = useState<'individual' | 'comparison'>(fixedPair ? 'comparison' : 'individual');
+  const [consent, setConsent] = useState<string | null>(null);
+  const [createdGroup, setCreatedGroup] = useState<string | null>(null);
+  const [originIndex, setOriginIndex] = useState(() => fixedPair ? readEvaluationOrigins() : null);
+  const sending = useRef(false);
   const [history, setHistory] = useState<ModelEvaluationHistoryEntry[]>([]);
   const [unscoredTerminal, setUnscoredTerminal] = useState<UnscoredTerminalEvaluationEntry[]>([]);
   const [comparisons, setComparisons] = useState<ModelEvaluationComparison[]>([]);
   const [studioJobs, setStudioJobs] = useState<StudioJob[]>([]);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [historyError, setHistoryError] = useState<string | null>(null);
-  const station = resultStation(lastStation, comparisons.length, history.length + unscoredTerminal.length);
+  const [optionsError, setOptionsError] = useState<string | null>(null);
+  const station = fixedPair ? 'pairs' : resultStation(lastStation, comparisons.length, history.length + unscoredTerminal.length);
   const [announced, setMachines] = useState<StudioMachine[]>([]);
   const machines = useStudioMachines(announced);
   const [machineId, setMachineId] = useState('');
@@ -270,13 +282,16 @@ export function LaboratoryPage({ summary }: { summary: ConfigSummary }): JSX.Ele
   const [createError, setCreateError] = useState<string | null>(null);
   const [createdShortId, setCreatedShortId] = useState<string | null>(null);
   const [pendingConfirmation, setPendingConfirmation] = useState<
-    { kind: 'execute' } | { kind: 'cancel'; entry: ActiveModelEvaluationEntry } | null
+    { kind: 'execute'; target: string } | { kind: 'cancel'; entry: ActiveModelEvaluationEntry } | null
   >(null);
   const evaluation =
     EXECUTABLE_MODEL_EVALUATIONS.find((item) => item.id === evaluationId) ??
     EXECUTABLE_MODEL_EVALUATIONS[0]!;
-  const { catalog: { loading: catalogLoading } } = useModelCatalog();
-  const preview = buildModelEvaluationPrompt(evaluation.id)!;
+  const { catalog } = useModelCatalog();
+  const catalogLoading = catalog.loading;
+  const catalogError = fixedPair && catalog.errorsByOrigin
+    ? catalog.errorsByOrigin.get(catalogOriginKey(fixedPair.origin)) : catalog.error;
+  const preview = useMemo(() => buildModelEvaluationPrompt(evaluation.id), [evaluation.id]);
   // la maquina se resuelve ANTES de la lista, y no es orden estetico: quien
   // ejecuta cada ficha depende de lo que ESA maquina tenga en marcha, y el
   // filtro de abajo lo necesita
@@ -308,10 +323,11 @@ export function LaboratoryPage({ summary }: { summary: ConfigSummary }): JSX.Ele
     (model: ModelDefinition): string => evaluationOptionLabel(model, machineProviders),
     [machineProvidersKey],
   );
-  const selectedModel =
+  const pinned = useMemo(() => fixedPair ? fixedEvaluationModels(fixedPair, compatibleModels, summary, machineProviders) : null,
+    [fixedPair, compatibleModels, summary, machineProvidersKey]);
+  const selectedModel = pinned ? pinned[0] :
     compatibleModels.find((model) => model.id === modelId) ?? compatibleModels[0] ?? null;
-  const selectedSecondModel =
-    compatibleModels.find(
+  const selectedSecondModel = pinned ? pinned[1] : compatibleModels.find(
       (model) => model.id === secondModelId && model.id !== selectedModel?.id,
     ) ??
     // un segundo modelo con el mismo `apiModel` lo rechaza la comparacion, y
@@ -327,8 +343,28 @@ export function LaboratoryPage({ summary }: { summary: ConfigSummary }): JSX.Ele
   );
   // quien lo ejecuta depende de la maquina elegida: sin ella no hay respuesta
   const provider = evaluationProvider(selectedModel, machine?.providers ?? []);
-  const evidence = aggregateModelEvaluationEvidence(history);
-  const recommendation = assessModelEvaluationRecommendation({
+  const secondProvider = evaluationProvider(selectedSecondModel, machine?.providers ?? []);
+  const target = JSON.stringify([evaluation.id, evaluation.version, machineId, machine?.enabled, machine?.online,
+    projectAlias, machine?.projects.includes(projectAlias), executionMode,
+    evaluationIdentity(selectedModel, provider),
+    executionMode === 'comparison' && evaluationIdentity(selectedSecondModel, secondProvider),
+    fixedPair && [catalogLoading, catalogError]]);
+  const confirmed = consent === target;
+  const latestTarget = useRef<{ key: string } | null>(null);
+  useLayoutEffect(() => {
+    latestTarget.current = { key: target };
+    return () => { latestTarget.current = null; };
+  }, [target]);
+  const pairGroups = useMemo(() => fixedPair
+    ? savedTestsForPair(comparisons, studioJobs, fixedPair, summary.config?.machineId ?? machineId, summary.config, originIndex?.entries ?? new Map())
+    : comparisons, [comparisons, studioJobs, fixedPair, machineId, summary.config, originIndex]);
+  const shownActive = useMemo(() => {
+    if (!fixedPair) return activeEntries;
+    const memberIds = new Set(pairGroups.flatMap(group => group.members.map(member => member.jobId)));
+    return activeEntries.filter(entry => memberIds.has(entry.jobId));
+  }, [fixedPair, pairGroups, activeEntries]);
+  const evidence = useMemo(() => fixedPair ? [] : aggregateModelEvaluationEvidence(history), [fixedPair, history]);
+  const recommendation = useMemo(() => fixedPair ? null : assessModelEvaluationRecommendation({
     evaluation,
     entries: history,
     jobs: studioJobs,
@@ -336,13 +372,18 @@ export function LaboratoryPage({ summary }: { summary: ConfigSummary }): JSX.Ele
     // aqui se compara contra el modelo de un trabajo: repetido no añade nada
     allowedModels: [...new Set(compatibleModels.map((model) => model.apiModel))],
     projectAlias,
-  });
+  }), [fixedPair, evaluation, history, studioJobs, compatibleModels, projectAlias]);
 
   useEffect(() => {
-    setConfirmed(false);
-  }, [evaluation.id, executionMode, selectedModel?.id, selectedSecondModel?.id]);
+    setConsent(null);
+    setPendingConfirmation(pending => pending?.kind === 'execute' ? null : pending);
+  }, [target]);
 
   useEffect(() => {
+    if (fixedPair) {
+      setMachineId(machines.find(item => isLocalMachine(item, summary.config))?.id ?? '');
+      return;
+    }
     if (machines.length === 0) {
       setMachineId('');
       return;
@@ -350,47 +391,50 @@ export function LaboratoryPage({ summary }: { summary: ConfigSummary }): JSX.Ele
     if (!machines.some((item) => item.id === machineId && item.enabled && item.online)) {
       setMachineId(preferredMachineForProject(machines, '', null, summary.config)?.id ?? '');
     }
-  }, [machineId, machines, summary.config]);
+  }, [machineId, machines, summary.config, fixedPair]);
 
   useEffect(() => {
     const projects = machine?.projects ?? [];
     if (!projects.includes(projectAlias)) setProjectAlias(projects[0] ?? '');
   }, [machine, projectAlias]);
 
+  const readTicket = useRef(0);
   const loadHistory = useCallback(async (): Promise<void> => {
+    const ticket = ++readTicket.current;
     setHistoryLoading(true);
     const [historyResult, optionsResult] = await Promise.all([
-      window.luxy.listStudioJobs({ limit: 100 }),
-      window.luxy.getStudioOptions(),
+      callBridge(() => window.luxy.listStudioJobs({ limit: 100 })),
+      callBridge(() => window.luxy.getStudioOptions()),
     ]);
-    if (historyResult.ok && optionsResult.ok) {
+    if (ticket !== readTicket.current) return;
+    if (historyResult.ok) {
       const jobs = historyResult.value.jobs;
       setHistory(collectModelEvaluationHistory(jobs));
       setUnscoredTerminal(collectUnscoredTerminalEvaluations(jobs));
       setComparisons(collectModelEvaluationComparisons(jobs));
       setStudioJobs(jobs);
-      setMachines(optionsResult.value.machines);
       const active = collectActiveModelEvaluations(jobs);
       setActiveEntries(active);
       setActiveEvaluation(active.length > 0);
       setHistoryError(null);
-    } else if (!historyResult.ok) {
+    } else {
       setHistoryError(historyResult.error);
-    } else if (!optionsResult.ok) {
-      setHistoryError(optionsResult.error);
     }
+    setMachines(optionsResult.ok ? optionsResult.value.machines : []);
+    setOptionsError(optionsResult.ok ? null : optionsResult.error);
     setHistoryLoading(false);
   }, []);
 
   useEffect(() => {
     void loadHistory();
+    return () => { readTicket.current++; };
   }, [loadHistory]);
 
   useEffect(() => {
-    if (activeEntries.length === 0) return;
-    const timer = window.setInterval(() => void loadHistory(), 5_000);
-    return () => window.clearInterval(timer);
-  }, [activeEntries.length, loadHistory]);
+    if (activeEntries.length === 0 || historyLoading) return;
+    const timer = window.setTimeout(() => void loadHistory(), 5_000);
+    return () => window.clearTimeout(timer);
+  }, [activeEntries.length, historyLoading, loadHistory]);
 
   const executionPolicy = {
     evaluation,
@@ -401,18 +445,29 @@ export function LaboratoryPage({ summary }: { summary: ConfigSummary }): JSX.Ele
     confirmed,
     busy: creating,
   };
-  const blockReason =
+  let blockedPair: string | null = null;
+  if (fixedPair) {
+    if (catalogLoading) blockedPair = 'Leyendo el catálogo de los modelos elegidos…';
+    else if (catalogError) blockedPair = `No se pudo comprobar el catálogo: ${catalogError}`;
+    else if (!machine) blockedPair = 'No está disponible el equipo de este catálogo.';
+    else if (!selectedModel || !selectedSecondModel) {
+      const missing = fixedPair.names[selectedModel ? 1 : 0];
+      blockedPair = `No se puede ejecutar esta prueba con ${missing} en el origen elegido. Comprueba su disponibilidad y las capacidades que requiere la prueba.`;
+    }
+  }
+  const blockReason = (!preview ? 'El prompt de esta prueba no está disponible.' : null) ??
+    (historyLoading ? 'Comprobando el equipo y las evaluaciones activas…' : historyError ?? optionsError) ?? blockedPair ?? (
     executionMode === 'comparison'
       ? evaluationComparisonBlockReason({
           ...executionPolicy,
           secondModel: selectedSecondModel,
         })
-      : evaluationExecutionBlockReason(executionPolicy);
+      : evaluationExecutionBlockReason(executionPolicy));
 
-  const execute = async (): Promise<void> => {
-    const secondProvider = evaluationProvider(selectedSecondModel, machine?.providers ?? []);
+  const execute = async (reviewed: string): Promise<void> => {
+    const destination = latestTarget.current;
     if (
-      blockReason !== null ||
+      sending.current || reviewed !== destination?.key || !preview || blockReason !== null ||
       selectedModel === null ||
       machine === null ||
       provider === null ||
@@ -421,6 +476,8 @@ export function LaboratoryPage({ summary }: { summary: ConfigSummary }): JSX.Ele
       return;
     }
     const comparison = executionMode === 'comparison' && selectedSecondModel !== null;
+    sending.current = true;
+    setConsent(null);
     setCreating(true);
     setCreateError(null);
     setCreatedShortId(null);
@@ -449,34 +506,48 @@ export function LaboratoryPage({ summary }: { summary: ConfigSummary }): JSX.Ele
       },
     });
 
+    // el segundo envío vuelve a pasar por aquí tras esperar al primero (D-030).
+    const create = (request: StudioJobCreateRequest) => latestTarget.current === destination
+      ? callBridge(() => window.luxy.createStudioJob(request))
+      : Promise.resolve({ ok: false as const, error: 'Cambió el destino del ensayo o se cerró el panel. No se envió este miembro.', hint: null });
+
     if (comparison && secondProvider !== null) {
       const comparisonGroupId = crypto.randomUUID();
       const result = await createControlledEvaluationPair(
-        (request) => window.luxy.createStudioJob(request),
+        create,
         buildRequest(selectedModel, provider, comparisonGroupId, 0),
         buildRequest(selectedSecondModel, secondProvider, comparisonGroupId, 1),
       );
+      if (fixedPair && result.shortIds.length > 0) {
+        const index = rememberEvaluationOrigin(comparisonGroupId, evaluationOriginScope(fixedPair, machineId));
+        if (latestTarget.current !== null) setOriginIndex(index);
+      }
+      if (latestTarget.current === null) return;
       setCreatedShortId(result.shortIds.length === 0 ? null : result.shortIds.join(' + '));
       setCreateError(result.error);
-      if (result.shortIds.length > 0) await loadHistory();
-      if (result.status === 'complete') setConfirmed(false);
+      if (result.shortIds.length > 0) {
+        setCreatedGroup(comparisonGroupId);
+        if (fixedPair) { setWorkspace('results'); setLastStation('pairs'); }
+        await loadHistory();
+      }
     } else {
-      const result = await window.luxy.createStudioJob(buildRequest(selectedModel, provider));
+      const result = await create(buildRequest(selectedModel, provider));
       if (result.ok) {
         setCreatedShortId(result.value.job.shortId);
-        setConfirmed(false);
         await loadHistory();
       } else {
         setCreateError(result.error);
       }
     }
+    sending.current = false;
     setCreating(false);
   };
 
   const cancelEvaluation = async (entry: ActiveModelEvaluationEntry): Promise<void> => {
+    if (!shownActive.some(active => active.jobId === entry.jobId)) return;
     setCancellingJobId(entry.jobId);
     setCreateError(null);
-    const result = await window.luxy.cancelStudioJob(entry.jobId);
+    const result = await callBridge(() => window.luxy.cancelStudioJob(entry.jobId));
     if (!result.ok) setCreateError(result.error);
     else setCancelRequestedJobIds((current) => [...new Set([...current, entry.jobId])]);
     await loadHistory();
@@ -485,20 +556,22 @@ export function LaboratoryPage({ summary }: { summary: ConfigSummary }): JSX.Ele
 
   return (
     <div className="lab-workspace">
-      <header className="op-heading"><h1 className="page__title">Laboratorio</h1></header>
+      {!fixedPair && <header className="op-heading"><h1 className="page__title">Laboratorio</h1></header>}
       <nav className="lab-ports" aria-label="Áreas de Laboratorio">
         <button type="button" aria-pressed={workspace === 'prepare'} onClick={() => setWorkspace('prepare')}>
           <strong>Diseñar ensayo</strong><span>{EXECUTABLE_MODEL_EVALUATIONS.length} pruebas ejecutables</span>
         </button>
         <button type="button" aria-pressed={workspace === 'results'} onClick={() => setWorkspace('results')}>
           <strong>Resultados guardados</strong><span>{historyLoading ? 'Leyendo historial…' : historyError ? 'Historial sin actualizar' :
-            `${comparisons.length} pares · ${history.length + unscoredTerminal.length} ejecuciones`}</span>
+            fixedPair ? `${pairGroups.length} comparaciones de esta pareja` : `${comparisons.length} pares · ${history.length + unscoredTerminal.length} ejecuciones`}</span>
         </button>
-        <button type="button" aria-pressed={workspace === 'catalog'} onClick={() => setWorkspace('catalog')}>
+        {!fixedPair && <button type="button" aria-pressed={workspace === 'catalog'} onClick={() => setWorkspace('catalog')}>
           <strong>Catálogo de pruebas</strong><span>{MODEL_EVALUATIONS.length} definiciones</span>
-        </button>
+        </button>}
       </nav>
-      {workspace === 'results' && <nav className="lab-subnav" aria-label="Colecciones de resultados">
+      {createError !== null && <Notice tone="fault">{createError}</Notice>}
+      {createdShortId !== null && <Notice tone="busy">Trabajos creados: {createdShortId}. Puedes seguirlos también en Trabajos.</Notice>}
+      {!fixedPair && workspace === 'results' && <nav className="lab-subnav" aria-label="Colecciones de resultados">
         <button type="button" className="btn" aria-pressed={station === 'pairs'} onClick={() => setLastStation('pairs')}>Comparaciones</button>
         <button type="button" className="btn" aria-pressed={station === 'history'} onClick={() => setLastStation('history')}>Historial</button>
       </nav>}
@@ -507,7 +580,7 @@ export function LaboratoryPage({ summary }: { summary: ConfigSummary }): JSX.Ele
           <>
           <button type="button" className="btn btn--primary" onClick={() => {
             setExecutionMode('comparison');
-            setConfirmed(false);
+            setConsent(null);
             setWorkspace('prepare');
             advance('trial', false);
           }}>Preparar comparación</button>
@@ -516,8 +589,11 @@ export function LaboratoryPage({ summary }: { summary: ConfigSummary }): JSX.Ele
           </>
         }>
           {historyError !== null ? <Notice tone="fault">{historyError}</Notice>
-            : historyLoading && comparisons.length === 0 ? <Notice tone="idle">Leyendo comparaciones…</Notice>
-            : <EvaluationPairReader groups={comparisons} history={history} />}
+            : fixedPair && !summary.config?.machineId && optionsError ? <Notice tone="fault">{optionsError}</Notice>
+            : historyLoading && pairGroups.length === 0 ? <Notice tone="idle">Leyendo comparaciones…</Notice>
+            : <EvaluationPairReader key={createdGroup} groups={pairGroups} history={history} initialGroupId={createdGroup} />}
+          {fixedPair && <p className="list__meta">Pares identificables de este origen entre los últimos 100 trabajos. El Laboratorio conserva también las comparaciones de origen incierto.</p>}
+          {originIndex?.warning && <Notice tone="warn">{originIndex.warning}</Notice>}
         </Panel>
       )}
       <section className="lab-designer" hidden={workspace !== 'prepare'} aria-label="Diseño del ensayo" data-pointer-move={pointerMove}>
@@ -537,20 +613,20 @@ export function LaboratoryPage({ summary }: { summary: ConfigSummary }): JSX.Ele
               <span className="lab-category">{CATEGORY_LABELS[evaluation.category]} · v{evaluation.version}</span>
               <h2>{evaluation.title}</h2><p>{evaluation.summary}</p>
               <details><summary>Criterios de la prueba</summary><ul>{evaluation.successCriteria.map((item) => <li key={item}>{item}</li>)}</ul></details>
-              <fieldset className="lab-mode"><legend>Modo de ejecución</legend>
+               {!fixedPair && <fieldset className="lab-mode"><legend>Modo de ejecución</legend>
                 <label><input type="radio" name="lab-mode" checked={executionMode === 'individual'}
                   onChange={() => setExecutionMode('individual')}/> Un modelo</label>
                 <label><input type="radio" name="lab-mode" checked={executionMode === 'comparison'}
                   onChange={() => setExecutionMode('comparison')}/> Comparar dos modelos</label>
-              </fieldset>
+               </fieldset>}
             </article>
           </div>
           <div hidden={step !== 'models'} className="lab-models">
             {seenModels && <><h2>Equipo y modelos</h2><div className="form-grid">
-          <Field label="Maquina">
-            <select value={machineId} onChange={(event) => setMachineId(event.target.value)}>
+          <Field label="Máquina">
+            <select disabled={!!fixedPair} value={machineId} onChange={(event) => setMachineId(event.target.value)}>
               {machines.length === 0 ? (
-                <option value="">Sin maquinas disponibles</option>
+                <option value="">{historyLoading ? 'Leyendo los equipos…' : 'Sin máquinas disponibles'}</option>
               ) : (
                 machines.map((item) => (
                   <option key={item.id} value={item.id} disabled={!item.enabled || !item.online}>
@@ -569,11 +645,11 @@ export function LaboratoryPage({ summary }: { summary: ConfigSummary }): JSX.Ele
               ))}
             </select>
           </Field>
-          <CatalogOriginRefresh />
+          {fixedPair ? <p>{fixedPair.names.join(' · ')} · {fixedPair.origin.displayName}</p> : <CatalogOriginRefresh />}
           {machine && !isLocalMachine(machine, summary.config) && (
             <p className="field__hint">Las capacidades proceden del catálogo de este equipo. La disponibilidad del proveedor corresponde a la máquina elegida.</p>
           )}
-          <Field
+          {!fixedPair && <Field
             label={executionMode === 'comparison' ? 'Modelo A compatible' : 'Modelo compatible'}
             hint="Filtrado por capacidades declaradas; todavia no demuestra que funcionen."
           >
@@ -598,8 +674,8 @@ export function LaboratoryPage({ summary }: { summary: ConfigSummary }): JSX.Ele
                 label={executionMode === 'comparison' ? 'Modelo A compatible' : 'Modelo compatible'}
               />
             )}
-          </Field>
-          {executionMode === 'comparison' && (
+          </Field>}
+          {!fixedPair && executionMode === 'comparison' && (
             <Field
               label="Modelo B compatible"
               hint="Debe ser un modelo exacto distinto y estar disponible en la misma maquina."
@@ -644,46 +720,40 @@ export function LaboratoryPage({ summary }: { summary: ConfigSummary }): JSX.Ele
                   },
                 ]
               : []),
-            { label: 'Prompt final', value: `${preview.text.length.toLocaleString()} caracteres` },
-            { label: 'Fixture', value: preview.fixtureId ?? 'no necesaria' },
+             { label: 'Prompt final', value: preview ? `${preview.text.length.toLocaleString()} caracteres` : 'Sin prompt disponible' },
+             { label: 'Fixture', value: preview?.fixtureId ?? 'no necesaria' },
           ]}
         />
         <details>
           <summary>Ver prompt final completo</summary>
-          <pre className="mono prewrap">{preview.text}</pre>
+          <pre className="mono prewrap">{preview?.text}</pre>
         </details>
         <Field
-          label="Confirmacion de consumo"
+          label="Confirmación de consumo"
           hint="Se reinicia al cambiar de prueba, modo o modelo y por si sola no envia nada."
         >
           <label className="row">
             <input
               type="checkbox"
               checked={confirmed}
-              disabled={selectedModel === null || !evaluation.executionEnabled}
-              onChange={(event) => setConfirmed(event.target.checked)}
+              disabled={creating || selectedModel === null || (executionMode === 'comparison' && selectedSecondModel === null) || !evaluation.executionEnabled}
+              onChange={(event) => setConsent(event.target.checked ? target : null)}
             />
-            Confirmo que esta ejecucion puede consumir tokens del modelo o modelos seleccionados
+            Confirmo que esta ejecución puede consumir tokens de los modelos seleccionados
           </label>
         </Field>
         {blockReason !== null && <Notice tone="idle">{blockReason}</Notice>}
-        {createError !== null && <Notice tone="fault">{createError}</Notice>}
-        {createdShortId !== null && (
-          <Notice tone="busy">
-            {createdShortId} creado. Puedes seguirlo en Trabajos y actualizar este historial al
-            terminar. En una comparacion, ambos identificadores comparten prompt y grupo.
-          </Notice>
-        )}
+        {(historyError || optionsError) && <button type="button" className="btn" disabled={historyLoading} onClick={() => void loadHistory()}>Volver a consultar el equipo</button>}
         <button
           className="btn btn--primary"
           type="button"
           disabled={blockReason !== null}
-          onClick={() => setPendingConfirmation({ kind: 'execute' })}
+          onClick={() => setPendingConfirmation({ kind: 'execute', target })}
         >
           {creating
-            ? 'Creando evaluacion…'
+            ? 'Creando evaluación…'
             : executionMode === 'comparison'
-              ? 'Ejecutar comparacion controlada'
+              ? 'Ejecutar comparación controlada'
               : 'Ejecutar prueba individual'}
         </button>
           </div>
@@ -691,14 +761,14 @@ export function LaboratoryPage({ summary }: { summary: ConfigSummary }): JSX.Ele
         <div className="lab-step-actions">
           {step !== 'trial' && <button type="button" className="btn" onClick={(e) => advance(step === 'review' ? 'models' : 'trial', e.detail > 0)}>Anterior</button>}
           {step !== 'review' && <button type="button" className="btn btn--primary"
-            onClick={(e) => advance(step === 'trial' ? 'models' : 'review', e.detail > 0)}>{step === 'trial' ? 'Elegir modelos' : 'Revisar ensayo'}</button>}
+            onClick={(e) => advance(step === 'trial' ? 'models' : 'review', e.detail > 0)}>{step === 'trial' ? fixedPair ? 'Ver equipo y proyecto' : 'Elegir modelos' : 'Revisar ensayo'}</button>}
         </div>
       </section>
 
-      {activeEntries.length > 0 && (
+      {shownActive.length > 0 && (
         <Panel title="Evaluacion activa" actions={<Tag tone="busy">actualizacion cada 5 s</Tag>}>
           <ul className="list">
-            {activeEntries.map((entry) => (
+            {shownActive.map((entry) => (
               <li key={entry.jobId}>
                 <div className="list__main">
                   <span>
@@ -772,7 +842,7 @@ export function LaboratoryPage({ summary }: { summary: ConfigSummary }): JSX.Ele
         </Panel></details>
       )}
 
-      {workspace === 'prepare' && step === 'models' && <details className="op-evidence"><summary>Recomendación local</summary><Panel
+      {recommendation && workspace === 'prepare' && step === 'models' && <details className="op-evidence"><summary>Recomendación local</summary><Panel
         title="Evidencia de modelos"
         actions={<Tag tone={recommendation.status === 'recommended' ? 'ok' : 'warn'}>prudente</Tag>}
       >
@@ -849,12 +919,12 @@ export function LaboratoryPage({ summary }: { summary: ConfigSummary }): JSX.Ele
         <StudioDialog className="confirm-dialog lab-confirmation" labelledBy="evaluation-confirm-title"
           initialFocus={cancelFocus} onCancel={() => setPendingConfirmation(null)}>
             <div className="silk" id="evaluation-confirm-title">
-              Confirmar accion
+              Confirmar acción
             </div>
             {pendingConfirmation.kind === 'execute' ? (
               <>
                 <p>
-                  ¿Ejecutar {executionMode === 'comparison' ? 'la comparacion' : 'la prueba'}{' '}
+                  ¿Ejecutar {executionMode === 'comparison' ? 'la comparación' : 'la prueba'}{' '}
                   <strong>{evaluation.title}</strong>?
                 </p>
                 <div className="list__meta">
@@ -862,7 +932,8 @@ export function LaboratoryPage({ summary }: { summary: ConfigSummary }): JSX.Ele
                   {executionMode === 'comparison'
                     ? ` · Modelo B: ${selectedSecondModel?.apiModel ?? 'ninguno'}`
                     : ''}
-                  {' · '}Maquina: {machine?.name ?? 'ninguna'}
+                  {' · '}Máquina: {machine?.name ?? 'ninguna'} · Proyecto: {projectAlias}
+                  {fixedPair && ` · Origen: ${fixedPair.origin.displayName}`}
                 </div>
                 <Notice tone="warn">
                   Puede consumir tokens. Luxy no consulta ni conoce el precio.
@@ -884,7 +955,7 @@ export function LaboratoryPage({ summary }: { summary: ConfigSummary }): JSX.Ele
                 onClick={() => {
                   const pending = pendingConfirmation;
                   setPendingConfirmation(null);
-                  if (pending.kind === 'execute') void execute();
+                  if (pending.kind === 'execute') void execute(pending.target);
                   else void cancelEvaluation(pending.entry);
                 }}
               >

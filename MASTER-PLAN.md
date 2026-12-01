@@ -1,5 +1,7 @@
 # Luxy — plan maestro
 
+> F38-COMPARAR-001 (01/12/2026), completado. La comparación de fichas de Modelos comparte el flujo de ensayos y el lector de resultados del Laboratorio. Verificados la pareja y el origen exactos, el consentimiento, la aceptación parcial y la reapertura.
+
 > F38-ATLAS-001: completado en código y verificado en Electron aislado. Modelos distingue medidas del Laboratorio y declaraciones fechadas del origen (D-093); deja fuera de los ejes cualquier coordenada incompleta.
 
 > OPS-PUSH-001 (30/11/2026): separar la publicación del repositorio en desarrollo de la aprobación de trabajos de Luxy (D-005). La publicación en GitHub se verifica aparte del commit local.

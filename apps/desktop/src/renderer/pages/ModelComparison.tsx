@@ -1,5 +1,7 @@
 import { useState, type JSX } from 'react';
 import { modelAvailability, type DirectoryRow } from './catalog-directory.js';
+import { CatalogPairTests } from './CatalogPairTests.js';
+import { catalogOriginKey, type CatalogOrigin } from '../useCatalog.js';
 
 type Spec = { label: string; values: [string, string] };
 const tokens = (value: number | undefined): string => value === undefined ? 'Sin dato' : value.toLocaleString('es-ES');
@@ -18,14 +20,16 @@ export function modelComparison(left: DirectoryRow, right: DirectoryRow): Spec[]
 }
 
 export function ModelComparison({ reference, current, origin, date, close }: {
-  reference: DirectoryRow; current: DirectoryRow; origin: string; date: string | null; close: () => void;
+  reference: DirectoryRow; current: DirectoryRow; origin: CatalogOrigin; date: string | null; close: () => void;
 }): JSX.Element {
   const [differences, setDifferences] = useState(false);
   const specs = modelComparison(reference, current);
   const shown = differences ? specs.filter(({ values }) => values[0] !== values[1]) : specs;
   return <section className="model-comparison desk-reveal" aria-label="Comparación de fichas de modelos">
-    <header><div><h3>Comparar fichas</h3><p>{origin} · {date ?? 'Fecha sin comprobar'}</p></div>
+    <header><div><h3>Comparar fichas</h3><p>{origin.displayName} · {date ?? 'Fecha sin comprobar'}</p></div>
       <button type="button" className="btn btn--quiet" onClick={close}>Dejar de comparar</button></header>
+    <CatalogPairTests key={JSON.stringify([catalogOriginKey(origin), reference.apiModel, current.apiModel])}
+      pair={{ origin, names: [reference.apiModel, current.apiModel] }}/>
     <label className="check"><input type="checkbox" checked={differences} onChange={(event) => setDifferences(event.target.checked)}/>Solo diferencias</label>
     <table><thead><tr><td/><th scope="col">{reference.apiModel}</th><th scope="col">{current.apiModel}</th></tr></thead>
       <tbody>{shown.map(({label, values}) => <tr key={label} data-different={values[0] !== values[1]}>

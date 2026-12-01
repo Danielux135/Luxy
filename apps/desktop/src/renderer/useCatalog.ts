@@ -174,6 +174,7 @@ export function useDetectedCatalog(summary: ConfigSummary): {
   models: ModelDefinition[];
   loading: boolean;
   error: string | null;
+  errorsByOrigin?: ReadonlyMap<string, string>;
 } {
   const origins = catalogOriginsOf(summary.config);
   // una cadena y no el array: el array se construye nuevo en cada render y
@@ -186,6 +187,7 @@ export function useDetectedCatalog(summary: ConfigSummary): {
     key: string;
     snapshots: Map<string, CatalogSnapshot | null>;
     error: string | null;
+    errorsByOrigin: Map<string, string>;
   } | null>(null);
 
   useEffect(() => {
@@ -202,15 +204,16 @@ export function useDetectedCatalog(summary: ConfigSummary): {
       if (!active) return;
       setRead((previous) => {
         const snapshots = new Map<string, CatalogSnapshot | null>();
-        const errors: string[] = [];
+        const errorsByOrigin = new Map<string, string>();
         for (const { key, result } of entries) {
           if (result.ok) snapshots.set(key, result.value.snapshot);
           else {
-            errors.push(`${key}: ${result.error}`);
+            errorsByOrigin.set(key, result.error);
             snapshots.set(key, previous?.snapshots.get(key) ?? null);
           }
         }
-        return { key: clave, snapshots, error: errors.join(' · ') || null };
+        const error = [...errorsByOrigin].map(([key, message]) => `${key}: ${message}`).join(' · ') || null;
+        return { key: clave, snapshots, error, errorsByOrigin };
       });
     });
     return () => {
@@ -221,7 +224,7 @@ export function useDetectedCatalog(summary: ConfigSummary): {
   // un refresco conserva la selección mientras se lee el reemplazo del mismo origen
   if (read === null || read.key !== clave)
     return { models: [], loading: clave !== '', error: null };
-  return { models: detectedModelsOf(origins, read.snapshots), loading: false, error: read.error };
+  return { models: detectedModelsOf(origins, read.snapshots), loading: false, error: read.error, errorsByOrigin: read.errorsByOrigin };
 }
 
 /** lo último construido para cada lectura; se va con ella cuando nadie la usa */

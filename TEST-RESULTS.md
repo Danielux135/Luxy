@@ -1,5 +1,11 @@
 # Luxy — resultados de comprobación
 
+### 2026-12-01 — F38-COMPARAR-001 · ensayar la pareja desde Modelos
+
+`npm run check` terminó con código 0: lint, tipos de producción y pruebas, **7.138 pruebas aprobadas y 14 omitidas** (397 archivos aprobados y uno omitido, 222,98 s de Vitest) y compilación completa. Se repitieron ESLint y `tsc -b tsconfig.build.json` para el cambio de error por origen. Las cinco pruebas nuevas cubren resolución de la pareja, historial de parciales y procedencia local, con límite y almacenamiento dañado.
+
+Desde la raíz, `node_modules\.bin\electron.cmd apps/desktop/diagnostics/catalog-pair/verify.mjs` comprobó selección desde las fichas, ausencia de envíos al abrir y cancelar, consentimiento invalidado al cambiar de proyecto y exactamente dos trabajos tras confirmar. Comparó modelo, proveedor, prompt, máquina, proyecto, UUID e índices; leyó ambas respuestas guardadas y devolvió el foco a la ficha. También verificó el rechazo parcial y su reapertura, la lectura con opciones de equipo fallidas, otro catálogo ilegible y el cierre durante el primer envío. Pasó el diagnóstico existente `apps/desktop/diagnostics/model-atlas/verify.mjs`. Ventanas ocultas con datos simulados y red bloqueada; la instalación habitual quedó fuera del ensayo.
+
 ### 2026-12-01 — UI-LATIDO-001 · «Último latido» no se actualizaba nunca
 
 `npm run check` en verde: **7133 pruebas aprobadas y 14 omitidas, 395 archivos aprobados y uno omitido**, y build completo. Cinco pruebas nuevas, todas de `applyHeartbeat`: que anota el latido que el host no republica, que no toca el resto del estado, que devuelve el **mismo** objeto si la marca se repite —`HeartbeatTrace` dibuja un pico cuando el valor cambia, así que repetirla repintaría sin noticia—, que sin agente no se inventa uno, y que un latido posterior sustituye al anterior.

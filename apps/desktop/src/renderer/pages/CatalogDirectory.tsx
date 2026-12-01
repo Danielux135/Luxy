@@ -127,7 +127,7 @@ export function CatalogDirectory({ resolved, snapshot, origin: catalogOrigin, re
         {current && <><div className="catalog-inspector__bar"><span>{outside ? 'Selección fuera del filtro' : 'Ficha del modelo'}</span>
           <button type="button" onClick={() => lookup.current?.focus()}>Volver a buscar</button></div>
           {reference && current.apiModel !== reference.apiModel
-            ? <ModelComparison reference={reference} current={current} origin={origin} date={readAt} close={() => setReference(null)}/>
+            ? <ModelComparison reference={reference} current={current} origin={catalogOrigin} date={readAt} close={() => setReference(null)}/>
             : <div className="desk-reveal" key={current.apiModel}>
               <div className="model-pair-action">{reference
                 ? <><p role="status">{reference.apiModel} está fijado. Elige otro modelo del directorio.</p><button className="btn" onClick={() => setReference(null)}>Cancelar comparación</button></>

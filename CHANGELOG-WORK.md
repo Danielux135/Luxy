@@ -1,5 +1,29 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-12-01 — Codex — F38-COMPARAR-001 cerrado
+
+Completado el encargo de Cline en el renderer de Modelos y Laboratorio. `useDetectedCatalog` conserva el error por origen para poder ejecutar un ensayo aunque otro catálogo esté dañado. El diagnóstico de Electron verificó este caso con el lector real de catálogos y servicios simulados. Pasaron también ESLint y la compilación TypeScript del último ajuste. `npm run check` terminó con código 0, 7.138 pruebas aprobadas, 14 omitidas y build completo. Entrega en el repositorio. La instalación habitual se actualiza por separado.
+
+### 2026-12-01 — Codex — F38-COMPARAR-001 · procedencia y reapertura
+
+El gateway guarda el proveedor que ejecutó y un origen de catálogo puede compartirlo con otro. Se incorporó `evaluation-origin-index.ts` con su prueba para recordar en este equipo el origen y la pareja de los últimos cien grupos lanzados desde las fichas, incluidos los parciales. Los anteriores se atribuyen sólo cuando el proveedor identifica su origen. El historial puede consultarse aunque falle la lectura de equipos si consta la identidad de la máquina. El manual de escritorio recoge el recorrido.
+
+La primera ejecución de `npm run check` pasó lint y tipos y se solapó con la edición del índice: falló una aserción de recuperación del par parcial que pasó después con el árbol estable. Los dos archivos de pruebas del índice y el filtro pasaron sus cinco casos. Al ampliar el diagnóstico Electron, su botón «Actualizar» pulsó el que había detrás del diálogo; se corrigió el ámbito del selector en la fixture. Pasaron el recorrido ampliado (incluye cierre durante el primer envío y lectura sin equipo disponible) y el diagnóstico de regresión del atlas. Siguiente paso: matriz completa sobre los archivos definitivos.
+
+### 2026-12-01 — Codex — F38-COMPARAR-001 integrado en Modelos
+
+ModelComparison abre CatalogPairTests junto a las fichas. Laboratory comparte el diseño del ensayo, fija la pareja y su origen y utiliza EvaluationPairReader para los resultados. El consentimiento identifica el destino revisado y el segundo envío comprueba que sigue vigente. StudioDialog conserva el panel de la pareja cuando se cancela la confirmación anidada. Se añadieron pruebas de filtrado y el diagnóstico `diagnostics/catalog-pair` de Desktop. El historial de la ficha usa los últimos 100 trabajos y remite al Laboratorio los pares antiguos de origen incierto.
+
+Verificación focal con Vitest: 18 pruebas aprobadas en cinco archivos. Electron aislado recorrió desde Modelos la selección, lectura, cancelación, cambio de proyecto, creación de A y B, lectura de sus respuestas, reapertura y aceptación parcial. Siguiente paso: matriz completa, relevo y commit local.
+
+### 2026-12-01 — Codex — F38-COMPARAR-001 retomado
+
+La conversación de Cline confirma el encargo de ofrecer los ensayos desde la tabla de Modelos. El corte dejó cambios en CatalogDirectory, ModelComparison y su prueba, CatalogPairTests, catalog-evaluation-pair, Laboratory, EvaluationPairReader y laboratory.css. Al contrastar `git status --short --branch` y `git diff` con el relevo, el botón ya estaba escrito, pero el formulario conservaba selectores libres y el lector aún recibía todos los pares. Siguiente paso: conectar confirmación y resultados, comprobar el recorrido en Electron con trabajos ficticios y ejecutar las cuatro verificaciones.
+
+### 2026-11-30 — Cline — F38-COMPARAR-001 iniciado
+
+`git status` mostró `main` sin cambios locales. En Modelos, elegir el segundo modelo sólo monta `ModelComparison`; las pruebas ejecutables y el lector de resultados viven en Laboratorio. Daniel pide ofrecerlos desde esa misma comparación. Siguiente paso: reutilizar el flujo existente con la pareja y el origen fijados, sin crear trabajos al abrir.
+
 ### 2026-12-01 13:35 — Claude — UI-LATIDO-001
 
 - Estado anterior: Daniel abrió Luxy y el panel «Equipo y conexiones» mostraba

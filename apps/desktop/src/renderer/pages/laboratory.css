@@ -44,6 +44,13 @@
 .lab-checks li strong { font-size: 13px; }
 .lab-confirmation { color: var(--text); max-width: min(420px, calc(100% - 32px)); max-height: 85dvh; overflow: auto; }
 .lab-confirmation::backdrop { background: rgb(0 0 0 / 65%); }
+.catalog-pair-tests { display: grid; justify-items: start; gap: 5px; margin-top: 14px; }
+.catalog-pair-tests > p, .catalog-pair-heading p { color: var(--dim); font-size: 13px; }
+.catalog-pair-dialog { box-sizing: border-box; width: min(920px, calc(100% - 24px)); max-height: calc(100dvh - 24px); overflow: auto; padding: clamp(12px, 3vw, 26px); background: var(--panel); border: 1px solid var(--field-rule); border-radius: var(--frame-corner); color: var(--text); }
+.catalog-pair-dialog::backdrop { background: rgb(0 0 0 / 65%); }
+.catalog-pair-heading { display: flex; justify-content: space-between; align-items: start; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
+.catalog-pair-heading :is(h2,p) { margin: 0; overflow-wrap: anywhere; }
+.catalog-pair-dialog .lab-ports { grid-template-columns: repeat(2, minmax(0,1fr)); }
 @container laboratory (max-width: 630px) {
   .lab-specimens { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .lab-stations { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }

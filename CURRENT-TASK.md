@@ -1,5 +1,9 @@
 # Luxy — tarea activa
 
+## F38-COMPARAR-001 — probar desde Modelos la pareja de la ficha
+
+Estado: `done` en la compilación del repositorio. «Probar estos dos modelos» abre los ensayos desde la tabla de Modelos, fija la pareja y su origen y permite consultar sus resultados y parciales. Comprobados el recorrido completo en Electron aislado y `npm run check`. La actualización de la instalación habitual queda aparte.
+
 ## UI-LATIDO-001 — «Último latido» no se actualizaba nunca (01/12/2026)
 
 Estado: `done` en el repositorio. **Sin comprobar a ojo**: vive en el renderer,

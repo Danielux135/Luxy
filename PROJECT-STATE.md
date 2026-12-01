@@ -1,5 +1,7 @@
 # Luxy — estado canónico del proyecto
 
+**01/12/2026 · F38-COMPARAR-001.** Modelos permite ejecutar un ensayo del Laboratorio con los dos modelos de su tabla y consultar las respuestas, mediciones y comprobaciones en la misma ficha. Requiere las dos confirmaciones de consumo. Implementado en la compilación del repositorio y verificado en Electron con modelos simulados.
+
 **30/11/2026 · F38-ATLAS-001.** En la compilación del repositorio, Modelos permite explorar rapidez efectiva, contexto y capacidades. Las dos últimas son declaraciones del catálogo, no resultados de la prueba. Los modelos incompletos siguen disponibles en una órbita hueca sin escala. No se consultan precios ni se ejecutan evaluaciones al abrir el atlas.
 
 **01/12/2026 · OPS-SONDEO-001.** El sondeo del agente **es** la presencia de la máquina: el claim y la consulta de control refrescan `last_seen_at`, y las aprobaciones pendientes viajan en sus respuestas. El ritmo del sondeo es adaptativo, con el techo derivado de la ventana que anuncia el gateway. Queda un latido de compatibilidad que sólo late contra un gateway sin redesplegar. El cron pasa a cada dos minutos. En el repositorio y verificado con `npm run check`; **no desplegado, no instalado y sin medir en el panel de Cloudflare** (`LA-095`, `D-121`).

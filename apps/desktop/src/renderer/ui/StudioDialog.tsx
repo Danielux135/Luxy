@@ -22,7 +22,12 @@ export function StudioDialog({ className, labelledBy, describedBy, initialFocus,
   }, [initialFocus]);
   return (
     <dialog className={className} ref={ref} aria-labelledby={labelledBy} aria-describedby={describedBy}
-      onCancel={(event) => { event.preventDefault(); onCancel(); }}>
+      onCancel={(event) => {
+        event.preventDefault();
+        // en una confirmación anidada, Escape sólo devuelve al diálogo que la abrió.
+        event.stopPropagation();
+        onCancel();
+      }}>
       {children}
     </dialog>
   );
