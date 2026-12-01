@@ -1,11 +1,6 @@
-import type { ModelDefinition, StudioJob } from '@luxy/shared';
+import { PROVIDER_IDS, type ModelDefinition, type StudioJob } from '@luxy/shared';
 import type { ModelEvaluationComparison } from './evaluation-history.js';
-import {
-  catalogOriginForProvider,
-  catalogOriginKey,
-  unambiguousCatalogOrigin,
-  type CatalogOrigin,
-} from './useCatalog.js';
+import { catalogOriginForProvider, catalogOriginKey, type CatalogOrigin } from './useCatalog.js';
 import { evaluationProvider } from './evaluation-run-policy.js';
 import type { ConfigSummary } from './useConfig.js';
 import { evaluationOriginScope } from './evaluation-origin-index.js';
@@ -13,6 +8,28 @@ import { evaluationOriginScope } from './evaluation-origin-index.js';
 export interface CatalogEvaluationPair {
   origin: CatalogOrigin;
   names: readonly [string, string];
+}
+
+const factoryProviders = new Set<string>(PROVIDER_IDS);
+
+/** la ficha local y el ejecutor deben identificar el mismo origen también en el Laboratorio libre. */
+export function localEvaluationPair(
+  summary: ConfigSummary,
+  first: ModelDefinition,
+  firstProvider: string,
+  second: ModelDefinition,
+  secondProvider: string,
+): CatalogEvaluationPair | null {
+  const origin = catalogOriginForProvider(summary, firstProvider);
+  const other = catalogOriginForProvider(summary, secondProvider);
+  if (!origin || !other || catalogOriginKey(origin) !== catalogOriginKey(other)) return null;
+  if (
+    ![first, second].every(
+      (model) => model.origin === origin.source && model.connectionId === origin.id,
+    )
+  )
+    return null;
+  return { origin, names: [first.apiModel, second.apiModel] };
 }
 
 /** la id de registro puede llevar un sufijo al unir los catálogos; no identifica por sí sola el origen. */
@@ -43,7 +60,6 @@ export function savedTestsForPair(
   jobs: readonly StudioJob[],
   pair: CatalogEvaluationPair,
   machineId: string,
-  config: ConfigSummary['config'],
   origins: ReadonlyMap<string, string>,
 ): ModelEvaluationComparison[] {
   const byId = new Map(jobs.map((job) => [job.id, job]));
@@ -60,9 +76,12 @@ export function savedTestsForPair(
         const job = byId.get(member.jobId);
         if (!job || job.targetMachineId !== machineId || !pair.names.includes(member.model))
           return false;
-        const origin = unambiguousCatalogOrigin(config, job.provider);
+        // un id de fábrica puede haber cambiado de conexión; la configuración actual no prueba su origen histórico.
         return (
-          known || (origin !== null && catalogOriginKey(origin) === catalogOriginKey(pair.origin))
+          known ||
+          (pair.origin.source === 'http' &&
+            job.provider === pair.origin.id &&
+            !factoryProviders.has(job.provider))
         );
       })
     );

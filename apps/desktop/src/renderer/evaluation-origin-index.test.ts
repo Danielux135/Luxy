@@ -54,4 +54,9 @@ it('explica el fallo de almacenamiento y mantiene el par de esta sesión', () =>
   const result = rememberEvaluationOrigin(id(1), 'scope');
   expect(result.entries.get(id(1))).toBe('scope');
   expect(result.warning).toContain('panel');
+  const next = rememberEvaluationOrigin(id(2), 'other', result.entries);
+  expect([...next.entries]).toEqual([
+    [id(1), 'scope'],
+    [id(2), 'other'],
+  ]);
 });

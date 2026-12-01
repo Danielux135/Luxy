@@ -6,6 +6,7 @@ import {
 import { expect, it } from 'vitest';
 import {
   fixedEvaluationModels,
+  localEvaluationPair,
   savedTestsForPair,
   type CatalogEvaluationPair,
 } from './catalog-evaluation-pair.js';
@@ -65,7 +66,17 @@ it('resuelve ambos nombres en orden por el origen que ejecuta, incluso con homó
   ).toEqual([null, null]);
 });
 
-it('muestra la pareja en cualquier orden y descarta otra máquina, otro origen y parciales sin identificar', () => {
+it('el Laboratorio libre registra sólo los miembros del mismo origen local comprobado', () => {
+  const left = buildCatalogForConnection(first, ['A'], first)[0]!;
+  const right = buildCatalogForConnection(first, ['B'], first)[0]!;
+  expect(localEvaluationPair(summary, left, first, right, first)?.names).toEqual(['A', 'B']);
+  expect(localEvaluationPair(summary, left, first, right, second)).toBeNull();
+  expect(
+    localEvaluationPair(summary, left, first, { ...right, connectionId: second }, first),
+  ).toBeNull();
+});
+
+function savedPair() {
   const jobs = [
     workspaceJob({ id: 'one', model: 'B', provider: first, targetMachineId: 'local' }),
     workspaceJob({ id: 'two', model: 'A', provider: first, targetMachineId: 'local' }),
@@ -86,9 +97,14 @@ it('muestra la pareja en cualquier orden y descarta otra máquina, otro origen y
       result: null,
     })),
   };
+  return { jobs, group };
+}
+
+it('muestra la pareja en cualquier orden y descarta otra máquina, otro origen y parciales sin identificar', () => {
+  const { jobs, group } = savedPair();
   const partial = { ...group, members: group.members.slice(0, 1) };
   const lookup = (groups = [group], data = jobs, origins = new Map<string, string>()) =>
-    savedTestsForPair(groups, data, pair, 'local', config, origins);
+    savedTestsForPair(groups, data, pair, 'local', origins);
   expect(lookup()).toEqual([group]);
   expect(lookup([group], [jobs[0]!, { ...jobs[1]!, targetMachineId: 'remote' }])).toEqual([]);
   expect(lookup([group], [jobs[0]!, { ...jobs[1]!, provider: second }])).toEqual([]);
@@ -99,4 +115,15 @@ it('muestra la pareja en cualquier orden y descarta otra máquina, otro origen y
   expect(lookup([group], jobs, new Map([['pair', evaluationOriginScope(pair, 'other')]]))).toEqual(
     [],
   );
+});
+
+it('un proveedor de fábrica sin recibo puede haber usado un origen diferente cuando se ejecutó', () => {
+  const { jobs, group } = savedPair();
+  const historical = jobs.map((job) => ({ ...job, provider: 'qwen' as const }));
+  for (const source of ['http', 'connection'] as const) {
+    const current = { ...pair, origin: { ...pair.origin, id: 'qwen', source } };
+    expect(savedTestsForPair([group], historical, current, 'local', new Map())).toEqual([]);
+    const receipts = new Map([[group.groupId, evaluationOriginScope(current, 'local')]]);
+    expect(savedTestsForPair([group], historical, current, 'local', receipts)).toEqual([group]);
+  }
 });

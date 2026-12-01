@@ -1,5 +1,21 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-12-01 — Codex — F38-COMPARAR-002 cerrado
+
+`npm run check` pasó en `main`: lint, tipos, 7.140 pruebas aprobadas, 14 omitidas y build de todos los paquetes. Además pasaron el diagnóstico del atlas y las 36 pruebas del controlador de Studio. Se comprobó directamente con TypeScript la fixture de Electron, que vive fuera del tsconfig del renderer: se corrigieron dos comparaciones de longitud que el compilador estrechaba después de esperar al IPC y se repitieron lint y el diagnóstico. Verificado en la compilación local con servicios simulados. Sin acciones pendientes en el código de este bloque.
+
+### 2026-12-01 — Codex — F38-COMPARAR-002 · correcciones verificadas en Electron
+
+La fixture ampliada se detuvo inicialmente al reabrir la pareja durante el primer envío: faltaba el miembro aceptado aun después de Actualizar. El índice local ahora guarda la pareja confirmada antes del envío y sólo enseña los trabajos que realmente aparecen en el historial. Tras un problema de transporte se relee el historial sin repetir el POST. El Laboratorio libre también identifica las parejas locales del mismo origen. Una comparación antigua sin recibo con proveedor de familia sigue disponible en Laboratorio: una configuración posterior podría haber asignado ese proveedor a otra conexión.
+
+Laboratory conserva el equipo y proyecto elegidos durante fallos de lectura y bloquea el envío hasta recuperarse. La ficha muestra la ausencia del equipo local aunque haya otros equipos disponibles. Los dos selectores tienen etiqueta asociada y una cancelación ya superada por el sondeo explica qué trabajo salió de la lista. El índice conserva sus entradas en memoria si falla la escritura local.
+
+Archivos: Laboratory, Field en primitives, catalog-evaluation-pair, evaluation-origin-index, evaluation-comparison y sus pruebas; diagnóstico catalog-pair de Desktop. El diagnóstico de Electron pasó por los dos accesos, con pérdida de acuse de A o B, cancelación real y cancelación al terminar el trabajo simulado. Pasaron 16 pruebas focales en cinco archivos. Siguiente paso: matriz completa, relevo y commit local.
+
+### 2026-12-01 — Codex — F38-COMPARAR-002 iniciado
+
+El seguimiento parte del commit local `14a9332` y de un árbol limpio en `main`. Se repitió el diagnóstico Electron de `catalog-pair` con éxito. La revisión de Laboratory y del índice de origen detectó dos intervalos que la prueba anterior no ejercía: reabrir el panel antes de recibir la respuesta del primer envío y perder las opciones de máquinas durante una actualización. Siguiente paso: reproducirlos y comprobar también el acceso libre del Laboratorio con los mismos servicios simulados.
+
 ### 2026-12-01 — Codex — F38-COMPARAR-001 cerrado
 
 Completado el encargo de Cline en el renderer de Modelos y Laboratorio. `useDetectedCatalog` conserva el error por origen para poder ejecutar un ensayo aunque otro catálogo esté dañado. El diagnóstico de Electron verificó este caso con el lector real de catálogos y servicios simulados. Pasaron también ESLint y la compilación TypeScript del último ajuste. `npm run check` terminó con código 0, 7.138 pruebas aprobadas, 14 omitidas y build completo. Entrega en el repositorio. La instalación habitual se actualiza por separado.

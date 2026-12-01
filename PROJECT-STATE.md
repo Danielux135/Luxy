@@ -1,5 +1,7 @@
 # Luxy — estado canónico del proyecto
 
+**01/12/2026 · F38-COMPARAR-002.** La revisión de Modelos y Laboratorio confirmó que la compilación local recupera los trabajos aceptados aunque se pierda el acuse de envío, conserva el proyecto y el equipo durante un fallo temporal de lectura y permite inspeccionar y cancelar las ejecuciones en las dos vistas. Verificación con servicios simulados.
+
 **01/12/2026 · F38-COMPARAR-001.** Modelos permite ejecutar un ensayo del Laboratorio con los dos modelos de su tabla y consultar las respuestas, mediciones y comprobaciones en la misma ficha. Requiere las dos confirmaciones de consumo. Implementado en la compilación del repositorio y verificado en Electron con modelos simulados.
 
 **30/11/2026 · F38-ATLAS-001.** En la compilación del repositorio, Modelos permite explorar rapidez efectiva, contexto y capacidades. Las dos últimas son declaraciones del catálogo, no resultados de la prueba. Los modelos incompletos siguen disponibles en una órbita hueca sin escala. No se consultan precios ni se ejecutan evaluaciones al abrir el atlas.

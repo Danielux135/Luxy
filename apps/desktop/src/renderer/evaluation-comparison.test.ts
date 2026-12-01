@@ -39,7 +39,7 @@ describe('orquestacion de una comparacion controlada', () => {
 
     const result = await createControlledEvaluationPair(create, first, second);
     expect(result).toMatchObject({ status: 'partial', shortIds: ['LUX-A'] });
-    expect(result.error).toContain('segundo miembro fue rechazado');
+    expect(result.error).toContain('No se pudo confirmar el segundo envío: segundo incompatible');
     expect(create).toHaveBeenCalledTimes(2);
   });
 });

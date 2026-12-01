@@ -1,5 +1,11 @@
 # Luxy — resultados de comprobación
 
+### 2026-12-01 — F38-COMPARAR-002 · integridad del ensayo en Modelos y Laboratorio
+
+`npm run check` terminó con código 0. Lint y tipos correctos, **7.140 pruebas aprobadas y 14 omitidas** (397 archivos aprobados y uno omitido, 214,84 s de Vitest), y build completo. Pasaron por separado las 36 pruebas de `apps/gateway/src/handlers/studio.test.ts` y 16 pruebas focales del flujo de escritorio.
+
+El diagnóstico `node_modules\.bin\electron.cmd apps/desktop/diagnostics/catalog-pair/verify.mjs` falló antes de la corrección al reabrir el panel durante el primer envío. Después pasó con reintento de lectura, pérdida del acuse de cualquiera de los dos miembros y visualización de los trabajos realmente guardados. La misma ventana aislada comprobó el Laboratorio independiente: envío individual al equipo y proyecto elegidos, recuperación tras un fallo de opciones, cancelación atendida, finalización mientras el diálogo estaba abierto, historial y comparación libre. Se comprobó el tipado de la fixture y se volvió a ejecutar tras el ajuste de sus aserciones. El diagnóstico previo `model-atlas/verify.mjs` pasó. Todas las interacciones usaron datos simulados sin llamadas a modelos reales.
+
 ### 2026-12-01 — F38-COMPARAR-001 · ensayar la pareja desde Modelos
 
 `npm run check` terminó con código 0: lint, tipos de producción y pruebas, **7.138 pruebas aprobadas y 14 omitidas** (397 archivos aprobados y uno omitido, 222,98 s de Vitest) y compilación completa. Se repitieron ESLint y `tsc -b tsconfig.build.json` para el cambio de error por origen. Las cinco pruebas nuevas cubren resolución de la pareja, historial de parciales y procedencia local, con límite y almacenamiento dañado.

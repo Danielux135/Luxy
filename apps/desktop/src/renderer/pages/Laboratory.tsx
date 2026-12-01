@@ -12,11 +12,11 @@ import {
   type StudioJobCreateRequest,
   type StudioMachine,
 } from '@luxy/shared';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { callBridge } from '../bridge-call.js';
 import { catalogOriginKey } from '../useCatalog.js';
 import { evaluationOriginScope, readEvaluationOrigins, rememberEvaluationOrigin } from '../evaluation-origin-index.js';
-import { fixedEvaluationModels, savedTestsForPair, type CatalogEvaluationPair } from '../catalog-evaluation-pair.js';
+import { fixedEvaluationModels, localEvaluationPair, savedTestsForPair, type CatalogEvaluationPair } from '../catalog-evaluation-pair.js';
 import { createControlledEvaluationPair } from '../evaluation-comparison.js';
 import { assessModelEvaluationRecommendation } from '../evaluation-recommendation.js';
 import {
@@ -241,6 +241,8 @@ function EvaluationCard({ evaluation }: { evaluation: ModelEvaluationDefinition 
 }
 
 export function LaboratoryPage({ summary, fixedPair }: { summary: ConfigSummary; fixedPair?: CatalogEvaluationPair }): JSX.Element {
+  const machineFieldId = useId();
+  const projectFieldId = useId();
   const [workspace, setWorkspace] = useState<'prepare' | 'results' | 'catalog'>('prepare');
   const [step, setStep] = useState<DesignStep>('trial');
   const [seenModels, setSeenModels] = useState(false);
@@ -344,11 +346,11 @@ export function LaboratoryPage({ summary, fixedPair }: { summary: ConfigSummary;
   // quien lo ejecuta depende de la maquina elegida: sin ella no hay respuesta
   const provider = evaluationProvider(selectedModel, machine?.providers ?? []);
   const secondProvider = evaluationProvider(selectedSecondModel, machine?.providers ?? []);
-  const target = JSON.stringify([evaluation.id, evaluation.version, machineId, machine?.enabled, machine?.online,
+  const target = JSON.stringify([evaluation.id, evaluation.version, summary.config?.gatewayUrl, machineId, machine?.enabled, machine?.online,
     projectAlias, machine?.projects.includes(projectAlias), executionMode,
     evaluationIdentity(selectedModel, provider),
     executionMode === 'comparison' && evaluationIdentity(selectedSecondModel, secondProvider),
-    fixedPair && [catalogLoading, catalogError]]);
+    fixedPair && [catalogLoading, catalogError], historyError, optionsError]);
   const confirmed = consent === target;
   const latestTarget = useRef<{ key: string } | null>(null);
   useLayoutEffect(() => {
@@ -356,7 +358,7 @@ export function LaboratoryPage({ summary, fixedPair }: { summary: ConfigSummary;
     return () => { latestTarget.current = null; };
   }, [target]);
   const pairGroups = useMemo(() => fixedPair
-    ? savedTestsForPair(comparisons, studioJobs, fixedPair, summary.config?.machineId ?? machineId, summary.config, originIndex?.entries ?? new Map())
+    ? savedTestsForPair(comparisons, studioJobs, fixedPair, summary.config?.machineId ?? machineId, originIndex?.entries ?? new Map())
     : comparisons, [comparisons, studioJobs, fixedPair, machineId, summary.config, originIndex]);
   const shownActive = useMemo(() => {
     if (!fixedPair) return activeEntries;
@@ -399,14 +401,14 @@ export function LaboratoryPage({ summary, fixedPair }: { summary: ConfigSummary;
   }, [machine, projectAlias]);
 
   const readTicket = useRef(0);
-  const loadHistory = useCallback(async (): Promise<void> => {
+  const loadHistory = useCallback(async (): Promise<StudioJob[] | null> => {
     const ticket = ++readTicket.current;
     setHistoryLoading(true);
     const [historyResult, optionsResult] = await Promise.all([
       callBridge(() => window.luxy.listStudioJobs({ limit: 100 })),
       callBridge(() => window.luxy.getStudioOptions()),
     ]);
-    if (ticket !== readTicket.current) return;
+    if (ticket !== readTicket.current) return null;
     if (historyResult.ok) {
       const jobs = historyResult.value.jobs;
       setHistory(collectModelEvaluationHistory(jobs));
@@ -420,9 +422,11 @@ export function LaboratoryPage({ summary, fixedPair }: { summary: ConfigSummary;
     } else {
       setHistoryError(historyResult.error);
     }
-    setMachines(optionsResult.ok ? optionsResult.value.machines : []);
+    // un fallo impide ejecutar pero no revoca la última selección válida del usuario.
+    if (optionsResult.ok) setMachines(optionsResult.value.machines);
     setOptionsError(optionsResult.ok ? null : optionsResult.error);
     setHistoryLoading(false);
+    return historyResult.ok ? historyResult.value.jobs : null;
   }, []);
 
   useEffect(() => {
@@ -513,38 +517,46 @@ export function LaboratoryPage({ summary, fixedPair }: { summary: ConfigSummary;
 
     if (comparison && secondProvider !== null) {
       const comparisonGroupId = crypto.randomUUID();
+      const localPair = fixedPair ?? (isLocalMachine(machine, summary.config)
+        ? localEvaluationPair(summary, selectedModel, provider, selectedSecondModel, secondProvider) : null);
+      if (localPair) {
+        // si se pierde la respuesta al POST, sólo el historial confirma qué miembros se crearon.
+        // guardar antes del POST permite reconocer A incluso si el panel se reabre durante la espera.
+        setOriginIndex(rememberEvaluationOrigin(comparisonGroupId, evaluationOriginScope(localPair, machineId), originIndex?.entries));
+      }
       const result = await createControlledEvaluationPair(
         create,
         buildRequest(selectedModel, provider, comparisonGroupId, 0),
         buildRequest(selectedSecondModel, secondProvider, comparisonGroupId, 1),
       );
-      if (fixedPair && result.shortIds.length > 0) {
-        const index = rememberEvaluationOrigin(comparisonGroupId, evaluationOriginScope(fixedPair, machineId));
-        if (latestTarget.current !== null) setOriginIndex(index);
-      }
       if (latestTarget.current === null) return;
       setCreatedShortId(result.shortIds.length === 0 ? null : result.shortIds.join(' + '));
       setCreateError(result.error);
-      if (result.shortIds.length > 0) {
+      const refreshed = await loadHistory();
+      if (latestTarget.current !== null && (result.shortIds.length > 0 ||
+          refreshed?.some(job => job.metadata['evaluationComparisonGroupId'] === comparisonGroupId))) {
         setCreatedGroup(comparisonGroupId);
         if (fixedPair) { setWorkspace('results'); setLastStation('pairs'); }
-        await loadHistory();
       }
     } else {
       const result = await create(buildRequest(selectedModel, provider));
+      if (latestTarget.current === null) return;
       if (result.ok) {
         setCreatedShortId(result.value.job.shortId);
-        await loadHistory();
       } else {
         setCreateError(result.error);
       }
+      await loadHistory();
     }
     sending.current = false;
     setCreating(false);
   };
 
   const cancelEvaluation = async (entry: ActiveModelEvaluationEntry): Promise<void> => {
-    if (!shownActive.some(active => active.jobId === entry.jobId)) return;
+    if (!shownActive.some(active => active.jobId === entry.jobId)) {
+      setCreateError(`${entry.shortId} ya no figura entre las evaluaciones activas.`);
+      return;
+    }
     setCancellingJobId(entry.jobId);
     setCreateError(null);
     const result = await callBridge(() => window.luxy.cancelStudioJob(entry.jobId));
@@ -623,21 +635,18 @@ export function LaboratoryPage({ summary, fixedPair }: { summary: ConfigSummary;
           </div>
           <div hidden={step !== 'models'} className="lab-models">
             {seenModels && <><h2>Equipo y modelos</h2><div className="form-grid">
-          <Field label="Máquina">
-            <select disabled={!!fixedPair} value={machineId} onChange={(event) => setMachineId(event.target.value)}>
-              {machines.length === 0 ? (
-                <option value="">{historyLoading ? 'Leyendo los equipos…' : 'Sin máquinas disponibles'}</option>
-              ) : (
-                machines.map((item) => (
+          <Field label="Máquina" htmlFor={machineFieldId}>
+            <select id={machineFieldId} disabled={!!fixedPair} value={machineId} onChange={(event) => setMachineId(event.target.value)}>
+              {!machineId && <option value="">{historyLoading ? 'Leyendo los equipos…' : fixedPair ? 'Equipo de este catálogo no disponible' : 'Sin máquinas disponibles'}</option>}
+              {(fixedPair ? machines.filter(item => item.id === machineId) : machines).map((item) => (
                   <option key={item.id} value={item.id} disabled={!item.enabled || !item.online}>
                     {item.name} · {item.online ? 'conectada' : 'desconectada'}
                   </option>
-                ))
-              )}
+                ))}
             </select>
           </Field>
-          <Field label="Proyecto" hint="Solo identifica el contexto local; la evaluacion no edita.">
-            <select value={projectAlias} onChange={(event) => setProjectAlias(event.target.value)}>
+          <Field label="Proyecto" htmlFor={projectFieldId} hint="Solo identifica el contexto local; la evaluacion no edita.">
+            <select id={projectFieldId} value={projectAlias} onChange={(event) => setProjectAlias(event.target.value)}>
               {(machine?.projects ?? []).map((project) => (
                 <option key={project} value={project}>
                   {project}

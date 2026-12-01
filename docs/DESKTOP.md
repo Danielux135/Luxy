@@ -53,6 +53,8 @@ En **Proyectos**, la vista de permisos permite comparar las carpetas y abrir sus
 
 Sobre la tabla, **Probar estos dos modelos** abre los ensayos del Laboratorio con la pareja ya elegida. Escoge una prueba y revisa el proyecto y el prompt. La ejecución requiere marcar el aviso de consumo y confirmar **Ejecutar**. **Resultados guardados** permite consultar las mediciones, comprobaciones y respuestas de la pareja sin consumir tokens. Si una comparación antigua tiene un origen incierto, puedes encontrarla en el Laboratorio general.
 
+Si se interrumpe la comunicación al enviar, revisa **Resultados guardados → Actualizar** antes de repetir el ensayo. La ficha muestra los trabajos que llegaron a guardarse, incluido el primero cuando falta el segundo.
+
 En **Modelos → Abrir atlas de modelos 3D**, elige el origen y usa los filtros y las páginas del directorio. Arrastra la nube o usa el teclado: izquierda/derecha giran y arriba/abajo inclinan. **Centrar** restablece la orientación. Selecciona un punto para leer los tres datos con su procedencia y fecha:
 
 - **X · Velocidad efectiva:** tokens de salida divididos por los segundos de duración total de la última prueba de rapidez validada y fechada en la muestra, para el mismo equipo, proveedor y modelo exacto. Incluye la espera; no mide la generación pura. Si la prueba no informó tokens utilizables, no hay velocidad que dibujar.

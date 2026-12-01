@@ -128,12 +128,14 @@ export function Notice({ tone, children }: { tone: Tone; children: ReactNode }):
 
 export function Field({
   label,
+  htmlFor,
   hint,
   error,
   explica,
   children,
 }: {
   label: string;
+  htmlFor?: string;
   hint?: string;
   error?: string | null;
   /** termino del glosario que explica este cuadro al pasar el raton por su «?» */
@@ -142,7 +144,7 @@ export function Field({
 }): JSX.Element {
   return (
     <div className="field">
-      <label>
+      <label htmlFor={htmlFor}>
         {label}
         {explica !== undefined && <Explica termino={explica} />}
       </label>

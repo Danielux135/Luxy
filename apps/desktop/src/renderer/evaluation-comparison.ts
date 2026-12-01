@@ -26,7 +26,7 @@ export async function createControlledEvaluationPair(
     return {
       status: 'partial',
       shortIds: [firstResult.value.job.shortId],
-      error: `Se creo ${firstResult.value.job.shortId}, pero el segundo miembro fue rechazado: ${secondResult.error}`,
+      error: `Se creó ${firstResult.value.job.shortId}. No se pudo confirmar el segundo envío: ${secondResult.error}`,
     };
   }
 

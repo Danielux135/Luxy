@@ -1,5 +1,9 @@
 # Luxy — tarea activa
 
+## F38-COMPARAR-002 — revisión de los dos accesos al Laboratorio
+
+Estado: `done` en la compilación del repositorio. Reproducida y corregida la pérdida del parcial al reabrir durante el envío. También se conserva el destino durante fallos de lectura y se distinguen los trabajos cuyo origen se puede identificar. Verificados ambos accesos en Electron y matriz completa en TEST-RESULTS.md. La instalación habitual conserva su edición anterior.
+
 ## F38-COMPARAR-001 — probar desde Modelos la pareja de la ficha
 
 Estado: `done` en la compilación del repositorio. «Probar estos dos modelos» abre los ensayos desde la tabla de Modelos, fija la pareja y su origen y permite consultar sus resultados y parciales. Comprobados el recorrido completo en Electron aislado y `npm run check`. La actualización de la instalación habitual queda aparte.

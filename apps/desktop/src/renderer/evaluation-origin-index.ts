@@ -39,10 +39,15 @@ export function readEvaluationOrigins(): OriginIndex {
   }
 }
 
-export function rememberEvaluationOrigin(groupId: string, scope: string): OriginIndex {
+export function rememberEvaluationOrigin(
+  groupId: string,
+  scope: string,
+  previous?: ReadonlyMap<string, string>,
+): OriginIndex {
   const index = readEvaluationOrigins();
-  index.entries.set(groupId, scope);
-  const receipts: Receipt[] = [...index.entries].slice(-limit);
+  const entries = new Map([...index.entries, ...(previous ?? [])]);
+  entries.set(groupId, scope);
+  const receipts: Receipt[] = [...entries].slice(-limit);
   try {
     window.localStorage.setItem(storageKey, JSON.stringify(receipts));
     return { entries: new Map(receipts), warning: index.warning };
