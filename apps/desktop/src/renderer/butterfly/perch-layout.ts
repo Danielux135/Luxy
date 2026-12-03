@@ -1,7 +1,37 @@
-import { flightFrame, planFlight, samePoint, type ButterflyPoint, type Flight } from './flight.js';
+import { approachAt, flightFrame, planFlight, samePoint, type ButterflyPoint, type Flight } from './flight.js';
+import { wingProjection } from './wingbeat.js';
 
 type Landing = { flying: boolean; place: string | null };
 type Perch = { node: HTMLElement; point: ButterflyPoint };
+
+function flightArt(visual: HTMLElement) {
+  const part = (selector: string): SVGElement | null => visual.querySelector(selector);
+  const body = part('.butterfly-body');
+  const abdomen = part('.butterfly-abdomen');
+  const wings = ([-1, 1] as const).map(side => {
+    const group = side < 0 ? '.butterfly-wing--left' : '.butterfly-wing--right';
+    const front = part(group + ' .butterfly-forewing');
+    return { side, front, hind: part(group + ' .butterfly-hindwing'),
+      sheen: front?.querySelector<SVGElement>('[fill-opacity]') };
+  });
+  return {
+    body,
+    paint(frame: ReturnType<typeof flightFrame>): void {
+      if (body) body.style.transform = `rotate(${frame.bank}deg) scaleY(${1 - .12*frame.strength - .0015*frame.fold})`;
+      if (abdomen) abdomen.style.transform = `rotate(${frame.flex}deg)`;
+      for (const wing of wings) {
+        if (wing.front) wing.front.style.transform = wingProjection(frame.fold,frame.roll,wing.side,.30);
+        if (wing.hind) wing.hind.style.transform = wingProjection(frame.hindFold,frame.roll,wing.side,.18);
+        // el reflejo original se estrecha y pierde intensidad cuando el lóbulo se ve de canto.
+        if (wing.sheen) wing.sheen.style.opacity = String(1 - .55*Math.sin((frame.fold+wing.side*frame.roll)*Math.PI/180)**2);
+      }
+    },
+    release(): void {
+      for (const node of [body, abdomen, ...wings.flatMap(wing => [wing.front,wing.hind])]) node?.style.removeProperty('transform');
+      for (const wing of wings) wing.sheen?.style.removeProperty('opacity');
+    },
+  };
+}
 
 function measure(node: HTMLElement): Perch | null {
   const rect = node.getBoundingClientRect();
@@ -27,6 +57,8 @@ export class PerchLayout {
   private intersections: IntersectionObserver | null = null;
   private frame = 0;
   private flight: Flight | null = null;
+  private paintedAt = 0;
+  private art: ReturnType<typeof flightArt> | null = null;
   private point: ButterflyPoint | null = null;
   private target: HTMLElement | null = null;
   private nativeX = 0;
@@ -50,6 +82,7 @@ export class PerchLayout {
     return () => {
       if (this.target === node && this.visual && this.carrier?.parentNode === node) {
         this.point = this.painted() ?? this.point;
+        if (this.point) this.floatAt(this.visual, this.point);
         document.body.append(this.carrier);
       }
       this.nodes.delete(node);
@@ -63,6 +96,11 @@ export class PerchLayout {
     if (!this.visual?.isConnected || !this.visual.hasAttribute('data-docked')) return null;
     const rect = this.visual.getBoundingClientRect();
     return rect.width ? { x: rect.x + rect.width/2, y: rect.y + rect.height/2, size: rect.width } : null;
+  }
+
+  private floatAt(visual: HTMLElement, point: ButterflyPoint): void {
+    visual.removeAttribute('data-docked');
+    visual.style.transform = `translate3d(${point.x - point.size / 2}px,${point.y - point.size / 2}px,0) scale(${point.size / 100})`;
   }
 
   private schedule = (): void => {
@@ -105,7 +143,7 @@ export class PerchLayout {
     const perch = this.pick();
     if (!perch) {
       visual.style.visibility = 'hidden';
-      this.point = null;
+      this.nativeMoved = Boolean(this.point);
       if (carrier.parentNode !== document.body) document.body.append(carrier);
       this.target = null;
       this.flight = null;
@@ -123,12 +161,14 @@ export class PerchLayout {
     const hiddenTarget = change && this.target?.isConnected && !measure(this.target);
     const fallback = perch.node.dataset.butterflyPerch === 'header' && [...this.nodes].some(n =>
       n.dataset.butterflyPerch === 'home' || n.dataset.butterflyPerch === 'composer');
-    if (!previous || this.reduced) this.flight = null;
-    else if (this.newPage || ((change || (this.flight && (this.resized || (moved && !this.flight.fade)))) && !samePoint(previous, perch.point))) {
-      const outside = previous.x + previous.size/2 > innerWidth || previous.y + previous.size/2 > innerHeight;
-      this.flight = planFlight(previous, perch.point, innerWidth, innerHeight, now, Boolean(moved || hiddenTarget || fallback || outside));
-    } else if (change && samePoint(previous, perch.point)) {
-      this.flight = null;
+    const shifted = this.flight && Math.hypot(this.flight.to.x - perch.point.x, this.flight.to.y - perch.point.y) > 12;
+    const reroute = this.newPage || change || shifted || (this.flight && (this.resized || (moved && !this.flight.fade)));
+    if (!previous || this.reduced || (reroute && !moved && samePoint(previous, perch.point))) this.flight = null;
+    else if (reroute) {
+      const outside = previous.x - previous.size/2 < -1 || previous.y - previous.size/2 < -1 ||
+        previous.x + previous.size/2 > innerWidth + 1 || previous.y + previous.size/2 > innerHeight + 1;
+      const approach = this.flight ? approachAt(this.flight, this.paintedAt) : undefined;
+      this.flight = planFlight(previous, perch.point, innerWidth, innerHeight, now, Boolean(moved || hiddenTarget || fallback || outside), approach);
     } else if (this.flight && !samePoint(this.flight.to, perch.point)) {
       // el nuevo destino puede moverse en cada fotograma por la transición de la página.
       // se conserva el plazo para que esa transición no prolongue el aterrizaje.
@@ -141,8 +181,11 @@ export class PerchLayout {
     let opacity = 1;
     if (this.flight) {
       const current = flightFrame(this.flight, now);
+      this.paintedAt = now;
       point = current;
       opacity = current.opacity;
+      if (!this.art?.body?.isConnected) this.art = flightArt(visual);
+      this.art.paint(current);
       if (current.done) this.flight = null;
       else this.schedule();
     }
@@ -151,9 +194,13 @@ export class PerchLayout {
     // en vuelo sale de todo contenedor recortado sin desmontar el SVG ni sus animaciones.
     const parent = this.flight ? document.body : perch.node;
     if (carrier.parentNode !== parent) parent.append(carrier);
-    visual.toggleAttribute('data-docked', !this.flight);
-    visual.style.transform = !this.flight ? `scale(${perch.node.clientWidth / 100})` :
-      `translate3d(${point.x - point.size / 2}px,${point.y - point.size / 2}px,0) scale(${point.size / 100})`;
+    if (this.flight) this.floatAt(visual, point);
+    else {
+      this.art?.release();
+      this.art = null;
+      visual.setAttribute('data-docked', '');
+      visual.style.transform = `scale(${perch.node.clientWidth / 100})`;
+    }
     visual.style.opacity = String(opacity);
     visual.style.visibility = 'visible';
     this.notify(Boolean(this.flight), perch.node.dataset.butterflyPerch ?? null);
@@ -191,6 +238,8 @@ export class PerchLayout {
     this.update();
     return () => {
       this.visual = null;
+      this.art?.release();
+      this.art = null;
       this.carrier = null;
       carrier.remove();
       this.observer?.disconnect();

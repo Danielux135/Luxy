@@ -1,24 +1,112 @@
 import { expect, it } from 'vitest';
-import { flightFrame, planFlight, samePoint } from './flight.js';
+import { approachAt, flightFrame, planFlight, samePoint } from './flight.js';
 
-const start = { x: 60, y: 120, size: 78 };
-const end = { x: 350, y: 520, size: 34 };
-it.each([[390,600],[1440,900]])('encuadra el arco y conserva la posición al redirigir en %i × %i', (width,height) => {
-  const flight = planFlight(start, end, width, height, 0, false);
-  expect(flight.duration).toBeGreaterThanOrEqual(300);
-  expect(flight.duration).toBeLessThanOrEqual(500);
-  const mid = flightFrame(flight, flight.duration / 2);
-  expect(mid.y).toBeLessThan(start.y);
-  expect(mid.y - mid.size / 2).toBeGreaterThan(0);
-  expect(mid.size).toBeGreaterThan(end.size);
-  expect(mid.size).toBeLessThan(start.size);
-  const redirected = planFlight(mid, start, width, height, 200, false);
-  expect(samePoint(flightFrame(redirected, 200), mid)).toBe(true);
-  expect(flightFrame(redirected, 800)).toMatchObject({ ...start, done: true });
+const start = { x: 94, y: 139, size: 78 };
+const end = { x: 71, y: 628, size: 36 };
+const distance = (a: typeof start, b: typeof start): number => Math.hypot(a.x - b.x, a.y - b.y);
+
+it.each([[390,600],[1440,900]])('despega, planea y frena en %i × %i sin concentrar la bajada en unos fotogramas', (width,height) => {
+  const target = { ...end, y: Math.min(end.y, height - 24) };
+  const flight = planFlight(start, target, width, height, 0, false);
+  expect(flight.duration).toBeGreaterThan(2000);
+  expect(flight.duration).toBeLessThan(10000);
+  const frames = Array.from({ length: Math.ceil(flight.duration * 30/1000) + 1 },
+    (_, index) => flightFrame(flight, index * 1000/30));
+  const steps = frames.slice(1).map((frame,i) => distance(frame,frames[i]!));
+  expect(Math.max(...steps)).toBeLessThan(15.5);
+  expect(steps[0]).toBeLessThan(1);
+  expect(steps.at(-1)).toBeLessThan(1);
+  expect(Math.max(...frames.map(frame => frame.x))).toBeGreaterThan(start.x + 32);
+  expect(Math.min(...frames.map(frame => frame.y))).toBeLessThan(start.y - 20);
+  expect(frames.every(frame => frame.y >= frame.size/2 && frame.x >= frame.size/2)).toBe(true);
+  const closures = frames.filter((frame,i) => frame.fold > 45 && i > 0 && frames[i-1]!.fold <= 45);
+  expect(closures.length).toBeGreaterThanOrEqual(3);
+  expect(frames.at(-1)).toMatchObject({ ...target, done: true, fold: 0, bank: 0 });
+  expect(frames.at(-2)!.fold).toBeLessThan(2);
+  const descending = frames.filter(frame => frame.support > .98 && frame.strength > .95);
+  expect(descending.some(frame => frame.size > 50)).toBe(true);
+  expect(Math.max(...descending.map(frame => Math.abs(frame.bank)))).toBeLessThan(65);
+  let lifted = 0, recovering = 0, maxSink = 0;
+  for (let i=1; i<descending.length; i++) {
+    const change = descending[i]!.y - descending[i-1]!.y;
+    if (change < 0) recovering -= change;
+    else { if (recovering > 2) lifted++; recovering = 0; }
+    if (i >= 3) maxSink = Math.max(maxSink, descending[i]!.y - descending[i-3]!.y);
+  }
+  expect(lifted).toBeGreaterThanOrEqual(2);
+  expect(maxSink).toBeLessThan(20);
+  for (let i=9; i<descending.length; i++) {
+    if (descending[i]!.y - descending[i-9]!.y <= 34) continue;
+    let sweep = 0;
+    for (let j=i-8; j<=i; j++) sweep += Math.abs(descending[j]!.x - descending[j-1]!.x);
+    expect(sweep).toBeGreaterThan(5);
+  }
 });
+
+it('redirige desde la posición pintada con la misma inclinación, batido y sentido inicial', () => {
+  const flight = planFlight(start, end, 1080, 800, 0, false);
+  const at = flight.duration * .54;
+  const approach = approachAt(flight, at);
+  expect(approach).toBeDefined();
+  if (!approach) throw Error('Se esperaba vuelo con impulso');
+  const mid = approach.frame;
+  const redirected = planFlight(mid, start, 1080, 800, at, false, approach);
+  const first = flightFrame(redirected, at);
+  expect(samePoint(first, mid)).toBe(true);
+  expect(first.fold).toBeCloseTo(mid.fold);
+  expect(first.bank).toBeCloseTo(mid.bank);
+  expect(first.roll).toBeCloseTo(mid.roll);
+  expect(first.hindFold).toBeCloseTo(mid.hindFold);
+  const next = flightFrame(redirected, at + 16);
+  expect((next.x-mid.x)*approach.velocity.x + (next.y-mid.y)*approach.velocity.y).toBeGreaterThan(0);
+  expect(distance(first, next)).toBeLessThan(8);
+  expect(flightFrame(redirected, at + redirected.duration)).toMatchObject({ ...start, done: true });
+});
+
+it('un salto corto termina antes que un trayecto largo y ambos llegan con las alas abiertas', () => {
+  const near = { ...start, y:start.y + 24 };
+  const flight = planFlight(start, near, 1024, 720, 0, false);
+  expect(flight.duration).toBeLessThan(1200);
+  expect(flightFrame(flight, flight.duration)).toMatchObject({ ...near, fold: 0, bank: 0, done: true });
+});
+
+it('acompaña el destino que se desplaza unos píxeles por cuadro sin corregir todo al aterrizar', () => {
+  const flight = planFlight(start,end,1024,720,0,false);
+  const last = Math.ceil(flight.duration/32);
+  let previous = start;
+  for (let i=0; i<=last; i++) {
+    flight.to = { ...end, x:end.x + 120*i/last };
+    const frame = flightFrame(flight, i*32);
+    expect(distance(previous,frame)).toBeLessThan(17);
+    previous = frame;
+  }
+  expect(samePoint(previous,flight.to)).toBe(true);
+});
+
+it('el cuerpo acelera después de abrir las alas y continúa por inercia durante el planeo', () => {
+  const flight = planFlight({ x:150, y:240, size:75 }, { x:1190, y:240, size:50 }, 1420, 700, 0, false);
+  const frames = Array.from({ length: 270 }, (_, i) => flightFrame(flight, 1100 + i*8));
+  const speeds = frames.map((frame,i) => distance(frame, frames[i+1] ?? frame)/.008);
+  let surges = 0;
+  let glide = 0;
+  let longestGlide = 0;
+  for (let i = 1; i < frames.length-18; i++) {
+    const frame = frames[i]!;
+    if (frame.fold > 52 && frame.fold >= frames[i-1]!.fold && frame.fold > frames[i+1]!.fold) {
+      const stroke = speeds.slice(i, i+18);
+      if (Math.max(...stroke) > speeds[i-1]! * 1.26) surges++;
+    }
+    glide = frame.fold < 13 && frame.hindFold < 10 && speeds[i]! > 160 ? glide + 8 : 0;
+    longestGlide = Math.max(longestGlide, glide);
+  }
+  expect(surges).toBeGreaterThanOrEqual(2);
+  expect(longestGlide).toBeGreaterThan(220);
+});
+
 it('un cambio de ventana sólo pinta los extremos y hace el cambio con opacidad cero', () => {
   const flight = planFlight(start,end,1024,720,0,true);
   expect(flightFrame(flight, flight.duration * .49)).toMatchObject(start);
   expect(flightFrame(flight, flight.duration / 2)).toMatchObject({ ...end, opacity: 0 });
   expect(flightFrame(flight, flight.duration)).toMatchObject({ ...end, opacity: 1 });
+  expect(approachAt(flight, 40)).toBeUndefined();
 });

@@ -21,7 +21,13 @@
 .butterfly[data-pose=approval] .butterfly-body { transform:rotate(-12deg); }
 .butterfly[data-pose=working] .butterfly-body { transform:translateY(-9%); }
 .butterfly[data-pose=idle] :is(.butterfly-wing--left,.butterfly-wing--right) { animation:butterfly-rest 11s ease-in-out infinite; }
-.butterfly:is([data-pose=flying],[data-pose=working]) :is(.butterfly-wing--left,.butterfly-wing--right) { animation:butterfly-beat 367ms ease-in-out infinite; }
+.butterfly[data-pose=working] :is(.butterfly-wing--left,.butterfly-wing--right) { animation:butterfly-beat 367ms ease-in-out infinite; }
+.butterfly-forewing,.butterfly-hindwing,.butterfly-abdomen { transform-box:view-box; }
+.butterfly-wing--left .butterfly-forewing { transform-origin:46px 54px; }
+.butterfly-wing--right .butterfly-forewing { transform-origin:54px 54px; }
+.butterfly-wing--left .butterfly-hindwing { transform-origin:46px 62px; }
+.butterfly-wing--right .butterfly-hindwing { transform-origin:54px 62px; }
+.butterfly-abdomen { transform-origin:50px 46px; }
 .butterfly[data-pose=welcome] :is(.butterfly-wing--left,.butterfly-wing--right) { animation:butterfly-beat 350ms ease-in-out 2; }
 .butterfly[data-pose=wave] .butterfly-wing--right { animation:butterfly-beat 260ms ease-in-out 2; }
 .butterfly[data-pose=bow] .butterfly-body { animation:butterfly-bow 520ms ease-in-out; }

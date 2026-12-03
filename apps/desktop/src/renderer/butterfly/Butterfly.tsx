@@ -86,7 +86,8 @@ export function Butterfly({ activity, route, children }: { activity: ButterflyAc
   return <ButterflyJobs.Provider value={activity}>
     <PerchRegistry.Provider value={layout.register}>{children}</PerchRegistry.Provider>
     {createPortal(<span className="butterfly" ref={visual} data-pose={pose} data-paused={hidden} data-place={landing.place}>
-      <span key={signal.key} className="butterfly-figure" aria-hidden="true">
+      <span key={pose === 'success' || pose === 'error' || pose === 'cancelled' ? signal.key : 'butterfly'}
+        className="butterfly-figure" aria-hidden="true">
         <ButterflyArt/>
         {(pose === 'approval' || pose === 'error') && <span className="butterfly-sign">{pose === 'approval' ? '?' : '!'}</span>}
         {pose === 'success' && <i className="butterfly-glint"/>}

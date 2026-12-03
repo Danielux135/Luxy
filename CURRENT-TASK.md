@@ -1,5 +1,9 @@
 # Luxy — tarea activa
 
+## F38-MARIPOSA-002 — cadencia de vuelo (03/12/2026)
+
+Estado: `done` en la compilación del repositorio. La apertura de las alas sostiene el cuerpo, el descenso largo describe diagonales y el tamaño permite ver cada batido hasta la aproximación. Se verificaron las dos ventanas y la matriz completa. La [grabación de detalle](docs/demos/luxy-descenso.mp4) muestra el último tramo a velocidad real.
+
 ## F38-MARIPOSA-001 — mascota de Studio (03/12/2026)
 
 Estado: `done` en la compilación del repositorio. La mariposa acompaña las vistas y las tareas. Pasaron la matriz completa y el diagnóstico de Electron en dos tamaños. La prueba reproducible y el recorrido para Windows están en [Luxy Desktop](docs/DESKTOP.md#la-mariposa-de-luxy).

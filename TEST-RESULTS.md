@@ -1,5 +1,29 @@
 # Luxy — resultados de comprobación
 
+### 2026-12-03 — F38-MARIPOSA-002 · descenso visible a tamaño real
+
+`npm.cmd run check` pasó en Windows. Lint, tipos, 7.187 pruebas aprobadas y 14 omitidas, y compilación completa. Vitest terminó en 268,06 s con 401 archivos aprobados y uno omitido. Las 14 pruebas específicas de la mariposa incluyen un destino que se desplaza gradualmente y la posición real de llegada.
+
+La demo definitiva se grabó en la ventana aislada de Electron con reloj real y dos tareas ficticias. Del clic al aterrizaje transcurrieron 8.306 ms. Llegaron 248 imágenes durante el vuelo. En la parte central del descenso el diagnóstico de las matrices SVG detectó seis aperturas con recuperación de altura. La bajada máxima del tórax en sus ventanas de muestreo fue de 170 px CSS/s. El dibujo conserva los ocho trazados y trece colores del SVG adjunto.
+
+El recorrido completo de navegación, avisos, streaming, foco, cambio de tamaño, redirección y movimiento reducido pasó con los últimos cambios. En 1281 × 821 el vuelo duró 9.638 ms y se midieron ocho recuperaciones. En 392 × 601 duró 5.826 ms con cuatro recuperaciones. Las velocidades máximas de bajada muestreadas fueron 172 y 174 px CSS/s, respectivamente. La vista se podía utilizar ya durante el despegue.
+
+En el vídeo de 1402 × 902, la mayor pérdida de altura en 0,10 s bajó de 52,4 a 23,3 píxeles de imagen. A los 7,73–7,90 s y 8,27–8,43 s se observan dos recuperaciones en la silueta pintada de unos 8 y 16 px. FFprobe leyó 439 cuadros en la toma completa de 14,63 s y 108 cuadros en el recorte fijo de 3,60 s. Ambos van a 30 fps. El recorte no altera escala ni velocidad. Se comprobó también el ritmo de descenso, el barrido lateral y que los estados abierto y cerrado de las alas duren varios fotogramas.
+
+### 2026-12-03 — F38-MARIPOSA-002 · cuatro alas y planeo
+
+Tras el comentario de Daniel sobre la demo de cadencia, se grabó el vuelo articulado con el reloj de Electron. En la grabación final duró 3.608 ms. Se recibieron 107 imágenes durante el vuelo, con un intervalo máximo de 91 ms. La grabación anterior a ésta se descartó al detectar una pausa de captura de 190 ms. FFprobe leyó 298 fotogramas H.264 en la demo de 9,93 s y 156 en el detalle de 5,2 s. Ambos van a 30 fps. El detalle conserva los tiempos de la ventana completa y un encuadre fijo.
+
+El diagnóstico completo pasó en 1281 × 821 y 392 × 601. En esas ventanas el vuelo tardó 4.278 y 2.494 ms. También pasaron el cambio de tamaño, las reacciones a tareas simuladas, la redirección y el movimiento reducido. La comprobación de tipos incluyó por separado la fixture aislada.
+
+La silueta pintada avanzó un máximo de unos 22 px entre dos fotogramas durante el viraje y menos de 1 px en el último ajuste. En la reapertura del batido de mitad del descenso, el par posterior siguió al anterior con uno o dos fotogramas de retraso. Se verificaron los ocho trazados y los trece colores contra el SVG del ZIP. Pasaron las 12 pruebas focales de actividad, mecánica de alas y geometría. Incluyen dos impulsos ligados a la apertura, planeo continuado de más de 220 ms y continuidad de la pose al redirigir.
+
+### 2026-12-03 — F38-MARIPOSA-002 · primera corrección de cadencia
+
+El diagnóstico de Electron volvió a recorrer los estados con datos ficticios. El vuelo Inicio → Conversaciones tardó 4.230 ms en 1281 × 821 y 2.483 ms en 392 × 601. Se muestrearon 121 y 72 posiciones respectivamente. Pasaron la redirección, el cambio de tamaño, los avisos, la navegación con una tarea en curso y el movimiento reducido.
+
+La demo se grabó en otra ventana de Electron con el reloj real. El vuelo duró 3.601 ms. La captura recibió 107 imágenes durante el vuelo con un intervalo máximo de 65 ms. FFprobe verificó 299 fotogramas a 30 fps en 9,97 s. Al seguir la silueta azul y violeta del MP4, el desplazamiento máximo medido entre fotogramas fue de unos 14 px, frente a unos 196 px en la demo anterior. En la aproximación descendió a menos de 1 px por fotograma. Los 5 casos de geometría pasaron en Vitest.
+
 ### 2026-12-03 — F38-MARIPOSA-001 · vuelo y actividad en Studio
 
 `npm.cmd run check` pasó en Windows. Lint, tipos y build completos. Vitest aprobó **7.180 pruebas**, omitió 14 y terminó en 279,58 s. Se repitieron lint y tipos tras ajustar la composición. Las siete pruebas focales cubren geometría e interrupción, streaming, deduplicación, cancelación, tareas privadas y decisiones de trabajos. Pasaron también las cuatro guardas del renderer de la bóveda y el diagnóstico previo de fuentes de respuesta.

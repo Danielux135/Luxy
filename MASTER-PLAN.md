@@ -1,5 +1,7 @@
 # Luxy — plan maestro
 
+> F38-MARIPOSA-002 (03/12/2026). Corregido el descenso señalado por Daniel en las demos. Se verificaron en Electron la sustentación visible al abrir las alas, el barrido lateral en la bajada, el aterrizaje y la redirección en las dos ventanas. La grabación de detalle conserva el reloj y la escala de la toma.
+
 > F38-MARIPOSA-001 (03/12/2026). Una mariposa de Studio acompaña la navegación y expresa el estado observado de las tareas. Criterios de aceptación: un único SVG, vuelo redirigible, posaderos reservados, avisos y foco conservados, movimiento reducido y ensayo en dos tamaños de ventana.
 
 > F38-COMPARAR-002 (01/12/2026), revisión completada. Verificados en Electron el ensayo individual y la pareja libre en Laboratorio, la pareja fija en Modelos y la recuperación de envíos y lecturas interrumpidos.

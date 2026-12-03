@@ -1,5 +1,41 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-12-03 — Codex — F38-MARIPOSA-002 cerrado
+
+Se verificaron dos vuelos de distinto tamaño en el renderer real y se midieron cuatro recuperaciones en la ventana pequeña y ocho en la grande. Se distribuye por el recorrido cualquier desplazamiento leve del destino mientras carga el layout. Un ensayo específico comprueba que esos pequeños movimientos sucesivos llegan al último cuadro de forma continua.
+
+Pasaron `npm.cmd run check` (7.187 pruebas aprobadas y 14 omitidas, 268,06 s de Vitest), los tipos de la fixture y el diagnóstico de Electron. El vídeo de la caída original y los ensayos intermedios sirvieron de comparación. La versión final está en `docs/demos/luxy-mariposa.mp4` y su recorte en `docs/demos/luxy-descenso.mp4`. Los cambios quedan en la compilación de desarrollo.
+
+### 2026-12-03 — Codex — F38-MARIPOSA-002 descenso sustentado en Electron
+
+El reloj de `flight.ts` reserva tiempo para perder altura y acompasa el descenso al recorrido lateral. `wingbeat.ts` integra la sustentación de la apertura. El cuerpo mantiene una vista de tres cuartos y las alas conservan envergadura hasta la aproximación. Se actualizaron ambas pruebas y la fixture para medir en pantalla la posición del tórax y la distancia entre las puntas. El recorte de detalle anterior queda sustituido por `docs/demos/luxy-descenso.mp4`, extraído de la toma completa con cámara fija.
+
+Resultado en Electron y FFmpeg: seis batidos con recuperación detectados entre el 27 % y el 88 % de la bajada. El vuelo completo duró 8.306 ms. Pasaron 13 pruebas focales. Se descartó un ensayo intermedio en el que aún se perdían 64 px mientras se barrían apenas 2 en horizontal. Al vincular las curvas ese tramo deja de ser un descenso en vertical. Siguiente paso: cerrar la matriz y registrar la verificación final de ambas ventanas.
+
+### 2026-12-03 — Codex — F38-MARIPOSA-002 revisión del descenso
+
+La demo de las cuatro alas supera las pruebas anteriores, pero entre 2,23 y 2,43 s se pierden 84 px de altura con sólo 5 px de desplazamiento lateral. Después del punto alto apenas se recupera altura, incluso al abrir las alas. Daniel ha identificado ese tramo en la grabación. Siguiente paso: hacer que cada apertura sostenga el cuerpo, medir su velocidad vertical en la pendiente y conservar el tamaño legible de las alas mientras frena.
+
+### 2026-12-03 — Codex — F38-MARIPOSA-002 vuelo articulado
+
+`ButterflyArt.tsx` agrupa los cuatro lóbulos conservando los trazados, sus brillos y las raíces originales. `wingbeat.ts` y su prueba describen la proyección de las bisagras, el retraso posterior y los impulsos. `flight.ts`, su prueba, los estilos y el controlador de posaderos orientan el cuerpo y conservan la fase durante la redirección. El diagnóstico mide las matrices pintadas del SVG. Se sustituyó la demo de cadencia y se generó un recorte fijo de la misma toma.
+
+La primera prueba geométrica reconocía sólo el crucero uniforme anterior. Los criterios actualizados miden también el impulso y el planeo a la velocidad solicitada. La prueba de redirección detectó un redondeo en el instante exacto de llegada y se corrigió comparando con la fecha final. Las 12 pruebas focales pasaron. El diagnóstico descartó una captura con un intervalo excesivo y se repitió sin otra prueba en paralelo. Siguiente paso: cerrar la matriz y el ensayo de navegación en dos tamaños.
+
+### 2026-12-03 — Codex — F38-MARIPOSA-002 revisión del batido
+
+Daniel vio la demo de 3,6 s y pidió que el cuerpo volara con las alas. La corrección de velocidad ya pasó `npm run check`. En el tramo central las alas de cada lado seguían siendo rígidas, con un ciclo simétrico que apenas alteraba la velocidad. Siguiente paso: dar inercia al cuerpo, separar los lóbulos y comprobar el efecto en imágenes del renderer.
+
+### 2026-12-03 — Codex — F38-MARIPOSA-002 implementado
+
+La demo anterior contenía un avance de unos 196 px en un fotograma al bajar al compositor. En `flight.ts` el reloj ahora recorre la longitud del arco, la salida y la frenada son graduales y el último batido se abre antes del contacto. `perch-layout.ts` conserva la geometría pintada al separar la figura del origen y el impulso al cambiar de destino. `Butterfly.tsx` y `butterfly.css` conservan la fase de las alas durante el vuelo. `flight.test.ts` comprueba la velocidad, el batido, la redirección y las distancias cortas.
+
+Las fixtures de `diagnostics/butterfly` usan el reloj del renderer y los fotogramas de la ventana aislada. El vuelo de la nueva grabación duró 3.601 ms. FFprobe leyó 299 fotogramas H.264 a 30 fps en el MP4 de 9,97 s. Se actualizó el vídeo enlazado desde `docs/DESKTOP.md`. Siguiente paso: cerrar comprobaciones completas y el diagnóstico en las dos ventanas.
+
+### 2026-12-03 — Codex — F38-MARIPOSA-002 en curso
+
+Daniel señala la velocidad y el salto en la demo de F38-MARIPOSA-001. En `flight.ts` el tiempo tenía un techo de 480 ms, con independencia de la longitud del arco. La grabación anterior adelantaba el reloj de dibujo en pasos fijos. Checkout limpio al comenzar desde `5d9b02a`. Siguiente paso: medir el vuelo nuevo de principio a fin en el renderer de Studio y renovar la demo.
+
 ### 2026-12-03 — Codex — F38-MARIPOSA-001 cerrado
 
 En Electron, el indicador seguía unos píxeles por detrás durante un desplazamiento de la página. Ahora un único portal mantiene físicamente la figura dentro del posadero cuando aterriza y la lleva al cuerpo del documento mientras vuela. El vuelo sigue la posición pintada al redirigirse. El primer resultado de configuración identifica la sesión y respeta una navegación ya iniciada. El compositor se registra cuando termina su lectura inicial. La configuración estrecha conserva el posadero en la cabecera.

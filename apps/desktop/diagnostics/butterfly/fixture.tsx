@@ -43,7 +43,7 @@ function el<T extends HTMLElement = HTMLElement>(selector: string): T {
   check(node, 'Falta ' + selector); return node;
 }
 async function until(test: () => boolean, label: string): Promise<void> {
-  const end = Date.now() + 5500;
+  const end = Date.now() + 14000;
   while (!test() && Date.now() < end) await delay(12);
   check(test(), label + ' · ' + pet()?.dataset.pose + ' · ' + pet()?.dataset.place);
 }
@@ -137,15 +137,80 @@ async function checkVisibilityDuring(job: StudioJob): Promise<void> {
   await delay(30); check(pet()?.dataset.paused === 'false','Reanudar al mostrar');
   emit(job,{type:'job.output',message:'Sigue en marcha'}); await atPose('working');
 }
+async function flyToChat() {
+  const visual = el('.butterfly');
+  const departure = visual.getBoundingClientRect();
+  const started = Date.now();
+  let previous = departure;
+  let previousTime = performance.now();
+  let steps = 0;
+  let peakSpeed = 0;
+  const forewing = el('.butterfly-wing--right .butterfly-forewing');
+  const hindwing = el('.butterfly-wing--right .butterfly-hindwing');
+  const left = visual.querySelector<SVGGraphicsElement>('.butterfly-wing--left .butterfly-forewing');
+  const right = visual.querySelector<SVGGraphicsElement>('.butterfly-wing--right .butterfly-forewing');
+  const thorax = visual.querySelector<SVGGraphicsElement>('.butterfly-body > g');
+  const painted: { y:number; span:number; size:number; at:number }[] = [];
+  let folded = false;
+  let trailing = false;
+  let turned = false;
+  chat(); await atPose('flying'); el('#workspace[data-place="conversaciones"]');
+  check(!document.elementFromPoint(...center(el('.butterfly').getBoundingClientRect()))?.closest('.butterfly'),'Vuelo permeable');
+  check(el<HTMLButtonElement>('.butterfly-hit').disabled,'Vuelo fuera del foco');
+  while (pet()?.dataset.pose === 'flying' && Date.now() - started < 14000) {
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    const now = performance.now();
+    const rect = visual.getBoundingClientRect();
+    // dos observadores de rAF se pueden intercalar. Una muestra abarca al menos un cuadro del vídeo.
+    if (now - previousTime < 32) continue;
+    const shift = distance(previous, rect);
+    check(shift < 18 + (now-previousTime)*.44, 'Salto entre cuadros de ' + shift.toFixed(1) + ' px');
+    peakSpeed = Math.max(peakSpeed, shift / (now-previousTime));
+    if (visual.dataset.pose === 'flying') {
+      const fore = new DOMMatrix(getComputedStyle(forewing).transform);
+      const hind = new DOMMatrix(getComputedStyle(hindwing).transform);
+      const body = new DOMMatrix(getComputedStyle(el('.butterfly-body')).transform);
+      folded ||= fore.a < .67 && Math.abs(fore.b) > .14;
+      trailing ||= fore.a - hind.a > .08;
+      turned ||= Math.abs(Math.atan2(body.b, body.a)) > .65;
+      const l = left?.getScreenCTM(), r = right?.getScreenCTM(), center = thorax?.getScreenCTM();
+      if (l && r && center) {
+        const a = new DOMPoint(6,13).matrixTransform(l), b = new DOMPoint(94,13).matrixTransform(r);
+        painted.push({ y:new DOMPoint(50,53).matrixTransform(center).y, span:Math.hypot(a.x-b.x,a.y-b.y), size:rect.width, at:now });
+      }
+    }
+    previousTime = now; previous = rect; steps++;
+  }
+  const ended = Date.now();
+  await settled('composer'); placed('composer');
+  const elapsed = ended - started;
+  check(elapsed > 1400 && elapsed < 14000 && steps > 18, 'Duración y continuidad del vuelo: '+elapsed+' ms');
+  check(folded && trailing && turned, 'Ala anterior plegada, posterior retrasada y cuerpo orientado en vuelo');
+  const top = Math.min(...painted.map(frame => frame.y));
+  const drop = painted[painted.length-1]!.y - top;
+  const descent = painted.filter(frame => frame.y > top+drop*.27 && frame.y < top+drop*.88);
+  let low = 0, narrow = Infinity, supports = 0, maxSink = 0;
+  for (let i=0; i<descent.length; i++) {
+    const frame = descent[i]!;
+    const past = descent[i-2];
+    if (past && frame.at-past.at < 165) maxSink = Math.max(maxSink, (frame.y-past.y)*1000/(frame.at-past.at));
+    if (frame.span < .53*frame.size) { low = Math.max(low, frame.y); narrow = Math.min(narrow,frame.span); }
+    if (low) {
+      low = Math.max(low,frame.y);
+      if (frame.span > .70*frame.size && frame.span-narrow > 10 && low-frame.y > 1.2) {
+        supports++; low = 0; narrow = Infinity;
+      }
+    }
+  }
+  check(supports >= 2 && maxSink < 220, 'Descenso sostenido: '+supports+' batidos, máximo '+Math.round(maxSink)+' px CSS/s');
+  return { started, ended, elapsed, steps, supports, maxSink:Math.round(maxSink), peakPxPerSecond:Math.round(1000*peakSpeed) };
+}
 async function verifyButterfly(): Promise<string> {
   await mount(); await atPose('welcome'); await atPose('idle'); placed('home');
   for (const pose of ['wave','bow','hop']) {
     el('button.butterfly-hit').click(); await atPose(pose); await atPose('idle');
   }
-  chat(); await atPose('flying'); el('#workspace[data-place="conversaciones"]');
-  check(!document.elementFromPoint(...center(el('.butterfly').getBoundingClientRect()))?.closest('.butterfly'),'Vuelo permeable');
-  check(el<HTMLButtonElement>('.butterfly-hit').disabled,'Vuelo fuera del foco');
-  await settled('composer'); placed('composer');
+  const flight = await flyToChat();
   const field = el('#chat-message'); field.focus();
   const hit = el('button.butterfly-hit');
   check(!hit.dispatchEvent(new MouseEvent('mousedown',{ bubbles:true, cancelable:true })), 'El saludo de ratón conserva el foco del editor');
@@ -183,7 +248,9 @@ async function verifyButterfly(): Promise<string> {
   document.documentElement.dataset.motion = 'reduced'; await delay(30);
   settings(); await settled('header'); placed('header');
   check(!el('.butterfly').getAnimations({subtree:true}).length,'Preferencia de movimiento de Luxy');
-  return 'Recorrido y tareas verificados en ' + innerWidth + ' × ' + innerHeight;
+  return 'Recorrido y tareas verificados en ' + innerWidth + ' × ' + innerHeight + ' · vuelo ' + flight.elapsed +
+    ' ms, ' + flight.steps + ' muestras, máximo ' + flight.peakPxPerSecond + ' px CSS/s, ' + flight.supports +
+    ' batidos con recuperación, bajada máxima ' + flight.maxSink + ' px CSS/s';
 }
 async function reducedButterfly(): Promise<string> {
   await mount(); check(matchMedia('(prefers-reduced-motion: reduce)').matches, 'Preferencia del sistema');
@@ -200,7 +267,6 @@ async function reducedButterfly(): Promise<string> {
   return 'Movimiento reducido verificado';
 }
 let faded = false;
-let filmTime = 0;
 let observeMove: MutationObserver | undefined;
 Object.assign(window, { verifyButterfly, reducedButterfly,
   resizeStart: async () => { await mount(); await atPose('idle'); chat(); await atPose('flying'); },
@@ -233,17 +299,10 @@ Object.assign(window, { verifyButterfly, reducedButterfly,
     await settled('header'); placed('header'); return 'Primeros pasos en ventana estrecha';
   },
   demoReady: async () => { await mount(); await atPose('idle'); placed('home'); },
-  demoFlight: async () => {
-    // fija sólo el reloj de dibujo durante la captura, para que el codificador no se salte el arco.
-    filmTime = performance.now();
-    Object.defineProperty(performance,'now',{configurable:true,value:() => filmTime});
-    chat(); await atPose('flying');
-  },
-  demoFrame: async () => {
-    filmTime += 1000/30;
-    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-  },
   demoButterfly: async () => {
-    Reflect.deleteProperty(performance,'now'); await settled('composer'); await delay(250); await sampleTurns();
+    await delay(850);
+    const flight = await flyToChat();
+    await delay(600); await sampleTurns(); await delay(450);
+    return flight;
   },
 });

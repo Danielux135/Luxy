@@ -2,53 +2,59 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { join } from 'node:path';
 import process from 'node:process';
-import { performance } from 'node:perf_hooks';
-import { setTimeout as delay } from 'node:timers/promises';
 import { verifyRenderer } from '../isolated-renderer.mjs';
 
 async function record(win, run, root) {
   const path = join(root, 'Luxy-mariposa-demo.mp4');
   const fps = 30;
-  const capture = async () => (await win.webContents.capturePage(undefined,{stayHidden:true})).toJPEG(95);
+  const wc = win.webContents;
+  const opening = (await wc.capturePage(undefined,{stayHidden:true})).toJPEG(92);
+  const started = Date.now();
+  const frames = [{ at:started, data:opening }];
+  let bytes = opening.length;
+  const limit = 128 * 1024 * 1024;
+  const paint = (_event, _dirty, image) => {
+    if (bytes > limit) return;
+    const at = Date.now();
+    const data = image.toJPEG(92);
+    bytes += data.length;
+    frames.push({ at, data });
+  };
+  wc.setFrameRate(fps);
+  wc.on('paint', paint);
+  let flight;
+  try { flight = await run('demoButterfly'); }
+  finally { wc.off('paint', paint); }
+  if (bytes > limit) throw Error('La grabación supera la memoria reservada.');
+  const count = Math.ceil((Date.now() - started) * fps / 1000);
+  const paints = frames.filter(frame => frame.at >= flight.started && frame.at <= flight.ended);
+  const instants = [flight.started, ...paints.map(frame => frame.at), flight.ended];
+  const longestGap = Math.max(...instants.slice(1).map((value,i) => value - instants[i]));
+  if (paints.length < flight.elapsed * .015 || longestGap > 160) {
+    throw Error('Captura entrecortada: ' + paints.length + ' cuadros en vuelo, intervalo máximo ' + longestGap + ' ms.');
+  }
+
+  // el codificador lee los instantes reales después del aterrizaje, fuera del hilo de captura.
   const encoder = spawn('ffmpeg', ['-hide_banner','-loglevel','error','-f','image2pipe','-framerate',String(fps),
-    '-vcodec','mjpeg','-i','pipe:0','-an','-c:v','libx264','-preset','veryfast','-crf','18','-pix_fmt','yuv420p',
+    '-vcodec','mjpeg','-i','pipe:0','-an','-vf','pad=ceil(iw/2)*2:ceil(ih/2)*2','-c:v','libx264','-preset','veryfast','-crf','18','-pix_fmt','yuv420p',
     '-movflags','+faststart',path], { shell:false, windowsHide:true, cwd:root, timeout:30000,
     env:{ PATH:process.env.PATH, SystemRoot:process.env.SystemRoot }, stdio:['pipe','ignore','inherit'] });
   await once(encoder, 'spawn');
   const result = once(encoder, 'close');
-  const write = async data => {
-    if (!encoder.stdin.write(data)) await once(encoder.stdin, 'drain');
-  };
-  let failure;
+  let sample = 0;
   try {
-    const opening = await capture();
-    for (let frame = 0; frame < 24; frame++) await write(opening);
-    await run('demoFlight');
-    for (let frame = 0; frame < 20; frame++) {
-      await run('demoFrame');
-      await write(await capture());
+    for (let i = 0; i < count; i++) {
+      const now = started + i*1000/fps;
+      while (sample + 1 < frames.length && frames[sample+1].at <= now) sample++;
+      if (!encoder.stdin.write(frames[sample].data)) await once(encoder.stdin, 'drain');
     }
-    let done = false;
-    const actions = run('demoButterfly').catch(error => { failure = error; }).finally(() => { done = true; });
-    const start = performance.now();
-    let count = 0;
-    do {
-      const data = await capture();
-      do {
-        await write(data);
-        count++;
-      } while (count < (performance.now() - start) * fps / 1000);
-      await delay(Math.max(0, start + count * 1000 / fps - performance.now()));
-    } while (!done && performance.now() - start < 20000);
-    await actions;
   } finally { encoder.stdin.end(); }
   const [code] = await result;
-  if (failure) throw failure;
   if (code !== 0) throw new Error('FFmpeg terminó con código ' + code);
-  return path;
+  return { path, count, flightMs:flight.elapsed, flightPaints:paints.length, longestGap, supports:flight.supports, maxSink:flight.maxSink };
 }
 
-verifyRenderer(import.meta.dirname, 'butterfly-', 'verifyButterfly', { timeoutMs:110000, offscreen:true, exercise:async ({win,run,root}) => {
+verifyRenderer(import.meta.dirname, 'butterfly-', 'verifyButterfly', { timeoutMs:300000, offscreen:true, exercise:async ({win,run,root}) => {
   win.webContents.setFrameRate(60);
   win.webContents.on('console-message', details => {
     if (details.level === 'error') process.stderr.write(details.message + '\n');
