@@ -1,5 +1,9 @@
 # Luxy — tarea activa
 
+## F38-MARIPOSA-005 — aproximación al chat y saludos (03/12/2026)
+
+Estado: `done` en la compilación del repositorio. Verificados el aterrizaje desde «Nueva conversación», el vuelo corto a Ajustes, los seis saludos y su interrupción en Windows. Pasaron el diagnóstico de Electron y las comprobaciones del repositorio. Daniel puede comparar la última apertura de las alas y probar el gesto en el checkout. [Antes y después](docs/demos/luxy-aterrizaje.mp4).
+
 ## F38-MARIPOSA-004 — vuelta al mismo posadero (03/12/2026)
 
 Estado: `done` en la compilación del repositorio. La vuelta de Apariencia a Seguridad se verificó en dos tamaños y con una segunda pulsación durante el giro. El siguiente paso para Daniel es probarla al abrir el checkout. [Detalle a velocidad real](docs/demos/luxy-vuelta.mp4).

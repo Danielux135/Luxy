@@ -53,6 +53,7 @@ const bridge = {
 };
 Object.assign(window, { luxy: bridge });
 const delay = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
+const greetings = ['wave','bow','hop','curious','stretch','twirl'];
 function check(value: unknown, label: string): asserts value { if (!value) throw Error(label); }
 function el<T extends HTMLElement = HTMLElement>(selector: string): T {
   const node = document.querySelector<T>(selector);
@@ -168,11 +169,14 @@ async function flyToChat() {
   const left = visual.querySelector<SVGGraphicsElement>('.butterfly-wing--left .butterfly-forewing');
   const right = visual.querySelector<SVGGraphicsElement>('.butterfly-wing--right .butterfly-forewing');
   const thorax = visual.querySelector<SVGGraphicsElement>('.butterfly-body > g');
-  const painted: { y:number; span:number; size:number; at:number }[] = [];
+  const painted: { x:number; y:number; span:number; size:number; at:number }[] = [];
   let folded = false;
   let trailing = false;
   let turned = false;
-  chat(); await atPose('flying'); el('#workspace[data-place="conversaciones"]');
+  const action = el<HTMLButtonElement>('.daily-actions button.btn--primary');
+  check(action.textContent?.trim() === 'Nueva conversación', 'Acceso principal de Inicio');
+  action.click(); await atPose('flying'); el('#workspace[data-place="conversaciones"]');
+  el('#chat-message');
   check(!document.elementFromPoint(...center(el('.butterfly').getBoundingClientRect()))?.closest('.butterfly'),'Vuelo permeable');
   check(el<HTMLButtonElement>('.butterfly-hit').disabled,'Vuelo fuera del foco');
   while (pet()?.dataset.pose === 'flying' && Date.now() - started < 14000) {
@@ -194,12 +198,14 @@ async function flyToChat() {
       const l = left?.getScreenCTM(), r = right?.getScreenCTM(), center = thorax?.getScreenCTM();
       if (l && r && center) {
         const a = new DOMPoint(6,13).matrixTransform(l), b = new DOMPoint(94,13).matrixTransform(r);
-        painted.push({ y:new DOMPoint(50,53).matrixTransform(center).y, span:Math.hypot(a.x-b.x,a.y-b.y), size:rect.width, at:now });
+        const bodyCenter = new DOMPoint(50,53).matrixTransform(center);
+        painted.push({ x:bodyCenter.x, y:bodyCenter.y, span:Math.hypot(a.x-b.x,a.y-b.y), size:rect.width, at:now });
       }
     }
     previousTime = now; previous = rect; steps++;
   }
   const ended = Date.now();
+  const landedAt = performance.now();
   await settled('composer'); placed('composer');
   const elapsed = ended - started;
   check(elapsed > 1400 && elapsed < 14000 && steps > 18, 'Duración y continuidad del vuelo: '+elapsed+' ms');
@@ -221,18 +227,44 @@ async function flyToChat() {
     }
   }
   check(supports >= 2 && maxSink < 220, 'Descenso sostenido: '+supports+' batidos, máximo '+Math.round(maxSink)+' px CSS/s');
-  return { started, ended, elapsed, steps, supports, maxSink:Math.round(maxSink), peakPxPerSecond:Math.round(1000*peakSpeed) };
+  const lastStroke = painted.filter(p => landedAt-p.at < 720 && landedAt-p.at > 420);
+  const glide = painted.find(p => landedAt-p.at < 250);
+  const tucked = lastStroke.reduce((a,b) => a.span/a.size < b.span/b.size ? a : b);
+  check(glide && tucked.span/tucked.size < .56 && glide.span/glide.size > .76, 'Batido final antes del contacto');
+  const lateral = Math.abs(tucked.x-glide.x);
+  check(lateral > glide.size*.28, 'Avance lateral mientras abre las alas: '+lateral.toFixed(1));
+  check(Math.abs(glide.y-painted.at(-1)!.y) < 4,'Planeo final hasta el posadero');
+  return { started, ended, elapsed, steps, supports, lateral:Math.round(lateral), maxSink:Math.round(maxSink), peakPxPerSecond:Math.round(1000*peakSpeed) };
 }
 async function verifyButterfly(): Promise<string> {
   await mount(); await atPose('welcome'); await atPose('idle'); placed('home');
-  for (const pose of ['wave','bow','hop']) {
-    el('button.butterfly-hit').click(); await atPose(pose); await atPose('idle');
+  for (const pose of greetings) {
+    const button = el('button.butterfly-hit');
+    button.click(); button.click();
+    await atPose(pose);
+    const animation = el('.butterfly').getAnimations({subtree:true})[0];
+    check(animation,'Animación visible de '+pose);
+    await delay(190); button.click();
+    check(el('.butterfly').getAnimations({subtree:true}).includes(animation),'Clic repetido conserva la animación de '+pose);
+    if (pose === 'twirl') {
+      check(distance(el('.butterfly-figure').getBoundingClientRect(),button.getBoundingClientRect()) > 4,'Vueltecita lateral');
+    }
+    await atPose('idle');
   }
   const flight = await flyToChat();
-  const field = el('#chat-message'); field.focus();
+  const field = el('#chat-message');
+  check(document.activeElement === field,'Nueva conversación enfoca el editor');
   const hit = el('button.butterfly-hit');
   check(!hit.dispatchEvent(new MouseEvent('mousedown',{ bubbles:true, cancelable:true })), 'El saludo de ratón conserva el foco del editor');
   hit.click(); await atPose('wave'); check(document.activeElement === field,'Foco conservado'); await atPose('idle');
+  for (const pose of greetings.slice(1,-1)) { hit.click(); await atPose(pose); await atPose('idle'); }
+  hit.click(); await atPose('twirl'); await delay(365);
+  const orbit = el('.butterfly-figure').getBoundingClientRect();
+  el('[aria-label="Volver"]').click(); await atPose('flying');
+  check(distance(orbit,el('.butterfly-figure').getBoundingClientRect()) < 8,'La vuelta parte del dibujo en movimiento');
+  await settled('home'); placed('home'); await atPose('idle');
+  el<HTMLButtonElement>('.daily-actions button.btn--primary').click(); await settled('composer');
+  hit.click(); await atPose('wave');
   await sampleTurns();
   const third = await sendTurn('Prueba de cancelación.'); await checkVisibilityDuring(third);
   settings(); await atPose('flying'); await atPose('working'); placed('section');
@@ -255,20 +287,26 @@ async function verifyButterfly(): Promise<string> {
   el('[data-butterfly-perch=approval]').scrollIntoView({block:'center'});
   await settled('approval'); await atPose('approval'); placed('approval');
   emit(pending,{type:'approval.resolved',action:'discard',ok:true,message:'Descartado en la muestra'}); await atPose('idle');
-  settings(); await settled('section');
+  settings(); await settled('section'); home(); await settled('home');
   let release = (): void => {};
   hold = new Promise<void>(resolve => { release = resolve; });
   // el IPC del historial queda pendiente, pero el cambio de página ya se ha pintado.
-  chat(); await until(() => Boolean(document.querySelector('#workspace[data-place="conversaciones"]')), 'Chat durante la carga');
+  el<HTMLButtonElement>('.daily-actions button.btn--primary').click();
+  await until(() => Boolean(document.querySelector('#workspace[data-place="conversaciones"]')), 'Chat durante la carga');
   await settled('header');
   await delay(540); placed('header'); check(pet()?.dataset.pose === 'idle','Espera sin bucle');
   release(); hold = null; await settled('composer'); placed('composer');
+  el('[aria-label="Volver"]').click(); await settled('home');
+  const departure = performance.now();
+  settings(); await settled('section');
+  const shortMs = Math.round(performance.now()-departure);
+  check(shortMs >= 450 && shortMs <= 660,'Traslado corto a Ajustes: '+shortMs+' ms');
   document.documentElement.dataset.motion = 'reduced'; await delay(30);
   settings(); await settled('section'); placed('section');
   check(!el('.butterfly').getAnimations({subtree:true}).length,'Preferencia de movimiento de Luxy');
   return 'Recorrido y tareas verificados en ' + innerWidth + ' × ' + innerHeight + ' · vuelo ' + flight.elapsed +
     ' ms, ' + flight.steps + ' muestras, máximo ' + flight.peakPxPerSecond + ' px CSS/s, ' + flight.supports +
-    ' batidos con recuperación, bajada máxima ' + flight.maxSink + ' px CSS/s';
+    ' batidos con recuperación, bajada máxima ' + flight.maxSink + ' px CSS/s, avance lateral final ' + flight.lateral + ' px, a Ajustes '+shortMs+' ms';
 }
 async function reducedButterfly(): Promise<string> {
   await mount(); check(matchMedia('(prefers-reduced-motion: reduce)').matches, 'Preferencia del sistema');
@@ -418,7 +456,93 @@ async function verifyRoutes(): Promise<string> {
   return desktopSections.length + ' secciones, Explorar, Atlas, pestañas de Ajustes, Laboratorio y Registros, actualización, fallo de catálogo e historial en ' + innerWidth + ' × ' + innerHeight;
 }
 let observeMove: MutationObserver | undefined;
+async function checkGreetingMotion(pose: string): Promise<void> {
+  const matrix = (part: string) => new DOMMatrix(getComputedStyle(el('.butterfly-'+part)).transform);
+  const button = el('.butterfly-hit').getBoundingClientRect();
+  const untilTime = performance.now()+390;
+  let observed = false;
+  do {
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    const body = matrix('body'), left = matrix('wing--left'), right = matrix('wing--right');
+    const figure = el('.butterfly-figure').getBoundingClientRect();
+    switch (pose) {
+      case 'wave': observed ||= right.a < .75 && left.a === 1; break;
+      case 'bow': observed ||= body.b > .16 && body.f > 1; break;
+      case 'hop': observed ||= body.f < -9 && Math.abs(figure.x-button.x) < 1; break;
+      case 'curious': observed ||= body.b < -.30 && Math.abs(body.f) < 1; break;
+      case 'stretch': observed ||= Math.abs(right.a-left.a) > .05; break;
+      case 'twirl': observed ||= Math.abs(figure.x-button.x) > button.width*.15 && figure.y < button.y-2; break;
+    }
+  } while (!observed && performance.now()<untilTime);
+  check(observed,'Movimiento visible de '+pose);
+}
 Object.assign(window, { verifyButterfly, verifyRoutes, reducedButterfly,
+  keyboardReady: async () => {
+    await mount(); await settled('home'); await atPose('idle');
+    const button = el<HTMLButtonElement>('button.butterfly-hit');
+    await until(() => !button.disabled && button.checkVisibility() && !!button.closest('[data-butterfly-perch=home]'),'Saludo de Inicio accesible');
+    await until(() => !el('#workspace').getAnimations().some(animation => animation.playState === 'running'),'Fin de entrada de Inicio');
+    button.focus();
+    check(document.activeElement === button,'Foco de teclado en la mascota');
+    document.dispatchEvent(new Event('scroll'));
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    check(document.activeElement === button && pet()?.dataset.place === 'home','El posadero sigue visible después de medir el anillo de foco');
+  },
+  keyboardGreeted: async () => {
+    await atPose('still');
+    document.dispatchEvent(new Event('scroll'));
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    check(document.activeElement === el('button.butterfly-hit'),'El saludo conserva el foco del botón');
+    check(!el('.butterfly').getAnimations({subtree:true}).length,'Saludo estático sin movimiento');
+    await atPose('idle');
+  },
+  verifyApproach: async () => {
+    await mount(); await atPose('idle');
+    const start = center(el('.butterfly').getBoundingClientRect());
+    settings(); await atPose('flying');
+    const at = performance.now();
+    const title = el('[data-butterfly-perch=section]').parentElement?.querySelector('h1,h2');
+    check(title,'Título de Ajustes');
+    const ink = document.createRange();
+    ink.selectNodeContents(title);
+    let crossings = 0;
+    while (pet()?.dataset.pose === 'flying') {
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+      const [x,y] = center(el('.butterfly').getBoundingClientRect());
+      const box = ink.getBoundingClientRect();
+      if (x >= box.left && x <= box.right && y >= box.top && y <= box.bottom) crossings++;
+    }
+    const elapsed = Math.round(performance.now()-at);
+    const end = center(el('.butterfly').getBoundingClientRect());
+    check(!crossings,'Cruce con el título: '+JSON.stringify({start,end,elapsed,crossings,title:ink.getBoundingClientRect().toJSON()}));
+    check(elapsed >= 450 && elapsed <= 660,'Duración en Ajustes: '+elapsed);
+    home(); await settled('home');
+    let release = ():void => {};
+    hold = new Promise<void>(resolve => { release = resolve; });
+    el<HTMLButtonElement>('.daily-actions button.btn--primary').click();
+    await atPose('flying'); await delay(110);
+    el('[aria-label="Volver"]').click(); await until(() => el('#workspace').dataset.place === 'inicio','Volver con carga pendiente');
+    release(); hold = null; await settled('home'); await delay(120); placed('home');
+    check(!document.querySelector('[data-butterfly-perch=composer]'),'La carga antigua conserva Inicio');
+    hold = new Promise<void>(resolve => { release = resolve; });
+    el<HTMLButtonElement>('.daily-actions button.btn--primary').click();
+    await atPose('flying'); await delay(240);
+    const before = el('.butterfly').getBoundingClientRect();
+    release(); hold = null;
+    await until(() => pet()?.dataset.place === 'composer','Redirección al terminar la carga');
+    const first = el('.butterfly').getBoundingClientRect();
+    check(distance(before,first) < 14,'El posadero definitivo recibe el vuelo en curso');
+    await settled('composer'); placed('composer');
+    await atPose('idle');
+    for (const pose of greetings) {
+      el('button.butterfly-hit').click(); await atPose(pose);
+      await checkGreetingMotion(pose);
+      if (pose !== 'twirl') await atPose('idle');
+    }
+    el('.flow-launch').click(); await settled('dialog'); placed('dialog');
+    check(pet()?.dataset.pose !== 'twirl' && document.activeElement?.matches('dialog input'),'El buscador toma el relevo de la vueltecita');
+    return 'Inicio → Ajustes '+elapsed+' ms, título libre; carga liberada durante el vuelo y después de volver en '+innerWidth+' × '+innerHeight;
+  },
   privateRoutes: async () => {
     unlocked = true; await mount(); await atPose('idle'); await findSection('privado','Privado','panel');
     const visit = async (group: string,name: string,title: string): Promise<void> => {
@@ -468,6 +592,12 @@ Object.assign(window, { verifyButterfly, verifyRoutes, reducedButterfly,
     await settled('section'); placed('section'); return 'Primeros pasos en ventana estrecha';
   },
   demoReady: async () => { await mount(); await atPose('idle'); placed('home'); },
+  demoLanding: async () => {
+    await delay(650);
+    const flight = await flyToChat();
+    await delay(600);
+    return flight;
+  },
   tourReady: async () => { await mount(); await atPose('idle'); await findSection('proyectos','Proyectos'); await atPose('idle'); },
   demoRouteTour: async () => {
     await delay(350);

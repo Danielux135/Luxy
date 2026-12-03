@@ -7,10 +7,12 @@ interface FlightFrame extends ButterflyPoint {
   beat: number; support: number; strength: number; opacity: number; done: boolean;
 }
 interface Approach { frame: FlightFrame; velocity: Vector }
+type Destination = 'composer' | 'nearby' | 'handoff';
 type Curve = [Vector, Vector, Vector, Vector];
 export interface Flight {
   from: ButterflyPoint; to: ButterflyPoint; started: number; duration: number; fade: boolean;
   points: Vector[]; descent: number; side: number; circle: { top: number; bottom: number } | null;
+  finalSweep: number;
   lengths: number[]; headings: number[]; entry: number; approach: Approach | undefined;
 }
 
@@ -124,16 +126,35 @@ function transferPath(from: ButterflyPoint, to: ButterflyPoint, width: number, h
   return { points, descent };
 }
 
+// desde Inicio se bordea el título de Ajustes por debajo hasta quedar a su derecha.
+// desde la espera del chat basta salir en horizontal y enlazar con el descenso.
+function directPath(from: ButterflyPoint, to: ButterflyPoint, width: number, height: number, nearby: boolean, approach?: Approach): Vector[] {
+  const inward = from.x < width/2 ? 1 : -1;
+  const reach = nearby ? .55*(to.x-from.x) : inward*Math.min(42,width*.08);
+  const radius = Math.max(from.size,to.size)/2;
+  const inside = (p: Vector): Vector => ({x:clamp(p.x,radius,width-radius),y:clamp(p.y,radius,height-radius)});
+  const speed = approach && Math.hypot(approach.velocity.x,approach.velocity.y);
+  const first = approach && speed && speed > .015 ?
+    {x:from.x + 14*approach.velocity.x/speed,y:from.y + 14*approach.velocity.y/speed} :
+    {x:from.x+reach,y:from.y+(nearby ? 4 : 0)};
+  const last = nearby ? {x:to.x+3,y:from.y} : {x:to.x+reach,y:to.y-18};
+  const curve: Curve = [from, inside(first), inside(last), to];
+  return Array.from({length:samples+1},(_,i) => cubic(curve,i/samples));
+}
+
 /** el reloj recorre longitud de arco: una bajada larga conserva la misma cadencia que un tramo horizontal. */
 export function planFlight(from: ButterflyPoint, to: ButterflyPoint, width: number, height: number, now: number,
-  fade: boolean, approach?: Approach, visit = false, contentTop = 0): Flight {
+  fade: boolean, approach?: Approach, visit = false, contentTop = 0, destination?: Destination): Flight {
   const span = distance(from,to);
   const dx = to.x-from.x;
-  const circle = visit && !fade && !approach && span <= Math.max(from.size,to.size)*1.5 ? { top:Math.max(0,contentTop), bottom:height } : null;
+  const nearby = destination === 'nearby' && span < 180 && !approach;
+  const direct = nearby || destination === 'handoff';
+  const circle = !direct && visit && !fade && !approach && span <= Math.max(from.size,to.size)*1.5 ? { top:Math.max(0,contentTop), bottom:height } : null;
   const innerSide = (circle ? (from.x+to.x)/2 : from.x) < width/2 ? 1 : -1;
   const side = !circle && Math.abs(dx)>Math.max(24,span*.32) ? Math.sign(dx) : innerSide;
   const entrySpeed = approach ? Math.hypot(approach.velocity.x,approach.velocity.y) : 0;
-  const { points,descent } = circle ? { points:circlePoints(from,to,width,circle,side),descent:0 } :
+  const { points,descent } = direct ? {points:directPath(from,to,width,height,nearby,approach),descent:nearby ? 0 : .7} :
+    circle ? { points:circlePoints(from,to,width,circle,side),descent:0 } :
     transferPath(from,to,width,height,side,approach,entrySpeed);
   const lengths = [0];
   const headings: number[] = [];
@@ -150,8 +171,13 @@ export function planFlight(from: ButterflyPoint, to: ButterflyPoint, width: numb
   }
   const entry = clamp(entrySpeed / cruise, 0, 1);
   const speed = circle ? .145 : cruise;
-  const duration = fade ? 340 : Math.max(circle ? 2100 : 850, lengths[samples]! / (speed * (1 - ramp + ramp * entry / 2)));
-  return { from, to, started: now, duration, fade, points, descent, side, circle, lengths, headings, entry, approach };
+  const duration = fade ? 340 : nearby ? clamp(452+span*.52,452,560) :
+    Math.max(circle ? 2100 : 850, lengths[samples]! / (speed * (1 - ramp + ramp * entry / 2)));
+  const inward = to.x < width/2 ? 1 : -1;
+  const room = inward > 0 ? width-to.x-to.size/2 : to.x-to.size/2;
+  const finalSweep = (destination === 'composer' || destination === 'handoff') && to.y-from.y > 120 ?
+    inward*Math.min(room,width*.11,1.55*to.size) : 0;
+  return { from, to, started: now, duration, fade, points, descent, side, circle, finalSweep, lengths, headings, entry, approach };
 }
 
 // integra una rampa suave al despegar y al tomar tierra. La zona central conserva el ritmo de crucero.
@@ -217,11 +243,36 @@ export function flightFrame(flight: Flight, now: number): FlightFrame {
   const heave = (rise+supportLift)*strength;
   const room = flight.circle ? Math.min(position.y-flight.circle.top,flight.circle.bottom-position.y)-size/2 : Infinity;
   const clearance = clamp(room/(10+Math.abs(heave)));
-  return { x: position.x, y: position.y - heave*clearance, size,
+  const frame = { x: position.x, y: position.y - heave*clearance, size,
     bank: mix(approach?.frame.bank ?? 0, heading, takeoff) * straighten,
     roll: mix(approach?.frame.roll ?? 0, roll, takeoff) * landing,
     fold: stroke.fold * strength, hindFold: stroke.hindFold * strength, flex: stroke.flex * strength,
     beat, support, strength, opacity: 1, done: false };
+  if (flight.finalSweep) {
+    const remaining = (1-t)*flight.duration;
+    const descent = smooth(clamp((base.fraction-.5)/.43));
+    frame.x += flight.finalSweep * descent * smooth(clamp(remaining/1240));
+    // la velocidad vertical pasa de descenso a planeo mientras se abren las alas.
+    // integrar la misma rampa que abre el ala deja posición y velocidad continuas hasta el contacto.
+    const reopening = clamp((remaining-260)/280);
+    const braking = 280 * reopening**3 * (1-reopening/2) + Math.max(0,remaining-540);
+    const altitude = .010*remaining**2/(remaining+160) + .043*braking;
+    const flare = descent*smooth(clamp((1580-remaining)/730));
+    frame.y = mix(frame.y,to.y-altitude,flare);
+    const closing = smooth(clamp((805-remaining)/220));
+    const fold = closing*smooth(reopening);
+    const trailing = smooth(clamp((762-remaining)/220))*smooth(clamp((remaining-217)/280));
+    frame.fold = mix(frame.fold,68*fold,flare);
+    frame.hindFold = mix(frame.hindFold,51*trailing,flare);
+    frame.flex = mix(frame.flex,5*(trailing-fold),flare);
+  }
+  // al redirigir una aproximación también se hereda el batido especial de frenada.
+  if (approach && takeoff < 1) {
+    frame.fold = mix(approach.frame.fold,frame.fold,takeoff);
+    frame.hindFold = mix(approach.frame.hindFold,frame.hindFold,takeoff);
+    frame.flex = mix(approach.frame.flex,frame.flex,takeoff);
+  }
+  return frame;
 }
 
 /** conserva dirección, velocidad, inclinación y fase del ala desde el último fotograma pintado. */

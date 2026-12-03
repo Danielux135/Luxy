@@ -5,6 +5,53 @@ const start = { x: 94, y: 139, size: 78 };
 const end = { x: 71, y: 628, size: 36 };
 const distance = (a: typeof start, b: typeof start): number => Math.hypot(a.x - b.x, a.y - b.y);
 
+it.each([[390,600],[1440,900]])('frena con las alas abiertas y llega de lado al editor en %i × %i', (width,height) => {
+  const perch = {...end,y:Math.min(height-24,end.y)};
+  const flight = planFlight(start,perch,width,height,0,false,undefined,true,0,'composer');
+  const original = planFlight(start,perch,width,height,0,false,undefined,true);
+  const before = (ms: number) => flightFrame(flight,flight.duration-ms);
+  expect(flight.duration).toBe(original.duration);
+  for (const ms of [100,350,700]) expect(flightFrame(flight,ms)).toEqual(flightFrame(original,ms));
+  const tucked = before(545), open = before(260);
+  expect(tucked.fold).toBeGreaterThan(60);
+  expect(open.fold).toBeLessThan(3);
+  expect(tucked.x-open.x).toBeGreaterThan(perch.size*.35);
+  expect(before(545).y-before(750).y).toBeGreaterThan(3*(open.y-before(400).y));
+  let last = tucked;
+  for (let ms=530;ms>=0;ms-=10) {
+    const frame = before(ms);
+    expect(frame.x).toBeLessThanOrEqual(last.x);
+    expect(frame.y).toBeGreaterThanOrEqual(last.y);
+    expect(frame.y).toBeLessThanOrEqual(perch.y);
+    last = frame;
+  }
+  expect(distance(before(16),perch)).toBeLessThan(.25);
+  const at = flight.duration-530;
+  const approach = approachAt(flight,at);
+  if (!approach) throw Error('Se esperaba el batido de llegada');
+  const away = planFlight(approach.frame,start,width,height,at,false,approach);
+  expect(flightFrame(away,at)).toMatchObject({fold:approach.frame.fold, x:approach.frame.x, y:approach.frame.y});
+});
+
+it('cruza entre cabeceras próximas por un arco bajo y conserva la vuelta para el mismo posadero', () => {
+  const section = {x:146,y:129,size:40};
+  const flight = planFlight(start,section,1120,720,0,false,undefined,true,52,'nearby');
+  expect(flight.duration).toBeGreaterThanOrEqual(450);
+  expect(flight.duration).toBeLessThanOrEqual(600);
+  expect(Math.min(...flight.points.map(p => p.y))).toBeGreaterThan(section.y-14);
+  expect(flight.circle).toBeNull();
+  expect(planFlight(section,section,1120,720,0,false,undefined,true,52).circle).toBeTruthy();
+});
+
+it('retoma el descenso desde el punto de espera junto al borde derecho dentro de la ventana', () => {
+  const flight = planFlight({x:375,y:48,size:30},{x:340,y:500,size:36},390,600,0,false,undefined,false,0,'handoff');
+  for (let ms=0;ms<flight.duration;ms+=16) {
+    const frame = flightFrame(flight,ms);
+    // la escala continua se redondea a subpíxeles al componer la ventana.
+    expect(frame.x+frame.size/2).toBeLessThanOrEqual(390 + 1/64);
+  }
+});
+
 it.each([[390,600],[1440,900]])('despega, planea y frena en %i × %i sin concentrar la bajada en unos fotogramas', (width,height) => {
   const target = { ...end, y: Math.min(end.y, height - 24) };
   const flight = planFlight(start, target, width, height, 0, false);

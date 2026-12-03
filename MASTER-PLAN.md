@@ -1,5 +1,7 @@
 # Luxy — plan maestro
 
+> F38-MARIPOSA-005 (03/12/2026). Conservar el despegue desde Inicio y verificar el avance lateral y la frenada durante la apertura de las alas junto al editor. Probar los seis saludos, su interrupción, el historial y la carga del chat en Electron para Windows.
+
 > F38-MARIPOSA-004 (03/12/2026). Ajuste del vuelo local. El criterio de aceptación exige una ida y una vuelta separadas, batidos visibles, giro moderado del cuerpo y llegada continua al posadero con la pestaña ya disponible.
 
 > F38-MARIPOSA-003 (03/12/2026). Presencia de la mariposa en todo Studio. El recorrido de aceptación pasa por los once espacios, el historial y las pestañas internas. Mide un desplazamiento visible incluso cuando dos títulos coinciden en pantalla.

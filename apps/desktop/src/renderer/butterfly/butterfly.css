@@ -25,7 +25,8 @@ dialog .butterfly-heading > [data-butterfly-perch=dialog] { width:32px; height:3
 .butterfly-hit { position:absolute; inset:0; border:0; padding:0; background:transparent; color:inherit; border-radius:35%; pointer-events:auto; cursor:pointer; }
 .butterfly-hit:disabled { visibility:hidden; pointer-events:none; }
 .butterfly-hit:focus-visible { outline:none; }
-[data-butterfly-perch]:has(.butterfly-hit:focus-visible) { outline:2px solid var(--signal); outline-offset:1px; border-radius:50%; }
+/* el anillo redondo pertenece al dibujo. El posadero conserva sus esquinas para la prueba de visibilidad. */
+[data-butterfly-perch]:has(.butterfly-hit:focus-visible)::after { content:""; position:absolute; inset:0; pointer-events:none; outline:2px solid var(--signal); outline-offset:1px; border-radius:50%; }
 .butterfly-sign { position:absolute; top:-8%; left:60%; color:var(--text); font:800 43px/1 system-ui,sans-serif; -webkit-text-stroke:5px var(--panel); paint-order:stroke fill; }
 .butterfly-glint { position:absolute; top:8%; right:2%; width:18%; height:23%; opacity:0; background:var(--text); clip-path:polygon(50% 0,62% 38%,100% 50%,62% 61%,50% 100%,38% 61%,0 50%,38% 38%); }
 .butterfly[data-pose=approval] .butterfly-body { transform:rotate(-12deg); }
@@ -44,6 +45,14 @@ dialog .butterfly-heading > [data-butterfly-perch=dialog] { width:32px; height:3
 .butterfly[data-pose=bow] :is(.butterfly-wing--left,.butterfly-wing--right) { animation:butterfly-fold 520ms ease-in-out; }
 .butterfly[data-pose=hop] .butterfly-body { animation:butterfly-hop 520ms var(--flow-ease,ease-out); }
 .butterfly[data-pose=hop] :is(.butterfly-wing--left,.butterfly-wing--right) { animation:butterfly-beat 260ms ease-in-out 2; }
+.butterfly[data-pose=curious] .butterfly-body { animation:butterfly-curious 780ms ease-in-out; }
+.butterfly[data-pose=still] .butterfly-body { transform:rotate(-12deg); }
+.butterfly[data-pose=stretch] .butterfly-wing--left { animation:butterfly-stretch 760ms ease-in-out; }
+.butterfly[data-pose=stretch] .butterfly-wing--right { animation:butterfly-stretch 760ms 145ms ease-in-out; }
+.butterfly[data-docked][data-pose=twirl] .butterfly-figure { animation:butterfly-twirl 960ms linear; }
+.butterfly[data-pose=twirl] .butterfly-body { animation:butterfly-bank 960ms ease-in-out; }
+.butterfly[data-pose=twirl] :is(.butterfly-wing--left,.butterfly-wing--right) { animation:butterfly-beat 300ms ease-in-out 3; }
+.butterfly[data-pose=twirl] .butterfly-glint { width:10%; height:12%; animation:butterfly-glimmer 960ms ease-in-out; }
 .butterfly[data-pose=success] .butterfly-body { animation:butterfly-hop 700ms var(--flow-ease,ease-out); }
 .butterfly[data-pose=success] :is(.butterfly-wing--left,.butterfly-wing--right) { animation:butterfly-unfold 700ms var(--flow-ease,ease-out); }
 .butterfly[data-pose=success] .butterfly-glint { animation:butterfly-spark 700ms ease-out; }
@@ -57,6 +66,21 @@ dialog .butterfly-heading > [data-butterfly-perch=dialog] { width:32px; height:3
 @keyframes butterfly-unfold { from { transform:rotateY(60deg); } 38%,to { transform:none; } }
 @keyframes butterfly-bow { 0%,100% { transform:none; } 46% { transform:translateY(3%) rotate(14deg); } }
 @keyframes butterfly-hop { 0%,100% { transform:none; } 38% { transform:translateY(-17%) rotate(5deg); } }
+@keyframes butterfly-curious { 0%,100% { transform:none; } 33%,64% { transform:rotate(-21deg); } }
+@keyframes butterfly-stretch {
+  0%,100% { transform:none; } 18% { transform:rotateY(22deg); }
+  53%,67% { transform:rotateY(0deg) scale(1.075,1.025); }
+}
+/* los dos ejes llegan a su extremo en momentos distintos para volver por debajo del arco de salida. */
+@keyframes butterfly-twirl {
+  0%,100% { translate:0 0; animation-timing-function:ease-in; }
+  15% { translate:calc(6% * var(--butterfly-side)) calc(-17% * var(--butterfly-rise)); }
+  32% { translate:calc(24% * var(--butterfly-side)) calc(-29% * var(--butterfly-rise)); animation-timing-function:ease-out; }
+  48% { translate:calc(42% * var(--butterfly-side)) calc(-22% * var(--butterfly-rise)); animation-timing-function:ease-in-out; }
+  68% { translate:calc(28% * var(--butterfly-side)) calc(-7% * var(--butterfly-rise)); animation-timing-function:ease-out; }
+}
+@keyframes butterfly-bank { 0%,100% { transform:none; } 31% { transform:rotate(calc(19deg * var(--butterfly-side))); } 66% { transform:rotate(calc(-15deg * var(--butterfly-side))); } }
+@keyframes butterfly-glimmer { 0%,68%,100% { opacity:0; } 83% { opacity:.58; } }
 @keyframes butterfly-spark { 0%,20%,75%,100% { opacity:0; transform:scale(.65); } 44% { opacity:1; transform:scale(1); } }
 @keyframes butterfly-startle { from { transform:translateY(-6%); } 7% { transform:translateY(-15%) rotate(5deg); } 24%,to { transform:none; } }
 @keyframes butterfly-tuck { from,to { transform:none; } 14%,84% { transform:rotateY(53deg); } }

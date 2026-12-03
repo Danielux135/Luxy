@@ -96,8 +96,10 @@ export class PerchLayout {
 
   private painted(): ButterflyPoint | null {
     if (!this.visual?.isConnected || !this.visual.hasAttribute('data-docked')) return null;
-    const rect = this.visual.getBoundingClientRect();
-    return rect.width ? { x: rect.x + rect.width/2, y: rect.y + rect.height/2, size: rect.width } : null;
+    const box = this.visual.getBoundingClientRect();
+    const figure = this.visual.dataset.pose === 'twirl' ? this.visual.querySelector('.butterfly-figure') : null;
+    const rect = figure?.getBoundingClientRect() ?? box;
+    return box.width ? { x: rect.x + rect.width/2, y: rect.y + rect.height/2, size: box.width } : null;
   }
 
   private floatAt(visual: HTMLElement, point: ButterflyPoint): void {
@@ -170,7 +172,10 @@ export class PerchLayout {
     const hiddenTarget = change && this.target?.isConnected && !measure(this.target);
     const fallback = perch.node.dataset.butterflyPerch === 'header' && [...this.nodes.keys()].some(n =>
       ['home','composer','section','panel'].includes(n.dataset.butterflyPerch ?? ''));
-    const shifted = this.flight && Math.hypot(this.flight.to.x - perch.point.x, this.flight.to.y - perch.point.y) > 12;
+    // la entrada de la página mueve su cabecera durante unos cuadros. La curva sigue esa
+    // corrección sin arrancar un segundo reloj; un cambio grande o un resize sí necesita otra tangente.
+    const shifted = this.flight && Math.hypot(this.flight.to.x - perch.point.x, this.flight.to.y - perch.point.y) >
+      Math.max(32,perch.point.size*.75);
     const sameLanding = this.flight?.circle && samePoint(this.flight.to,perch.point);
     const reroute = ((visit || change) && !sameLanding) || shifted || (this.flight && (this.resized || (moved && !this.flight.fade)));
     const dialog = perch.node.closest('dialog[open]');
@@ -179,9 +184,16 @@ export class PerchLayout {
       const outside = previous.x - previous.size/2 < -1 || previous.y - previous.size/2 < -1 ||
         previous.x + previous.size/2 > innerWidth + 1 || previous.y + previous.size/2 > innerHeight + 1;
       const approach = this.flight ? approachAt(this.flight, this.paintedAt) : undefined;
+      // si la carga terminó antes de levantar el vuelo, todavía cabe el despegue de Inicio.
+      // ya en el aire se enlaza con la bajada desde el lugar y la tangente que se ven.
+      const leavingWait = from === 'header' && (!this.flight ||
+        Math.hypot(previous.x-this.flight.from.x,previous.y-this.flight.from.y) > 4);
+      const descending = from === to && !visit && approach && approach.frame.support > .5;
       this.flight = planFlight(previous, perch.point, innerWidth, innerHeight, now,
         Boolean(moved || (hiddenTarget && !visit) || fallback || outside), approach, visit,
-        perch.node.closest('#workspace')?.getBoundingClientRect().top);
+        perch.node.closest('#workspace')?.getBoundingClientRect().top,
+        to === 'composer' ? (leavingWait || descending ? 'handoff' : 'composer') :
+          from === 'home' && to === 'section' ? 'nearby' : undefined);
     } else if (this.flight && !samePoint(this.flight.to, perch.point)) {
       // el nuevo destino puede moverse en cada fotograma por la transición de la página.
       // se conserva el plazo para que esa transición no prolongue el aterrizaje.

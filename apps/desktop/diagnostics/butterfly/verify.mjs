@@ -52,7 +52,7 @@ async function record(win, run, root, entry) {
   const [code] = await result;
   if (code !== 0) throw new Error('FFmpeg terminó con código ' + code);
   return { path, count, offsetMs:flight.started-started, flightMs:flight.elapsed, flightPaints:paints.length, longestGap,
-    ...(entry === 'demoRouteTour' ? {area:flight.area,maxBank:flight.maxBank,folds:flight.folds} : {supports:flight.supports,maxSink:flight.maxSink}) };
+    ...(entry === 'demoRouteTour' ? {area:flight.area,maxBank:flight.maxBank,folds:flight.folds} : {supports:flight.supports,maxSink:flight.maxSink,lateral:flight.lateral}) };
 }
 
 verifyRenderer(import.meta.dirname, 'butterfly-', 'verifyButterfly', { timeoutMs:300000, offscreen:true, exercise:async ({win,run,root}) => {
@@ -62,19 +62,19 @@ verifyRenderer(import.meta.dirname, 'butterfly-', 'verifyButterfly', { timeoutMs
   });
   const page = win.webContents.getURL();
   const results = [];
-  if (process.argv.includes('--routes') || process.argv.includes('--private')) {
+  if (process.argv.some(arg => ['--routes','--private','--approach'].includes(arg))) {
     for (const [width,height] of [[1280,820],[390,600]]) {
       win.setContentSize(width,height);
       await win.loadURL(page);
-      results.push(await run(process.argv.includes('--private') ? 'privateRoutes' : 'verifyRoutes'));
+      results.push(await run(process.argv.includes('--private') ? 'privateRoutes' : process.argv.includes('--approach') ? 'verifyApproach' : 'verifyRoutes'));
     }
     return results;
   }
-  if (process.argv.includes('--demo') || process.argv.includes('--tour')) {
+  if (process.argv.some(arg => ['--demo','--tour','--landing'].includes(arg))) {
     win.setContentSize(1120,720);
     const tour = process.argv.includes('--tour');
     await run(tour ? 'tourReady' : 'demoReady');
-    return record(win,run,root,tour ? 'demoRouteTour' : 'demoButterfly');
+    return record(win,run,root,tour ? 'demoRouteTour' : process.argv.includes('--landing') ? 'demoLanding' : 'demoButterfly');
   }
   if (!process.argv.includes('--reduced')) {
     for (const [width,height] of [[1280,820],[390,600]]) {
@@ -106,6 +106,18 @@ verifyRenderer(import.meta.dirname, 'butterfly-', 'verifyButterfly', { timeoutMs
     await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features:[{name:'prefers-reduced-motion',value:'reduce'}] });
     await win.loadURL(page);
     results.push(await run('reducedButterfly'));
+    win.setContentSize(840,640);
+    await win.loadURL(page);
+    await run('keyboardReady');
+    for (const [key,code,id] of [['Enter','Enter',13],[' ','Space',32]]) {
+      const event = {key,code,windowsVirtualKeyCode:id};
+      const focused = await win.webContents.executeJavaScript("document.activeElement?.matches('.butterfly-hit')");
+      if (!focused) throw Error('La mascota perdió el foco antes de '+code);
+      await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent',{type:'keyDown',...event,text:key === 'Enter' ? '\r' : ' '});
+      await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent',{type:'keyUp',...event});
+      await run('keyboardGreeted');
+    }
+    results.push('Saludo estático con Intro y Espacio en la ventana aislada');
   } finally { win.webContents.debugger.detach(); }
   return results;
 } });

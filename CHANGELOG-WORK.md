@@ -1,5 +1,21 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-12-03 — Codex — F38-MARIPOSA-005
+
+Inicio en `df889b2`, con el checkout limpio. Se revisaron la trayectoria, las alas, el registro de posaderos, los saludos y la prueba de Electron. El diagnóstico anterior entraba por el acceso de la barra. Se prepara una toma de referencia desde el botón principal de Inicio antes de tocar el movimiento.
+
+La referencia de `verify.mjs --landing` midió 8.305 ms. Se ajustaron `flight.ts`, el relevo de posaderos y los saludos del renderer. El test de geometría pasó en ambos tamaños. En Electron la primera grabación se descartó por una pausa de captura de 212 ms. La segunda midió 8.280 ms y 23 px de avance lateral mientras abría las alas. Falta verificar las interrupciones y el recorrido completo.
+
+El diagnóstico del título en Ajustes detectó que el desplazamiento de entrada de la cabecera reiniciaba el reloj del arco corto. Ahora incorpora ese desplazamiento a la curva y pasa por debajo del título. Se añadieron pruebas para la carga que termina durante el vuelo o tras volver a Inicio, el botón de saludo con el foco y el relevo junto al borde.
+
+Se arrancó el main compilado con preload e interfaz reales en una ventana oculta, con configuración temporal sin token, red deshabilitada y bandeja del ensayo sustituida en memoria. Desde «Nueva conversación» el contenido ya estaba disponible en vuelo y el historial regresó a Inicio. En la primera suite completa el caso de borde detectó 0,00021 px de diferencia al componer la escala. Se fijó la tolerancia de esa aserción a 1/64 px y pasaron los 16 casos de `flight.test.ts`; queda repetir la suite completa.
+
+Al probar Intro seguido de Espacio apareció una pérdida de foco intermitente. El anillo de foco redondeaba el propio posadero y sus esquinas dejaban de pasar la comprobación de visibilidad. El anillo se pinta en un pseudoelemento. El diagnóstico fuerza una medición mientras el botón tiene el foco y envía ambas teclas únicamente al renderer aislado.
+
+Pasaron el diagnóstico general y sus opciones `--approach`, `--reduced`, `--routes` y `--private`. El muestreo de los seis gestos comprobó las transformaciones pintadas, y en el recorrido general el vuelo corto midió 543 y 525 ms. Se descartó otra toma concurrente con una pausa de captura. La grabación final de `--landing`, hecha por separado, midió 8.311 ms. FFmpeg creó `docs/demos/luxy-aterrizaje.mp4` y FFprobe confirmó sus 288 fotogramas a 30 fps. Sigue la comprobación completa del repositorio.
+
+Cierre: `npm run check` terminó con código 0, 7.196 pruebas pasadas y 14 omitidas. El cambio comprende el vuelo, las perchas, el componente y su CSS, las pruebas geométricas, el diagnóstico de Windows, la guía y los documentos de continuidad. El siguiente paso para Daniel es abrir el checkout o comparar la nueva toma en `docs/demos/luxy-aterrizaje.mp4`.
+
 ### 2026-12-03 — Codex — F38-MARIPOSA-004
 
 El checkout estaba limpio en `e4d6a5b`. Daniel señaló el traslado entre posaderos coincidentes. La geometría anterior comprimía una salida y una vuelta casi por el mismo camino en 850 ms y orientaba todo el cuerpo según la tangente. Se revisaron el cálculo de vuelo, las alas, el controlador y el diagnóstico. El siguiente paso es probar una curva local con ala y cuerpo independientes y grabar la pestaña Seguridad.
