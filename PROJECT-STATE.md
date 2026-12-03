@@ -1,5 +1,7 @@
 # Luxy — estado canónico del proyecto
 
+**03/12/2026 · F38-MARIPOSA-003.** La mariposa tiene posaderos en las once secciones de Studio y acompaña los cambios de pestaña. La cabecera de cada sección tiene un gesto de llegada propio. La actualización manual del catálogo y los registros también comunica su resultado a la mascota. [Probar el recorrido](docs/DESKTOP.md#la-mariposa-de-luxy).
+
 **03/12/2026 · F38-MARIPOSA-002.** En los descensos largos la mariposa sostiene el cuerpo con las alas y pierde altura en diagonales suaves hasta el compositor. El viaje de Inicio a Conversaciones dura 8,3 s en la demo. Studio recibe las entradas desde que aparece la nueva página. [Grabación del descenso](docs/demos/luxy-descenso.mp4).
 
 **03/12/2026 · F38-MARIPOSA-001.** La compilación de Studio incorpora la mariposa azul y violeta del diseño de Daniel. Inicio, los compositores y la cabecera comparten la misma figura. Los trabajos y las decisiones determinan sus gestos. Verificada en Electron con datos ficticios y documentada en [Luxy Desktop](docs/DESKTOP.md#la-mariposa-de-luxy). La edición instalada se actualiza por separado.

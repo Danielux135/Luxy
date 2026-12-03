@@ -4,6 +4,7 @@ import { describeModelEvidence, type ModelEvidence } from '../model-evidence.js'
 import { Icon } from '../ui/Icon.js';
 import { ModelComparison } from './ModelComparison.js';
 import { ModelAtlas } from './ModelAtlas.js';
+import { ButterflyPerch } from '../butterfly/ButterflyPerch.js';
 import type { AtlasSpeeds } from './model-atlas.js';
 import type { CatalogOrigin } from '../useCatalog.js';
 import { CATALOG_FACETS, DIRECTORY_PAGE_SIZE, catalogDirectory, directoryMatches, directoryPage, directorySelection, modelAvailability, type DirectoryRow } from './catalog-directory.js';
@@ -18,7 +19,7 @@ type Detail = {
 };
 const facets = Object.entries(CATALOG_FACETS) as [keyof typeof CATALOG_FACETS, string][];
 
-function ModelSheet({ row, origin, readAt, evidence, reasoningLabel }: { row: DirectoryRow } & Detail): JSX.Element {
+function ModelSheet({ row, origin, readAt, evidence, reasoningLabel, selected }: { row: DirectoryRow; selected: boolean } & Detail): JSX.Element {
   const { served, resolved } = row;
   const definition = resolved?.definition;
   const observations = evidence.evidence.get(row.apiModel);
@@ -27,7 +28,8 @@ function ModelSheet({ row, origin, readAt, evidence, reasoningLabel }: { row: Di
   const aliases = definition?.telegramAliases ?? [];
   const numbers = (value?: number): string => value === undefined ? 'Sin dato' : value.toLocaleString('es-ES') + ' tokens';
   return <div className="catalog-sheet">
-    <h3>{definition?.displayName ?? row.apiModel}</h3>
+    <div className="butterfly-heading"><h3>{definition?.displayName ?? row.apiModel}</h3>
+      {selected && <ButterflyPerch place="panel" scene={row.apiModel}/>}</div>
     {definition && definition.displayName !== row.apiModel && <code className="catalog-sheet__id">{row.apiModel}</code>}
     <section>
       <h4>Declaración del origen</h4>
@@ -132,7 +134,7 @@ export function CatalogDirectory({ resolved, snapshot, origin: catalogOrigin, re
               <div className="model-pair-action">{reference
                 ? <><p role="status">{reference.apiModel} está fijado. Elige otro modelo del directorio.</p><button className="btn" onClick={() => setReference(null)}>Cancelar comparación</button></>
                 : <button className="btn" disabled={rows.length < 2} onClick={() => {setReference(current.apiModel);lookup.current?.focus();}}>Comparar con otro modelo</button>}</div>
-              <ModelSheet row={current} origin={origin} readAt={readAt} evidence={evidence} reasoningLabel={reasoningLabel}/>
+              <ModelSheet row={current} selected={!!selected && !atlasOpen} origin={origin} readAt={readAt} evidence={evidence} reasoningLabel={reasoningLabel}/>
             </div>}
         </>}
       </section>

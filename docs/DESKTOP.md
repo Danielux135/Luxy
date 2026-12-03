@@ -11,6 +11,8 @@ Telegram permanece como canal secundario.
 
 Al abrir Studio, la mariposa saluda junto a **Mesa de trabajo**. Pulsa **Escribir** para verla volar al cuadro de Conversaciones. También tiene sitio junto al mensaje privado y en la cabecera de las demás secciones. En reposo puedes saludarla con un clic o, al enfocarla con Tab, con Intro o Espacio. Alterna un aleteo de un ala, una reverencia y un saltito.
 
+Desde **Explorar Luxy**, abre **Proyectos** y pasa a **Ajustes**. Verás cómo la mariposa gira al aterrizar en Proyectos e inclina el cuerpo en Ajustes. Cambia de **Apariencia** a **Seguridad** para ver el arco corto entre dos pestañas con el mismo título. En **Laboratorio** bate las alas a destiempo y en **Trabajos** hace un doble aleteo. El explorador y los diálogos tienen sitio para ella junto a su título.
+
 El vuelo tarda más cuando los posaderos están lejos. En un descenso largo, la mariposa se mantiene de tres cuartos. Al abrir las alas sostiene el cuerpo, recupera un poco de altura y continúa hacia el siguiente giro. Las alas traseras siguen a las delanteras. Puedes escribir o volver a navegar durante el trayecto. Si cambias de destino, la mariposa gira desde el punto en que la ves. [Ver el descenso a velocidad real](demos/luxy-descenso.mp4).
 
 Mientras se ejecuta una tarea, la mariposa se eleva y aletea. El **?** acompaña una decisión pendiente. Un trabajo terminado provoca un salto con un destello, un fallo recoge las alas con un **!** breve y una cancelación la devuelve suavemente a su sitio. Los detalles y los botones están en el aviso de la tarea. La preferencia de movimiento reducido de Windows y la de **Ajustes → Apariencia** colocan la mariposa directamente y conservan los signos estáticos.
@@ -19,9 +21,12 @@ Desde la raíz del repositorio, este comando prueba el recorrido en una ventana 
 
 ```powershell
 .\node_modules\.bin\electron.cmd apps/desktop/diagnostics/butterfly/verify.mjs
+.\node_modules\.bin\electron.cmd apps/desktop/diagnostics/butterfly/verify.mjs --routes
 ```
 
 Con `--demo`, el diagnóstico graba los fotogramas de la ventana de Electron a velocidad real y usa el FFmpeg disponible en el equipo para generar el MP4. [Ver el vuelo y dos turnos de ejemplo](demos/luxy-mariposa.mp4).
+
+La opción `--private` recorre las pestañas de una bóveda ficticia. Con `--tour` se graba un paseo de Proyectos a Ajustes, Seguridad y Registros. [Ver el paseo por Studio](demos/luxy-recorrido.mp4).
 
 ### La obra en directo
 

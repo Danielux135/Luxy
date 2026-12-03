@@ -5,6 +5,7 @@ import { Empty, Field, Notice, Panel, Skeleton, Tag } from '../ui/primitives.js'
 import type { ConfigSummary } from '../useConfig.js';
 import { AppearanceSettings } from '../ui/AppearanceSettings.js';
 import { ChoiceRail } from '../ui/ChoiceRail.js';
+import { ButterflyTitle } from '../butterfly/ButterflyPerch.js';
 import { IslandSettings } from '../ui/IslandSettings.js';
 
 export function SettingsPage({
@@ -39,7 +40,7 @@ export function SettingsPage({
   return (
     <>
       <div className="page__head">
-        <h1 className="page__title">Ajustes</h1>
+        <ButterflyTitle scene={section}>Ajustes</ButterflyTitle>
       </div>
       <p className="page__lede">Personaliza Luxy y configura esta máquina.</p>
 

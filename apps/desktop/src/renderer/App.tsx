@@ -32,6 +32,7 @@ import { observeIslandJobs } from './island-activity.js';
 import { parseConversationMetadata } from './conversation.js';
 
 import { Butterfly } from './butterfly/Butterfly.js';
+import { ButterflyTitle } from './butterfly/ButterflyPerch.js';
 import { ButterflyActivity } from './butterfly/activity.js';
 
 export function App(): JSX.Element {
@@ -163,7 +164,7 @@ export function App(): JSX.Element {
   const openDesk = (): void => { setDeskOpen(true); setDesk((value) => ({ ...value, notice: '' })); };
 
   return (
-    <Butterfly activity={butterfly} route={seccion}><div className="app flow-window">
+    <Butterfly activity={butterfly} route={seccion} location={navigation.current}><div className="app flow-window">
       <DesktopNavigation key={JSON.stringify([origin, entryEpoch])} current={seccion} navigate={navigate} projects={summary.config?.projects ?? {}}
         connected={Boolean(summary.config?.gatewayUrl)} previous={navigation.previous.at(-1)?.section} next={navigation.next.at(-1)?.section}
         history={navigation} travel={travel} back={() => travel(-1)} forward={() => travel(1)}
@@ -222,7 +223,7 @@ export function App(): JSX.Element {
           )}
           {seccion === 'remoto' && (
             <>
-              <div className="page__head"><h1 className="page__title">Escritorio remoto</h1></div>
+              <div className="page__head"><ButterflyTitle>Escritorio remoto</ButterflyTitle></div>
               <RemoteViewerPanel hasGateway={Boolean(summary.config?.gatewayUrl)} onOpenSetup={() => setSetupAbierto(true)} />
             </>
           )}
@@ -267,7 +268,7 @@ export function App(): JSX.Element {
           {seccion === 'laboratorio' && <LaboratoryPage summary={summary} />}
           {seccion === 'privado' && (
             <>
-              <div className="page__head home-heading"><h1 className="page__title">Privado</h1></div>
+              <div className="page__head home-heading"><ButterflyTitle>Privado</ButterflyTitle></div>
               <VaultPage
                 key={JSON.stringify([navigation.current.intent, entryEpoch])}
                 initialTrash={navigation.current.intent === 'trash'}

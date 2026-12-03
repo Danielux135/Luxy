@@ -69,13 +69,13 @@ export class ButterflyActivity {
     this.terminal = null;
     this.publish();
   }
-  beginPrivate(): string {
-    const id = 'private/' + crypto.randomUUID();
+  beginLocal(): string {
+    const id = 'local/' + crypto.randomUUID();
     this.mark(id, '', 'working');
     this.publish();
     return id;
   }
-  finishPrivate(id: string, outcome: Outcome | null): void {
+  finishLocal(id: string, outcome: Outcome | null): void {
     if (!this.tasks.has(id)) return;
     this.finish(id, '', outcome ?? 'cancelled', outcome !== null);
     this.publish();

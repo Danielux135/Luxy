@@ -1,10 +1,25 @@
-import { createContext, useContext, useEffect, useSyncExternalStore } from 'react';
+import { createContext, useCallback, useContext, useEffect, useSyncExternalStore } from 'react';
 import type { StudioJob } from '@luxy/shared';
 import { conversationPollDelayMs } from '../conversation.js';
 import { callBridge } from '../bridge-call.js';
 import type { ButterflyActivity } from './activity.js';
 
 export const ButterflyJobs = createContext<ButterflyActivity | null>(null);
+
+/** sólo se usa para la operación que pidió la persona. Las lecturas automáticas no despiertan la mascota. */
+export function useButterflyRequest() {
+  const activity = useContext(ButterflyJobs);
+  return useCallback(async <T extends { ok:boolean }>(read: () => Promise<T>): Promise<T> => {
+    if (!activity) return read();
+    const key = activity.beginLocal();
+    let ok = false;
+    try {
+      const result = await read();
+      ok = result.ok;
+      return result;
+    } finally { activity.finishLocal(key, ok ? 'success' : 'error'); }
+  }, [activity]);
+}
 
 export function useButterflyJobs(jobs: readonly StudioJob[]): void {
   const activity = useContext(ButterflyJobs);

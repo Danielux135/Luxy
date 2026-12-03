@@ -1,4 +1,7 @@
 // Proyectos, Conexiones y Modelos.
+import { ButterflyTitle } from '../butterfly/ButterflyPerch.js';
+import { useButterflyRequest } from '../butterfly/use-butterfly-jobs.js';
+import { StudioDialog } from '../ui/StudioDialog.js';
 import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import {
   ALLOWED_TEST_EXECUTABLES,
@@ -384,7 +387,7 @@ export function ProjectsPage({
   return (
     <>
       <div className="page__head">
-        <h1 className="page__title">Proyectos</h1>
+        <ButterflyTitle scene={editingAlias ?? ''}>Proyectos</ButterflyTitle>
         <Tag>{projects.length}</Tag>
       </div>
       <p className="page__lede">
@@ -1975,6 +1978,7 @@ export function ConnectionsPage({
   const [pendingProviderDelete, setPendingProviderDelete] = useState<HttpProviderConfig | null>(
     null,
   );
+  const keepProvider = useRef<HTMLButtonElement>(null);
 
   const guardar = async (id: string): Promise<void> => {
     if (await onSetSecret(connectionSecretName(id), value)) {
@@ -2110,7 +2114,7 @@ export function ConnectionsPage({
   return (
     <>
       <div className="page__head">
-        <h1 className="page__title">Conexiones</h1>
+        <ButterflyTitle scene={JSON.stringify([activeSource,editing,Boolean(providerDraft)])}>Conexiones</ButterflyTitle>
         <Tag>{sources.length} fuentes</Tag>
       </div>
       <ConnectionDirectory entries={sources} selected={activeSource} select={setInspected}
@@ -2543,13 +2547,8 @@ export function ConnectionsPage({
       )}
 
       {pendingProviderDelete !== null && (
-        <div className="confirm-layer" role="presentation">
-          <section
-            className="confirm-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="provider-delete-title"
-          >
+          <StudioDialog className="confirm-dialog chat-delete-dialog" labelledBy="provider-delete-title"
+            initialFocus={keepProvider} onCancel={() => setPendingProviderDelete(null)}>
             <div className="silk" id="provider-delete-title">
               Mover proveedor a la papelera
             </div>
@@ -2557,7 +2556,7 @@ export function ConnectionsPage({
               Podrás recuperar la ficha de <strong>{pendingProviderDelete.displayName}</strong> desde Privado → Papelera durante siete días. Al restaurarla tendrás que volver a introducir su clave.
             </p>
             <div className="confirm-dialog__actions">
-              <button className="btn" type="button" onClick={() => setPendingProviderDelete(null)}>
+              <button ref={keepProvider} className="btn" type="button" onClick={() => setPendingProviderDelete(null)}>
                 Volver
               </button>
               <button
@@ -2568,8 +2567,7 @@ export function ConnectionsPage({
                 Mover a la papelera
               </button>
             </div>
-          </section>
-        </div>
+          </StudioDialog>
       )}
     </>
   );
@@ -2596,10 +2594,11 @@ function OriginCatalog({ origin, origins, onOrigin, snapshot, loading, gateway, 
   async function refresh(): Promise<void> {
     setBusy(true);
     setError(null);
-    const result = await refreshModelCatalog(origin);
+    const result = await track(() => refreshModelCatalog(origin));
     setBusy(false);
     if (!result.ok) setError([result.error, result.hint].filter(Boolean).join(' '));
   }
+  const track = useButterflyRequest();
   const type = origin.source === 'http' ? 'Proveedor HTTP' : 'Conexión';
   return <Panel title={origin.displayName}
     actions={<><Tag>{type}</Tag><button type="button" className="btn btn--primary" disabled={busy}
@@ -2645,7 +2644,7 @@ function ModelsWorkspace({ summary, initialOriginKey }: { summary: ConfigSummary
   // cuenta por separado las filas ilegibles, los modelos sin definición y los conflictos del registro.
   const discarded = unreadable + skipped.length + registry.conflicts.length;
   return <>
-    <div className="page__head"><h1 className="page__title">Modelos</h1></div>
+    <div className="page__head"><ButterflyTitle scene={origin ? catalogOriginKey(origin) : ''}>Modelos</ButterflyTitle></div>
     {origin ? <OriginCatalog key={catalogOriginKey(origin)} origin={origin} origins={origins} onOrigin={setOriginKey}
       snapshot={snapshot} loading={loading} gateway={catalogGatewayLabel(summary.config, origin)} resolved={resolved} evidence={evidence} providers={providers}/>
       : <Panel flush><Empty title="Sin orígenes de modelos">Configura una conexión o un proveedor HTTP en Conexiones.</Empty></Panel>}

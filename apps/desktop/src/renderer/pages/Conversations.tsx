@@ -505,6 +505,7 @@ export function ConversationsPage({
   );
   const conversations = useConversations(projectScope, arrival.location, initialConversationId);
   const selected = conversations.selected;
+  const [readerVisit, setReaderVisit] = useState(0);
   const [providerA, setProviderA] = useState<ProviderId | ''>('');
   const [providerB, setProviderB] = useState<ProviderId | ''>('');
   const [modelA, setModelA] = useState('');
@@ -771,6 +772,7 @@ export function ConversationsPage({
   };
 
   const openReader = (): void => {
+    setReaderVisit(visit => visit + 1);
     setPickerOpen(false);
     setOrganizing(false);
     window.requestAnimationFrame(() => readerTitleRef.current?.focus({ preventScroll: true }));
@@ -1160,7 +1162,7 @@ export function ConversationsPage({
                     </Notice>
                   )}
                   <div className="chat-input-row">
-                    <ButterflyPerch place="composer" ready={summary.configured && !conversations.loading}/>
+                    <ButterflyPerch place="composer" scene={String(readerVisit)} ready={summary.configured && !conversations.loading}/>
                     <label className="chat-sr" htmlFor="chat-message">
                       Tu mensaje
                     </label>

@@ -1,4 +1,5 @@
-import { useEffect, useRef, type JSX, type ReactNode, type RefObject } from 'react';
+import { useContext, useEffect, useRef, type JSX, type ReactNode, type RefObject } from 'react';
+import { ButterflyPerch, PerchRegistry } from '../butterfly/ButterflyPerch.js';
 
 /** el dialog nativo contiene el tabulador y al cerrarse devuelve el foco al elemento de origen */
 export function StudioDialog({ className, labelledBy, describedBy, initialFocus, onCancel, children }: {
@@ -10,6 +11,19 @@ export function StudioDialog({ className, labelledBy, describedBy, initialFocus,
   children: ReactNode;
 }): JSX.Element {
   const ref = useRef<HTMLDialogElement>(null);
+  const mascot = useContext(PerchRegistry);
+  useEffect(() => {
+    if (!mascot) return;
+    const title = document.getElementById(labelledBy);
+    if (!title || !ref.current?.contains(title)) return;
+    title.classList.add('butterfly-dialog-heading');
+    const header = title.closest('header') ?? title;
+    header.classList.add('butterfly-dialog-bar');
+    return () => {
+      title.classList.remove('butterfly-dialog-heading');
+      header.classList.remove('butterfly-dialog-bar');
+    };
+  }, [labelledBy, mascot]);
   useEffect(() => {
     const dialog = ref.current;
     const origin = document.activeElement;
@@ -29,6 +43,7 @@ export function StudioDialog({ className, labelledBy, describedBy, initialFocus,
         onCancel();
       }}>
       {children}
+      {mascot && <ButterflyPerch place="dialog" scene={labelledBy}/>}
     </dialog>
   );
 }

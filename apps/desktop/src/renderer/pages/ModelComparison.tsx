@@ -1,6 +1,7 @@
 import { useState, type JSX } from 'react';
 import { modelAvailability, type DirectoryRow } from './catalog-directory.js';
 import { CatalogPairTests } from './CatalogPairTests.js';
+import { ButterflyPerch } from '../butterfly/ButterflyPerch.js';
 import { catalogOriginKey, type CatalogOrigin } from '../useCatalog.js';
 
 type Spec = { label: string; values: [string, string] };
@@ -26,7 +27,9 @@ export function ModelComparison({ reference, current, origin, date, close }: {
   const specs = modelComparison(reference, current);
   const shown = differences ? specs.filter(({ values }) => values[0] !== values[1]) : specs;
   return <section className="model-comparison desk-reveal" aria-label="Comparación de fichas de modelos">
-    <header><div><h3>Comparar fichas</h3><p>{origin.displayName} · {date ?? 'Fecha sin comprobar'}</p></div>
+    <header><div><div className="butterfly-heading"><h3>Comparar fichas</h3>
+      <ButterflyPerch place="panel" scene={JSON.stringify([reference.apiModel,current.apiModel])}/></div>
+      <p>{origin.displayName} · {date ?? 'Fecha sin comprobar'}</p></div>
       <button type="button" className="btn btn--quiet" onClick={close}>Dejar de comparar</button></header>
     <CatalogPairTests key={JSON.stringify([catalogOriginKey(origin), reference.apiModel, current.apiModel])}
       pair={{ origin, names: [reference.apiModel, current.apiModel] }}/>

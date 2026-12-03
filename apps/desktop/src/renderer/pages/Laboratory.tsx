@@ -1,5 +1,6 @@
 // Catalogo y ejecucion controlada del Laboratorio. Nunca hace red ni ejecuta
 // modelos hasta que exista una confirmacion explicita.
+import { ButterflyTitle } from '../butterfly/ButterflyPerch.js';
 import {
   EXECUTABLE_MODEL_EVALUATIONS,
   MODEL_EVALUATIONS,
@@ -570,7 +571,7 @@ export function LaboratoryPage({ summary, fixedPair }: { summary: ConfigSummary;
 
   return (
     <div className="lab-workspace">
-      {!fixedPair && <header className="op-heading"><h1 className="page__title">Laboratorio</h1></header>}
+      {!fixedPair && <header className="op-heading"><ButterflyTitle scene={workspace === 'prepare' ? step : workspace === 'results' ? station : workspace}>Laboratorio</ButterflyTitle></header>}
       <nav className="lab-ports" aria-label="Áreas de Laboratorio">
         <button type="button" aria-pressed={workspace === 'prepare'} onClick={() => setWorkspace('prepare')}>
           <strong>Diseñar ensayo</strong><span>{EXECUTABLE_MODEL_EVALUATIONS.length} pruebas ejecutables</span>

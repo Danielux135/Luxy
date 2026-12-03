@@ -23,19 +23,19 @@ describe('actividad de la mariposa', () => {
     const activity = new ButterflyActivity(null);
     activity.event({ ...base, shortId: 'LOCAL-fondo', type: 'job.output', message: 'fase' });
     expect(activity.snapshot().pose).toBe('idle');
-    const privateId = activity.beginPrivate();
+    const privateId = activity.beginLocal();
     activity.event({ ...base, type: 'approval.pending', action: 'commit', approvalId: 'one' });
-    activity.finishPrivate(privateId, 'success');
+    activity.finishLocal(privateId, 'success');
     expect(activity.snapshot().pose).toBe('approval');
     activity.event({ ...base, type: 'approval.resolved', ok: true, action: 'commit', message: 'hecho' });
     expect(activity.snapshot().pose).toBe('idle');
-    const next = activity.beginPrivate();
-    activity.finishPrivate(next, 'cancelled');
+    const next = activity.beginLocal();
+    activity.finishLocal(next, 'cancelled');
     expect(activity.snapshot()).toEqual({ key: next, pose: 'cancelled' });
-    const third = activity.beginPrivate();
+    const third = activity.beginLocal();
     activity.settled(next);
     expect(activity.snapshot()).toEqual({ key: third, pose: 'working' });
-    activity.finishPrivate(third, null);
+    activity.finishLocal(third, null);
     expect(activity.snapshot().pose).toBe('idle');
   });
   it('sigue trabajos remotos conocidos y sólo expresa sus transiciones observadas', () => {

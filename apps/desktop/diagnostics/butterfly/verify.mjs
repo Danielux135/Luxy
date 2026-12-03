@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import process from 'node:process';
 import { verifyRenderer } from '../isolated-renderer.mjs';
 
-async function record(win, run, root) {
+async function record(win, run, root, entry) {
   const path = join(root, 'Luxy-mariposa-demo.mp4');
   const fps = 30;
   const wc = win.webContents;
@@ -23,7 +23,7 @@ async function record(win, run, root) {
   wc.setFrameRate(fps);
   wc.on('paint', paint);
   let flight;
-  try { flight = await run('demoButterfly'); }
+  try { flight = await run(entry); }
   finally { wc.off('paint', paint); }
   if (bytes > limit) throw Error('La grabación supera la memoria reservada.');
   const count = Math.ceil((Date.now() - started) * fps / 1000);
@@ -61,10 +61,19 @@ verifyRenderer(import.meta.dirname, 'butterfly-', 'verifyButterfly', { timeoutMs
   });
   const page = win.webContents.getURL();
   const results = [];
-  if (process.argv.includes('--demo')) {
+  if (process.argv.includes('--routes') || process.argv.includes('--private')) {
+    for (const [width,height] of [[1280,820],[390,600]]) {
+      win.setContentSize(width,height);
+      await win.loadURL(page);
+      results.push(await run(process.argv.includes('--private') ? 'privateRoutes' : 'verifyRoutes'));
+    }
+    return results;
+  }
+  if (process.argv.includes('--demo') || process.argv.includes('--tour')) {
     win.setContentSize(1120,720);
-    await run('demoReady');
-    return record(win,run,root);
+    const tour = process.argv.includes('--tour');
+    await run(tour ? 'tourReady' : 'demoReady');
+    return record(win,run,root,tour ? 'demoRouteTour' : 'demoButterfly');
   }
   if (!process.argv.includes('--reduced')) {
     for (const [width,height] of [[1280,820],[390,600]]) {

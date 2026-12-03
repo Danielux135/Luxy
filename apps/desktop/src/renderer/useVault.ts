@@ -2552,7 +2552,7 @@ export function useVault(butterfly: ButterflyActivity): VaultController {
       characterDescription: string | null;
     }): Promise<boolean> => {
       setSending(true);
-      const operation = butterfly.beginPrivate();
+      const operation = butterfly.beginLocal();
       let outcome: 'success' | 'error' = 'error';
       const valid = purgeTicket(conversationTicket);
       setError(null);
@@ -2666,7 +2666,7 @@ export function useVault(butterfly: ButterflyActivity): VaultController {
         if (result.value.userTurnKept && result.value.error === null) outcome = 'success';
         return valid() && result.value.userTurnKept;
       } finally {
-        butterfly.finishPrivate(operation, valid() && mounted.current ? outcome : null);
+        butterfly.finishLocal(operation, valid() && mounted.current ? outcome : null);
         if (mounted.current) setSending(false);
       }
     },
@@ -2721,6 +2721,9 @@ export function useVault(butterfly: ButterflyActivity): VaultController {
       }
       setGenerating(true);
       setError(null);
+      const valid = purgeTicket(conversationTicket);
+      const operation = butterfly.beginLocal();
+      let success = false;
       // la cola de la generacion anterior no dice nada de esta
       setHordeProgress(null);
       try {
@@ -2728,6 +2731,7 @@ export function useVault(butterfly: ButterflyActivity): VaultController {
           conversationId: openConversationId,
           ...input,
         });
+        if (!valid() || !mounted.current) return false;
         if (!result.ok) {
           setError(result.error);
           setHint(result.hint);
@@ -2740,8 +2744,10 @@ export function useVault(butterfly: ButterflyActivity): VaultController {
         );
         noteLocalChange();
         await reloadMedia();
-        return true;
+        success = true;
+        return valid() && mounted.current;
       } finally {
+        butterfly.finishLocal(operation, valid() && mounted.current ? (success ? 'success' : 'error') : null);
         if (mounted.current) {
           setGenerating(false);
           // terminada o fallida, la cola ya no existe: dejarla en pantalla
@@ -2750,7 +2756,7 @@ export function useVault(butterfly: ButterflyActivity): VaultController {
         }
       }
     },
-    [openConversationId, reloadMedia, noteLocalChange],
+    [butterfly, openConversationId, reloadMedia, noteLocalChange],
   );
 
   /**
@@ -2770,6 +2776,9 @@ export function useVault(butterfly: ButterflyActivity): VaultController {
       setGenerating(true);
       setError(null);
       setHint(null);
+      const valid = purgeTicket(conversationTicket);
+      const operation = butterfly.beginLocal();
+      let success = false;
       // la cola de la generacion anterior no dice nada de esta
       setHordeProgress(null);
       try {
@@ -2779,6 +2788,7 @@ export function useVault(butterfly: ButterflyActivity): VaultController {
           attemptId: input.attemptId,
           edit: input.edit,
         });
+        if (!valid() || !mounted.current) return false;
         if (!result.ok) {
           setError(result.error);
           setHint(result.hint);
@@ -2812,9 +2822,8 @@ export function useVault(butterfly: ButterflyActivity): VaultController {
           const pendingResult = await window.luxy.readVaultImagePending({
             conversationId: openConversationId,
           });
-          if (mounted.current) {
-            setPendingImagePlan(pendingResult.ok ? pendingResult.value.attempt : null);
-          }
+          if (!valid() || !mounted.current) return false;
+          setPendingImagePlan(pendingResult.ok ? pendingResult.value.attempt : null);
         }
         if (!result.ok) return false;
         setLastCost(
@@ -2824,8 +2833,10 @@ export function useVault(butterfly: ButterflyActivity): VaultController {
         );
         noteLocalChange();
         await reloadMedia();
-        return true;
+        success = true;
+        return valid() && mounted.current;
       } finally {
+        butterfly.finishLocal(operation, valid() && mounted.current ? (success ? 'success' : 'error') : null);
         if (mounted.current) {
           setGenerating(false);
           // terminada o fallida, la cola ya no existe
@@ -2833,7 +2844,7 @@ export function useVault(butterfly: ButterflyActivity): VaultController {
         }
       }
     },
-    [openConversationId, reloadMedia, noteLocalChange],
+    [butterfly, openConversationId, reloadMedia, noteLocalChange],
   );
 
   /** dice que no. No se genera, no se cobra y el intento queda apuntado como descartado */

@@ -1,7 +1,7 @@
 import { approachAt, flightFrame, planFlight, samePoint, type ButterflyPoint, type Flight } from './flight.js';
 import { wingProjection } from './wingbeat.js';
 
-type Landing = { flying: boolean; place: string | null };
+type Landing = { flying: boolean; place: string | null; visit: number };
 type Perch = { node: HTMLElement; point: ButterflyPoint };
 
 function flightArt(visual: HTMLElement) {
@@ -50,7 +50,7 @@ function measure(node: HTMLElement): Perch | null {
 
 /** sólo se piden fotogramas durante el traslado o al recibir una notificación de layout. */
 export class PerchLayout {
-  private nodes = new Set<HTMLElement>();
+  private nodes = new Map<HTMLElement,string>();
   private visual: HTMLElement | null = null;
   private carrier: HTMLElement | null = null;
   private observer: ResizeObserver | null = null;
@@ -65,7 +65,9 @@ export class PerchLayout {
   private nativeY = 0;
   private nativeMoved = false;
   private resized = false;
-  private landing: Landing = { flying: false, place: null };
+  private visit = 0;
+  private scene = '';
+  private landing: Landing = { flying: false, place: null, visit:0 };
   private approval = '';
   private visibleReview = false;
   private reduced = false;
@@ -74,8 +76,8 @@ export class PerchLayout {
 
   constructor(private readonly onLand: (state: Landing) => void) {}
 
-  register = (node: HTMLElement): (() => void) => {
-    this.nodes.add(node);
+  register = (node: HTMLElement, scene: string): (() => void) => {
+    this.nodes.set(node,scene);
     this.observer?.observe(node);
     this.intersections?.observe(node);
     this.schedule();
@@ -117,13 +119,13 @@ export class PerchLayout {
   }
 
   private notify(flying: boolean, place: string | null): void {
-    if (this.landing.flying === flying && this.landing.place === place) return;
-    this.landing = { flying, place };
+    if (this.landing.flying === flying && this.landing.place === place && this.landing.visit === this.visit) return;
+    this.landing = { flying, place, visit:this.visit };
     this.onLand(this.landing);
   }
 
   private pick(): Perch | null {
-    const nodes = [...this.nodes];
+    const nodes = [...this.nodes.keys()];
     const byPlace = (place: string): Perch | undefined => {
       for (const node of nodes) {
         if (node.dataset.butterflyPerch !== place || (place === 'approval' && this.approval && node.dataset.job !== this.approval)) continue;
@@ -131,7 +133,8 @@ export class PerchLayout {
         if (perch) return perch;
       }
     };
-    return (this.approval || this.visibleReview ? byPlace('approval') : undefined) ?? byPlace('composer') ?? byPlace('home') ?? byPlace('header') ?? null;
+    return (this.approval || this.visibleReview ? byPlace('approval') : undefined) ?? byPlace('dialog') ??
+      byPlace('composer') ?? byPlace('panel') ?? byPlace('home') ?? byPlace('section') ?? byPlace('header') ?? null;
   }
 
   private update = (): void => {
@@ -143,7 +146,7 @@ export class PerchLayout {
     const perch = this.pick();
     if (!perch) {
       visual.style.visibility = 'hidden';
-      this.nativeMoved = Boolean(this.point);
+      this.nativeMoved = Boolean(this.point) && !document.querySelector('dialog[open]');
       if (carrier.parentNode !== document.body) document.body.append(carrier);
       this.target = null;
       this.flight = null;
@@ -156,19 +159,28 @@ export class PerchLayout {
     this.nativeX = window.screenX;
     this.nativeY = window.screenY;
     this.nativeMoved = false;
-    const change = this.target?.dataset.butterflyPerch !== perch.node.dataset.butterflyPerch ||
+    const change = this.target !== perch.node ||
       this.target?.dataset.job !== perch.node.dataset.job;
+    const scene = this.nodes.get(perch.node) ?? '';
+    const from = this.target?.dataset.butterflyPerch;
+    const to = perch.node.dataset.butterflyPerch;
+    const threadPanel = (from === 'panel' && to === 'composer') || (from === 'composer' && to === 'panel');
+    const visit = this.newPage || ((from === to || threadPanel) && this.scene !== scene);
+    if (visit) this.visit++;
+    this.scene = scene;
     const hiddenTarget = change && this.target?.isConnected && !measure(this.target);
-    const fallback = perch.node.dataset.butterflyPerch === 'header' && [...this.nodes].some(n =>
-      n.dataset.butterflyPerch === 'home' || n.dataset.butterflyPerch === 'composer');
+    const fallback = perch.node.dataset.butterflyPerch === 'header' && [...this.nodes.keys()].some(n =>
+      ['home','composer','section','panel'].includes(n.dataset.butterflyPerch ?? ''));
     const shifted = this.flight && Math.hypot(this.flight.to.x - perch.point.x, this.flight.to.y - perch.point.y) > 12;
-    const reroute = this.newPage || change || shifted || (this.flight && (this.resized || (moved && !this.flight.fade)));
-    if (!previous || this.reduced || (reroute && !moved && samePoint(previous, perch.point))) this.flight = null;
+    const reroute = visit || change || shifted || (this.flight && (this.resized || (moved && !this.flight.fade)));
+    const dialog = perch.node.closest('dialog[open]');
+    if (!previous || this.reduced || dialog || (reroute && !visit && !moved && samePoint(previous, perch.point))) this.flight = null;
     else if (reroute) {
       const outside = previous.x - previous.size/2 < -1 || previous.y - previous.size/2 < -1 ||
         previous.x + previous.size/2 > innerWidth + 1 || previous.y + previous.size/2 > innerHeight + 1;
       const approach = this.flight ? approachAt(this.flight, this.paintedAt) : undefined;
-      this.flight = planFlight(previous, perch.point, innerWidth, innerHeight, now, Boolean(moved || hiddenTarget || fallback || outside), approach);
+      this.flight = planFlight(previous, perch.point, innerWidth, innerHeight, now,
+        Boolean(moved || (hiddenTarget && !visit) || fallback || outside), approach, visit);
     } else if (this.flight && !samePoint(this.flight.to, perch.point)) {
       // el nuevo destino puede moverse en cada fotograma por la transición de la página.
       // se conserva el plazo para que esa transición no prolongue el aterrizaje.
@@ -224,7 +236,7 @@ export class PerchLayout {
     document.body.append(carrier);
     this.observer = new ResizeObserver(this.schedule);
     this.intersections = new IntersectionObserver(this.schedule, { threshold: [0, 1] });
-    for (const node of this.nodes) {
+    for (const node of this.nodes.keys()) {
       this.observer.observe(node);
       this.intersections.observe(node);
     }

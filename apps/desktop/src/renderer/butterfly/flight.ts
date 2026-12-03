@@ -72,16 +72,19 @@ function supportTurns(points: Vector[], descent: number): void {
 
 /** el reloj recorre longitud de arco: una bajada larga conserva la misma cadencia que un tramo horizontal. */
 export function planFlight(from: ButterflyPoint, to: ButterflyPoint, width: number, height: number, now: number,
-  fade: boolean, approach?: Approach): Flight {
+  fade: boolean, approach?: Approach, visit = false): Flight {
   const span = distance(from, to);
   const pad = Math.max(from.size, to.size) / 2;
   const withinX = (x: number): number => clamp(x, pad, width - pad);
   const withinY = (y: number): number => clamp(y, pad, height - pad);
   const dx = to.x - from.x;
   const direction = Math.abs(dx) > Math.max(24, span * .32) ? Math.sign(dx) : from.x < width / 2 ? 1 : -1;
-  const lift = Math.min(90, height * .11, 12 + span * .18);
-  const crest = { x: withinX(mix(from.x, to.x, .43) + direction * Math.min(width * .13, 135, span * .25)),
-    y: withinY(Math.min(from.y, to.y) - lift) };
+  // si dos títulos coinciden en pantalla, el cambio de vista tiene su propio vuelo alrededor del posadero.
+  const nearby = visit ? clamp(1-span/115) : 0;
+  const lift = Math.min(90, height * .11, 12 + span * .18 + 24*nearby);
+  const top = Math.min(from.y, to.y);
+  const crest = { x: withinX(mix(from.x, to.x, .43) + direction * Math.min(width * .15, 135, span * .25 + 55*nearby)),
+    y: withinY(top < pad+lift && nearby > .5 ? top + lift : top - lift) };
   const entrySpeed = approach ? Math.hypot(approach.velocity.x, approach.velocity.y) : 0;
   const reach = Math.min(80, 10 + span * .12);
   const first = approach && entrySpeed > .015

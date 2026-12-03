@@ -8,7 +8,7 @@ import { callMetricsOf } from '../studio-detail.js';
 import { StudioDialog } from '../ui/StudioDialog.js';
 import { JobReview } from './JobReview.js';
 import { JobQueue } from './JobQueue.js';
-import { ButterflyPerch } from '../butterfly/ButterflyPerch.js';
+import { ButterflyPerch, ButterflyTitle } from '../butterfly/ButterflyPerch.js';
 import { useModelCatalog, useProviderCatalog } from '../provider-catalog.js';
 import { ProviderSelect } from '../ui/ProviderSelect.js';
 import { ProviderModelField } from '../ui/ProviderModelField.js';
@@ -334,7 +334,7 @@ export function StudioPage({
   return (
     <>
       <div className="op-heading">
-        <h1 className="page__title">Trabajos</h1>
+        <ButterflyTitle scene={sampleOpen ? 'worksite' : composing ? 'compose' : inspecting ? requestedDetail.current ?? studio.detail?.job.id ?? 'inspect' : 'queue'}>Trabajos</ButterflyTitle>
         <button type="button" className="btn" aria-expanded={sampleOpen} onClick={() => {
           setSampleOpen(!sampleOpen); setComposing(false);
           if (!sampleOpen) requestAnimationFrame(() => worksitePanel.current?.focus());

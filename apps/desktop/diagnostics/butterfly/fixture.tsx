@@ -1,23 +1,39 @@
-import { agentEventSchema, storedAgentConfigSchema, studioJobCreateRequestSchema, type AgentEvent, type StudioJob } from '@luxy/shared';
+import { agentEventSchema, buildCatalogSnapshot, storedAgentConfigSchema, studioJobCreateRequestSchema, type AgentEvent, type StudioJob } from '@luxy/shared';
 import { workspaceJob } from '../../src/renderer/workspace-job.fixture.js';
+import { desktopSections, type DesktopSection } from '../../src/renderer/desktop-navigation.js';
 
 const machine = { id: '11111111-1111-4111-8111-111111111111', name: 'equipo-demo', online: true,
   enabled: true, projects: ['taller'], providers: ['codex'] };
-const config = storedAgentConfigSchema.parse({ machineId: machine.id, machineName: machine.name, gatewayUrl: 'https://example.invalid' });
+const catalogSource = { id:'muestra',displayName:'Catálogo de muestra',enabled:true,model:'Azul',
+  apiKeyEnv:'connection:muestra',baseUrl:'https://example.invalid/v1' };
+const config = storedAgentConfigSchema.parse({ machineId: machine.id, machineName: machine.name, gatewayUrl: 'https://example.invalid',
+  providers:{http:[catalogSource]} });
+const snapshot = { ...buildCatalogSnapshot({connectionId:catalogSource.id,fetchedAt:'2026-12-03T08:00:00Z',
+  modelsPayload:{data:[{id:'Azul'},{id:'Violeta'}]}, pricingPayload:null}),source:'http' };
 const ok = <T,>(value: T) => ({ ok: true as const, value });
 const jobs: StudioJob[] = [];
 const listeners = new Set<(event: AgentEvent) => void>();
 let hold: Promise<void> | null = null;
 let configured = true;
+let unlocked = false;
 const bridge = {
   getConfig: async () => ok({ configured, configPath: '', config: configured ? config : null, secrets: { encryptionAvailable: true, configured: {} } }),
   getAgentStatus: async () => ok({ runState: 'running', lastError: null, agent: { machineName: machine.name,
     gatewayConnected: true, lastHeartbeatAt: null, activeJob: null, startedAt: new Date().toISOString(),
     projects: machine.projects, providers: machine.providers, pendingEvents: 0 } }),
-  getVaultStatus: async () => ({ ok: false, error: 'Bóveda de prueba cerrada' }),
-  getAppInfo: async () => ({ ok: false, error: 'Sin datos de instalación en la muestra' }),
+  getVaultStatus: async () => ok({configured:true,unlocked,methods:{password:true,recovery:false,device:false},
+    autoLockMinutes:5,lockingInMs:null,account:{email:null,signedIn:false,expiresAt:null,openedWithRecoveryKey:false},
+    mediaProviderConfigured:false,hordeConfigured:false,hordeAnonymous:false}),
+  getAppInfo: async () => ok({appVersion:'1.0.0',electronVersion:'test',nodeVersion:'test',platform:'win32',
+    hostname:machine.name,logsDirectory:'',encryptionAvailable:true,agentBuild:null}),
   onVaultLocked: () => () => {}, onHordeProgress: () => () => {},
-  readCatalog: async () => ok({ snapshot: null }),
+  cliAccounts: async () => ok({accounts:[],login:null,agentRefreshed:null}), onCliLoginUpdate: () => () => {},
+  getIslandSettings: async () => ({ enabled:true, visibility:'shortcut', positioned:false, corner:null,
+    shortcutAvailable:true, shortcutLabel:'Ctrl + Mayús + Espacio', pausedBy:null }),
+  onIslandSettingsChanged: () => () => {},
+  tailLogs: async () => { await hold; return ok({ lines:[] }); },
+  readCatalog: async () => ok({ snapshot }),
+  refreshCatalog: async () => ({ok:false,error:'El catálogo de muestra está desconectado.',hint:null}),
   onAgentEvent: (fn: (event: AgentEvent) => void) => { listeners.add(fn); return () => listeners.delete(fn); },
   getStudioOptions: async () => { await hold; return ok({ machines: [machine] }); },
   listStudioJobs: async () => { await hold; return ok({ jobs: structuredClone(jobs) }); },
@@ -66,7 +82,8 @@ function distance(a: DOMRect, b: DOMRect): number {
 function placed(place: string): void {
   const butterfly = el('.butterfly');
   const box = butterfly.getBoundingClientRect();
-  const perch = el('[data-butterfly-perch="' + place + '"]');
+  const perch = butterfly.closest<HTMLElement>('[data-butterfly-perch]');
+  check(perch?.dataset.butterflyPerch === place, 'Posadero activo en ' + place);
   check(document.querySelectorAll('.butterfly').length === 1, 'Una sola mascota');
   check(box.width > 0 && box.left >= -1 && box.top >= -1 && box.right <= innerWidth+1 && box.bottom <= innerHeight+1, 'Dentro de la ventana');
   check(distance(box, perch.getBoundingClientRect()) < 4, 'Centrada en ' + place + ': ' +
@@ -75,6 +92,7 @@ function placed(place: string): void {
   check(!butterfly.matches(':focus-within'), 'El foco pertenece a la página');
   for (const control of document.querySelectorAll('textarea,input,button,select')) {
     if (control.closest('.butterfly') || !control.checkVisibility()) continue;
+    if (control.closest('dialog') !== butterfly.closest('dialog')) continue;
     const rect = control.getBoundingClientRect();
     const overlap = Math.min(box.right,rect.right)-Math.max(box.left,rect.left) > 2 &&
       Math.min(box.bottom,rect.bottom)-Math.max(box.top,rect.top) > 2;
@@ -217,7 +235,7 @@ async function verifyButterfly(): Promise<string> {
   hit.click(); await atPose('wave'); check(document.activeElement === field,'Foco conservado'); await atPose('idle');
   await sampleTurns();
   const third = await sendTurn('Prueba de cancelación.'); await checkVisibilityDuring(third);
-  settings(); await atPose('flying'); await atPose('working'); placed('header');
+  settings(); await atPose('flying'); await atPose('working'); placed('section');
   chat(); await atPose('flying'); await delay(80);
   const old = el('.butterfly').getBoundingClientRect(); home(); await delay(22);
   check(distance(old,el('.butterfly').getBoundingClientRect()) < Math.max(100,innerWidth*.15),'Redirección desde posición visible');
@@ -237,7 +255,7 @@ async function verifyButterfly(): Promise<string> {
   el('[data-butterfly-perch=approval]').scrollIntoView({block:'center'});
   await settled('approval'); await atPose('approval'); placed('approval');
   emit(pending,{type:'approval.resolved',action:'discard',ok:true,message:'Descartado en la muestra'}); await atPose('idle');
-  settings(); await settled('header');
+  settings(); await settled('section');
   let release = (): void => {};
   hold = new Promise<void>(resolve => { release = resolve; });
   // el IPC del historial queda pendiente, pero el cambio de página ya se ha pintado.
@@ -246,7 +264,7 @@ async function verifyButterfly(): Promise<string> {
   await delay(540); placed('header'); check(pet()?.dataset.pose === 'idle','Espera sin bucle');
   release(); hold = null; await settled('composer'); placed('composer');
   document.documentElement.dataset.motion = 'reduced'; await delay(30);
-  settings(); await settled('header'); placed('header');
+  settings(); await settled('section'); placed('section');
   check(!el('.butterfly').getAnimations({subtree:true}).length,'Preferencia de movimiento de Luxy');
   return 'Recorrido y tareas verificados en ' + innerWidth + ' × ' + innerHeight + ' · vuelo ' + flight.elapsed +
     ' ms, ' + flight.steps + ' muestras, máximo ' + flight.peakPxPerSecond + ' px CSS/s, ' + flight.supports +
@@ -257,6 +275,11 @@ async function reducedButterfly(): Promise<string> {
   let flew = false;
   const observer = new MutationObserver(() => { if (pet()?.dataset.pose === 'flying') flew = true; });
   observer.observe(el('.butterfly'),{attributes:true,attributeFilter:['data-pose']});
+  settings(); await settled('section'); placed('section');
+  const tab = [...el('[aria-label="Secciones de ajustes"]').querySelectorAll('button')].find(b => b.textContent === 'Seguridad');
+  check(tab, 'Seguridad con movimiento reducido'); tab.click();
+  await until(() => tab.getAttribute('aria-pressed') === 'true','Cambio de pestaña estático');
+  check(pet()?.dataset.pose === 'idle' && !el('.butterfly').getAnimations({subtree:true}).length,'Pestaña sin vuelo ni gesto');
   chat(); await settled('composer'); placed('composer');
   const job = await sendTurn('Prueba estática.'); finish(job,'error'); await atPose('error');
   check(pet()?.textContent?.includes('!') && !el('.butterfly').getAnimations({subtree:true}).length,'Fallo estático');
@@ -267,8 +290,119 @@ async function reducedButterfly(): Promise<string> {
   return 'Movimiento reducido verificado';
 }
 let faded = false;
+async function travel(action: () => void, arrived: () => boolean, place: string, label: string): Promise<void> {
+  const points: [number, number][] = [];
+  let raf = 0;
+  const sample = (): void => {
+    const node = pet();
+    if (node?.dataset.pose === 'flying' && Number(getComputedStyle(node).opacity) > .95) {
+      points.push(center(node.getBoundingClientRect()));
+    }
+    raf = requestAnimationFrame(sample);
+  };
+  raf = requestAnimationFrame(sample);
+  try {
+    action();
+    await until(arrived, 'Contenido de ' + label);
+    await atPose('flying');
+    await settled(place); placed(place);
+    check(points.length > 2 && points.some(p => Math.hypot(p[0]-points[0]![0],p[1]-points[0]![1]) > 15),
+      'Faltó un arco visible en ' + label);
+    check(!el('#workspace').innerText.toLowerCase().includes('no se pudo pintar'), 'Panel averiado en ' + label);
+  } finally { cancelAnimationFrame(raf); }
+}
+async function findSection(id: DesktopSection, label: string, place = id === 'inicio' ? 'home' : id === 'conversaciones' ? 'composer' : 'section'): Promise<void> {
+  el('.flow-launch').click();
+  await settled('dialog'); placed('dialog');
+  const input = el<HTMLInputElement>('dialog[open] input[aria-controls="finder-results"]');
+  check(document.activeElement === input, 'El buscador conserva el foco');
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')?.set?.call(input,label);
+  input.dispatchEvent(new Event('input',{bubbles:true}));
+  const option = () => [...document.querySelectorAll<HTMLButtonElement>('#finder-results [data-kind="Espacio"]')]
+    .find(button => button.querySelector('strong')?.textContent?.trim() === label);
+  await until(() => !!option(), 'Destino ' + label);
+  const hit = option(); check(hit, 'Resultado de ' + label);
+  await travel(() => hit.click(), () => el('#workspace').dataset.place === id,place,label);
+  if (id !== 'inicio') {
+    check(pet()?.dataset.pose === 'arrival', 'Faltó el gesto de llegada en ' + label);
+    check(el('.butterfly-body').getAnimations().length > 0, 'Cuerpo animado en ' + label);
+  }
+}
+async function verifyRoutes(): Promise<string> {
+  await mount(); await atPose('idle'); placed('home');
+  for (const section of [...desktopSections.slice(1),desktopSections[0]]) {
+    await findSection(section.id,section.label);
+    if (section.id === 'modelos') {
+      const buttons = () => [...document.querySelectorAll<HTMLButtonElement>('#workspace button')];
+      const atlas = buttons().find(b => b.textContent?.includes('Abrir atlas'));
+      check(atlas, 'Abrir atlas del catálogo ficticio'); atlas.click();
+      await until(() => !!document.querySelector('.model-atlas'), 'Atlas montado');
+      el('.model-atlas h3').scrollIntoView({block:'center'});
+      await settled('panel'); placed('panel'); atlas.click();
+      const compare = buttons().find(b => b.textContent === 'Comparar con otro modelo');
+      check(compare,'Comparar las dos fichas'); compare.click();
+      const other = [...document.querySelectorAll<HTMLButtonElement>('.catalog-row')].find(b => b.getAttribute('aria-pressed') !== 'true');
+      check(other,'Segunda ficha de modelo'); other.click();
+      await until(() => !!document.querySelector('.model-comparison'), 'Comparación de fichas');
+      el('.model-comparison h3').scrollIntoView({block:'center'}); await settled('panel'); placed('panel');
+      const open = buttons().find(b => b.textContent === 'Probar estos dos modelos');
+      check(open,'Banco de pruebas del catálogo'); open.focus(); open.click();
+      await settled('dialog'); placed('dialog');
+      const dialog = el<HTMLDialogElement>('.catalog-pair-dialog');
+      dialog.scrollTop = dialog.scrollHeight;
+      await delay(100);
+      check(getComputedStyle(el('.butterfly')).visibility === 'visible' && pet()?.closest('dialog') === dialog, 'Posadero durante el scroll del diálogo');
+      const back = dialog.querySelector<HTMLButtonElement>('.catalog-pair-heading button');
+      check(back,'Volver a las fichas'); back.click();
+      await until(() => document.activeElement === open, 'Restaurar foco en el catálogo');
+      const refresh = buttons().find(b => b.textContent === 'Actualizar modelos');
+      check(refresh, 'Actualizar modelos'); refresh.scrollIntoView({block:'center'}); refresh.click();
+      await atPose('error'); check(el('#workspace').innerText.includes('desconectado'), 'Causa del fallo de catálogo');
+      await atPose('idle');
+    }
+    if (section.id === 'registros') {
+      let release = ():void => {};
+      hold = new Promise<void>(resolve => { release = resolve; });
+      const refresh = [...document.querySelectorAll<HTMLButtonElement>('.tool-actions button')].find(b => b.textContent === 'Actualizar');
+      check(refresh, 'Actualizar registros'); refresh.click(); await atPose('working');
+      release(); hold = null; await atPose('success'); await atPose('idle');
+    }
+    const groups: Partial<Record<DesktopSection,string>> = { ajustes:'Secciones de ajustes',laboratorio:'Áreas de Laboratorio',registros:'Nivel del registro' };
+    const group = groups[section.id];
+    if (!group) continue;
+    const rail = el('[aria-label="'+group+'"]');
+    const tabs = [...rail.querySelectorAll<HTMLButtonElement>(':scope > button[aria-pressed]')];
+    const initial = tabs.find(tab => tab.getAttribute('aria-pressed') === 'true');
+    check(initial && tabs.length >= 3, 'Pestañas de ' + group);
+    for (const tab of [...tabs.filter(button => button !== initial),initial]) {
+      await travel(() => tab.click(), () => tab.getAttribute('aria-pressed') === 'true','section',section.label + ' · ' + tab.textContent);
+    }
+  }
+  await travel(() => el('[aria-label="Volver"]').click(), () => el('#workspace').dataset.place === 'ajustes','section','Volver');
+  await travel(() => el('[aria-label="Adelante"]').click(), () => el('#workspace').dataset.place === 'inicio','home','Adelante');
+  return desktopSections.length + ' secciones, Explorar, Atlas, pestañas de Ajustes, Laboratorio y Registros, actualización, fallo de catálogo e historial en ' + innerWidth + ' × ' + innerHeight;
+}
 let observeMove: MutationObserver | undefined;
-Object.assign(window, { verifyButterfly, reducedButterfly,
+Object.assign(window, { verifyButterfly, verifyRoutes, reducedButterfly,
+  privateRoutes: async () => {
+    unlocked = true; await mount(); await atPose('idle'); await findSection('privado','Privado','panel');
+    const visit = async (group: string,name: string,title: string): Promise<void> => {
+      const tab = [...el('[aria-label="'+group+'"]').querySelectorAll('button')].find(b => b.textContent?.trim() === name);
+      check(tab,'Pestaña privada ' + name); tab.click();
+      const heading = el('.private-room__head h2');
+      await until(() => heading.textContent === title, 'Abrir ' + name);
+      await atPose('flying');
+      await until(() => pet()?.dataset.pose === 'arrival','Llegada a ' + name);
+      placed(pet()?.dataset.place ?? '');
+      check(document.activeElement === heading, 'Foco del encabezado privado de ' + name);
+    };
+    const group = 'Secciones de Privado';
+    await visit(group,'Visión','Prueba de visión'); await visit(group,'Cuenta','Cuenta y sincronización');
+    await visit(group,'Conversación','Conversación privada');
+    await visit('Dentro de la conversación','Archivos','Archivos del hilo');
+    await visit(group,'Biblioteca','Biblioteca privada');
+    return 'Biblioteca, Visión, Cuenta, conversación y archivos ficticios en ' + innerWidth + ' × ' + innerHeight;
+  },
   resizeStart: async () => { await mount(); await atPose('idle'); chat(); await atPose('flying'); },
   resizeEnd: async () => { await settled('composer'); placed('composer'); return 'Destino recalculado'; },
   nativeMoveStart: async () => {
@@ -282,23 +416,37 @@ Object.assign(window, { verifyButterfly, reducedButterfly,
     return true;
   },
   nativeMoveEnd: async () => {
-    await settled('header'); placed('header'); observeMove?.disconnect();
+    await settled('section'); placed('section'); observeMove?.disconnect();
     check(faded, 'Fundido al recibir el cambio de coordenadas');
     return 'Fundido con coordenadas de la ventana simuladas en el renderer';
   },
   remoteDuringNavigation: async () => {
     const remote = workspaceJob({ id: crypto.randomUUID(), targetMachineId:'22222222-2222-4222-8222-222222222222', status:'running' });
     jobs.push(remote); await mount(); await atPose('working');
-    settings(); await settled('header'); await atPose('working');
+    settings(); await settled('section'); await atPose('working');
     remote.status = 'completed'; remote.completedAt = new Date().toISOString();
     await atPose('success'); await atPose('idle');
     return 'Trabajo de otro equipo terminado en Ajustes';
   },
   setupButterfly: async () => {
     configured = false; await mount(); await until(() => Boolean(document.querySelector('.setup')), 'Configuración inicial');
-    await settled('header'); placed('header'); return 'Primeros pasos en ventana estrecha';
+    await settled('section'); placed('section'); return 'Primeros pasos en ventana estrecha';
   },
   demoReady: async () => { await mount(); await atPose('idle'); placed('home'); },
+  tourReady: async () => { await mount(); await atPose('idle'); await findSection('proyectos','Proyectos'); await atPose('idle'); },
+  demoRouteTour: async () => {
+    await delay(350);
+    const started = Date.now();
+    await travel(settings, () => el('#workspace').dataset.place === 'ajustes','section','Ajustes');
+    const ended = Date.now();
+    await atPose('idle');
+    const tab = [...el('[aria-label="Secciones de ajustes"]').querySelectorAll('button')].find(b => b.textContent === 'Seguridad');
+    check(tab,'Seguridad');
+    await travel(() => tab.click(), () => tab.getAttribute('aria-pressed') === 'true','section','Seguridad');
+    await atPose('idle');
+    await findSection('registros','Registros'); await atPose('idle'); await delay(400);
+    return { started,ended,elapsed:ended-started };
+  },
   demoButterfly: async () => {
     await delay(850);
     const flight = await flyToChat();

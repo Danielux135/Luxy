@@ -3,6 +3,7 @@ import { atlasCamera, atlasCoordinates, atlasPoint, atlasScale, speedForAtlasRow
 import type { DirectoryRow } from './catalog-directory.js';
 import type { CatalogOrigin } from '../useCatalog.js';
 import { responseTime, when } from './evaluation-format.js';
+import { ButterflyPerch } from '../butterfly/ButterflyPerch.js';
 import './model-atlas.css';
 
 const initialBearing = 32;
@@ -117,7 +118,8 @@ export function ModelAtlas({ rows, matches, pageRows, selected, select, origin, 
   const solid = useMemo(() => matches.filter(row => index.get(row.apiModel)?.complete), [matches, index]);
   const point = shown.find(p => p.id === selected) ?? shown.find(p => p.complete) ?? shown[0];
   return <section className="model-atlas" aria-label="Atlas de modelos 3D">
-    <header><h3>Atlas de modelos 3D</h3><p>{origin.displayName} · Modelos de la página actual. Un punto sólido tiene las tres coordenadas.</p>
+    <header><div className="butterfly-heading"><h3>Atlas de modelos 3D</h3>
+      <ButterflyPerch place="panel" scene={point?.id}/></div><p>{origin.displayName} · Modelos de la página actual. Un punto sólido tiene las tres coordenadas.</p>
       {!loading && !error && <p>{solid.length} de {matches.length} modelos del filtro tienen los tres datos.{' '}
         {solid[0] && !shown.some(p => p.complete) && <button type="button" className="btn btn--quiet" onClick={() => { if (solid[0]) select(solid[0].apiModel); }}>Ir a un punto sólido</button>}</p>}</header>
     {loading ? <p className="ma-status" role="status">Leyendo las mediciones de Laboratorio…</p> : <>

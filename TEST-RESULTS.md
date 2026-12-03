@@ -1,5 +1,15 @@
 # Luxy — resultados de comprobación
 
+### 2026-12-03 — F38-MARIPOSA-003 · navegación por todo Studio
+
+`npm.cmd run check` pasó en Windows. Lint, tipos y compilación correctos, 7.189 pruebas aprobadas y 14 omitidas. Las dos pruebas de geometría nuevas exigen que la mascota se desplace más de 45 px y aterrice en el punto de partida al cambiar de sección entre dos títulos que comparten posición.
+
+El diagnóstico de Electron usó IPC ficticio, ventanas aisladas y datos en memoria. `--routes` recorrió los once destinos reales desde Explorar en 1281 × 821 y 392 × 601, midió el vuelo, comprobó el gesto de aterrizaje, la posición, el foco y el espacio de los controles. También pasó por las pestañas de Ajustes, Laboratorio y Registros, el Atlas de Modelos y ambas direcciones del historial. Una actualización de Registros quedó pendiente y terminó con éxito. Un fallo de catálogo mostró el signo y su causa en Modelos. `--private` pasó por Biblioteca, Visión, Cuenta, Conversación y Archivos en ambos tamaños.
+
+El diagnóstico general pasó con dos tareas consecutivas, streaming, aprobación, fallo, cancelación, cambio de tamaño, redirección durante el vuelo, carga lenta, ventana oculta, movimiento reducido y seguimiento de un equipo remoto desde Ajustes. Se corrigió el reinicio del aleteo que aparecía al asignar el ID definitivo al primer hilo. FFprobe confirmó que la demo del nuevo recorrido dura 6,07 s, con 182 fotogramas H.264 a 30 fps. El vuelo grabado de Proyectos a Ajustes duró 927 ms.
+
+En Modelos se verificaron también la comparación de dos fichas, el posadero dentro del banco de pruebas al desplazar su contenido y la devolución del foco al cerrar el diálogo. En movimiento reducido el cambio a Seguridad fue directo. No se conectaron proveedores ni se accedió a una bóveda personal.
+
 ### 2026-12-03 — F38-MARIPOSA-002 · descenso visible a tamaño real
 
 `npm.cmd run check` pasó en Windows. Lint, tipos, 7.187 pruebas aprobadas y 14 omitidas, y compilación completa. Vitest terminó en 268,06 s con 401 archivos aprobados y uno omitido. Las 14 pruebas específicas de la mariposa incluyen un destino que se desplaza gradualmente y la posición real de llegada.

@@ -1,5 +1,9 @@
 # Luxy — tarea activa
 
+## F38-MARIPOSA-003 — presencia en todo Studio (03/12/2026)
+
+Estado: `done` en la compilación del repositorio. Verificados los once espacios, el historial y los cambios de pestaña en ventana grande y pequeña. Explorar, los diálogos de modelos y las secciones privadas tienen posaderos propios. Al navegar cerca, el gesto de aterrizaje acompaña un arco corto. [Demo del recorrido](docs/demos/luxy-recorrido.mp4).
+
 ## F38-MARIPOSA-002 — cadencia de vuelo (03/12/2026)
 
 Estado: `done` en la compilación del repositorio. La apertura de las alas sostiene el cuerpo, el descenso largo describe diagonales y el tamaño permite ver cada batido hasta la aproximación. Se verificaron las dos ventanas y la matriz completa. La [grabación de detalle](docs/demos/luxy-descenso.mp4) muestra el último tramo a velocidad real.

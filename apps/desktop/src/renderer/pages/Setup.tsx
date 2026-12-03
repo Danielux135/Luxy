@@ -217,7 +217,7 @@ export function SetupPage({
   return (
     <div className="setup">
       <aside className="setup__rail">
-        <p className="setup__brand"><ButterflyPerch place="header"/>Luxy</p>
+        <p className="setup__brand"><ButterflyPerch place="section" scene={String(step)}/>Luxy</p>
         <p className="setup__tagline">Primeros pasos</p>
         <ol className="steps">
           {PASOS.map((nombre, indice) => (

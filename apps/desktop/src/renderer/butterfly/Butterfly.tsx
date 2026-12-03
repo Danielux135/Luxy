@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type JSX, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import type { DesktopLocation, DesktopSection } from '../desktop-navigation.js';
 import { useMotionPreference } from '../motion-preference.js';
 import { ButterflyArt } from './ButterflyArt.js';
 import { PerchRegistry } from './ButterflyPerch.js';
@@ -9,16 +10,19 @@ import { ButterflyJobs, useRemoteFlightActivity } from './use-butterfly-jobs.js'
 import './butterfly.css';
 
 const greetings = ['wave', 'bow', 'hop'] as const;
-type Greeting = typeof greetings[number] | 'welcome';
-const duration = { welcome: 700, wave: 520, bow: 520, hop: 520, success: 700, error: 2000, cancelled: 360 } as const;
+type Greeting = typeof greetings[number] | 'welcome' | 'arrival';
+const duration = { welcome: 700, arrival:820, wave: 520, bow: 520, hop: 520, success: 700, error: 2000, cancelled: 360 } as const;
 
-export function Butterfly({ activity, route, children }: { activity: ButterflyActivity; route: string; children: ReactNode }): JSX.Element {
+export function Butterfly({ activity, route, location, children }: {
+  activity: ButterflyActivity; route: DesktopSection | 'setup'; location?: DesktopLocation; children: ReactNode;
+}): JSX.Element {
   const visual = useRef<HTMLSpanElement>(null);
   const [carrier] = useState(() => document.createElement('span'));
-  const [landing, land] = useState<{ flying: boolean; place: string | null }>({ flying: false, place: null });
+  const [landing, land] = useState<{ flying: boolean; place: string | null; visit: number }>({ flying: false, place: null, visit:0 });
   const [layout] = useState(() => new PerchLayout(land));
   const [gesture, setGesture] = useState<Greeting | null>(null);
   const welcomed = useRef(false);
+  const arrived = useRef(0);
   const greetingIndex = useRef(0);
   const [hidden, setHidden] = useState(document.hidden);
   const signal = useSyncExternalStore(activity.subscribe, activity.snapshot);
@@ -29,8 +33,8 @@ export function Butterfly({ activity, route, children }: { activity: ButterflyAc
     if (visual.current) return layout.attach(visual.current, carrier);
   }, [layout, carrier]);
   useLayoutEffect(() => {
-    layout.configure(signal.pose === 'approval' ? signal.key : '', reduced, route, signal.pose === 'idle');
-  }, [layout, signal, reduced, route]);
+    layout.configure(signal.pose === 'approval' ? signal.key : '', reduced, JSON.stringify(location ?? route), signal.pose === 'idle');
+  }, [layout, signal, reduced, route, location]);
   useEffect(() => {
     const changed = (): void => setHidden(document.hidden);
     document.addEventListener('visibilitychange', changed);
@@ -41,6 +45,10 @@ export function Butterfly({ activity, route, children }: { activity: ButterflyAc
     if (!welcomed.current && landing.place === 'home') {
       welcomed.current = true;
       if (!landing.flying && !reduced && signal.pose === 'idle') setGesture('welcome');
+    }
+    if (!landing.flying && landing.place && arrived.current !== landing.visit) {
+      arrived.current = landing.visit;
+      if (!reduced && signal.pose === 'idle' && !['approval','header','home'].includes(landing.place)) setGesture('arrival');
     }
   }, [landing, reduced, signal.pose]);
 
@@ -78,14 +86,14 @@ export function Butterfly({ activity, route, children }: { activity: ButterflyAc
   }, [activity, pose, signal.key]);
 
   const greet = (): void => {
-    if (pose !== 'idle' || hidden || reduced || !landing.place) return;
+    if ((pose !== 'idle' && pose !== 'arrival') || hidden || reduced || !landing.place) return;
     setGesture(greetings[greetingIndex.current % greetings.length]!);
     greetingIndex.current++;
   };
   const interactive = !reduced && !hidden && !landing.flying && signal.pose === 'idle' && landing.place !== 'approval' && !!landing.place;
   return <ButterflyJobs.Provider value={activity}>
     <PerchRegistry.Provider value={layout.register}>{children}</PerchRegistry.Provider>
-    {createPortal(<span className="butterfly" ref={visual} data-pose={pose} data-paused={hidden} data-place={landing.place}>
+    {createPortal(<span className="butterfly" ref={visual} data-pose={pose} data-paused={hidden} data-place={landing.place} data-section={route}>
       <span key={pose === 'success' || pose === 'error' || pose === 'cancelled' ? signal.key : 'butterfly'}
         className="butterfly-figure" aria-hidden="true">
         <ButterflyArt/>

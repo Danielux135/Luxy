@@ -1,5 +1,7 @@
 # Luxy — plan maestro
 
+> F38-MARIPOSA-003 (03/12/2026). Presencia de la mariposa en todo Studio. El recorrido de aceptación pasa por los once espacios, el historial y las pestañas internas. Mide un desplazamiento visible incluso cuando dos títulos coinciden en pantalla.
+
 > F38-MARIPOSA-002 (03/12/2026). Corregido el descenso señalado por Daniel en las demos. Se verificaron en Electron la sustentación visible al abrir las alas, el barrido lateral en la bajada, el aterrizaje y la redirección en las dos ventanas. La grabación de detalle conserva el reloj y la escala de la toma.
 
 > F38-MARIPOSA-001 (03/12/2026). Una mariposa de Studio acompaña la navegación y expresa el estado observado de las tareas. Criterios de aceptación: un único SVG, vuelo redirigible, posaderos reservados, avisos y foco conservados, movimiento reducido y ensayo en dos tamaños de ventana.

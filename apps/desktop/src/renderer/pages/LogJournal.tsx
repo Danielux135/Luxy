@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { callBridge } from '../bridge-call.js';
+import { ButterflyTitle } from '../butterfly/ButterflyPerch.js';
+import { useButterflyRequest } from '../butterfly/use-butterfly-jobs.js';
 import { ChoiceRail } from '../ui/ChoiceRail.js';
 import { Icon } from '../ui/Icon.js';
 import { StudioDialog } from '../ui/StudioDialog.js';
@@ -34,16 +36,18 @@ export function LogsPage(): JSX.Element {
   const [selected, setSelected] = useState<{ rows: JournalEntry[]; index: number } | null>(null);
   const request = useRef(0);
   const loading = useRef(false);
-  const reload = useCallback(async () => {
+  const track = useButterflyRequest();
+  const reload = useCallback(async (manual = false) => {
     if (loading.current) return;
     loading.current = true;
     const turn = ++request.current;
-    const result = await callBridge(() => window.luxy.tailLogs(300));
+    const read = () => callBridge(() => window.luxy.tailLogs(300));
+    const result = await (manual ? track(read) : read());
     if (turn !== request.current) return;
     loading.current = false;
     setFailure(result.ok ? '' : [result.error, result.hint].filter(Boolean).join(' '));
     if (result.ok) setLines(result.value.lines);
-  }, []);
+  }, [track]);
   useEffect(() => {
     void reload();
     return () => { ++request.current; loading.current = false; };
@@ -63,8 +67,8 @@ export function LogsPage(): JSX.Element {
     setFolderError(result.ok ? result.value.opened ? '' : 'Windows no ha abierto la carpeta de registros.' : result.error);
   };
   return <section className="log-journal">
-    <header className="tool-page-head"><div><h1>Registros</h1><p>Lee un incidente junto a lo que ocurrió antes y después.</p></div>
-      <div className="tool-actions"><button className="btn" onClick={() => void folder()}>Abrir carpeta</button><button className="btn" onClick={() => void reload()}>Actualizar</button></div></header>
+    <header className="tool-page-head"><div><ButterflyTitle className="" scene={level}>Registros</ButterflyTitle><p>Lee un incidente junto a lo que ocurrió antes y después.</p></div>
+      <div className="tool-actions"><button className="btn" onClick={() => void folder()}>Abrir carpeta</button><button className="btn" onClick={() => void reload(true)}>Actualizar</button></div></header>
     <div className="journal-tools"><label className="source-search">Buscar en el registro<input type="search" placeholder="Mensaje, trabajo o modelo" value={query} onChange={(e)=>setQuery(e.target.value)}/></label>
       <label className="check"><input type="checkbox" checked={live} onChange={(e)=>setLive(e.target.checked)}/>Seguir en directo</label></div>
     <ChoiceRail label="Nivel del registro" options={levels} value={level} change={setLevel}/>

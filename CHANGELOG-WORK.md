@@ -1,5 +1,13 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-12-03 — Codex — F38-MARIPOSA-003 completado
+
+Checkout limpio en `30abffe`. Al cambiar entre secciones que usan la misma posición de la barra, `PerchLayout` cancelaba el vuelo por coincidencia de coordenadas. Las pestañas internas tampoco se comunicaban al controlador. Se contrastaron la navegación real, las cabeceras, los diálogos y las señales del agente. Siguiente paso: conectar sus posaderos y probar la navegación en Electron aislado.
+
+Se conectaron el layout, las cabeceras, el explorador, Privado y las vistas del catálogo. El diagnóstico `verify.mjs --routes` pasó en 1281 × 821 y 392 × 601 con las once secciones, las pestañas de Ajustes, Laboratorio y Registros, el Atlas y las dos direcciones del historial. Comprueba la posición en varios fotogramas, el foco y el espacio de los controles. Un ensayo de streaming detectó que asignar el ID definitivo al primer hilo podía mover la mascota. Ahora el cambio de lector se toma de la navegación explícita.
+
+Archivos principales: `App.tsx`, `butterfly/`, cabeceras de `pages/`, `StudioDialog.tsx`, `useVault.ts` y la fixture y el verificador de `diagnostics/butterfly/`. Pasaron `npm.cmd run check`, el diagnóstico general y sus opciones `--routes`, `--private` y `--reduced`. Con `--tour` se grabaron Proyectos, Ajustes y Registros en una ventana aislada. El resultado y las medidas están en `TEST-RESULTS.md`. El siguiente paso para Daniel es probar la compilación nueva al reabrir Studio.
+
 ### 2026-12-03 — Codex — F38-MARIPOSA-002 cerrado
 
 Se verificaron dos vuelos de distinto tamaño en el renderer real y se midieron cuatro recuperaciones en la ventana pequeña y ocho en la grande. Se distribuye por el recorrido cualquier desplazamiento leve del destino mientras carga el layout. Un ensayo específico comprueba que esos pequeños movimientos sucesivos llegan al último cuadro de forma continua.

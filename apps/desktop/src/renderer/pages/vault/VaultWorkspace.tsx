@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { Icon } from '../../ui/Icon.js';
+import { ButterflyPerch } from '../../butterfly/ButterflyPerch.js';
 import { Notice } from '../../ui/primitives.js';
 import type { VaultController } from '../../useVault.js';
 import { PrivateLibrary } from './PrivateLibrary.js';
@@ -56,7 +57,8 @@ export function VaultWorkspace({ vault, reader, vision, account, trash, initialT
     <section className={place === 'reader' ? 'private-room private-room--reader' : 'private-room'}>
       <div className="private-room__head">
         <div>
-          <h2 ref={heading} tabIndex={-1}>{titles[place]}</h2>
+          <div className="butterfly-heading"><h2 ref={heading} tabIndex={-1}>{titles[place]}</h2>
+            <ButterflyPerch place="panel" scene={place}/></div>
           {place === 'files' && currentTitle && <p>{currentTitle}</p>}
         </div>
         {reading && <button type="button" className="btn private-change-thread" aria-haspopup="dialog"

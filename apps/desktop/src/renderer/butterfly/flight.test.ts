@@ -43,6 +43,15 @@ it.each([[390,600],[1440,900]])('despega, planea y frena en %i × %i sin concent
   }
 });
 
+it.each([[390,600],[1280,820]])('dos secciones con el título en el mismo sitio tienen un vuelo visible en %i × %i', (width,height) => {
+  const perch = { x:width-46, y:32, size:36 };
+  const flight = planFlight(perch,perch,width,height,0,false,undefined,true);
+  const frames = Array.from({length:61},(_,i) => flightFrame(flight,i*flight.duration/60));
+  expect(Math.max(...frames.map(frame => distance(perch,frame)))).toBeGreaterThan(45);
+  expect(frames.every(frame => frame.y >= frame.size/2 && frame.x <= width-frame.size/2)).toBe(true);
+  expect(frames[60]).toMatchObject({ ...perch, done:true, fold:0 });
+});
+
 it('redirige desde la posición pintada con la misma inclinación, batido y sentido inicial', () => {
   const flight = planFlight(start, end, 1080, 800, 0, false);
   const at = flight.duration * .54;
