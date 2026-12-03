@@ -1620,11 +1620,18 @@ input[aria-invalid='true'] {
   .status { min-height: 38px; gap: 12px; }
   .trace { display: none; }
   .setup {
-    grid-template-columns: 1fr;
+    grid-template: auto minmax(0, 1fr) / 1fr;
   }
   .setup__rail {
-    display: none;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 4px 18px;
+    border: 0;
+    border-bottom: 1px solid var(--rule);
   }
+  .setup__rail .steps { display: none; }
+  .setup__rail :is(.setup__brand, .setup__tagline) { margin: 0; }
   .main,
   .setup__stage {
     padding: 20px 18px 40px;

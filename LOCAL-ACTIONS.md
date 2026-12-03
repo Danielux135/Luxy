@@ -1,5 +1,7 @@
 # Luxy — acciones locales de Daniel
 
+**03/12/2026 · F38-MARIPOSA-001.** Para ver la mariposa en el checkout, sal de la edición habitual desde la bandeja y ejecuta `npm.cmd run desktop:dev` en la raíz. Abre Inicio, Escribir y Ajustes. El [diagnóstico de la mariposa](docs/DESKTOP.md#la-mariposa-de-luxy) reproduce dos turnos simulados en una ventana aislada y puede grabarlos sin usar cuentas ni modelos.
+
 **03/12/2026 · PROV-ERRORES-001.** Los avisos nuevos de error llegan con la edición compilada que lleve este cambio: reconstruye Luxy y reinícialo. La conexión AI Horde vuelve a tener el «Máximo de tokens» en 1024 desde las 11:38, y desde entonces responde; con 4096 y con 8192 cada llamada dio 403. Si vuelves a subirlo y reaparece el 403, el aviso nuevo dirá el motivo que dé el Horde.
 
 **30/11/2026 · F38-ATLAS-001.** En la edición compilada abre **Modelos → Abrir atlas de modelos 3D**. Selecciona un punto, compara las fechas y gira o inclina con las flechas. Un círculo hueco también tiene ficha. Si hay puntos sólidos en otra página del filtro, usa **Ir a un punto sólido**. No hace falta actualizar el catálogo ni lanzar una prueba para abrir la vista.

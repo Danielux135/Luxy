@@ -1,5 +1,7 @@
 # Luxy — plan maestro
 
+> F38-MARIPOSA-001 (03/12/2026). Una mariposa de Studio acompaña la navegación y expresa el estado observado de las tareas. Criterios de aceptación: un único SVG, vuelo redirigible, posaderos reservados, avisos y foco conservados, movimiento reducido y ensayo en dos tamaños de ventana.
+
 > F38-COMPARAR-002 (01/12/2026), revisión completada. Verificados en Electron el ensayo individual y la pareja libre en Laboratorio, la pareja fija en Modelos y la recuperación de envíos y lecturas interrumpidos.
 
 > F38-COMPARAR-001 (01/12/2026), completado. La comparación de fichas de Modelos comparte el flujo de ensayos y el lector de resultados del Laboratorio. Verificados la pareja y el origen exactos, el consentimiento, la aceptación parcial y la reapertura.

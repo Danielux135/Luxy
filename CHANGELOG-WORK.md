@@ -1,5 +1,23 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-12-03 — Codex — F38-MARIPOSA-001 cerrado
+
+En Electron, el indicador seguía unos píxeles por detrás durante un desplazamiento de la página. Ahora un único portal mantiene físicamente la figura dentro del posadero cuando aterriza y la lleva al cuerpo del documento mientras vuela. El vuelo sigue la posición pintada al redirigirse. El primer resultado de configuración identifica la sesión y respeta una navegación ya iniciada. El compositor se registra cuando termina su lectura inicial. La configuración estrecha conserva el posadero en la cabecera.
+
+Archivos de implementación, bajo `apps/desktop/src/renderer/`:
+
+- `butterfly/Butterfly.tsx`, `ButterflyArt.tsx`, `ButterflyPerch.tsx`, `activity.ts`, `flight.ts`, `perch-layout.ts`, `use-butterfly-jobs.ts` y `butterfly.css`.
+- `App.tsx`, `styles.css`, `ui/DesktopNavigation.tsx`, `useAgent.ts`, `useVault.ts`, `useStudio.ts` y `useConversations.ts`.
+- `pages/Conversations.tsx`, `DailyDesk.tsx`, `Laboratory.tsx`, `Overview.tsx`, `Setup.tsx`, `Studio.tsx`, `Vault.tsx`, `Workbench.tsx` y `worksite/Worksite.tsx`.
+
+Pruebas y documentación: `butterfly/activity.test.ts`, `butterfly/flight.test.ts`, `apps/desktop/src/main/renderer-effect-deps.test.ts`, `apps/desktop/diagnostics/isolated-renderer.mjs`, `diagnostics/butterfly/fixture.tsx` y `verify.mjs`, `docs/DESKTOP.md`, `CURRENT-TASK.md`, `MASTER-PLAN.md`, `PROJECT-STATE.md`, `TEST-RESULTS.md`, `LOCAL-ACTIONS.md` y este registro. La grabación de Inicio a Conversaciones con un turno completado y otro fallido está en `docs/demos/luxy-mariposa.mp4`.
+
+`npm.cmd run check` pasó con 7.180 pruebas aprobadas y 14 omitidas. El primer intento había revelado que la guarda estática de estabilidad de `useVault` sólo reconocía su firma sin parámetros. La guarda ahora comprueba también la firma con argumento y conserva su prueba negativa. El diagnóstico de Electron y la grabación utilizaron datos ficticios. El ejecutable instalado, sus iconos y la bandeja quedan fuera de esta entrega. Siguiente paso local opcional: abrir la compilación desde la raíz como explica `LOCAL-ACTIONS.md`.
+
+### 2026-12-03 — Codex — F38-MARIPOSA-001 integrado
+
+La integración se aplicó tras el relevo de Claude en `afb88b9`. App mantiene la figura por encima de la navegación. Inicio, los dos compositores, la configuración inicial, la cabecera y los avisos de revisión reservan espacio. Se usan el bus del agente, los resultados de turnos privados y las lecturas de trabajos de Studio. Pasaron las siete pruebas focales de actividad y geometría. El primer arranque del ensayo Electron rechazó el nombre ficticio de la máquina por contener mayúsculas y espacios. Corregida la fixture a un nombre admitido. Siguiente paso: verificar la composición en las dos ventanas y la matriz completa.
+
 ### 2026-12-03 12:25 — Claude — PROV-ERRORES-001
 
 - Estado anterior: Daniel subió el «Máximo de tokens» de la conexión AI Horde
@@ -44,6 +62,10 @@
   llamadas siguientes dieron 200.
 - Siguiente paso exacto: Daniel reconstruye y reinicia Luxy; Codex retoma
   `F38-MARIPOSA-001`.
+
+### 2026-12-03 — Codex — F38-MARIPOSA-001 iniciado
+
+Revisados el relevo, `git status`, las once secciones de `desktop-navigation.ts`, el montaje de App y las fuentes de actividad del agente, Studio y Privado. El checkout parte de `4c302e9` con cambios previos de PROV-ERRORES-001. La referencia de 276 fotogramas muestra un aleteo de trabajo cada 367 ms. El SVG del ZIP contiene ocho trazados, incluidos los dos reflejos. Siguiente paso: reservar los posaderos y unir una sola figura a los cambios de vista y ejecución. El ensayo usará una ventana aislada y datos ficticios.
 
 ### 2026-12-01 — Codex — F38-COMPARAR-002 cerrado
 

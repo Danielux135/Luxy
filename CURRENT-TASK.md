@@ -1,5 +1,9 @@
 # Luxy — tarea activa
 
+## F38-MARIPOSA-001 — mascota de Studio (03/12/2026)
+
+Estado: `done` en la compilación del repositorio. La mariposa acompaña las vistas y las tareas. Pasaron la matriz completa y el diagnóstico de Electron en dos tamaños. La prueba reproducible y el recorrido para Windows están en [Luxy Desktop](docs/DESKTOP.md#la-mariposa-de-luxy).
+
 ## PROV-ERRORES-001 — un 403 del Horde salía como «clave rechazada» (03/12/2026)
 
 Estado: `done` en el repositorio. **Sin comprobar a ojo**: el agente y Studio

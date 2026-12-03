@@ -3,6 +3,7 @@ import type { AgentStatus, StudioJob } from '@luxy/shared';
 import { callBridge } from '../bridge-call.js';
 import { STUDIO_LIBRARY_LIMIT, groupConversations } from '../conversation.js';
 import { Icon } from '../ui/Icon.js';
+import { useButterflyJobs } from '../butterfly/use-butterfly-jobs.js';
 import { Notice } from '../ui/primitives.js';
 import type { PendingJob } from '../useAgent.js';
 import { latestActiveThread, workbenchSpotlight } from './desk-priority.js';
@@ -25,6 +26,7 @@ export function Workbench({ configured, agent, pending, onHistory, onJobs, onPro
   onNewConversation: () => void; onNewJob: () => void;
 }): JSX.Element {
   const [history, setHistory] = useState<Source>(loading);
+  useButterflyJobs(history.jobs);
   const [atlasOpen, setAtlasOpen] = useState(false);
   const activeId = agent?.activeJob?.shortId ?? null;
   useEffect(() => {

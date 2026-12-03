@@ -1,5 +1,6 @@
 // segundo corte vertical: conversaciones persistentes sobre la cola real.
 import { useStudioMachines } from './provider-catalog.js';
+import { useButterflyJobs } from './butterfly/use-butterfly-jobs.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PromptPart, ProviderId, StudioJob, StudioJobEvent, StudioMachine } from '@luxy/shared';
 import {
@@ -168,6 +169,7 @@ export function useConversations(
   const [announced, setMachines] = useState<StudioMachine[]>([]);
   const machines = useStudioMachines(announced);
   const [jobs, setJobs] = useState<StudioJob[]>([]);
+  useButterflyJobs(jobs);
   const [selection, setSelection] = useState<ReaderSelection>({ kind: 'initial', id: null });
   const selectedId = selection.id;
   const [details, setDetails] = useState<Record<string, ConversationDetail>>({});

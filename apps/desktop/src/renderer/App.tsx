@@ -31,17 +31,22 @@ import { projectDisplayLabel } from './project-context.js';
 import { observeIslandJobs } from './island-activity.js';
 import { parseConversationMetadata } from './conversation.js';
 
+import { Butterfly } from './butterfly/Butterfly.js';
+import { ButterflyActivity } from './butterfly/activity.js';
+
 export function App(): JSX.Element {
-  const { status, activity, pending, approve, busy, error, hint, start, stop, restart } =
-    useAgent();
   const { summary, loading, save, setSecret, deleteSecret, reload } = useConfig();
+  const origin = JSON.stringify([summary.config?.gatewayUrl, summary.config?.machineId]);
+  const machine = summary.config?.machineId ?? null;
+  const butterfly = useMemo(() => new ButterflyActivity(machine), [machine, origin]);
+  const { status, activity, pending, approve, busy, error, hint, start, stop, restart } =
+    useAgent(butterfly);
   // el catalogo se lee de la conexion, asi que va DESPUES de la configuracion
   const catalogo = useDetectedCatalog(summary);
-  const vault = useVault();
+  const vault = useVault(butterfly);
   const [navigation, dispatch] = useReducer(updateNavigation, initialNavigation);
   const { section: seccion, projectScope, recordId } = navigation.current;
-  const origin = JSON.stringify([summary.config?.gatewayUrl, summary.config?.machineId]);
-  const activeOrigin = useRef(origin);
+  const activeOrigin = useRef<string | null>(null);
   const direction = useRef<'forward' | 'back'>('forward');
   const trashAccess = useVerifiedTrashOwner(vault, origin);
   const draftCache = useMemo(() => new Map<string,string>(), [origin]);
@@ -50,13 +55,13 @@ export function App(): JSX.Element {
   const [deskOpen, setDeskOpen] = useState(false);
   const [entryEpoch, returnToEntry] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
-    if (activeOrigin.current !== origin) {
-      activeOrigin.current = origin;
-      dispatch('reset');
-    }
+    // la primera lectura identifica esta sesión. El usuario ya puede navegar mientras llega.
+    if (loading || activeOrigin.current === origin) return;
+    if (activeOrigin.current !== null) dispatch('reset');
+    activeOrigin.current = origin;
     setDesk({ origin, items: [], notice: '' });
     setDeskOpen(false);
-  }, [origin]);
+  }, [loading, origin]);
   useEffect(() => {
     if (!desk.notice) return;
     const timer = window.setTimeout(() => setDesk((value) => ({ ...value, notice: '' })), 4500);
@@ -98,7 +103,7 @@ export function App(): JSX.Element {
 
   if (mostrarSetup) {
     return (
-      <><SetupPage
+      <Butterfly activity={butterfly} route="setup"><SetupPage
         summary={summary}
         onSave={save}
         onSetSecret={setSecret}
@@ -115,7 +120,7 @@ export function App(): JSX.Element {
           <IslandSettings />
           <button type="button" className="btn" ref={closeIslandPreferences} onClick={() => dispatch('back')}>Volver a la configuración inicial</button>
         </StudioDialog>}
-      </>
+      </Butterfly>
     );
   }
 
@@ -158,7 +163,7 @@ export function App(): JSX.Element {
   const openDesk = (): void => { setDeskOpen(true); setDesk((value) => ({ ...value, notice: '' })); };
 
   return (
-    <div className="app flow-window">
+    <Butterfly activity={butterfly} route={seccion}><div className="app flow-window">
       <DesktopNavigation key={JSON.stringify([origin, entryEpoch])} current={seccion} navigate={navigate} projects={summary.config?.projects ?? {}}
         connected={Boolean(summary.config?.gatewayUrl)} previous={navigation.previous.at(-1)?.section} next={navigation.next.at(-1)?.section}
         history={navigation} travel={travel} back={() => travel(-1)} forward={() => travel(1)}
@@ -287,6 +292,6 @@ export function App(): JSX.Element {
         </ErrorBoundary>
       </main>
       </ModelCatalogContext.Provider>
-    </div>
+    </div></Butterfly>
   );
 }

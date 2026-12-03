@@ -3,6 +3,7 @@
 // el renderer solo usa verbos IPC cerrados. El token de maquina permanece en
 // el proceso principal y nunca cruza window.luxy.
 import { useStudioMachines } from './provider-catalog.js';
+import { useButterflyJobs } from './butterfly/use-butterfly-jobs.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { TERMINAL_JOB_STATUSES } from '@luxy/shared';
 import type {
@@ -55,6 +56,7 @@ export function useStudio(projectScope: string | null = null, initialJobId: stri
   const [announced, setMachines] = useState<StudioMachine[]>([]);
   const machines = useStudioMachines(announced);
   const [jobs, setJobs] = useState<StudioJob[]>([]);
+  useButterflyJobs(jobs);
   const [detail, setDetail] = useState<StudioDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);

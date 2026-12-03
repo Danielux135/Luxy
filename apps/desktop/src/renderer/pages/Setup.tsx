@@ -14,6 +14,7 @@ import {
 import { connectionSecretName } from '../../shared/ipc.js';
 import { Empty, Field, Notice, Panel, Skeleton, Tag } from '../ui/primitives.js';
 import type { ConfigSummary } from '../useConfig.js';
+import { ButterflyPerch } from '../butterfly/ButterflyPerch.js';
 
 const PASOS = ['Máquina', 'Herramientas', 'Conexión', 'Modelos', 'Proyectos', 'Resumen'] as const;
 
@@ -216,7 +217,7 @@ export function SetupPage({
   return (
     <div className="setup">
       <aside className="setup__rail">
-        <p className="setup__brand">Luxy</p>
+        <p className="setup__brand"><ButterflyPerch place="header"/>Luxy</p>
         <p className="setup__tagline">Primeros pasos</p>
         <ol className="steps">
           {PASOS.map((nombre, indice) => (

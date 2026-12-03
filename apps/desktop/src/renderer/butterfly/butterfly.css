@@ -1,0 +1,53 @@
+[data-butterfly-perch] { display:inline-block; position:relative; flex:none; width:36px; height:36px; vertical-align:middle; }
+[data-butterfly-perch=home] { order:-2; width:clamp(54px,7vw,86px); height:clamp(54px,7vw,86px); }
+[data-butterfly-perch=header] { width:32px; height:32px; }
+.chat-flow .chat-input-row { grid-template-columns:auto minmax(0,1fr) auto; align-items:center; }
+.butterfly-private-input { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:5px; }
+.setup__brand [data-butterfly-perch] { margin-inline-end:7px; }
+.butterfly { position:fixed; z-index:6; top:0; left:0; width:100px; height:100px; visibility:hidden; transform-origin:0 0; pointer-events:none; }
+/* la regla global de movimiento reducido asigna duración a todas las transiciones. */
+.butterfly { transition-property:none; }
+.butterfly[data-docked] { position:absolute; }
+.butterfly-figure,.butterfly-body { display:block; width:100%; height:100%; overflow:visible; }
+.butterfly-body { transform-origin:50% 59%; }
+.butterfly-wing--left,.butterfly-wing--right { transform-box:view-box; }
+.butterfly-wing--left { transform-origin:46px 55px; }
+.butterfly-wing--right { transform-origin:54px 55px; }
+.butterfly-hit { position:absolute; inset:0; border:0; padding:0; background:transparent; color:inherit; border-radius:35%; pointer-events:auto; cursor:pointer; }
+.butterfly-hit:disabled { visibility:hidden; pointer-events:none; }
+.butterfly-hit:focus-visible { outline:4px solid var(--signal); outline-offset:-2px; }
+.butterfly-sign { position:absolute; top:-8%; left:60%; color:var(--text); font:800 43px/1 system-ui,sans-serif; -webkit-text-stroke:5px var(--panel); paint-order:stroke fill; }
+.butterfly-glint { position:absolute; top:8%; right:2%; width:18%; height:23%; opacity:0; background:var(--text); clip-path:polygon(50% 0,62% 38%,100% 50%,62% 61%,50% 100%,38% 61%,0 50%,38% 38%); }
+.butterfly[data-pose=approval] .butterfly-body { transform:rotate(-12deg); }
+.butterfly[data-pose=working] .butterfly-body { transform:translateY(-9%); }
+.butterfly[data-pose=idle] :is(.butterfly-wing--left,.butterfly-wing--right) { animation:butterfly-rest 11s ease-in-out infinite; }
+.butterfly:is([data-pose=flying],[data-pose=working]) :is(.butterfly-wing--left,.butterfly-wing--right) { animation:butterfly-beat 367ms ease-in-out infinite; }
+.butterfly[data-pose=welcome] :is(.butterfly-wing--left,.butterfly-wing--right) { animation:butterfly-beat 350ms ease-in-out 2; }
+.butterfly[data-pose=wave] .butterfly-wing--right { animation:butterfly-beat 260ms ease-in-out 2; }
+.butterfly[data-pose=bow] .butterfly-body { animation:butterfly-bow 520ms ease-in-out; }
+.butterfly[data-pose=bow] :is(.butterfly-wing--left,.butterfly-wing--right) { animation:butterfly-fold 520ms ease-in-out; }
+.butterfly[data-pose=hop] .butterfly-body { animation:butterfly-hop 520ms var(--flow-ease,ease-out); }
+.butterfly[data-pose=hop] :is(.butterfly-wing--left,.butterfly-wing--right) { animation:butterfly-beat 260ms ease-in-out 2; }
+.butterfly[data-pose=success] .butterfly-body { animation:butterfly-hop 700ms var(--flow-ease,ease-out); }
+.butterfly[data-pose=success] :is(.butterfly-wing--left,.butterfly-wing--right) { animation:butterfly-unfold 700ms var(--flow-ease,ease-out); }
+.butterfly[data-pose=success] .butterfly-glint { animation:butterfly-spark 700ms ease-out; }
+.butterfly[data-pose=error] .butterfly-body { animation:butterfly-startle 2s var(--flow-ease,ease-out); }
+.butterfly[data-pose=error] :is(.butterfly-wing--left,.butterfly-wing--right) { animation:butterfly-tuck 2s ease-in-out; }
+.butterfly[data-pose=cancelled] .butterfly-body { animation:butterfly-land 360ms var(--flow-ease,ease-out); }
+.butterfly[data-paused=true] * { animation-play-state:paused !important; }
+@keyframes butterfly-rest { 0%,88%,100% { transform:none; } 94% { transform:rotateY(24deg); } }
+@keyframes butterfly-beat { 0%,100% { transform:none; } 50% { transform:rotateY(62deg); } }
+@keyframes butterfly-fold { 0%,100% { transform:none; } 44% { transform:rotateY(40deg); } }
+@keyframes butterfly-unfold { from { transform:rotateY(60deg); } 38%,to { transform:none; } }
+@keyframes butterfly-bow { 0%,100% { transform:none; } 46% { transform:translateY(3%) rotate(14deg); } }
+@keyframes butterfly-hop { 0%,100% { transform:none; } 38% { transform:translateY(-17%) rotate(5deg); } }
+@keyframes butterfly-spark { 0%,20%,75%,100% { opacity:0; transform:scale(.65); } 44% { opacity:1; transform:scale(1); } }
+@keyframes butterfly-startle { from { transform:translateY(-6%); } 7% { transform:translateY(-15%) rotate(5deg); } 24%,to { transform:none; } }
+@keyframes butterfly-tuck { from,to { transform:none; } 14%,84% { transform:rotateY(53deg); } }
+@keyframes butterfly-land { from { transform:translateY(-9%); } to { transform:none; } }
+:root[data-motion=reduced] .butterfly * { animation:none !important; transition:none !important; }
+:root[data-motion=reduced] .butterfly-glint { display:none; }
+@media (prefers-reduced-motion:reduce) {
+  .butterfly * { animation:none !important; transition:none !important; }
+  .butterfly-glint { display:none; }
+}

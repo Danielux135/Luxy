@@ -14,6 +14,7 @@ import {
 } from '@luxy/shared';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { callBridge } from '../bridge-call.js';
+import { useButterflyJobs } from '../butterfly/use-butterfly-jobs.js';
 import { catalogOriginKey } from '../useCatalog.js';
 import { evaluationOriginScope, readEvaluationOrigins, rememberEvaluationOrigin } from '../evaluation-origin-index.js';
 import { fixedEvaluationModels, localEvaluationPair, savedTestsForPair, type CatalogEvaluationPair } from '../catalog-evaluation-pair.js';
@@ -268,6 +269,7 @@ export function LaboratoryPage({ summary, fixedPair }: { summary: ConfigSummary;
   const [unscoredTerminal, setUnscoredTerminal] = useState<UnscoredTerminalEvaluationEntry[]>([]);
   const [comparisons, setComparisons] = useState<ModelEvaluationComparison[]>([]);
   const [studioJobs, setStudioJobs] = useState<StudioJob[]>([]);
+  useButterflyJobs(studioJobs);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [optionsError, setOptionsError] = useState<string | null>(null);

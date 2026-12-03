@@ -1,0 +1,208 @@
+import { flightFrame, planFlight, samePoint, type ButterflyPoint, type Flight } from './flight.js';
+
+type Landing = { flying: boolean; place: string | null };
+type Perch = { node: HTMLElement; point: ButterflyPoint };
+
+function measure(node: HTMLElement): Perch | null {
+  const rect = node.getBoundingClientRect();
+  if (!rect.width || !rect.height || rect.left < -1 || rect.top < -1 ||
+    rect.right > innerWidth + 1 || rect.bottom > innerHeight + 1) return null;
+  const x = rect.left + rect.width / 2;
+  const y = rect.top + rect.height / 2;
+  // elementsFromPoint respeta scroll, recortes y paneles superpuestos. El posadero es inerte.
+  const visible = [[x,y],[rect.left+1,rect.top+1],[rect.right-1,rect.bottom-1]].every(([px,py]) => {
+    const top = document.elementsFromPoint(px!, py!).find(el => !el.closest('.butterfly'));
+    return top && node.contains(top);
+  });
+  if (!visible) return null;
+  return { node, point: { x, y, size: Math.min(rect.width, rect.height) } };
+}
+
+/** sólo se piden fotogramas durante el traslado o al recibir una notificación de layout. */
+export class PerchLayout {
+  private nodes = new Set<HTMLElement>();
+  private visual: HTMLElement | null = null;
+  private carrier: HTMLElement | null = null;
+  private observer: ResizeObserver | null = null;
+  private intersections: IntersectionObserver | null = null;
+  private frame = 0;
+  private flight: Flight | null = null;
+  private point: ButterflyPoint | null = null;
+  private target: HTMLElement | null = null;
+  private nativeX = 0;
+  private nativeY = 0;
+  private nativeMoved = false;
+  private resized = false;
+  private landing: Landing = { flying: false, place: null };
+  private approval = '';
+  private visibleReview = false;
+  private reduced = false;
+  private route: string | null = null;
+  private newPage = false;
+
+  constructor(private readonly onLand: (state: Landing) => void) {}
+
+  register = (node: HTMLElement): (() => void) => {
+    this.nodes.add(node);
+    this.observer?.observe(node);
+    this.intersections?.observe(node);
+    this.schedule();
+    return () => {
+      if (this.target === node && this.visual && this.carrier?.parentNode === node) {
+        this.point = this.painted() ?? this.point;
+        document.body.append(this.carrier);
+      }
+      this.nodes.delete(node);
+      this.observer?.unobserve(node);
+      this.intersections?.unobserve(node);
+      this.schedule();
+    };
+  };
+
+  private painted(): ButterflyPoint | null {
+    if (!this.visual?.isConnected || !this.visual.hasAttribute('data-docked')) return null;
+    const rect = this.visual.getBoundingClientRect();
+    return rect.width ? { x: rect.x + rect.width/2, y: rect.y + rect.height/2, size: rect.width } : null;
+  }
+
+  private schedule = (): void => {
+    if (this.visual && !this.frame && !document.hidden) this.frame = requestAnimationFrame(this.update);
+  };
+
+  configure(approval: string, reduced: boolean, route: string, visibleReview: boolean): void {
+    this.visibleReview = visibleReview;
+    this.newPage = this.route !== null && route !== this.route;
+    this.route = route;
+    this.approval = approval;
+    this.reduced = reduced;
+    this.update();
+  }
+
+  private notify(flying: boolean, place: string | null): void {
+    if (this.landing.flying === flying && this.landing.place === place) return;
+    this.landing = { flying, place };
+    this.onLand(this.landing);
+  }
+
+  private pick(): Perch | null {
+    const nodes = [...this.nodes];
+    const byPlace = (place: string): Perch | undefined => {
+      for (const node of nodes) {
+        if (node.dataset.butterflyPerch !== place || (place === 'approval' && this.approval && node.dataset.job !== this.approval)) continue;
+        const perch = measure(node);
+        if (perch) return perch;
+      }
+    };
+    return (this.approval || this.visibleReview ? byPlace('approval') : undefined) ?? byPlace('composer') ?? byPlace('home') ?? byPlace('header') ?? null;
+  }
+
+  private update = (): void => {
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
+    const visual = this.visual;
+    const carrier = this.carrier;
+    if (!visual || !carrier || document.hidden) return;
+    const perch = this.pick();
+    if (!perch) {
+      visual.style.visibility = 'hidden';
+      this.point = null;
+      if (carrier.parentNode !== document.body) document.body.append(carrier);
+      this.target = null;
+      this.flight = null;
+      this.notify(false, null);
+      return;
+    }
+    const now = performance.now();
+    const previous = this.target && carrier.parentNode === this.target ? this.painted() ?? this.point : this.point;
+    const moved = this.nativeMoved || this.nativeX !== window.screenX || this.nativeY !== window.screenY;
+    this.nativeX = window.screenX;
+    this.nativeY = window.screenY;
+    this.nativeMoved = false;
+    const change = this.target?.dataset.butterflyPerch !== perch.node.dataset.butterflyPerch ||
+      this.target?.dataset.job !== perch.node.dataset.job;
+    const hiddenTarget = change && this.target?.isConnected && !measure(this.target);
+    const fallback = perch.node.dataset.butterflyPerch === 'header' && [...this.nodes].some(n =>
+      n.dataset.butterflyPerch === 'home' || n.dataset.butterflyPerch === 'composer');
+    if (!previous || this.reduced) this.flight = null;
+    else if (this.newPage || ((change || (this.flight && (this.resized || (moved && !this.flight.fade)))) && !samePoint(previous, perch.point))) {
+      const outside = previous.x + previous.size/2 > innerWidth || previous.y + previous.size/2 > innerHeight;
+      this.flight = planFlight(previous, perch.point, innerWidth, innerHeight, now, Boolean(moved || hiddenTarget || fallback || outside));
+    } else if (change && samePoint(previous, perch.point)) {
+      this.flight = null;
+    } else if (this.flight && !samePoint(this.flight.to, perch.point)) {
+      // el nuevo destino puede moverse en cada fotograma por la transición de la página.
+      // se conserva el plazo para que esa transición no prolongue el aterrizaje.
+      this.flight.to = perch.point;
+    }
+    this.newPage = false;
+    this.resized = false;
+    this.target = perch.node;
+    let point = perch.point;
+    let opacity = 1;
+    if (this.flight) {
+      const current = flightFrame(this.flight, now);
+      point = current;
+      opacity = current.opacity;
+      if (current.done) this.flight = null;
+      else this.schedule();
+    }
+    this.point = point;
+    // posada, la figura vive dentro de su hueco y recibe el mismo scroll y transform.
+    // en vuelo sale de todo contenedor recortado sin desmontar el SVG ni sus animaciones.
+    const parent = this.flight ? document.body : perch.node;
+    if (carrier.parentNode !== parent) parent.append(carrier);
+    visual.toggleAttribute('data-docked', !this.flight);
+    visual.style.transform = !this.flight ? `scale(${perch.node.clientWidth / 100})` :
+      `translate3d(${point.x - point.size / 2}px,${point.y - point.size / 2}px,0) scale(${point.size / 100})`;
+    visual.style.opacity = String(opacity);
+    visual.style.visibility = 'visible';
+    this.notify(Boolean(this.flight), perch.node.dataset.butterflyPerch ?? null);
+  };
+
+  private resize = (): void => { this.resized = true; this.schedule(); };
+
+  private visibility = (): void => {
+    if (document.hidden) {
+      cancelAnimationFrame(this.frame);
+      this.frame = 0;
+      this.flight = null;
+      this.nativeMoved = true;
+    } else this.update();
+  };
+
+  attach(visual: HTMLElement, carrier: HTMLElement): () => void {
+    this.visual = visual;
+    this.carrier = carrier;
+    carrier.style.display = 'contents';
+    document.body.append(carrier);
+    this.observer = new ResizeObserver(this.schedule);
+    this.intersections = new IntersectionObserver(this.schedule, { threshold: [0, 1] });
+    for (const node of this.nodes) {
+      this.observer.observe(node);
+      this.intersections.observe(node);
+    }
+    const shifts = new PerformanceObserver(this.schedule);
+    shifts.observe({ type: 'layout-shift' });
+    window.addEventListener('resize', this.resize);
+    document.addEventListener('scroll', this.schedule, true);
+    document.addEventListener('animationend', this.schedule);
+    document.addEventListener('toggle', this.schedule, true);
+    document.addEventListener('visibilitychange', this.visibility);
+    this.update();
+    return () => {
+      this.visual = null;
+      this.carrier = null;
+      carrier.remove();
+      this.observer?.disconnect();
+      this.intersections?.disconnect();
+      shifts.disconnect();
+      window.removeEventListener('resize', this.resize);
+      document.removeEventListener('scroll', this.schedule, true);
+      document.removeEventListener('animationend', this.schedule);
+      document.removeEventListener('toggle', this.schedule, true);
+      document.removeEventListener('visibilitychange', this.visibility);
+      cancelAnimationFrame(this.frame);
+      this.frame = 0;
+    };
+  }
+}

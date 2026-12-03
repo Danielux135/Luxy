@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type JSX } from 'react';
 import type { WorksiteRecording } from '@luxy/shared';
 import { Icon } from '../ui/Icon.js';
+import { ButterflyPerch } from '../butterfly/ButterflyPerch.js';
 import { consecutiveReads, eventPath, pathsAt } from './worksite-model.js';
 import { MAP_PAGE_SIZE } from './worksite-geometry.js';
 import { WorksitePlan } from './WorksitePlan.js';
@@ -17,9 +18,10 @@ interface Props {
   decide:(action:'commit'|'discard')=>void;
   notice?:string;
   jobLabel?:string;
+  reviewId?:string | null;
 }
 
-export function Worksite({recording,live,sample=false,canDecide,busy,decide,notice,jobLabel}:Props): JSX.Element {
+export function Worksite({recording,live,sample=false,canDecide,busy,decide,notice,jobLabel,reviewId}:Props): JSX.Element {
   const {frames}=recording;
   const last=frames.length-1;
   const [position,setPosition]=useState<number|null>(()=>{
@@ -82,7 +84,7 @@ export function Worksite({recording,live,sample=false,canDecide,busy,decide,noti
     <WorksiteTimeline frames={frames} index={index} playing={playing} following={position===null} live={live} go={go} follow={follow} play={play}/>
     {(recording.limited||recording.catalogOmitted>0) && <p className="ws-notice">
       {recording.catalogOmitted>0?`El catálogo omite ${recording.catalogOmitted} archivos. `:''}{recording.limited?'La grabación conserva solo parte del recorrido.':''}</p>}
-    <footer className="ws-review"><div><strong>Revisión del trabajo</strong><p>{scope}</p></div>
+    <footer className="ws-review">{canReview && reviewId && <ButterflyPerch place="approval" job={reviewId}/>}<div><strong>Revisión del trabajo</strong><p>{scope}</p></div>
       <div><button type="button" disabled={!canReview||busy} onClick={()=>{if(canReview&&!busy)decide('discard');}}>Descartar trabajo</button>
         <button type="button" className="ws-apply" disabled={!canReview||busy} onClick={()=>{if(canReview&&!busy)decide('commit');}}>Aplicar cambios</button></div></footer>
   </section>;

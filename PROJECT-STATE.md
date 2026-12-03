@@ -1,5 +1,7 @@
 # Luxy — estado canónico del proyecto
 
+**03/12/2026 · F38-MARIPOSA-001.** La compilación de Studio incorpora la mariposa azul y violeta del diseño de Daniel. Inicio, los compositores y la cabecera comparten la misma figura. Los trabajos y las decisiones determinan sus gestos. Verificada en Electron con datos ficticios y documentada en [Luxy Desktop](docs/DESKTOP.md#la-mariposa-de-luxy). La edición instalada se actualiza por separado.
+
 **03/12/2026 · PROV-ERRORES-001.** Un fallo HTTP de un proveedor de texto o de medios dice qué significa el código, cita el motivo que dio el proveedor y aconseja lo que se puede hacer en Luxy; el catálogo y las imágenes de Privado también citan ese motivo. Un 403 ya no se presenta como clave rechazada. En el repositorio y verificado con `npm run check`; sin reconstruir ni comprobar a ojo.
 
 **01/12/2026 · F38-COMPARAR-002.** La revisión de Modelos y Laboratorio confirmó que la compilación local recupera los trabajos aceptados aunque se pierda el acuse de envío, conserva el proyecto y el equipo durante un fallo temporal de lectura y permite inspeccionar y cancelar las ejecuciones en las dos vistas. Verificación con servicios simulados.

@@ -1,5 +1,6 @@
 import { useMemo, useState, type CSSProperties, type JSX, type KeyboardEvent } from 'react';
 import { Icon } from '../ui/Icon.js';
+import { ButterflyPerch } from '../butterfly/ButterflyPerch.js';
 import { PromptSourceExample } from './PromptSourceExample.js';
 import { atlasDay } from './project-atlas.js';
 import { deskThreads, type DeskOperation, type threadTimeline } from './daily-desk.js';
@@ -12,6 +13,7 @@ type Timeline = ReturnType<typeof threadTimeline>;
 export function DeskMast({ onNewConversation, onNewJob }: { onNewConversation: () => void; onNewJob: () => void }): JSX.Element {
   const now = new Date();
   return <header className="daily-mast">
+    <ButterflyPerch place="home"/>
     <div className="daily-edition" aria-label={now.toLocaleDateString('es-ES', { dateStyle: 'full' })}>
       <b>{String(now.getDate()).padStart(2, '0')}</b><span>{weekday.format(now)}<small>{month.format(now)}</small></span>
     </div>

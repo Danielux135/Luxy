@@ -7,6 +7,7 @@ import { Empty, Notice, Panel, Readout, Tag } from '../ui/primitives.js';
 import { RUN_STATE_LABEL } from '../ui/StatusRail.js';
 import { Workbench } from './Workbench.js';
 import { Icon } from '../ui/Icon.js';
+import { ButterflyPerch } from '../butterfly/ButterflyPerch.js';
 import { CliAccountsPanel } from '../ui/CliAccountsPanel.js';
 import type { ActivityLine, PendingJob } from '../useAgent.js';
 
@@ -340,6 +341,7 @@ export function PendingApprovals({
       <ul className="list">
         {pending.map((job) => (
           <li key={job.jobId} id={'desk-approval-' + job.jobId} tabIndex={-1}>
+            {!job.committed && <ButterflyPerch place="approval" job={job.jobId}/>}
             <div className="list__main">
               <div className="list__name">
                 {job.shortId} · {job.projectAlias}

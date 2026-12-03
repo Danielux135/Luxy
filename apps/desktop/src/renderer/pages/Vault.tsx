@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'rea
 import { Empty, Explica, Field, Notice, Panel, Readout, Skeleton, Tag } from '../ui/primitives.js';
 import { CliLoginButton } from '../ui/CliAccountsPanel.js';
 import { Icon } from '../ui/Icon.js';
+import { ButterflyPerch } from '../butterfly/ButterflyPerch.js';
 import { PrivateDraftEntry, PrivateReceiptEntry } from './vault/PrivatePromptSources.js';
 import { catalogFor, useCliAccounts } from '../cli-accounts.js';
 import { ProviderSelect } from '../ui/ProviderSelect.js';
@@ -869,6 +870,7 @@ function ConversationPanel({
               Ir al último mensaje
             </button>
           )}
+          <div className="butterfly-private-input"><ButterflyPerch place="composer" ready={!vault.readingConversation}/>
           <textarea
             className="vault-composer"
             aria-label="Mensaje privado"
@@ -881,6 +883,7 @@ function ConversationPanel({
               if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && canSend) submit();
             }}
           />
+          </div>
           <div className="private-dock__actions">
             {visible && <PrivateDraftEntry key={vault.openConversationId} turns={vault.turns} message={message}
               disabled={vault.sending || vault.readingConversation || vault.conversationReadError !== null}

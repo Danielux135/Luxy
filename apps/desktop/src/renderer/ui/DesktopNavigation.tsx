@@ -4,6 +4,7 @@ import { desktopSections, type DesktopLocation, type DesktopSection, type Naviga
 import { Icon } from './Icon.js';
 import { WorkspaceFinder } from './WorkspaceFinder.js';
 import { VisitMap } from './VisitMap.js';
+import { ButterflyPerch } from '../butterfly/ButterflyPerch.js';
 
 type Projects = Record<string, ProjectConfig>;
 
@@ -32,6 +33,7 @@ export function DesktopNavigation({ current, previous, next, back, forward, navi
   return <header className="flow-bar">
     <a className="flow-skip" href="#workspace">Ir al contenido</a>
     <div className="flow-path">
+      <ButterflyPerch place="header"/>
       <button className="flow-brand" type="button" aria-label="Luxy · Inicio" onClick={() => navigate({section:'inicio',projectScope:null,recordId:null})}>
         <span className="luxy-prism" aria-hidden="true"><i/><i/><i/></span><b>Luxy</b></button>
       <button type="button" className="flow-route-trigger" aria-haspopup="dialog" aria-label={'Ver recorrido · ' + section?.label}

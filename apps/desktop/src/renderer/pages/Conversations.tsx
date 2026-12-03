@@ -37,6 +37,7 @@ import { isLocalMachine } from '../../shared/studio-machines.js';
 import { preferredMachineForProject } from '../project-context.js';
 import { ProjectScopeBar } from '../ui/ProjectScopeBar.js';
 import { Icon } from '../ui/Icon.js';
+import { ButterflyPerch } from '../butterfly/ButterflyPerch.js';
 import type { TrashAuthorization } from './vault/StudioTrashPanel.js';
 import { ConversationReader } from './ConversationReader.js';
 import { StudioDialog } from '../ui/StudioDialog.js';
@@ -1159,6 +1160,7 @@ export function ConversationsPage({
                     </Notice>
                   )}
                   <div className="chat-input-row">
+                    <ButterflyPerch place="composer" ready={summary.configured && !conversations.loading}/>
                     <label className="chat-sr" htmlFor="chat-message">
                       Tu mensaje
                     </label>

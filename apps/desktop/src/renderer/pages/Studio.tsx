@@ -8,6 +8,7 @@ import { callMetricsOf } from '../studio-detail.js';
 import { StudioDialog } from '../ui/StudioDialog.js';
 import { JobReview } from './JobReview.js';
 import { JobQueue } from './JobQueue.js';
+import { ButterflyPerch } from '../butterfly/ButterflyPerch.js';
 import { useModelCatalog, useProviderCatalog } from '../provider-catalog.js';
 import { ProviderSelect } from '../ui/ProviderSelect.js';
 import { ProviderModelField } from '../ui/ProviderModelField.js';
@@ -471,7 +472,7 @@ export function StudioPage({
       </Panel>}
       <div hidden={composing} className="job-queue-wrap">
       {showingWorksite && film && <div ref={worksitePanel} tabIndex={-1} aria-label={sampleOpen ? 'Ejemplo de la obra' : 'Obra de ' + studio.detail?.job.shortId}>
-        <Worksite key={sampleOpen ? 'sample' : reviewJobId} recording={film} sample={sampleOpen}
+        <Worksite key={sampleOpen ? 'sample' : reviewJobId} recording={film} sample={sampleOpen} reviewId={reviewJobId}
           jobLabel={sampleOpen ? 'Prueba de imprenta' : [studio.detail?.job.shortId, studio.detail?.job.projectAlias].filter(Boolean).join(' · ')}
           live={!sampleOpen && !!studio.detail && !isTerminal(studio.detail.job)}
           busy={studio.busy} canDecide={!sampleOpen && canDecide}
@@ -602,6 +603,7 @@ export function StudioPage({
               )}
               {canDecide && (
                 <div className="studio-decision">
+                  <ButterflyPerch place="approval" job={studio.detail.job.id}/>
                   <div>
                     <div className="list__name">Decidir cambios</div>
                     <p className="list__meta">

@@ -27,6 +27,7 @@ import type { OwnerChangePreview, OwnerView } from './vault-character-link.js';
 import type { PrivatePromptReceipt } from '../shared/private-prompt-receipt.js';
 import type { HordeQueueProgress } from '../shared/horde-progress.js';
 import type { LocalCliProvider } from '@luxy/shared';
+import type { ButterflyActivity } from './butterfly/activity.js';
 import { callBridge } from './bridge-call.js';
 import { loginHintProvider, loginShortcutFor } from './cli-accounts.js';
 import { compatibilityFor, type CompatibilityRun } from './vault-compatibility-reply.js';
@@ -1101,7 +1102,7 @@ export interface VaultController {
   clearError: () => void;
 }
 
-export function useVault(): VaultController {
+export function useVault(butterfly: ButterflyActivity): VaultController {
   const [status, setStatusState] = useState<VaultStatusView>(CLOSED);
   const previousStatus = useRef(CLOSED);
   const [loading, setLoading] = useState(true);
@@ -2551,6 +2552,8 @@ export function useVault(): VaultController {
       characterDescription: string | null;
     }): Promise<boolean> => {
       setSending(true);
+      const operation = butterfly.beginPrivate();
+      let outcome: 'success' | 'error' = 'error';
       const valid = purgeTicket(conversationTicket);
       setError(null);
       try {
@@ -2660,12 +2663,14 @@ export function useVault(): VaultController {
           noteLoginHint(result.value.provider, result.value.failureReason, result.value.error);
         }
         await reloadConversations();
+        if (result.value.userTurnKept && result.value.error === null) outcome = 'success';
         return valid() && result.value.userTurnKept;
       } finally {
+        butterfly.finishPrivate(operation, valid() && mounted.current ? outcome : null);
         if (mounted.current) setSending(false);
       }
     },
-    [openConversationId, reloadConversations, noteLocalChange],
+    [butterfly, openConversationId, reloadConversations, noteLocalChange],
   );
 
   const removeConversation = useCallback(

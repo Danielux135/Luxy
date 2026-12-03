@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AgentEvent, AgentHostStatus } from '@luxy/shared';
 import { applyHeartbeat } from './agent-status.js';
+import type { ButterflyActivity } from './butterfly/activity.js';
 
 const INITIAL: AgentHostStatus = { runState: 'stopped', agent: null, lastError: null };
 
@@ -75,7 +76,7 @@ function describe(event: AgentEvent): string | null {
   }
 }
 
-export function useAgent(): {
+export function useAgent(butterfly: ButterflyActivity): {
   status: AgentHostStatus;
   activity: ActivityLine[];
   /** trabajos terminados con cambios pendientes de decidir */
@@ -104,15 +105,17 @@ export function useAgent(): {
   useEffect(() => {
     let active = true;
 
+    let freshStatus = false;
     void window.luxy.getAgentStatus().then((result) => {
-      if (active && result.ok) setStatus(result.value);
+      if (active && !freshStatus && result.ok) { setStatus(result.value); butterfly.host(result.value); }
     });
 
     // la funcion de baja llega del preload; sin ella cada montaje añadiria
     // un listener mas sobre el mismo canal
     const unsubscribe = window.luxy.onAgentEvent((event) => {
       if (!active) return;
-      if (event.type === 'status.updated') setStatus(event.status);
+      butterfly.event(event);
+      if (event.type === 'status.updated') { freshStatus = true; setStatus(event.status); }
 
       // el latido no republica el estado entero; el porque, en `applyHeartbeat`
       if (event.type === 'heartbeat.updated') {
@@ -172,7 +175,7 @@ export function useAgent(): {
       active = false;
       unsubscribe();
     };
-  }, []);
+  }, [butterfly]);
 
   const run = useCallback(
     async (

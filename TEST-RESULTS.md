@@ -1,5 +1,15 @@
 # Luxy — resultados de comprobación
 
+### 2026-12-03 — F38-MARIPOSA-001 · vuelo y actividad en Studio
+
+`npm.cmd run check` pasó en Windows. Lint, tipos y build completos. Vitest aprobó **7.180 pruebas**, omitió 14 y terminó en 279,58 s. Se repitieron lint y tipos tras ajustar la composición. Las siete pruebas focales cubren geometría e interrupción, streaming, deduplicación, cancelación, tareas privadas y decisiones de trabajos. Pasaron también las cuatro guardas del renderer de la bóveda y el diagnóstico previo de fuentes de respuesta.
+
+`node_modules\.bin\electron.cmd apps/desktop/diagnostics/butterfly/verify.mjs` pasó con el renderer real en una ventana fuera de pantalla. El área medida fue de 1281 × 821 y 392 × 601 píxeles CSS. El ensayo abrió Inicio, recorrió Conversaciones y Ajustes, volvió durante un vuelo, redimensionó la ventana, retuvo la respuesta de historial y soltó esa espera. Comprobó una sola figura, que la navegación pintara a tiempo, el aterrizaje junto al aviso visible, foco, geometría respecto a controles, los tres saludos y la bienvenida única. Comprobó dos turnos consecutivos, conservación del aleteo durante el streaming, éxito, fallo con su mensaje, deduplicación, cancelación, una tarea remota que terminó en Ajustes y la configuración inicial estrecha.
+
+En el mismo ensayo se emularon las preferencias de movimiento de Windows y de Luxy. Se ejerció la pausa con un cambio de visibilidad simulado. Para comprobar el fundido, la fixture proyectó en el renderer fuera de pantalla las coordenadas obtenidas al mover la ventana de Electron. Sin bóveda personal, proveedores reales ni recorrido físico entre monitores.
+
+Con `--demo` se grabaron el vuelo y dos turnos ficticios en un MP4 H.264 de 6,13 s, 1402 × 902 y 30 fps. Durante el vuelo el diagnóstico avanzó el reloj de dibujo fotograma a fotograma para evitar pérdidas en la captura. FFprobe leyó los 184 fotogramas y se inspeccionó visualmente el arco. Se contrastaron los ocho trazados y la paleta con el SVG del ZIP.
+
 ### 2026-12-03 — PROV-ERRORES-001 · cada fallo HTTP explicado con el motivo del proveedor
 
 `npm run check` terminó con código 0: lint, tipos de producción y de pruebas, **7.173 pruebas aprobadas y 14 omitidas** (398 archivos aprobados y uno omitido, 271,18 s de Vitest) y build completo. La última comprobación registrada tenía 7.140 pruebas en 397 archivos; el archivo nuevo es `http-failure.test.ts`.

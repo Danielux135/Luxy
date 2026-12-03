@@ -7,6 +7,20 @@ Telegram permanece como canal secundario.
 
 ## Moverse por el escritorio
 
+### La mariposa de Luxy
+
+Al abrir Studio, la mariposa saluda junto a **Mesa de trabajo**. Pulsa **Escribir** para verla volar al cuadro de Conversaciones. También tiene sitio junto al mensaje privado y en la cabecera de las demás secciones. En reposo puedes saludarla con un clic o, al enfocarla con Tab, con Intro o Espacio. Alterna un aleteo de un ala, una reverencia y un saltito.
+
+Mientras se ejecuta una tarea, la mariposa se eleva y aletea. El **?** acompaña una decisión pendiente. Un trabajo terminado provoca un salto con un destello, un fallo recoge las alas con un **!** breve y una cancelación la devuelve suavemente a su sitio. Los detalles y los botones están en el aviso de la tarea. La preferencia de movimiento reducido de Windows y la de **Ajustes → Apariencia** colocan la mariposa directamente y conservan los signos estáticos.
+
+Desde la raíz del repositorio, este comando prueba el recorrido en una ventana aislada de Electron con datos ficticios.
+
+```powershell
+.\node_modules\.bin\electron.cmd apps/desktop/diagnostics/butterfly/verify.mjs
+```
+
+Con `--demo`, el mismo diagnóstico usa el FFmpeg disponible en el equipo y escribe la ruta del vídeo generado. [Ver el vuelo y dos turnos de ejemplo](demos/luxy-mariposa.mp4).
+
 ### La obra en directo
 
 En **Trabajos → Probar la obra en directo**, el ejemplo de imprenta se abre justo donde falla la prueba de medidas. El triángulo rojo identifica el archivo. Púlsalo para ver qué devolvía la función en ese instante. **Cambio siguiente** muestra la corrección que añade la unidad «mm». La barra de tiempo permite volver a la primera edición. Puedes girar el plano arrastrando o con las flechas y elegir un archivo por nombre con el selector del inspector.

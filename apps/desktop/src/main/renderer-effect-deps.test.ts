@@ -60,7 +60,7 @@ function effectsDependingOnVault(source: string): number[] {
  */
 function unstableVaultReturns(source: string): string[] {
   const text = source.replace(/\r\n/g, '\n');
-  const start = text.indexOf('export function useVault(): VaultController {');
+  const start = text.search(/^export function useVault\([^)]*\): VaultController \{/m);
   if (start < 0) return ['<no se encontro useVault>'];
   const body = text.slice(start);
   const open = body.indexOf('\n  return {\n');
@@ -147,5 +147,7 @@ describe('la pantalla no se relee sola', () => {
       'suelta',
     ]);
     expect(unstableVaultReturns(hook('', ''))).toEqual([]);
+    const withArgument = hook('', '    clearError: () => setError(null),').replace('useVault()', 'useVault(activity: Activity)');
+    expect(unstableVaultReturns(withArgument)).toEqual(['clearError']);
   });
 });
