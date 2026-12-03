@@ -290,13 +290,29 @@ async function reducedButterfly(): Promise<string> {
   return 'Movimiento reducido verificado';
 }
 let faded = false;
-async function travel(action: () => void, arrived: () => boolean, place: string, label: string): Promise<void> {
+async function travel(action: () => void, arrived: () => boolean, place: string, label: string, checkCircle = false) {
   const points: [number, number][] = [];
+  const origin = el('.butterfly').getBoundingClientRect();
+  const [x,y] = center(origin);
+  let started = 0, folds = 0, maxBank = 0, folded = false;
   let raf = 0;
   const sample = (): void => {
     const node = pet();
     if (node?.dataset.pose === 'flying' && Number(getComputedStyle(node).opacity) > .95) {
+      if (!started) started = Date.now();
       points.push(center(node.getBoundingClientRect()));
+      if (checkCircle) {
+        const body = new DOMMatrix(getComputedStyle(el('.butterfly-body')).transform);
+        const foldsOfWings = ['left','right'].map(side => {
+          const matrix = new DOMMatrix(getComputedStyle(el('.butterfly-wing--'+side+' .butterfly-forewing')).transform);
+          return Math.acos(Math.min(1,Math.max(-1,matrix.a)))*180/Math.PI;
+        });
+        const fold = (foldsOfWings[0]!+foldsOfWings[1]!)/2;
+        maxBank = Math.max(maxBank,Math.abs(Math.atan2(body.b,body.a)*180/Math.PI));
+        if (!folded && fold > 42) folds++;
+        if (fold > 42) folded = true;
+        if (fold < 27) folded = false;
+      }
     }
     raf = requestAnimationFrame(sample);
   };
@@ -306,9 +322,17 @@ async function travel(action: () => void, arrived: () => boolean, place: string,
     await until(arrived, 'Contenido de ' + label);
     await atPose('flying');
     await settled(place); placed(place);
+    const ended = Date.now();
     check(points.length > 2 && points.some(p => Math.hypot(p[0]-points[0]![0],p[1]-points[0]![1]) > 15),
       'Faltó un arco visible en ' + label);
     check(!el('#workspace').innerText.toLowerCase().includes('no se pudo pintar'), 'Panel averiado en ' + label);
+    const area = Math.abs(points.slice(1).reduce((sum,p,i) => sum + (points[i]![0]-x)*(p[1]-y)-(p[0]-x)*(points[i]![1]-y),0))/2;
+    if (checkCircle) {
+      check(distance(origin,el('.butterfly').getBoundingClientRect()) < 2,'Regresa al mismo posadero');
+      check(area > origin.width**2*.55 && maxBank < 40 && folds >= 3, 'Vuelta redonda con el cuerpo erguido y tres batidos: '+JSON.stringify({area,maxBank,folds}));
+      check(pet()?.dataset.pose === 'idle','Queda posada después de la vuelta');
+    }
+    return { started,ended,elapsed:ended-started,area:Math.round(area),maxBank:Math.round(maxBank),folds };
   } finally { cancelAnimationFrame(raf); }
 }
 async function findSection(id: DesktopSection, label: string, place = id === 'inicio' ? 'home' : id === 'conversaciones' ? 'composer' : 'section'): Promise<void> {
@@ -350,9 +374,9 @@ async function verifyRoutes(): Promise<string> {
       await settled('dialog'); placed('dialog');
       const dialog = el<HTMLDialogElement>('.catalog-pair-dialog');
       dialog.scrollTop = dialog.scrollHeight;
-      await delay(100);
+      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
       check(getComputedStyle(el('.butterfly')).visibility === 'visible' && pet()?.closest('dialog') === dialog, 'Posadero durante el scroll del diálogo');
-      const back = dialog.querySelector<HTMLButtonElement>('.catalog-pair-heading button');
+      const back = [...dialog.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Volver a las fichas');
       check(back,'Volver a las fichas'); back.click();
       await until(() => document.activeElement === open, 'Restaurar foco en el catálogo');
       const refresh = buttons().find(b => b.textContent === 'Actualizar modelos');
@@ -374,8 +398,19 @@ async function verifyRoutes(): Promise<string> {
     const tabs = [...rail.querySelectorAll<HTMLButtonElement>(':scope > button[aria-pressed]')];
     const initial = tabs.find(tab => tab.getAttribute('aria-pressed') === 'true');
     check(initial && tabs.length >= 3, 'Pestañas de ' + group);
+    let circleMs = 0;
     for (const tab of [...tabs.filter(button => button !== initial),initial]) {
-      await travel(() => tab.click(), () => tab.getAttribute('aria-pressed') === 'true','section',section.label + ' · ' + tab.textContent);
+      const circle = section.id === 'ajustes' && tab.textContent === 'Seguridad';
+      const result = await travel(() => tab.click(), () => tab.getAttribute('aria-pressed') === 'true','section',section.label + ' · ' + tab.textContent,circle);
+      if (circle) circleMs = result.elapsed;
+    }
+    if (circleMs) {
+      const [first,last] = tabs.filter(button => button !== initial);
+      check(first && last,'Dos destinos internos de Ajustes');
+      const flight = travel(() => first.click(), () => last.getAttribute('aria-pressed') === 'true','section','Cambio durante la vuelta',true);
+      await atPose('flying'); await delay(circleMs*.46); last.click();
+      const result = await flight;
+      check(Math.abs(result.elapsed-circleMs)<300,'Las dos pestañas compartieron un único vuelo');
     }
   }
   await travel(() => el('[aria-label="Volver"]').click(), () => el('#workspace').dataset.place === 'ajustes','section','Volver');
@@ -392,7 +427,7 @@ Object.assign(window, { verifyButterfly, verifyRoutes, reducedButterfly,
       const heading = el('.private-room__head h2');
       await until(() => heading.textContent === title, 'Abrir ' + name);
       await atPose('flying');
-      await until(() => pet()?.dataset.pose === 'arrival','Llegada a ' + name);
+      await until(() => ['arrival','idle'].includes(pet()?.dataset.pose ?? ''),'Llegada a ' + name);
       placed(pet()?.dataset.place ?? '');
       check(document.activeElement === heading, 'Foco del encabezado privado de ' + name);
     };
@@ -436,16 +471,14 @@ Object.assign(window, { verifyButterfly, verifyRoutes, reducedButterfly,
   tourReady: async () => { await mount(); await atPose('idle'); await findSection('proyectos','Proyectos'); await atPose('idle'); },
   demoRouteTour: async () => {
     await delay(350);
-    const started = Date.now();
     await travel(settings, () => el('#workspace').dataset.place === 'ajustes','section','Ajustes');
-    const ended = Date.now();
     await atPose('idle');
     const tab = [...el('[aria-label="Secciones de ajustes"]').querySelectorAll('button')].find(b => b.textContent === 'Seguridad');
     check(tab,'Seguridad');
-    await travel(() => tab.click(), () => tab.getAttribute('aria-pressed') === 'true','section','Seguridad');
-    await atPose('idle');
+    const circle = await travel(() => tab.click(), () => tab.getAttribute('aria-pressed') === 'true','section','Seguridad',true);
+    await atPose('idle'); await delay(500);
     await findSection('registros','Registros'); await atPose('idle'); await delay(400);
-    return { started,ended,elapsed:ended-started };
+    return circle;
   },
   demoButterfly: async () => {
     await delay(850);

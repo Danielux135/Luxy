@@ -1,5 +1,17 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-12-03 — Codex — F38-MARIPOSA-004
+
+El checkout estaba limpio en `e4d6a5b`. Daniel señaló el traslado entre posaderos coincidentes. La geometría anterior comprimía una salida y una vuelta casi por el mismo camino en 850 ms y orientaba todo el cuerpo según la tangente. Se revisaron el cálculo de vuelo, las alas, el controlador y el diagnóstico. El siguiente paso es probar una curva local con ala y cuerpo independientes y grabar la pestaña Seguridad.
+
+La prueba de regresión falló en el punto interior y junto a los dos bordes ensayados. El área recorrida era de 85 a 183 px² con una mascota de 36 px. Se implementaron curvas con tangentes compartidas, batido de sustentación al volver y orientación de tres cuartos. La primera toma en Ajustes registró 2.503 ms, tres cierres de ala y una inclinación máxima de 25°. Un muestreo adicional junto al borde inferior descubrió que el movimiento vertical del batido podía salirse unos píxeles. La amplitud ahora se adapta al espacio libre también por debajo. Se está verificando el resultado final.
+
+La toma final limita el giro al espacio del contenido y deja aire sobre la descripción de Ajustes. Se grabó el clic en Seguridad con el renderer real y se extrajo un encuadre fijo. En el recorrido de las once secciones se reprodujo además un fallo al desplazar un diálogo largo de Modelos. El posadero se monta en su cabecera fija y el diagnóstico espera a que se pinte el desplazamiento. La primera suite concurrente con las grabaciones registró un fallo en `admin-request-menu.test.ts`; se repite por separado y en la suite completa.
+
+Verificados en Electron el vuelo local, los cambios a mitad del giro y las dos ventanas en `verify.mjs --routes`. El diagnóstico general y `--private` también pasaron. El mando de regreso de la prueba de Modelos se localiza por su texto, ya que el botón para saludar a la mascota también está en esa cabecera. La toma completa quedó en `docs/demos/luxy-recorrido.mp4` y el detalle en `docs/demos/luxy-vuelta.mp4`. Los tiempos y conteos figuran en `TEST-RESULTS.md`.
+
+Cerrado tras pasar `npm.cmd run check` en la repetición completa, con 7.192 pruebas aprobadas y 14 omitidas. Compilación local lista para abrir.
+
 ### 2026-12-03 — Codex — F38-MARIPOSA-003 completado
 
 Checkout limpio en `30abffe`. Al cambiar entre secciones que usan la misma posición de la barra, `PerchLayout` cancelaba el vuelo por coincidencia de coordenadas. Las pestañas internas tampoco se comunicaban al controlador. Se contrastaron la navegación real, las cabeceras, los diálogos y las señales del agente. Siguiente paso: conectar sus posaderos y probar la navegación en Electron aislado.

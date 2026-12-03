@@ -43,13 +43,20 @@ it.each([[390,600],[1440,900]])('despega, planea y frena en %i × %i sin concent
   }
 });
 
-it.each([[390,600],[1280,820]])('dos secciones con el título en el mismo sitio tienen un vuelo visible en %i × %i', (width,height) => {
-  const perch = { x:width-46, y:32, size:36 };
-  const flight = planFlight(perch,perch,width,height,0,false,undefined,true);
-  const frames = Array.from({length:61},(_,i) => flightFrame(flight,i*flight.duration/60));
-  expect(Math.max(...frames.map(frame => distance(perch,frame)))).toBeGreaterThan(45);
-  expect(frames.every(frame => frame.y >= frame.size/2 && frame.x <= width-frame.size/2)).toBe(true);
-  expect(frames[60]).toMatchObject({ ...perch, done:true, fold:0 });
+it.each([[390,600,350,32],[1280,820,156,113],[390,600,20,20],[390,600,370,581]])('da una vuelta y vuelve a posarse en %i × %i desde (%i,%i)', (width,height,x,y) => {
+  const perch = { x,y,size:36 };
+  const top = y>100 ? 52 : 0;
+  const flight = planFlight(perch,perch,width,height,0,false,undefined,true,top);
+  const frames = Array.from({length:121},(_,i) => flightFrame(flight,i*flight.duration/120));
+  const area = frames.slice(1).reduce((sum,p,i) => sum + (frames[i]!.x-x)*(p.y-y) - (p.x-x)*(frames[i]!.y-y),0)/2;
+  expect(Math.abs(area)).toBeGreaterThan(perch.size**2);
+  expect(flight.duration).toBeGreaterThan(1700);
+  expect(flight.duration).toBeLessThan(3300);
+  expect(Math.max(...frames.map(frame => Math.abs(frame.bank)))).toBeLessThan(40);
+  expect(frames.filter((p,i) => i>0 && p.fold>45 && frames[i-1]!.fold<=45).length).toBeGreaterThanOrEqual(3);
+  expect(frames.every(p => p.x>=18 && p.x<=width-18 && p.y>=top+18 && p.y<=height-18)).toBe(true);
+  expect(distance(perch,flightFrame(flight,flight.duration-100))).toBeLessThan(2);
+  expect(frames.at(-1)).toMatchObject({ ...perch, done:true, fold:0, bank:0 });
 });
 
 it('redirige desde la posición pintada con la misma inclinación, batido y sentido inicial', () => {
@@ -77,6 +84,20 @@ it('un salto corto termina antes que un trayecto largo y ambos llegan con las al
   const flight = planFlight(start, near, 1024, 720, 0, false);
   expect(flight.duration).toBeLessThan(1200);
   expect(flightFrame(flight, flight.duration)).toMatchObject({ ...near, fold: 0, bank: 0, done: true });
+});
+
+it('sale de una vuelta hacia otra página con la velocidad y la fase de ala que tenía', () => {
+  const loop = planFlight(start,start,960,640,0,false,undefined,true);
+  const at = loop.duration*.48;
+  const approach = approachAt(loop,at);
+  if (!approach) throw Error('Se esperaba impulso durante el giro');
+  const redirected = planFlight(approach.frame,end,960,640,at,false,approach,true);
+  const first = flightFrame(redirected,at);
+  const next = flightFrame(redirected,at+16);
+  expect(samePoint(first,approach.frame)).toBe(true);
+  expect(first.fold).toBeCloseTo(approach.frame.fold);
+  expect(first.bank).toBeCloseTo(approach.frame.bank);
+  expect((next.x-first.x)*approach.velocity.x+(next.y-first.y)*approach.velocity.y).toBeGreaterThan(0);
 });
 
 it('acompaña el destino que se desplaza unos píxeles por cuadro sin corregir todo al aterrizar', () => {

@@ -2,6 +2,7 @@ import { useId, useRef, useState, type JSX } from 'react';
 import { createPortal } from 'react-dom';
 import { useModelCatalog } from '../provider-catalog.js';
 import { StudioDialog } from '../ui/StudioDialog.js';
+import { ButterflyPerch } from '../butterfly/ButterflyPerch.js';
 import type { CatalogEvaluationPair } from '../catalog-evaluation-pair.js';
 import { LaboratoryPage } from './Laboratory.js';
 
@@ -18,13 +19,15 @@ function PairWorkbench({
   return (
     <StudioDialog
       className="catalog-pair-dialog"
+      inlinePerch
       labelledBy={title}
       initialFocus={back}
       onCancel={close}
     >
       <header className="catalog-pair-heading">
         <div>
-          <h2 id={title}>Pruebas comparativas</h2>
+          <div className="butterfly-heading"><h2 id={title}>Pruebas comparativas</h2>
+            <ButterflyPerch place="dialog" scene={title}/></div>
           <p>
             <strong>{pair.names[0]}</strong> y <strong>{pair.names[1]}</strong> ·{' '}
             {pair.origin.displayName}

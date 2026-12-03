@@ -9,6 +9,7 @@ dialog:has(> [data-butterfly-perch=dialog]) { anchor-scope:--butterfly-title; }
 .butterfly-dialog-heading { anchor-name:--butterfly-title; padding-inline-end:40px; min-height:32px; }
 .butterfly-dialog-bar { position:sticky; top:0; z-index:1; background:var(--panel); }
 dialog > [data-butterfly-perch=dialog] { position:absolute; z-index:2; position-anchor:--butterfly-title; top:anchor(center); left:calc(anchor(right) - 36px); translate:0 -50%; width:32px; height:32px; }
+dialog .butterfly-heading > [data-butterfly-perch=dialog] { width:32px; height:32px; }
 .chat-flow .chat-input-row { grid-template-columns:auto minmax(0,1fr) auto; align-items:center; }
 .butterfly-private-input { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:5px; }
 .setup__brand [data-butterfly-perch] { margin-inline-end:7px; }

@@ -1,5 +1,9 @@
 # Luxy — tarea activa
 
+## F38-MARIPOSA-004 — vuelta al mismo posadero (03/12/2026)
+
+Estado: `done` en la compilación del repositorio. La vuelta de Apariencia a Seguridad se verificó en dos tamaños y con una segunda pulsación durante el giro. El siguiente paso para Daniel es probarla al abrir el checkout. [Detalle a velocidad real](docs/demos/luxy-vuelta.mp4).
+
 ## F38-MARIPOSA-003 — presencia en todo Studio (03/12/2026)
 
 Estado: `done` en la compilación del repositorio. Verificados los once espacios, el historial y los cambios de pestaña en ventana grande y pequeña. Explorar, los diálogos de modelos y las secciones privadas tienen posaderos propios. Al navegar cerca, el gesto de aterrizaje acompaña un arco corto. [Demo del recorrido](docs/demos/luxy-recorrido.mp4).

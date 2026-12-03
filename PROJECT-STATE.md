@@ -1,5 +1,7 @@
 # Luxy — estado canónico del proyecto
 
+**03/12/2026 · F38-MARIPOSA-004.** Cuando dos pestañas comparten sitio, la mariposa abre una vuelta dentro del contenido. Los batidos acompañan el giro y la aproximación termina con las alas abiertas. [Vuelta en Ajustes](docs/demos/luxy-vuelta.mp4).
+
 **03/12/2026 · F38-MARIPOSA-003.** La mariposa tiene posaderos en las once secciones de Studio y acompaña los cambios de pestaña. La cabecera de cada sección tiene un gesto de llegada propio. La actualización manual del catálogo y los registros también comunica su resultado a la mascota. [Probar el recorrido](docs/DESKTOP.md#la-mariposa-de-luxy).
 
 **03/12/2026 · F38-MARIPOSA-002.** En los descensos largos la mariposa sostiene el cuerpo con las alas y pierde altura en diagonales suaves hasta el compositor. El viaje de Inicio a Conversaciones dura 8,3 s en la demo. Studio recibe las entradas desde que aparece la nueva página. [Grabación del descenso](docs/demos/luxy-descenso.mp4).

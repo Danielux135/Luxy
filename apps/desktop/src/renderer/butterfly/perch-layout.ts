@@ -166,13 +166,13 @@ export class PerchLayout {
     const to = perch.node.dataset.butterflyPerch;
     const threadPanel = (from === 'panel' && to === 'composer') || (from === 'composer' && to === 'panel');
     const visit = this.newPage || ((from === to || threadPanel) && this.scene !== scene);
-    if (visit) this.visit++;
     this.scene = scene;
     const hiddenTarget = change && this.target?.isConnected && !measure(this.target);
     const fallback = perch.node.dataset.butterflyPerch === 'header' && [...this.nodes.keys()].some(n =>
       ['home','composer','section','panel'].includes(n.dataset.butterflyPerch ?? ''));
     const shifted = this.flight && Math.hypot(this.flight.to.x - perch.point.x, this.flight.to.y - perch.point.y) > 12;
-    const reroute = visit || change || shifted || (this.flight && (this.resized || (moved && !this.flight.fade)));
+    const sameLanding = this.flight?.circle && samePoint(this.flight.to,perch.point);
+    const reroute = ((visit || change) && !sameLanding) || shifted || (this.flight && (this.resized || (moved && !this.flight.fade)));
     const dialog = perch.node.closest('dialog[open]');
     if (!previous || this.reduced || dialog || (reroute && !visit && !moved && samePoint(previous, perch.point))) this.flight = null;
     else if (reroute) {
@@ -180,12 +180,15 @@ export class PerchLayout {
         previous.x + previous.size/2 > innerWidth + 1 || previous.y + previous.size/2 > innerHeight + 1;
       const approach = this.flight ? approachAt(this.flight, this.paintedAt) : undefined;
       this.flight = planFlight(previous, perch.point, innerWidth, innerHeight, now,
-        Boolean(moved || (hiddenTarget && !visit) || fallback || outside), approach, visit);
+        Boolean(moved || (hiddenTarget && !visit) || fallback || outside), approach, visit,
+        perch.node.closest('#workspace')?.getBoundingClientRect().top);
     } else if (this.flight && !samePoint(this.flight.to, perch.point)) {
       // el nuevo destino puede moverse en cada fotograma por la transición de la página.
       // se conserva el plazo para que esa transición no prolongue el aterrizaje.
       this.flight.to = perch.point;
     }
+    // la vuelta de una pestaña ya tiene su propio aterrizaje. El saludo de la sección se reserva para entrar en ella.
+    if (visit && (this.newPage || !this.flight?.circle)) this.visit++;
     this.newPage = false;
     this.resized = false;
     this.target = perch.node;

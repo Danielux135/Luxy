@@ -51,7 +51,8 @@ async function record(win, run, root, entry) {
   } finally { encoder.stdin.end(); }
   const [code] = await result;
   if (code !== 0) throw new Error('FFmpeg terminó con código ' + code);
-  return { path, count, flightMs:flight.elapsed, flightPaints:paints.length, longestGap, supports:flight.supports, maxSink:flight.maxSink };
+  return { path, count, offsetMs:flight.started-started, flightMs:flight.elapsed, flightPaints:paints.length, longestGap,
+    ...(entry === 'demoRouteTour' ? {area:flight.area,maxBank:flight.maxBank,folds:flight.folds} : {supports:flight.supports,maxSink:flight.maxSink}) };
 }
 
 verifyRenderer(import.meta.dirname, 'butterfly-', 'verifyButterfly', { timeoutMs:300000, offscreen:true, exercise:async ({win,run,root}) => {

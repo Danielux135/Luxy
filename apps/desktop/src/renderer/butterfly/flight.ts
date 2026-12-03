@@ -10,7 +10,7 @@ interface Approach { frame: FlightFrame; velocity: Vector }
 type Curve = [Vector, Vector, Vector, Vector];
 export interface Flight {
   from: ButterflyPoint; to: ButterflyPoint; started: number; duration: number; fade: boolean;
-  points: Vector[]; descent: number; side: number;
+  points: Vector[]; descent: number; side: number; circle: { top: number; bottom: number } | null;
   lengths: number[]; headings: number[]; entry: number; approach: Approach | undefined;
 }
 
@@ -70,22 +70,44 @@ function supportTurns(points: Vector[], descent: number): void {
   }
 }
 
-/** el reloj recorre longitud de arco: una bajada larga conserva la misma cadencia que un tramo horizontal. */
-export function planFlight(from: ButterflyPoint, to: ButterflyPoint, width: number, height: number, now: number,
-  fade: boolean, approach?: Approach, visit = false): Flight {
+/** cuatro curvas tangentes dejan aire entre la subida y la vuelta. Junto al techo el giro se abre por debajo. */
+function circlePoints(from: ButterflyPoint, to: ButterflyPoint, width: number, bounds: NonNullable<Flight['circle']>, side: number): Vector[] {
+  const radius = Math.max(from.size,to.size)/2;
+  const room = side > 0 ? width-radius-Math.max(from.x,to.x) : Math.min(from.x,to.x)-radius;
+  const reach = Math.min(110,4.5*radius,Math.max(0,room));
+  const idealLift = reach*.72;
+  const lift = clamp(Math.min(from.y,to.y)-bounds.top-radius-4,0,idealLift);
+  const below = clamp(bounds.bottom-radius-Math.max(from.y,to.y)-4,0,Math.max(0,idealLift*.75-2.5*lift));
+  const local = (x: number,y: number): Vector => ({ x:side*reach*x, y });
+  const foot = local(0,0);
+  const top = local(.52,-lift);
+  const turn = local(1,-.52*lift+.4*below);
+  const low = local(.46,-.08*lift+.65*below);
+  const curves: Curve[] = [
+    [foot,local(.04,-.48*lift),local(.23,-lift),top],
+    [top,local(.81,-lift),local(1,turn.y-.32*idealLift),turn],
+    [turn,local(1,turn.y+.32*idealLift),local(.70,-.02*lift+below),low],
+    [low,local(.22,-.14*lift+.30*below),local(.10,-.18*lift),foot],
+  ];
+  return Array.from({length:samples+1},(_,i) => {
+    const t = i/samples;
+    const index = Math.min(curves.length-1,Math.floor(t*curves.length));
+    const offset = cubic(curves[index]!,curves.length*t-index);
+    return { x:mix(from.x,to.x,smooth(t))+offset.x, y:mix(from.y,to.y,smooth(t))+offset.y };
+  });
+}
+
+function transferPath(from: ButterflyPoint, to: ButterflyPoint, width: number, height: number, direction: number,
+  approach: Approach | undefined, entrySpeed: number) {
   const span = distance(from, to);
   const pad = Math.max(from.size, to.size) / 2;
   const withinX = (x: number): number => clamp(x, pad, width - pad);
   const withinY = (y: number): number => clamp(y, pad, height - pad);
   const dx = to.x - from.x;
-  const direction = Math.abs(dx) > Math.max(24, span * .32) ? Math.sign(dx) : from.x < width / 2 ? 1 : -1;
-  // si dos títulos coinciden en pantalla, el cambio de vista tiene su propio vuelo alrededor del posadero.
-  const nearby = visit ? clamp(1-span/115) : 0;
-  const lift = Math.min(90, height * .11, 12 + span * .18 + 24*nearby);
+  const lift = Math.min(90, height * .11, 12 + span * .18);
   const top = Math.min(from.y, to.y);
-  const crest = { x: withinX(mix(from.x, to.x, .43) + direction * Math.min(width * .15, 135, span * .25 + 55*nearby)),
-    y: withinY(top < pad+lift && nearby > .5 ? top + lift : top - lift) };
-  const entrySpeed = approach ? Math.hypot(approach.velocity.x, approach.velocity.y) : 0;
+  const crest = { x: withinX(mix(from.x, to.x, .43) + direction * Math.min(width * .15, 135, span * .25)),
+    y: withinY(top - lift) };
   const reach = Math.min(80, 10 + span * .12);
   const first = approach && entrySpeed > .015
     ? { x: withinX(from.x + reach * approach.velocity.x / entrySpeed), y: withinY(from.y + reach * approach.velocity.y / entrySpeed) }
@@ -97,10 +119,24 @@ export function planFlight(from: ButterflyPoint, to: ButterflyPoint, width: numb
   const descent = smooth(clamp((to.y - crest.y - 85)/190));
   const room = direction > 0 ? width - pad - Math.max(...glide.map(p => p.x)) : Math.min(...glide.map(p => p.x)) - pad;
   const drift = direction * Math.min(155, width*.23, Math.abs(to.y - crest.y) * .29, Math.max(0, room));
-  const lengths = [0];
-  const headings: number[] = [];
   const points = Array.from({ length:samples+1 }, (_,i) => path(climb, glide, drift, descent, i/samples));
   supportTurns(points, descent);
+  return { points, descent };
+}
+
+/** el reloj recorre longitud de arco: una bajada larga conserva la misma cadencia que un tramo horizontal. */
+export function planFlight(from: ButterflyPoint, to: ButterflyPoint, width: number, height: number, now: number,
+  fade: boolean, approach?: Approach, visit = false, contentTop = 0): Flight {
+  const span = distance(from,to);
+  const dx = to.x-from.x;
+  const circle = visit && !fade && !approach && span <= Math.max(from.size,to.size)*1.5 ? { top:Math.max(0,contentTop), bottom:height } : null;
+  const innerSide = (circle ? (from.x+to.x)/2 : from.x) < width/2 ? 1 : -1;
+  const side = !circle && Math.abs(dx)>Math.max(24,span*.32) ? Math.sign(dx) : innerSide;
+  const entrySpeed = approach ? Math.hypot(approach.velocity.x,approach.velocity.y) : 0;
+  const { points,descent } = circle ? { points:circlePoints(from,to,width,circle,side),descent:0 } :
+    transferPath(from,to,width,height,side,approach,entrySpeed);
+  const lengths = [0];
+  const headings: number[] = [];
   let previous: Vector = from;
   for (let i = 1; i <= samples; i++) {
     const point = points[i]!;
@@ -113,8 +149,9 @@ export function planFlight(from: ButterflyPoint, to: ButterflyPoint, width: numb
     previous = point;
   }
   const entry = clamp(entrySpeed / cruise, 0, 1);
-  const duration = fade ? 340 : Math.max(850, lengths[samples]! / (cruise * (1 - ramp + ramp * entry / 2)));
-  return { from, to, started: now, duration, fade, points, descent, side:direction, lengths, headings, entry, approach };
+  const speed = circle ? .145 : cruise;
+  const duration = fade ? 340 : Math.max(circle ? 2100 : 850, lengths[samples]! / (speed * (1 - ramp + ramp * entry / 2)));
+  return { from, to, started: now, duration, fade, points, descent, side, circle, lengths, headings, entry, approach };
 }
 
 // integra una rampa suave al despegar y al tomar tierra. La zona central conserva el ritmo de crucero.
@@ -149,10 +186,10 @@ export function flightFrame(flight: Flight, now: number): FlightFrame {
   if (t === 1) return { ...to, ...rest, opacity: 1 };
   const progress = travel(t, flight.entry);
   const base = along(flight, progress);
-  const takeoff = smooth(clamp(t * flight.duration / 310));
-  const landing = smooth(clamp((1-t) * flight.duration / 560));
+  const takeoff = smooth(clamp(t * flight.duration / (flight.circle ? 160 : 310)));
+  const landing = smooth(clamp((1-t) * flight.duration / (flight.circle ? 440 : 560)));
   const strength = mix(approach?.frame.strength ?? 0, 1, takeoff) * landing;
-  const support = mix(approach?.frame.support ?? 0, flight.descent*smooth(clamp((base.fraction-.38)/.18)), takeoff);
+  const support = mix(approach?.frame.support ?? 0, (flight.circle ? .82 : flight.descent)*smooth(clamp((base.fraction-.38)/.18)), takeoff);
   const scaleProgress = mix(progress, progress**2.2, flight.descent);
   const baseSize = mix(from.size, to.size, smooth(scaleProgress));
   const broad = smooth(clamp(progress/.15))*smooth(clamp((1-progress)/.23));
@@ -173,11 +210,14 @@ export function flightFrame(flight: Flight, now: number): FlightFrame {
   // en descenso acompaña el barrido lateral en tres cuartos. Un cambio de pendiente no lo pone de cabeza.
   const steering = (ahead.x-behind.x) / (8 + distance(ahead,behind));
   const hoverHeading = flight.side*12 + 44*steering;
-  const heading = mix(freeHeading, hoverHeading, support) + stroke.flex * .55;
+  const heading = (flight.circle ? 31*steering : mix(freeHeading, hoverHeading, support)) + stroke.flex * .55;
   const turn = clamp((ahead.heading - behind.heading) * .85, -20, 20);
   const roll = (turn + 14 * Math.sin(heading*Math.PI/180))*(1-.63*support);
   const straighten = smooth(clamp((1-t)*flight.duration / Math.min(850, flight.duration*.35)));
-  return { x: position.x, y: position.y - (rise+supportLift)*strength, size,
+  const heave = (rise+supportLift)*strength;
+  const room = flight.circle ? Math.min(position.y-flight.circle.top,flight.circle.bottom-position.y)-size/2 : Infinity;
+  const clearance = clamp(room/(10+Math.abs(heave)));
+  return { x: position.x, y: position.y - heave*clearance, size,
     bank: mix(approach?.frame.bank ?? 0, heading, takeoff) * straighten,
     roll: mix(approach?.frame.roll ?? 0, roll, takeoff) * landing,
     fold: stroke.fold * strength, hindFold: stroke.hindFold * strength, flex: stroke.flex * strength,

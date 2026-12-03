@@ -1,5 +1,17 @@
 # Luxy — resultados de comprobación
 
+### 2026-12-03 — F38-MARIPOSA-004 · vuelta al mismo posadero
+
+La regresión se reprodujo en `flight.test.ts`: el movimiento anterior de una mascota de 36 px dejaba entre 85 y 183 px² entre los dos tramos. Sobre las pestañas reales de Ajustes, la toma final de Electron midió 2.073 ms, 2.282 px², tres cierres de ala y una inclinación máxima de 28°. Se recibieron 62 imágenes del vuelo, con 84 ms como mayor intervalo. La página de Seguridad ya estaba activa cuando la mariposa despegó. Al aterrizar pasó directamente a reposo.
+
+Las pruebas focales cubren una percha interior, el techo del contenido, los bordes de la ventana, el descenso final y el cambio de destino desde mitad de la vuelta. El recorrido general de Electron y el de Privado pasaron en ventana grande y pequeña, con datos ficticios. El general incluyó redirección, carga lenta, estados de trabajo, control del foco, cambio de tamaño y movimiento reducido. La demostración completa dura 8,33 s. Su recorte fijo tiene 86 fotogramas a 30 fps y dura 2,87 s. [Ver el vuelo local en Ajustes](docs/demos/luxy-vuelta.mp4).
+
+En la primera ejecución de `npm.cmd run check` falló un caso de acreditación de escritorio remoto en `admin-request-menu.test.ts` mientras se ejecutaban diagnósticos de Electron. Las 17 pruebas de ese archivo pasaron al repetirlo por separado.
+
+La ejecución final de `npm.cmd run check` pasó completa en Windows, incluidos lint, tipos y compilación. Vitest aprobó 7.192 pruebas y omitió 14 en 290,34 s.
+
+El recorrido definitivo de las once secciones pasó en 1281 × 821 y 392 × 601. En ambas ventanas se midió la vuelta entre pestañas y se eligió una tercera a medio vuelo. La mariposa terminó en la última sin repetir el despegue. Pasaron el desplazamiento del diálogo de Modelos y la devolución del foco al botón que lo abrió, las 19 pruebas de vuelo, actividad y alas, y los tipos de la fixture.
+
 ### 2026-12-03 — F38-MARIPOSA-003 · navegación por todo Studio
 
 `npm.cmd run check` pasó en Windows. Lint, tipos y compilación correctos, 7.189 pruebas aprobadas y 14 omitidas. Las dos pruebas de geometría nuevas exigen que la mascota se desplace más de 45 px y aterrice en el punto de partida al cambiar de sección entre dos títulos que comparten posición.
