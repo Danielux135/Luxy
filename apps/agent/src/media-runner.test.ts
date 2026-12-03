@@ -153,28 +153,51 @@ describe('transcripcion', () => {
 
     expect(result.ok).toBe(false);
     expect(result.summary).toContain('404');
-    expect(result.summary).toContain('limitacion conocida');
+    expect(result.summary).toContain('limitación conocida');
+    // y no manda a revisar el modelo o la URL, que no tienen nada mal
+    expect(result.summary).not.toContain('revísalos');
   });
 });
 
-describe('clave rechazada', () => {
+describe('fallos HTTP', () => {
+  const conFoto = () =>
+    job({
+      attachment: { fileId: 'FID', kind: 'photo', mimeType: 'image/jpeg', fileName: 'f.jpg', size: 1 },
+    });
+
   it('un 401 dice donde se corrige, en vez de dejar el codigo suelto', async () => {
     // paso de verdad: la clave guardada dejo de valer y el mensaje solo
     // mostraba el JSON del proveedor, que no dice que hacer
     vi.spyOn(adapters, 'editImage').mockRejectedValue(
-      new adapters.MediaAdapterError('la API respondio 401: Invalid token', 401),
+      new adapters.MediaAdapterError('la API respondio 401: Invalid token', 401, 'Invalid token'),
     );
 
-    const model = findMediaModel('step-image-edit-2', config)!;
-    const conFoto = job({
-      attachment: { fileId: 'FID', kind: 'photo', mimeType: 'image/jpeg', fileName: 'f.jpg', size: 1 },
-    });
-
-    const result = await runMediaJob(conFoto, model, deps());
+    const result = await runMediaJob(conFoto(), findMediaModel('step-image-edit-2', config)!, deps());
 
     expect(result.ok).toBe(false);
-    expect(result.summary).toContain('Ajustes -> Conexiones');
     expect(result.summary).toContain('NewAPI');
+    expect(result.summary).toContain('no aceptó la clave de API (401');
+    expect(result.summary).toContain('Dijo: «Invalid token»');
+    expect(result.summary).toContain('en Conexiones');
+    // ni la ruta de menús ni el botón que no existen
+    expect(result.summary).not.toContain('Ajustes');
+    expect(result.summary).not.toContain('Probar');
+  });
+
+  // POR QUE EXISTE: el 2026-12-03 un 403 de AI Horde salio como «rechazó la
+  // clave de API» y Daniel creyo haberla borrado. Un 403 tambien lo dan una
+  // cuenta sin acceso o una peticion que el proveedor no admite
+  it('un 403 enseña el motivo del proveedor y no culpa a la clave', async () => {
+    vi.spyOn(adapters, 'editImage').mockRejectedValue(
+      new adapters.MediaAdapterError('la API respondio 403', 403, 'content policy'),
+    );
+
+    const result = await runMediaJob(conFoto(), findMediaModel('step-image-edit-2', config)!, deps());
+
+    expect(result.summary).toContain('rechazó esta petición (403, prohibido)');
+    expect(result.summary).toContain('Dijo: «content policy»');
+    expect(result.summary).toContain('Un 403 no siempre es la clave');
+    expect(result.summary).not.toContain('rechazó la clave');
   });
 });
 

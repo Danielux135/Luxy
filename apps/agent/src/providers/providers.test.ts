@@ -566,7 +566,68 @@ describe('describeHttpError', () => {
     const texto = describeHttpError(error, 'Mistral');
     expect(texto).toContain('cuota agotada en tu plan');
     // y sigue explicando que un 429 no siempre se arregla esperando
-    expect(texto).toContain('no tiene cuota');
+    expect(texto).toContain('esperar no lo arregla');
+  });
+
+  // POR QUE EXISTE: el texto de antes decia que un 429 SIN cabeceras de limite
+  // era una cuenta sin cuota. Muchos proveedores no las mandan nunca, y sin
+  // numeros el codigo no separa frecuencia de cuota: solo lo hace el motivo
+  it('un 429 sin cabeceras de limite no da por hecho que no hay cuota', () => {
+    const error = Object.assign(new Error('429: Too Many Requests'), { status: 429 });
+    const texto = describeHttpError(error, 'GLM');
+    expect(texto).not.toContain('no tiene cuota');
+    expect(texto).not.toContain('Límites que devolvió');
+    expect(texto).toContain('Si el motivo habla de frecuencia');
+  });
+
+  // POR QUE EXISTE: el 2026-12-03 AI Horde devolvio 403 desde que se subio el
+  // «Máximo de tokens» de la conexion, Luxy lo anuncio como «rechazó la clave de
+  // API» y Daniel creyo haberla borrado. Seguia guardada. El motivo de la prueba
+  // es inventado: lo que importa es que se enseñe, sea cual sea
+  it('un 403 enseña el motivo del proveedor y no culpa a la clave', () => {
+    const error = Object.assign(
+      new Error('403: {"message":"motivo del proveedor","rc":"CodigoInventado"}'),
+      { status: 403 },
+    );
+    const texto = describeHttpError(error, 'AI Horde (Qwen/Qwen3.8-27B)');
+    expect(texto).toContain('AI Horde (Qwen/Qwen3.8-27B) rechazó esta petición (403, prohibido).');
+    expect(texto).toContain('Dijo: «motivo del proveedor (CodigoInventado)»');
+    expect(texto).toContain('Un 403 no siempre es la clave');
+    expect(texto).not.toContain('rechazó la clave');
+  });
+
+  it('dice que el proveedor no dio motivo, en vez de callarlo', () => {
+    const error = Object.assign(new Error('403: '), { status: 403 });
+    expect(describeHttpError(error, 'X')).toContain('No dio ningún motivo.');
+  });
+
+  it('cuenta los intentos que ya hizo Luxy en un fallo que se repite', () => {
+    const servidor = new RetryError(
+      'la operacion fallo tras 3 intentos',
+      3,
+      Object.assign(new Error('503: '), { status: 503 }),
+    );
+    expect(describeHttpError(servidor, 'Qwen')).toContain('Luxy ya lo intentó 3 veces en esta ejecución.');
+
+    const frecuencia = new RetryError(
+      'la operacion fallo tras 3 intentos',
+      3,
+      Object.assign(new Error('429: '), { status: 429 }),
+    );
+    expect(describeHttpError(frecuencia, 'Qwen')).toContain('esperó lo que pidió el proveedor');
+
+    // un 403 no se repite: no hay intentos que contar
+    const rechazo = new RetryError(
+      'la operacion fallo tras 1 intento',
+      1,
+      Object.assign(new Error('403: '), { status: 403 }),
+    );
+    expect(describeHttpError(rechazo, 'Qwen')).not.toContain('Luxy ya lo intentó');
+  });
+
+  it('sin codigo HTTP no atribuye nada al proveedor', () => {
+    const texto = describeHttpError(new TypeError('fetch failed'), 'DeepSeek');
+    expect(texto).toBe('DeepSeek falló: fetch failed');
   });
 
   it('saca el mensaje del cuerpo aunque venga anidado o suelto', () => {
@@ -1272,6 +1333,35 @@ describe('HttpApiProvider: diagnostico del final de la respuesta', () => {
     expect(events).toContainEqual(
       expect.stringMatching(/^warning:DeepSeek limita la frecuencia; reintento 2\/3 en [1-3] s\.$/),
     );
+  });
+
+  // el cuerpo de una respuesta fallida se guarda hasta su tope, no hasta los
+  // 300 caracteres que se enseñan: cortado ahi, un JSON con el motivo al final
+  // ya no se podia leer y solo quedaba enseñar la llave en crudo
+  it('un 403 enseña el motivo aunque llegue tarde en el JSON, y sin la clave', async () => {
+    let llamadas = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      llamadas += 1;
+      return new Response(
+        JSON.stringify({
+          relleno: 'x'.repeat(500),
+          message: 'una-clave no puede pedir tantos tokens',
+          rc: 'CodigoInventado',
+        }),
+        { status: 403 },
+      );
+    });
+
+    const provider = new HttpApiProvider(config, 'una-clave');
+    const result = await provider.run(peticion());
+
+    expect(result.ok).toBe(false);
+    // un 403 no se repite: la misma peticion recibe la misma respuesta
+    expect(llamadas).toBe(1);
+    expect(result.errorMessage).toContain('rechazó esta petición (403, prohibido)');
+    expect(result.errorMessage).toContain('no puede pedir tantos tokens (CodigoInventado)');
+    expect(result.errorMessage).not.toContain('una-clave');
+    expect(result.errorMessage).not.toContain('rechazó la clave');
   });
 
   it('explica cuando el razonamiento agota la salida antes de responder', async () => {
@@ -2455,7 +2545,7 @@ describe('mensajes de error del proveedor http', () => {
   it('un timeout del proxy no se llama "error interno"', () => {
     const err = Object.assign(new Error('524'), { status: 524 });
     const texto = describeHttpError(err, 'DeepSeek (DeepSeek-V4-Flash)');
-    expect(texto).toContain('tardo demasiado');
+    expect(texto).toContain('tardó demasiado');
     expect(texto).not.toContain('error interno');
     // y se nombra el modelo que se uso de verdad
     expect(texto).toContain('DeepSeek-V4-Flash');

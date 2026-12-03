@@ -98,6 +98,7 @@ import {
   HORDE_REALISTIC_MODELS,
   IMAGE_ATTEMPT_STATE_LABELS,
   MAX_CAPTION_CHARS,
+  VAULT_IMAGE_KEY_SECTION,
   describeConversationMemoryStatus,
   describeHordeCharacter,
   hordeRecipeSchema,
@@ -974,7 +975,7 @@ function HordeKeyPanel({ vault }: { vault: VaultController }): JSX.Element {
 
   return (
     <Panel
-      title="Gratis: AI Horde"
+      title={VAULT_IMAGE_KEY_SECTION.horde}
       actions={
         <>
           {/* la cabecera empuja sus acciones contra el borde derecho, y sin
@@ -1105,7 +1106,7 @@ function MediaKeyPanel({ vault }: { vault: VaultController }): JSX.Element {
 
   return (
     <Panel
-      title="Xavira (de pago): imágenes y vídeo"
+      title={VAULT_IMAGE_KEY_SECTION.xavira}
       actions={
         <>
           {/* mismo caso que en el panel del horde: pegada al borde derecho, la
@@ -1559,8 +1560,8 @@ function InstructionsPanel({
       {imageBlock === 'sin-clave' && (
         <Notice tone="warn">
           {knownCharacter?.imageProvider === 'horde'
-            ? 'Falta la clave de AI Horde, que es quien le hace las fotos a este personaje. Es gratis y sin tarjeta: está más abajo, en «Gratis: AI Horde».'
-            : 'Falta la clave de Xavira, que es quien le hace las fotos a este personaje. Está más abajo, en «Generar imagen o vídeo».'}{' '}
+            ? `Falta la clave de AI Horde, que es quien le hace las fotos a este personaje. Es gratis y sin tarjeta: está más abajo, en «${VAULT_IMAGE_KEY_SECTION.horde}».`
+            : `Falta la clave de Xavira, que es quien le hace las fotos a este personaje. Está más abajo, en «${VAULT_IMAGE_KEY_SECTION.xavira}».`}{' '}
           Mientras siga así, esta conversación no podrá generar imágenes y no se
           le ofrecerá hacerlo: si le pides una, se inventará una excusa en vez de
           decirte que no puede.
@@ -3207,7 +3208,7 @@ function GeneratePanel({
 
         {!vault.status.hordeConfigured && (
           <Notice tone="warn">
-            Falta la clave de AI Horde. Está más abajo, en «Gratis: AI Horde», y
+            Falta la clave de AI Horde. Está más abajo, en «{VAULT_IMAGE_KEY_SECTION.horde}», y
             es gratis y sin tarjeta. Puedes escribir la receta y guardarla igual,
             pero no generará ninguna imagen hasta que la pongas.
           </Notice>

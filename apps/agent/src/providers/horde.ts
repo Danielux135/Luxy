@@ -22,7 +22,14 @@
 // devuelve bytes. Quien los recibe decide que hacer con ellos.
 import { Buffer } from 'node:buffer';
 import { z } from 'zod';
-import { computeBackoffDelay, defaultSleep, redact } from '@luxy/shared';
+import {
+  computeBackoffDelay,
+  defaultSleep,
+  imageForbiddenHint,
+  imageKeyPlace,
+  providerMessageFromBody,
+  redact,
+} from '@luxy/shared';
 import type { HordeImageRequest, HordeLora } from '@luxy/shared';
 
 /**
@@ -528,8 +535,12 @@ function stripKey(text: string, apiKey: string | undefined): string {
 const KUDOS_HINT =
   'baja la resolucion o los pasos, o registrate en AI Horde para tener kudos propios';
 
+/** donde se pone la clave de AI Horde: en Privado, no en Conexiones */
+const KEY_PLACE = imageKeyPlace('horde');
+
 function hintForStatus(status: number): string | null {
-  if (status === 401 || status === 403) return 'comprueba la clave en Conexiones';
+  if (status === 401) return `comprueba la clave ${KEY_PLACE}`;
+  if (status === 403) return imageForbiddenHint('horde');
   if (status === 404) return 'la peticion pudo caducar: el horde la descarta a los 10 minutos';
   if (status === 429) return 'demasiadas peticiones seguidas; espera un momento';
   if (status === 503) return 'AI Horde esta en mantenimiento; reintenta en unos minutos';
@@ -556,7 +567,7 @@ function describeError(
     case 'InvalidAPIKey':
       return {
         message: 'la clave de AI Horde no vale',
-        hint: `comprueba la clave en Conexiones; con ${ANONYMOUS_API_KEY} se entra como anonimo, pero entonces el horde comparte la imagen`,
+        hint: `comprueba la clave ${KEY_PLACE}; con ${ANONYMOUS_API_KEY} se entra como anonimo, pero entonces el horde comparte la imagen`,
       };
     case 'TooManyPrompts':
       return {
@@ -613,7 +624,11 @@ async function call(options: HordeCallOptions, path: string, init: RequestInit):
       const text = await response.text().catch(() => '');
       const parsed = errorBodySchema.safeParse(parseJson(text));
       const rc = parsed.success ? (parsed.data.rc ?? null) : null;
-      const apiMessage = parsed.success ? (parsed.data.message ?? null) : text.slice(0, 300);
+      // fuera de su forma, el motivo se lee como en los demas proveedores: de
+      // una pagina de error de un proxy, su titulo, nunca el HTML
+      const apiMessage = parsed.success
+        ? (parsed.data.message ?? null)
+        : providerMessageFromBody(text);
       const described = describeError(response.status, rc, apiMessage);
 
       throw new HordeError(

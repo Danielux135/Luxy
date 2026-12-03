@@ -1,5 +1,50 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-12-03 12:25 — Claude — PROV-ERRORES-001
+
+- Estado anterior: Daniel subió el «Máximo de tokens» de la conexión AI Horde
+  de 1024 a 8192 y luego a 4096. Las tres llamadas con esos topes dieron 403
+  (`luxy.log`, de 11:13 a 11:16, hora local) y Luxy lo anunció como «rechazó
+  la clave de API», así que creyó haberla borrado. La clave seguía guardada.
+- Causa demostrada (código leído): `describeHttpError` (`http-provider.ts`)
+  trataba el 401 y el 403 como clave rechazada y tiraba el cuerpo de la
+  respuesta, que es lo único que da el motivo. Mandaba además a «Ajustes ->
+  Conexiones» y a un botón «Probar» que no existen. `media-runner.ts` copiaba
+  ese texto; `horde.ts` y `xavira.ts` mandaban a Conexiones a revisar unas
+  claves que se guardan en Privado, y el aviso de falta de clave de Xavira
+  apuntaba a «Generar imagen o vídeo».
+- Archivos modificados: `http-failure.ts` y su prueba (nuevos), `index.ts` y
+  `vault-image-provider.ts` en `shared`; `http-provider.ts`,
+  `media-adapters.ts`, `media-runner.ts`, `horde.ts` y `xavira.ts` en el
+  agente; `catalog-refresh.ts`, `handlers.ts` y `Vault.tsx` en Studio; y las
+  pruebas de todos ellos.
+- Resultado real: `explainProviderHttpFailure` da para cada código, en el texto
+  y en los medios, qué significa, lo que dijo el proveedor —o que no dio
+  motivo— y qué hacer en Luxy. Solo el 401 culpa a la clave. El 429 enseña los
+  límites que devolvió el proveedor y, si Luxy reintentó, cuántas veces lo
+  intentó. `providerMessageFromBody` saca el motivo de un cuerpo JSON, HTML o
+  de texto, cortado en palabra y con su código; lo usan también el catálogo y
+  las imágenes. Las pistas de las claves de imagen nombran su panel de Privado
+  con el texto de su título (`VAULT_IMAGE_KEY_SECTION`).
+- Pruebas: `npm run check` con código 0: lint, tipos, 7173 pruebas aprobadas y
+  14 omitidas (398 archivos y uno omitido) y build. Ninguna llama a una API
+  real. La primera pasada falló solo en `xavira.test.ts` («imageKeyPlace is not
+  a function»): arrancó antes de que `shared` tuviera esa función compilada, y
+  la repetición sobre el código final pasó entera.
+- Riesgos o límites: sigue sin saberse por qué el Horde da 403 por encima de
+  1024 tokens, porque el cuerpo se tiraba y no quedó en ningún registro; el
+  próximo aviso lo dirá. El cambio vive en el agente y en Studio: hace falta
+  reconstruir y reiniciar Luxy. **No comprobado a ojo en la aplicación real.**
+- Coordinación: Codex empezó `F38-MARIPOSA-001` en este mismo checkout y paró
+  sus escrituras para que esto cerrase. El commit solo lleva PROV-ERRORES-001:
+  `apps/desktop/src/renderer/butterfly/` y las notas de Codex en
+  `CURRENT-TASK.md` y en este registro quedan en el árbol, sin commit.
+- Estado nuevo: implementado y verificado automáticamente, sin comprobar a ojo.
+  Daniel volvió a poner el tope del Horde en 1024 a las 11:38 y las cinco
+  llamadas siguientes dieron 200.
+- Siguiente paso exacto: Daniel reconstruye y reinicia Luxy; Codex retoma
+  `F38-MARIPOSA-001`.
+
 ### 2026-12-01 — Codex — F38-COMPARAR-002 cerrado
 
 `npm run check` pasó en `main`: lint, tipos, 7.140 pruebas aprobadas, 14 omitidas y build de todos los paquetes. Además pasaron el diagnóstico del atlas y las 36 pruebas del controlador de Studio. Se comprobó directamente con TypeScript la fixture de Electron, que vive fuera del tsconfig del renderer: se corrigieron dos comparaciones de longitud que el compilador estrechaba después de esperar al IPC y se repitieron lint y el diagnóstico. Verificado en la compilación local con servicios simulados. Sin acciones pendientes en el código de este bloque.

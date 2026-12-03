@@ -21,6 +21,34 @@ import type { VaultImagePromptStyle } from './vault-image-request.js';
 export const VAULT_IMAGE_PROVIDERS = ['xavira', 'horde'] as const;
 export type VaultImageProvider = (typeof VAULT_IMAGE_PROVIDERS)[number];
 
+/**
+ * el panel de Privado donde se guarda la clave de cada proveedor.
+ *
+ * Su titulo en la pantalla y las pistas que mandan a poner la clave salen de
+ * aqui, para que no se separen: una pista que nombra un sitio que no existe
+ * deja al usuario buscando. Estas claves no estan en Conexiones
+ */
+export const VAULT_IMAGE_KEY_SECTION: Record<VaultImageProvider, string> = {
+  horde: 'Gratis: AI Horde',
+  xavira: 'Xavira (de pago): imágenes y vídeo',
+};
+
+/** donde se pone la clave de un proveedor de imagen: en Privado, en su panel */
+export function imageKeyPlace(provider: VaultImageProvider): string {
+  return `en Privado, en «${VAULT_IMAGE_KEY_SECTION[provider]}»`;
+}
+
+/**
+ * la pista de un 403 sin codigo conocido de un proveedor de imagen.
+ *
+ * La clave mala tiene su propio codigo en los dos (`InvalidAPIKey` en AI Horde,
+ * `unauthorized` en Xavira), asi que un 403 sin el puede ser otra cosa, y el
+ * motivo, que va en el mensaje, es lo que dice cual fue
+ */
+export function imageForbiddenHint(provider: VaultImageProvider): string {
+  return `un 403 no siempre es la clave: si el motivo habla de ella, compruébala ${imageKeyPlace(provider)}`;
+}
+
 /** un LoRA de CivitAI pedido a AI Horde */
 export interface HordeLora {
   name: string;

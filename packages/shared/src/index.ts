@@ -27,6 +27,7 @@ export * from './auxiliary-target.js';
 export * from './cli-account.js';
 export * from './vault-catalog.js';
 export * from './response-outcome.js';
+export * from './http-failure.js';
 export * from './provider-call.js';
 export * from './sampling.js';
 export * from './reasoning-control.js';

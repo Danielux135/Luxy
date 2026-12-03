@@ -14,7 +14,7 @@
 // al proveedor de arriba falla. Queda marcado como pendiente y la interfaz lo
 // muestra asi: NO se presenta como terminado.
 import { z } from 'zod';
-import { redact } from '@luxy/shared';
+import { providerMessageFromBody, redact } from '@luxy/shared';
 
 export interface MediaAdapterOptions {
   baseUrl: string;
@@ -27,6 +27,11 @@ export class MediaAdapterError extends Error {
   constructor(
     message: string,
     readonly status: number | null = null,
+    /**
+     * lo que dijo el proveedor en el cuerpo de la respuesta, ya redactado; null
+     * si no hubo respuesta o no traia nada legible
+     */
+    readonly said: string | null = null,
   ) {
     super(message);
     this.name = 'MediaAdapterError';
@@ -64,9 +69,13 @@ async function call(
     });
     if (!response.ok) {
       const body = await response.text();
+      // el motivo se lee del cuerpo ENTERO: el mensaje solo guarda el principio,
+      // y un JSON cortado ya no se puede leer
+      const said = providerMessageFromBody(body);
       throw new MediaAdapterError(
         redact(`la API respondio ${response.status}: ${body.slice(0, 300)}`),
         response.status,
+        said === null ? null : redact(said),
       );
     }
     return response;

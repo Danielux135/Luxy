@@ -415,7 +415,8 @@ describe('errores', () => {
     // la API responde igual para un identificador inventado y para uno de otra
     // cuenta, asi que el aviso tiene que mandar a mirar las dos cosas
     expect(error.hint).toContain('identificador');
-    expect(error.hint).toContain('Conexiones');
+    // la clave de Xavira se guarda en Privado, no en Conexiones
+    expect(error.hint).toContain('en Privado, en «Xavira (de pago): imágenes y vídeo»');
     // y nada de JSON crudo delante del usuario
     expect(error.message).not.toContain('does not exist');
     expect(error.message).not.toContain('{');
@@ -480,6 +481,21 @@ describe('errores', () => {
     expect(error.status).toBe(502);
     expect(error.code).toBeNull();
     expect(error.message).toContain('502');
+    // de una pagina de error se enseña su titulo, nunca el HTML
+    expect(error.message).not.toContain('<html');
+  });
+
+  // POR QUE EXISTE: un 403 se anunciaba siempre como clave mala. La clave mala
+  // tiene su propio codigo, y un 403 sin el puede ser otra cosa
+  it('un 403 sin codigo conocido no da la clave por mala', async () => {
+    const impl = (async () =>
+      new Response('motivo inventado', { status: 403 })) as unknown as typeof fetch;
+
+    const error = await rejection(generateImage({ characterId: 'c', prompt: 'p' }, options(impl)));
+
+    expect(error.message).toContain('motivo inventado');
+    expect(error.hint).toContain('un 403 no siempre es la clave');
+    expect(error.hint).toContain('en Privado, en «Xavira (de pago): imágenes y vídeo»');
   });
 
   it('lo que no debe salir viaja en el negativo, nunca en el prompt', async () => {

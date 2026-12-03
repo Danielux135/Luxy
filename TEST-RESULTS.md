@@ -1,5 +1,13 @@
 # Luxy — resultados de comprobación
 
+### 2026-12-03 — PROV-ERRORES-001 · cada fallo HTTP explicado con el motivo del proveedor
+
+`npm run check` terminó con código 0: lint, tipos de producción y de pruebas, **7.173 pruebas aprobadas y 14 omitidas** (398 archivos aprobados y uno omitido, 271,18 s de Vitest) y build completo. La última comprobación registrada tenía 7.140 pruebas en 397 archivos; el archivo nuevo es `http-failure.test.ts`.
+
+La primera pasada, lanzada antes del último cambio, falló solo en `xavira.test.ts` con «imageKeyPlace is not a function»: las pruebas del agente leen `@luxy/shared` compilado, y esa función todavía no lo estaba. La repetición sobre el código final pasó entera. Ninguna prueba llama a una API real: los cuerpos de error, los 401, 403, 429 y 5xx y los reintentos son respuestas construidas a mano.
+
+**No comprobado a ojo en la aplicación real**: hace falta reconstruir y reiniciar Luxy. La comprobación se hizo con la carpeta sin commit de Codex (`apps/desktop/src/renderer/butterfly/`) en el árbol.
+
 ### 2026-12-01 — F38-COMPARAR-002 · integridad del ensayo en Modelos y Laboratorio
 
 `npm run check` terminó con código 0. Lint y tipos correctos, **7.140 pruebas aprobadas y 14 omitidas** (397 archivos aprobados y uno omitido, 214,84 s de Vitest), y build completo. Pasaron por separado las 36 pruebas de `apps/gateway/src/handlers/studio.test.ts` y 16 pruebas focales del flujo de escritorio.

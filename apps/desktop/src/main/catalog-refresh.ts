@@ -20,10 +20,14 @@
 // la URL de la configuracion guardada y la clave del almacen, que nunca cruzan
 // el IPC.
 import {
+  SecretRegistry,
   basicCatalogModelsUrl,
   buildCatalogSnapshot,
   catalogDialectFor,
   catalogModelsUrl,
+  providerMessageFromBody,
+  redact,
+  secretRegistry,
   type CatalogDetail,
   type CatalogSnapshot,
   type CatalogSource,
@@ -48,7 +52,13 @@ export const NO_PRICING_NOTICE = 'Esta conexion no publica precios por API; Luxy
 export type CatalogFetch = (
   url: string,
   init: { headers: Record<string, string>; signal: AbortSignal },
-) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
+) => Promise<{
+  ok: boolean;
+  status: number;
+  json(): Promise<unknown>;
+  /** solo se lee en un fallo, para enseñar el motivo que dio la pasarela */
+  text(): Promise<string>;
+}>;
 
 /** a quien se le pregunta. Todo sale del proceso principal, nada del renderer */
 export interface CatalogRefreshTarget {
@@ -93,7 +103,8 @@ export class CatalogRefreshError extends Error {
 
 /** por que una lista no sirve */
 type ListFailure =
-  | { kind: 'http'; status: number }
+  /** `said`: lo que dijo la pasarela en el cuerpo, sin la clave; null si nada legible */
+  | { kind: 'http'; status: number; said: string | null }
   | { kind: 'not-json'; status: number }
   /**
    * contesto bien y sin un solo modelo legible. Lleva el catalogo vacio que
@@ -114,7 +125,9 @@ type ListReading = { ok: true; snapshot: CatalogSnapshot } | { ok: false; failur
 function describeFailure(failure: ListFailure): string {
   switch (failure.kind) {
     case 'http':
-      return `HTTP ${failure.status}`;
+      return failure.said === null
+        ? `HTTP ${failure.status}`
+        : `HTTP ${failure.status}, dijo «${failure.said}»`;
     case 'not-json':
       return `HTTP ${failure.status} con una respuesta que no es JSON`;
     case 'no-models':
@@ -136,12 +149,18 @@ function statusOf(failure: ListFailure): number | null {
  * que hacer, segun lo que fallo.
  *
  * Los codigos se leen por lo que significan en HTTP, no por lo que haga cada
- * pasarela: son una pista de por donde empezar, no un diagnostico.
+ * pasarela: son una pista de por donde empezar, no un diagnostico. No es el
+ * consejo de `explainProviderHttpFailure` a proposito: pedir la lista no lleva
+ * modelo ni «Máximo de tokens», que es lo que aquel manda revisar.
  */
 function adviceFor(failure: ListFailure): string {
   if (failure.kind === 'http') {
-    if (failure.status === 401 || failure.status === 403) {
-      return 'Revisa la clave guardada y vuelve a actualizar los modelos.';
+    if (failure.status === 401) return 'Revisa la clave guardada y vuelve a actualizar los modelos.';
+    // un 403 tambien lo da una cuenta sin permiso para esa lista, y solo el
+    // motivo los separa: darlo por clave rechazada manda a buscar un fallo que
+    // puede no existir
+    if (failure.status === 403) {
+      return 'Un 403 no siempre es la clave: también lo da una cuenta sin permiso para esa lista. Si el motivo habla de la clave, revísala en Conexiones; si no, se resuelve en el proveedor. Después, vuelve a actualizar los modelos.';
     }
     if (failure.status === 404) return 'Revisa la URL base y vuelve a actualizar los modelos.';
     if (failure.status === 429) {
@@ -173,6 +192,32 @@ function carriesDeclaredDetail(model: CatalogSnapshot['models'][number]): boolea
     model.declaredOutputCap !== undefined ||
     model.declaredContext !== undefined
   );
+}
+
+/**
+ * lo que dijo la pasarela en el cuerpo de una respuesta fallida, o null si no
+ * dijo nada legible.
+ *
+ * Pasa por `redact` con la clave de esta peticion ademas de las registradas: es
+ * la que el proveedor puede repetir al rechazarla, y este modulo no depende de
+ * que el almacen la haya registrado. Un cuerpo que no se puede leer se queda en
+ * null a proposito: el codigo ya cuenta el fallo, y solo se pierde el motivo.
+ */
+async function reasonOf(
+  response: { text(): Promise<string> },
+  apiKey: string,
+): Promise<string | null> {
+  let body: string;
+  try {
+    body = await response.text();
+  } catch {
+    return null;
+  }
+  const said = providerMessageFromBody(body);
+  if (said === null) return null;
+  const registry = new SecretRegistry();
+  for (const secret of [...secretRegistry.list(), apiKey]) registry.add(secret);
+  return redact(said, registry);
 }
 
 function countModels(count: number): string {
@@ -256,7 +301,14 @@ export async function refreshCatalog(
         signal: controller.signal,
       });
       status = response.status;
-      if (!response.ok) return { ok: false, failure: { kind: 'http', status } };
+      if (!response.ok) {
+        // el motivo solo viene en el cuerpo: el codigo no separa una clave mala
+        // de una cuenta sin permiso
+        return {
+          ok: false,
+          failure: { kind: 'http', status, said: await reasonOf(response, target.apiKey) },
+        };
+      }
       try {
         payload = await response.json();
       } catch {

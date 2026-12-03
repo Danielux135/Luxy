@@ -76,7 +76,12 @@ type Reply = () => ReturnType<CatalogFetch>;
 
 const json =
   (status: number, body: unknown): Reply =>
-  async () => ({ ok: status >= 200 && status < 300, status, json: async () => body });
+  async () => ({
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => body,
+    text: async () => JSON.stringify(body),
+  });
 
 const notJson =
   (status: number): Reply =>
@@ -86,6 +91,7 @@ const notJson =
     json: async () => {
       throw new SyntaxError('Unexpected token < in JSON at position 0');
     },
+    text: async () => '<html>no es JSON</html>',
   });
 
 // lo que lanza `fetch` cuando no llega: su mensaje trae la URL, y la de una
@@ -221,22 +227,51 @@ describe('un host sin dialecto de catalogo: la lista simple de siempre', () => {
 
   it.each([
     { status: 401, advice: 'Revisa la clave guardada' },
-    { status: 403, advice: 'Revisa la clave guardada' },
+    { status: 403, advice: 'Un 403 no siempre es la clave' },
     { status: 404, advice: 'Revisa la URL base' },
     { status: 429, advice: 'espera un momento' },
     { status: 500, advice: 'dentro de un momento' },
-  ])('un $status llega con su codigo y con que hacer, y no escribe nada', async (row) => {
+  ])('un $status llega con su codigo, su motivo y que hacer, y no escribe nada', async (row) => {
     const h = setup([json(row.status, { error: { message: 'inventado' } })]);
     const error = await failureOf(refreshCatalog(MISTRAL, h.deps));
 
     expect(error.status).toBe(row.status);
     expect(error.message).toContain(
-      `el proveedor no devolvió la lista de modelos (HTTP ${row.status})`,
+      `el proveedor no devolvió la lista de modelos (HTTP ${row.status}, dijo «inventado»).`,
     );
     expect(error.message).toContain(row.advice);
     // sin dialecto no hay segunda lista que pedir
     expect(h.calls).toHaveLength(1);
     expect(h.written).toEqual([]);
+  });
+
+  // POR QUE EXISTE: el 2026-12-03 un 403 de AI Horde se anuncio como clave
+  // rechazada y Daniel creyo haberla borrado. El motivo solo viene en el cuerpo
+  it('un 403 enseña el motivo de la pasarela sin la clave, y no la da por mala', async () => {
+    const h = setup([
+      json(403, { message: `la clave ${KEY} no tiene permiso para esto`, rc: 'SinPermiso' }),
+    ]);
+    const error = await failureOf(refreshCatalog(MISTRAL, h.deps));
+
+    expect(error.message).toContain('(HTTP 403, dijo «la clave [REDACTADO] no tiene permiso');
+    expect(error.message).toContain('(SinPermiso)»');
+    expect(error.message).not.toContain(KEY);
+    expect(error.message).not.toContain('Revisa la clave guardada');
+  });
+
+  it('sin motivo legible se queda en el codigo, sin inventar uno', async () => {
+    const body =
+      (text: () => Promise<string>): Reply =>
+      async () => ({ ok: false, status: 403, json: async () => ({}), text });
+    const unreadable = body(async () => {
+      throw new TypeError('terminated');
+    });
+    for (const reply of [json(403, {}), body(async () => ''), unreadable]) {
+      const h = setup([reply]);
+      const error = await failureOf(refreshCatalog(MISTRAL, h.deps));
+      expect(error.message).toContain('el proveedor no devolvió la lista de modelos (HTTP 403).');
+      expect(error.message).not.toContain('terminated');
+    }
   });
 
   it('nombra de que lista de la configuracion sale', async () => {
@@ -354,7 +389,7 @@ describe('un host con dialecto de catalogo', () => {
     {
       title: 'un 429 pasajero',
       reply: json(429, { error: { code: 'rate_limited' } }),
-      says: '(HTTP 429)',
+      says: '(HTTP 429, dijo «rate_limited»)',
       status: 429,
     },
     { title: 'un 500', reply: json(500, {}), says: '(HTTP 500)', status: 500 },
@@ -767,6 +802,7 @@ describe('el tiempo de espera', () => {
             reject(new DOMException('This operation was aborted', 'AbortError'));
           });
         }),
+      text: async () => '',
     });
     const outcome = failureOf(refreshCatalog(MISTRAL, { ...h.deps, fetchImpl }));
     await vi.advanceTimersByTimeAsync(CATALOG_REFRESH_TIMEOUT_MS);

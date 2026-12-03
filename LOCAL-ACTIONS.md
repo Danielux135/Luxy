@@ -1,5 +1,7 @@
 # Luxy — acciones locales de Daniel
 
+**03/12/2026 · PROV-ERRORES-001.** Los avisos nuevos de error llegan con la edición compilada que lleve este cambio: reconstruye Luxy y reinícialo. La conexión AI Horde vuelve a tener el «Máximo de tokens» en 1024 desde las 11:38, y desde entonces responde; con 4096 y con 8192 cada llamada dio 403. Si vuelves a subirlo y reaparece el 403, el aviso nuevo dirá el motivo que dé el Horde.
+
 **30/11/2026 · F38-ATLAS-001.** En la edición compilada abre **Modelos → Abrir atlas de modelos 3D**. Selecciona un punto, compara las fechas y gira o inclina con las flechas. Un círculo hueco también tiene ficha. Si hay puntos sólidos en otra página del filtro, usa **Ir a un punto sólido**. No hace falta actualizar el catálogo ni lanzar una prueba para abrir la vista.
 
 **30/11/2026 · OPS-PUSH-001.** No es necesario activar «Permitir push» en Studio para publicar el repositorio de Luxy desde desarrollo. La sesión que hizo el cambio conserva la restricción anterior. Para publicar los dos commits pendientes sin modificar la configuración de los trabajos, la orden manual desde la raíz de este repositorio es `git push origin main`; `git ls-remote origin refs/heads/main` permite comparar el resultado con `git rev-parse HEAD`.

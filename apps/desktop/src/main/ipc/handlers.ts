@@ -40,6 +40,7 @@ import {
   CATALOG_MAX_TURNS,
   isPathInside,
   VAULT_IMAGE_NEGATIVE,
+  imageKeyPlace,
   composeHordeImagePlan,
   composeXaviraImagePlan,
   imageAttemptSchema,
@@ -336,8 +337,8 @@ function imageBlockMessage(reason: ImageBlockReason, provider: 'xavira' | 'horde
       // pago a quien usa el gratuito es exactamente el fallo que este mensaje
       // existe para no repetir
       return provider === 'horde'
-        ? 'falta la clave de AI Horde: se saca gratis en aihorde.net y se guarda en Privado, en «Proveedor de imagenes»'
-        : 'falta la clave del proveedor de imagenes en Conexiones';
+        ? `falta la clave de AI Horde: se saca gratis en aihorde.net y se guarda ${imageKeyPlace('horde')}`
+        : `falta la clave de Xavira: se guarda ${imageKeyPlace('xavira')}`;
   }
 }
 

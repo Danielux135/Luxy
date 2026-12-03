@@ -12,8 +12,12 @@ import {
   HORDE_ANIME_MODELS,
   HORDE_REALISTIC_MODELS,
   hordeRecipeSchema,
+  imageForbiddenHint,
+  imageKeyPlace,
   imagePromptStyleFor,
   recipeDefaultsFor,
+  VAULT_IMAGE_KEY_SECTION,
+  VAULT_IMAGE_PROVIDERS,
   type HordeRecipe,
 } from './vault-image-provider.js';
 // `buildHordeRequest` se mudo a `vault-image-plan.ts` al dejar de componer por
@@ -891,5 +895,25 @@ describe('el prefijo de calidad que pide cada familia', () => {
 
   it('sin modelos no avisa de nada', () => {
     expect(qualityPrefixWarning([], ILUSTRIOUS)).toBeNull();
+  });
+});
+
+// POR QUE EXISTE: las pistas de imagen mandaban a poner la clave en
+// Conexiones, y las dos se guardan en su panel de Privado
+describe('donde se pone la clave de imagen', () => {
+  it('cada proveedor manda a su panel de Privado, nunca a Conexiones', () => {
+    for (const provider of VAULT_IMAGE_PROVIDERS) {
+      expect(imageKeyPlace(provider)).toBe(`en Privado, en «${VAULT_IMAGE_KEY_SECTION[provider]}»`);
+      expect(imageKeyPlace(provider)).not.toContain('Conexiones');
+    }
+    expect(imageKeyPlace('horde')).not.toBe(imageKeyPlace('xavira'));
+  });
+
+  it('un 403 sin codigo conocido no da la clave por mala y dice donde mirarla', () => {
+    for (const provider of VAULT_IMAGE_PROVIDERS) {
+      const pista = imageForbiddenHint(provider);
+      expect(pista).toContain('un 403 no siempre es la clave');
+      expect(pista).toContain(imageKeyPlace(provider));
+    }
   });
 });

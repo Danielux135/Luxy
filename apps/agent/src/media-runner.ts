@@ -6,7 +6,13 @@
 // Nunca reciben herramientas de archivos. Un modelo de transcripcion no tiene
 // nada que hacer con write_file, y darselo solo ampliaria la superficie.
 import type { AgentConfig, ClaimedJob, ModelDefinition } from '@luxy/shared';
-import { ModelRegistry, buildDefaultCatalog, redact } from '@luxy/shared';
+import {
+  ModelRegistry,
+  buildDefaultCatalog,
+  clipAtWord,
+  explainProviderHttpFailure,
+  redact,
+} from '@luxy/shared';
 import {
   ADAPTER_VERIFICATION,
   editImage,
@@ -174,29 +180,41 @@ export async function runMediaJob(
     // dejar al usuario pensando que ha hecho algo mal
     const sinVerificar =
       capacidades.includes('transcription') && !ADAPTER_VERIFICATION.transcription.verified;
-    const causa =
-      error instanceof MediaAdapterError ? error.message : redact(String(error)).slice(0, 300);
-
-    // una clave rechazada no es un problema del modelo ni del archivo enviado:
-    // sin decir donde se corrige, el usuario se queda mirando un 401
-    const status = error instanceof MediaAdapterError ? error.status : null;
-    if (status === 401 || status === 403) {
-      return {
-        ok: false,
-        summary:
-          `La conexion "${connection.displayName}" rechazo la clave de API (${status}).\n\n` +
-          'Abre Luxy en el escritorio, ve a Ajustes -> Conexiones y pulsa "Probar". ' +
-          'Si tambien falla ahi, la clave ya no sirve: genera otra en tu proveedor y pegala.',
-      };
-    }
-
-    return {
-      ok: false,
-      summary: sinVerificar
-        ? `${causa}\n\nLa transcripcion no esta verificada contra este proveedor: el endpoint existe pero devuelve 404. Es una limitacion conocida, no un fallo de tu peticion.`
-        : causa,
-    };
+    return { ok: false, summary: describeMediaFailure(error, connection.displayName, sinVerificar) };
   }
+}
+
+const UNVERIFIED_TRANSCRIPTION_NOTE =
+  'La transcripción no está verificada contra este proveedor: el endpoint existe pero ' +
+  'devuelve 404. Es una limitación conocida, no un fallo de tu petición.';
+
+/**
+ * el fallo de un adaptador, para una persona.
+ *
+ * Una respuesta HTTP fallida se explica como en el texto
+ * (`explainProviderHttpFailure`): que significa el codigo, lo que dijo el
+ * proveedor y que hacer. Un 403 no culpa a la clave: tambien lo dan una cuenta
+ * sin acceso al modelo o unas normas de contenido, y solo el motivo lo separa.
+ */
+function describeMediaFailure(
+  error: unknown,
+  connectionName: string,
+  transcriptionUnverified: boolean,
+): string {
+  if (error instanceof MediaAdapterError && error.status !== null) {
+    // el 404 de la transcripcion es la limitacion conocida: el consejo de ese
+    // codigo —revisar el modelo o la URL— mandaria a buscar un fallo que no hay
+    const conocido = transcriptionUnverified && error.status === 404;
+    return explainProviderHttpFailure({
+      displayName: `La conexión «${connectionName}»`,
+      status: error.status,
+      said: error.said,
+      ...(conocido ? { advice: UNVERIFIED_TRANSCRIPTION_NOTE } : {}),
+    });
+  }
+  const causa =
+    error instanceof MediaAdapterError ? error.message : clipAtWord(redact(String(error)), 300);
+  return transcriptionUnverified ? `${causa}\n\n${UNVERIFIED_TRANSCRIPTION_NOTE}` : causa;
 }
 
 /** explica que adjuntar, segun lo que el modelo necesita */

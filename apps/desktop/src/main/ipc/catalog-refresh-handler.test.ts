@@ -178,14 +178,15 @@ describe('el manejador catalogRefresh', () => {
     });
     expect(calls).toEqual([]);
 
-    // y con clave, lo que contesta la pasarela llega con su codigo y sin ella
+    // y con clave, lo que contesta la pasarela llega con su codigo, su motivo y
+    // sin ella
     const result = await refrescar({ connectionId: 'gemela', source: 'http' });
     expect(calls).toEqual([
       { url: 'https://proveedor.example/v1/models', authorization: `Bearer ${GATEWAY_KEY}` },
     ]);
     expect(result.ok).toBe(false);
     expect(result.ok ? '' : result.error).toContain(
-      'el proveedor no devolvió la lista de modelos (HTTP 429)',
+      'el proveedor no devolvió la lista de modelos (HTTP 429, dijo «inventado»)',
     );
     expect(JSON.stringify(result)).not.toContain(GATEWAY_KEY);
   });

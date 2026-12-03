@@ -4,6 +4,7 @@
 // nada. Los formatos que devuelve el doble son los que respondio la conexion de
 // verdad el 2026-07-28, copiados de la comprobacion.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { secretRegistry } from '@luxy/shared';
 import {
   ADAPTER_VERIFICATION,
   DEFAULT_VOICE,
@@ -98,6 +99,48 @@ describe('sintesis de voz', () => {
       expect((error as MediaAdapterError).status).toBe(400);
       expect((error as Error).message).not.toContain('sk-de-prueba');
     }
+  });
+});
+
+describe('el motivo de un fallo HTTP', () => {
+  afterEach(() => {
+    secretRegistry.clear();
+  });
+
+  // el mensaje del error solo guarda el principio del cuerpo, y un JSON cortado
+  // ya no se puede leer: el motivo sale del cuerpo entero
+  it('se lee del cuerpo entero, con su codigo y sin la clave', async () => {
+    secretRegistry.add('sk-de-prueba');
+    mockFetch(
+      () =>
+        new Response(
+          JSON.stringify({
+            relleno: 'x'.repeat(500),
+            message: 'la clave sk-de-prueba no tiene acceso a este modelo',
+            rc: 'ModelForbidden',
+          }),
+          { status: 403 },
+        ),
+    );
+    const error = await synthesizeSpeech({ model: 'stepaudio-2.5-tts', text: 'hola' }, options()).catch(
+      (caught: unknown) => caught,
+    );
+
+    expect(error).toBeInstanceOf(MediaAdapterError);
+    const fallo = error as MediaAdapterError;
+    expect(fallo.status).toBe(403);
+    expect(fallo.said).toContain('no tiene acceso a este modelo (ModelForbidden)');
+    expect(fallo.said).not.toContain('sk-de-prueba');
+  });
+
+  it('un fallo sin respuesta HTTP no lleva motivo del proveedor', async () => {
+    mockFetch(() => new Response(new Uint8Array([]), { headers: { 'content-type': 'audio/mpeg' } }));
+    const error = await synthesizeSpeech({ model: 'stepaudio-2.5-tts', text: 'hola' }, options()).catch(
+      (caught: unknown) => caught,
+    );
+
+    expect((error as MediaAdapterError).status).toBeNull();
+    expect((error as MediaAdapterError).said).toBeNull();
   });
 });
 

@@ -1,5 +1,46 @@
 # Luxy — tarea activa
 
+## PROV-ERRORES-001 — un 403 del Horde salía como «clave rechazada» (03/12/2026)
+
+Estado: `done` en el repositorio. **Sin comprobar a ojo**: el agente y Studio
+necesitan reconstruir y reiniciar Luxy.
+
+Origen: Daniel subió el «Máximo de tokens» de la conexión AI Horde de 1024 a
+8192 y después a 4096. Desde entonces cada llamada devolvió un 403, Luxy lo
+anunció como «rechazó la clave de API» y él creyó haberla borrado. Seguía
+guardada: `secrets.enc` no cambiaba desde el 01/12, y en `luxy.log` todas las
+llamadas con tope 1024 dieron 200 y todas las de 4096 u 8192, 403.
+
+Causa demostrada (código leído): `describeHttpError` (`http-provider.ts`) trata
+el 401 y el 403 igual, como clave rechazada, y tira el cuerpo de la respuesta,
+que es lo único que da el motivo. Además manda a «Ajustes -> Conexiones» y a un
+botón «Probar»: Conexiones está en Herramientas y no tiene ese botón. El mismo
+texto está copiado en `media-runner.ts`. Las imágenes de Privado (`horde.ts`,
+`xavira.ts`) mandan a revisar la clave «en Conexiones», y esas claves se guardan
+en Privado. Los demás 4xx enseñan el cuerpo en crudo y los 5xx no lo enseñan.
+
+Criterio de aceptación: cada código dice qué significa, cita el motivo del
+proveedor cuando lo da y aconseja lo que de verdad se puede hacer en Luxy. Un
+403 no culpa a la clave. Una sola explicación para el texto, los medios y el
+catálogo, con prueba de cada rama.
+
+Archivos: `packages/shared/src/http-failure.ts` (nuevo) y su prueba, `index.ts`,
+`vault-image-provider.ts`, `http-provider.ts`, `media-adapters.ts`,
+`media-runner.ts`, `catalog-refresh.ts`, `horde.ts`, `xavira.ts`, `Vault.tsx`,
+`handlers.ts` y sus pruebas, más `catalog-refresh-handler.test.ts`.
+
+Resultado: `explainProviderHttpFailure` explica cada código para el texto y los
+medios: qué pasó, lo que dijo el proveedor —o que no dio motivo— y qué hacer.
+Solo el 401 culpa a la clave. `providerMessageFromBody` lee el motivo del cuerpo
+también para el catálogo y las imágenes. El catálogo conserva su consejo propio,
+porque pedir la lista no lleva modelo ni «Máximo de tokens». Las pistas de las
+claves de imagen nombran su panel de Privado (`imageKeyPlace`), con el mismo
+texto que el título del panel.
+
+Siguiente paso exacto: Daniel reconstruye y reinicia Luxy. El tope de la
+conexión AI Horde volvió a 1024 a las 11:38 y las cinco llamadas siguientes
+dieron 200. Si lo sube otra vez y vuelve el 403, el aviso dirá el motivo.
+
 ## F38-COMPARAR-002 — revisión de los dos accesos al Laboratorio
 
 Estado: `done` en la compilación del repositorio. Reproducida y corregida la pérdida del parcial al reabrir durante el envío. También se conserva el destino durante fallos de lectura y se distinguen los trabajos cuyo origen se puede identificar. Verificados ambos accesos en Electron y matriz completa en TEST-RESULTS.md. La instalación habitual conserva su edición anterior.

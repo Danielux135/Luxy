@@ -870,7 +870,7 @@ describe('cancelacion en el horde', () => {
 describe('errores', () => {
   it('cada codigo lleva su mensaje y su pista', async () => {
     const casos = [
-      { status: 401, rc: 'InvalidAPIKey', texto: 'clave', pista: 'Conexiones' },
+      { status: 401, rc: 'InvalidAPIKey', texto: 'clave', pista: 'en Privado, en «Gratis: AI Horde»' },
       { status: 429, rc: 'TooManyPrompts', texto: 'demasiadas peticiones', pista: 'en curso' },
       { status: 404, rc: 'RequestNotFound', texto: 'ya no existe', pista: '10 minutos' },
       { status: 503, rc: 'MaintenanceMode', texto: 'mantenimiento', pista: 'reintenta' },
@@ -922,6 +922,18 @@ describe('errores', () => {
     expect(error.status).toBe(502);
     expect(error.rc).toBeNull();
     expect(error.message).toContain('502');
+    // de una pagina de error se enseña su titulo, nunca el HTML
+    expect(error.message).not.toContain('<html');
+  });
+
+  // POR QUE EXISTE: un 403 se anunciaba siempre como clave mala. La clave mala
+  // tiene su propio codigo, y un 403 sin el puede ser otra cosa
+  it('un 403 sin codigo conocido no da la clave por mala', async () => {
+    const { impl } = fakeFetch([{ status: 403, body: { message: 'motivo inventado' } }]);
+    const error = await rejection(submitImage(request(), options(impl)));
+    expect(error.message).toContain('motivo inventado');
+    expect(error.hint).toContain('un 403 no siempre es la clave');
+    expect(error.hint).toContain('en Privado, en «Gratis: AI Horde»');
   });
 });
 

@@ -27,6 +27,7 @@ import type {
 import {
   CALL_ATTENDED_AFTER_MS,
   CONVERSATION_MEMORY_CLOSE,
+  PROVIDER_ERROR_BODY_MAX_CHARS,
   PROVIDER_SILENCE_TIMEOUT_MS,
   TERMINAL_GRACE_MS,
   withoutPartialMemoryMarker,
@@ -51,6 +52,9 @@ import {
   countReasoningTagChars,
   reasoningLogFields,
   reasoningRequestFields,
+  clipAtWord,
+  explainProviderHttpFailure,
+  providerMessageFromBody,
 } from '@luxy/shared';
 import { runAgenticLoop, type LoopMessage, type LoopTurnResult } from './agentic-loop.js';
 import { isSilenceTimeout, silenceTransport } from './http-dispatcher.js';
@@ -330,7 +334,9 @@ const MAX_RETRY_AFTER_MS = 60_000;
  * acababa en "fallo tras 3 intentos" sin haber esperado lo que pedian.
  */
 function httpError(response: Response, body: string): Error {
-  const error = new Error(`${response.status}: ${body.slice(0, 300)}`) as Error & {
+  const error = new Error(
+    `${response.status}: ${body.slice(0, PROVIDER_ERROR_BODY_MAX_CHARS)}`,
+  ) as Error & {
     status?: number;
     retryAfterMs?: number;
     rateLimit?: string;
@@ -2307,18 +2313,18 @@ function esLimiteDePlan(error: unknown): boolean {
 /**
  * lo que dijo el PROVEEDOR, sacado del cuerpo de su respuesta.
  *
- * `httpError` guarda el cuerpo en el mensaje como `"<status>: <cuerpo>"`, y las
- * ramas de abajo lo sustituian entero por prosa nuestra. Con un 429 eso es
- * grave: nuestra frase dice «espera un poco», y si el motivo real es otro
- * —una cuenta sin verificar, un plan que no incluye ese modelo— esperar no
- * arregla nada y el usuario se queda sin la unica pista que sirve.
+ * `httpError` guarda el cuerpo en el mensaje como `"<status>: <cuerpo>"`. Es la
+ * unica pista de cual de las causas posibles de un codigo fue: un 429 puede ser
+ * frecuencia o una cuenta sin cuota, y un 403 una clave mala o una peticion que
+ * el proveedor no admite. Como se lee lo decide `providerMessageFromBody`, la
+ * misma que usan los medios y el catalogo.
  *
  * Devuelve `null` cuando no hay nada legible que añadir.
  */
 export function providerSaid(error: unknown): string | null {
   // `retryWithBackoff` envuelve el error, y su mensaje es NUESTRO —«la
   // operacion fallo tras 3 intentos»—. Sin desenvolver, esa frase se le
-  // atribuia al proveedor, que es peor que no decir nada
+  // atribuiria al proveedor, que es peor que no decir nada
   const interno = (error as { lastError?: unknown } | null)?.lastError;
   const fuente = interno ?? error;
   const bruto = fuente instanceof Error ? fuente.message : String(fuente ?? '');
@@ -2326,88 +2332,79 @@ export function providerSaid(error: unknown): string | null {
   // solo cuenta como «lo dijo el proveedor» lo que vino en una respuesta HTTP,
   // que `httpError` formatea como `"<status>: <cuerpo>"`
   const encaja = /^(\d{3}): ([\s\S]*)$/.exec(bruto.trim());
-  if (encaja === null) return null;
-  const cuerpo = (encaja[2] ?? '').trim();
-  if (cuerpo.length === 0) return null;
-
-  // si es JSON, casi siempre lo util esta en `message` o en `error.message`:
-  // enseñar la llave entera es ruido, y a veces incluye la peticion completa
-  try {
-    const json = JSON.parse(cuerpo) as Record<string, unknown>;
-    const anidado = json['error'];
-    const mensaje =
-      (typeof json['message'] === 'string' ? json['message'] : null) ??
-      (typeof anidado === 'object' && anidado !== null
-        ? ((anidado as Record<string, unknown>)['message'] as string | undefined)
-        : typeof anidado === 'string'
-          ? anidado
-          : undefined);
-    if (typeof mensaje === 'string' && mensaje.trim().length > 0)
-      return mensaje.trim().slice(0, 300);
-  } catch {
-    // no era JSON: vale el texto tal cual
-  }
-  return cuerpo.slice(0, 300);
+  return encaja === null ? null : providerMessageFromBody(encaja[2] ?? '');
 }
 
-/** convierte un fallo http en un mensaje claro para telegram */
-export function describeHttpError(error: unknown, displayName: string): string {
-  const status = statusOf(error);
+/**
+ * las cabeceras de limite de un 429. Los NUMEROS distinguen «vas deprisa» de
+ * «tu cuota es cero», que el cuerpo no distingue: los dos dicen «Rate limit
+ * exceeded»
+ */
+function rateLimitDetail(error: unknown): string | null {
+  const limites = rateLimitOf(error);
+  if (limites === undefined) return null;
+  return (
+    `Límites que devolvió: ${limites}. Un «limit» a cero quiere decir que esa cuenta no ` +
+    'tiene cuota para esto, y esperar no lo arregla: se resuelve en el proveedor. Si los ' +
+    '«limit» pasan de cero, es frecuencia: espera y repite.'
+  );
+}
 
+/**
+ * los intentos que ya hizo Luxy. Solo se repiten los 5xx y los 429
+ * (`shouldRetryCall`), y saberlo ahorra repetir a mano lo que ya fallo varias
+ * veces seguidas
+ */
+function attemptsDetail(error: unknown, status: number): string | null {
+  const intentos = (error as { attempts?: unknown } | null)?.attempts;
+  if (typeof intentos !== 'number' || intentos < 2) return null;
+  // entre los intentos de un 429 se espera lo que pide su `Retry-After`, con
+  // tope: decirlo separa «ya se espero» de «se repitio deprisa»
+  const espera =
+    status === 429
+      ? `, y entre uno y otro esperó lo que pidió el proveedor, si lo dijo, hasta ${Math.round(MAX_RETRY_AFTER_MS / 1000)} s`
+      : '';
+  return `Luxy ya lo intentó ${intentos} veces en esta ejecución${espera}.`;
+}
+
+/**
+ * el aviso que ve una persona, en Studio o en Telegram, cuando falla la llamada
+ * a un proveedor HTTP.
+ *
+ * Que significa cada codigo y que hacer lo dice `explainProviderHttpFailure`,
+ * la misma que usan los medios, con lo que contesto el proveedor a la vista.
+ * Aqui solo se añade lo que sabe esta ruta: el limite de plan, que se reconoce
+ * en el cuerpo, las cabeceras de un 429 y los intentos que ya se hicieron.
+ */
+export function describeHttpError(error: unknown, displayName: string): string {
   // el plan del proveedor deja fuera este modelo ahora mismo.
   //
   // no es un fallo de Luxy ni un error transitorio: reintentar no lo arregla, y
-  // el modelo puede volver a funcionar mas tarde. Se dice tal cual.
+  // el modelo puede volver a funcionar mas tarde. Se dice tal cual y NUNCA con
+  // el cuerpo: el de KAT Coder trae el numero de cliente de la cuenta
   if (esLimiteDePlan(error)) {
     return (
-      `${displayName} rechazo la peticion: tu plan no permite usar este modelo ahora mismo.\n\n` +
+      `${displayName} rechazó la petición: tu plan no permite usar este modelo ahora mismo.\n\n` +
       'No es un fallo de Luxy y reintentarlo no ayuda. Elige otro modelo o vuelve a ' +
       'intentarlo cuando tu proveedor restablezca la cuota.'
     );
   }
-  if (status === 401 || status === 403) {
-    // el consejo del .env era de la epoca de la CLI: en el escritorio las
-    // claves viven en el almacen cifrado, y ahi es donde hay que corregirlas
-    return (
-      `${displayName} rechazo la clave de API.\n\n` +
-      'Abre Luxy en el escritorio, ve a Ajustes -> Conexiones y pulsa "Probar". ' +
-      'Si tambien falla ahi, la clave ya no sirve: genera otra en tu proveedor y pegala.'
-    );
+
+  const status = statusOf(error);
+  if (status === undefined) {
+    // sin codigo no hubo respuesta HTTP: el texto es del transporte o nuestro, y
+    // no se presenta como si lo hubiera dicho el proveedor
+    const message = error instanceof Error ? error.message : String(error);
+    return `${displayName} falló: ${clipAtWord(message, 300)}`;
   }
-  if (status === 429) {
-    // lo que diga el proveedor va PRIMERO y sin adornar: un 429 no siempre es
-    // frecuencia. Tambien lo devuelven algunas cuentas sin verificar y algunos
-    // planes que no incluyen ese modelo, y ahi «espera un poco» es un consejo
-    // que no arregla nada y manda a esperar para siempre.
-    const dijo = providerSaid(error);
-    // los NUMEROS distinguen «vas rapido» de «tu cuota es cero», que el cuerpo
-    // no distingue: los dos dicen «Rate limit exceeded»
-    const limites = rateLimitOf(error) ?? null;
-    return (
-      `${displayName} devolvio 429.\n\n` +
-      (dijo === null ? '' : `Dijo: «${dijo}»\n\n`) +
-      (limites === null ? '' : `Limites que devolvio: ${limites}\n\n`) +
-      'Luxy agoto sus reintentos para esta ejecucion. Si el proveedor indico ' +
-      '`Retry-After`, ya respeto esa espera; si no, los reintentos son cortos.\n\n' +
-      'Si los numeros de arriba traen un limite mayor que cero, es frecuencia: ' +
-      'espera y repite. Si el limite es CERO, o no hay numeros, no es velocidad: ' +
-      'es que esa cuenta no tiene cuota, y eso se arregla en el proveedor.'
-    );
-  }
-  // 524 y 504 son timeouts del borde de Cloudflare delante del proveedor: el
-  // modelo tardo mas de lo que aguanta el proxy. No es un error interno y
-  // reintentar el mismo modelo lento no suele arreglarlo.
-  if (status === 524 || status === 504) {
-    return (
-      `${displayName} tardo demasiado y la conexion corto la peticion (${status}). ` +
-      'Es un modelo lento: prueba con uno mas rapido de la misma familia o repite mas tarde.'
-    );
-  }
-  if (status !== undefined && status >= 500) {
-    return `${displayName} tuvo un error interno (${status}). Intentalo mas tarde.`;
-  }
-  const message = error instanceof Error ? error.message : String(error);
-  return `${displayName} fallo: ${message.slice(0, 300)}`;
+
+  const details = [status === 429 ? rateLimitDetail(error) : null, attemptsDetail(error, status)];
+  return explainProviderHttpFailure({
+    displayName,
+    status,
+    said: providerSaid(error),
+    details: details.filter((detail) => detail !== null),
+  });
 }
 
 /**

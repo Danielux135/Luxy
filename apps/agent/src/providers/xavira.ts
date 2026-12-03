@@ -17,7 +17,17 @@
 // Aqui NO se cifra nada ni se escribe en disco: este modulo pide, espera y
 // devuelve bytes. Quien los recibe decide que hacer con ellos.
 import { z } from 'zod';
-import { computeBackoffDelay, defaultSleep, redact } from '@luxy/shared';
+import {
+  computeBackoffDelay,
+  defaultSleep,
+  imageForbiddenHint,
+  imageKeyPlace,
+  providerMessageFromBody,
+  redact,
+} from '@luxy/shared';
+
+/** donde se pone la clave de Xavira: en Privado, no en Conexiones */
+const KEY_PLACE = imageKeyPlace('xavira');
 
 export class XaviraError extends Error {
   constructor(
@@ -163,7 +173,7 @@ function describeError(
     case 'character_not_found':
       return {
         message: 'ese personaje no existe para la clave configurada',
-        hint: 'revisa su identificador; la API responde igual cuando el personaje es de otra cuenta, asi que comprueba tambien la clave en Conexiones',
+        hint: `revisa su identificador; la API responde igual cuando el personaje es de otra cuenta, asi que comprueba tambien la clave ${KEY_PLACE}`,
       };
     case 'character_pending':
       return {
@@ -190,7 +200,7 @@ function describeError(
     case 'unauthorized':
       return {
         message: 'la clave del proveedor de imagenes no vale',
-        hint: 'comprueba la clave en Conexiones; puede estar revocada',
+        hint: `comprueba la clave ${KEY_PLACE}; puede estar revocada`,
       };
     case 'rate_limited':
       return {
@@ -232,9 +242,11 @@ async function call(
       const parsed = errorBodySchema.safeParse(parseJson(text));
       const code = parsed.success ? (parsed.data.error?.code ?? null) : null;
       const requestId = parsed.success ? (parsed.data.request_id ?? null) : null;
+      // fuera de su forma, el motivo se lee como en los demas proveedores: de
+      // una pagina de error de un proxy, su titulo, nunca el HTML
       const apiMessage = parsed.success
         ? (parsed.data.error?.message ?? null)
-        : text.slice(0, 300);
+        : providerMessageFromBody(text);
 
       const described = describeError(response.status, code, apiMessage);
       // la referencia va en el mensaje porque es lo unico que convierte «fallo»
@@ -280,7 +292,8 @@ function stripKey(text: string, apiKey: string): string {
 }
 
 function hintForStatus(status: number): string | null {
-  if (status === 401 || status === 403) return 'comprueba la clave en Conexiones';
+  if (status === 401) return `comprueba la clave ${KEY_PLACE}`;
+  if (status === 403) return imageForbiddenHint('xavira');
   if (status === 402) return 'la cuenta se quedo sin creditos';
   if (status === 429) return 'demasiadas peticiones seguidas; espera un momento';
   return null;
