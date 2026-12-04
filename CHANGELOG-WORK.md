@@ -1,5 +1,9 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-12-04 — F8-REMOTE-001.8 · caudal adaptativo y diagnóstico de las pausas
+
+El anfitrión adapta en caliente el techo automático de vídeo cuando los informes RTCP de la misma pista indican pérdida creciente y RTT elevado sostenidos. El emisor registra carga original, retransmisiones y espera de envío. El visor mide por separado recepción, decodificación, presentación y lectura de la marca, y muestra la hora UTC. Las pruebas del emisor, del visor y de los perfiles, ESLint, TypeScript y una negociación real de dos pares en Electron cubrieron el cambio. Queda validar el peor segundo en casa y el portátil.
+
 ### 2026-12-04 — Codex — F8-REMOTE-001.8 · pausas de vídeo con VP8
 
 La nueva prueba física dio 6,4 imágenes distintas/s y un segundo sin imágenes nuevas. Cuando el visor sufría pausas, el anfitrión seguía capturando y codificando. El envío llegó a 16,5 Mbps, la latencia de ida y vuelta a 2,17 s y aumentó la pérdida acumulada mientras el estimador seguía subiendo. Se acota el perfil automático a 5 Mbps y se registra el techo real del emisor. En Electron se verificó que el parámetro sigue aplicado después de la respuesta SDP. Queda repetir el ensayo de diez segundos entre los dos equipos.

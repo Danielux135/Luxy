@@ -1,5 +1,11 @@
 # Luxy — resultados de comprobación
 
+### 2026-12-04 — F8-REMOTE-001.8 · caudal adaptativo y diagnóstico de las pausas
+
+Con el techo fijo de 5 Mbps, Daniel observó 8,3 imágenes distintas/s en 10 s a 1080p, un peor segundo de cero, cero segundos a 60 y cero marcas inválidas. Entre 15:41 y 15:51 CET se guardaron 119 muestras del anfitrión. Las medianas de origen y codificación fueron 35 y 34 FPS, el RTT mediano fue 870 ms y el máximo 6,27 s. El visor de esa prueba no guardaba la hora de inicio.
+
+Pasaron 219 pruebas focalizadas con Vitest, ESLint y la compilación TypeScript del proyecto. En dos pares WebRTC locales de Electron a 1080p, con un patrón sintético de 11 cambios/s y pérdida y RTT simulados en el informe de control, el emisor negoció 5 Mbps, aplicó 3,75 Mbps sin reconectar y aceptó después 3,2 Mbps y 45 FPS de un perfil manual. Con el visor visible, el patrón midió 11,1 imágenes distintas/s y el peor segundo fue 11. En una ventana oculta, los contadores de decodificación y presentación siguieron alrededor de 11/s y el lector observó 1,0 imagen distinta/s. La prueba física del ajuste continúa abierta.
+
 ### 2026-12-04 — F8-REMOTE-001.8 · pausas del visor a 1080p
 
 Daniel observó vídeo fluido durante las ráfagas y pausas entre ellas. El patrón de 10 s a 1920 × 1080 presentó 6,4 imágenes distintas/s, con un peor segundo de cero y ninguna marca inválida. El registro del anfitrión mostró una tasa de salida VP8 de 25–46 FPS en varias muestras durante la acumulación de pérdidas, cerca de la de la fuente. El vídeo se envió en varias muestras a 10–16,5 Mbps y el RTT alcanzó 2,17 s. El contador de pérdidas acumuladas aumentó de cero a más de 71.000. Una negociación local aislada en Electron mantuvo el nuevo techo de 5 Mbps tras la respuesta y conservó el límite de 90 FPS y la resolución sin escalar. La mejora entre los equipos sigue pendiente de verificar.

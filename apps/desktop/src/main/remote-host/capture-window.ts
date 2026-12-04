@@ -292,7 +292,8 @@ export class CaptureHost {
 
       const message = resultado.message;
       if (this.activa && message.type === 'stats' && message.stats.codec && Date.now() >= this.nextStatsLogAt) {
-        this.nextStatsLogAt = Date.now() + 4_000;
+        // El emisor muestrea cada dos segundos. Se conserva cada intervalo normal de la prueba.
+        this.nextStatsLogAt = Date.now() + 1_500;
         const { codec, fps, width, height, rttMs, packetsLost } = message.stats;
         const { payloadBitrateKbps, ...video } = message.video ?? {};
         this.options.onLog('Rendimiento de vídeo de Luxy Remote', {

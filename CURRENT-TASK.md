@@ -285,7 +285,7 @@ Estado: `done`. Conversaciones y Trabajos dan preferencia al equipo local dispon
 
 ## F8-REMOTE-001 — Luxy Remote en Windows (24/11/2026)
 
-En LA-094, tras la selección anterior de códec, el visor presentó 6,4 imágenes distintas/s a 1080p y un segundo sin imágenes nuevas. Las muestras del anfitrión muestran que el envío continuó mientras subían la pérdida y el RTT. El perfil automático se prueba a continuación con un techo de vídeo de 5 Mbps.
+En LA-094, tras la selección anterior de códec, el visor presentó 6,4 imágenes distintas/s a 1080p y un segundo sin imágenes nuevas. Las muestras del anfitrión muestran que el envío continuó mientras subían la pérdida y el RTT. Con el techo fijo de 5 Mbps la media fue 8,3 y el peor segundo siguió en cero. Probar ahora el límite automático adaptativo en casa. El visor actualizado permite cotejar la hora UTC y el peor segundo con las muestras del emisor.
 
 Encargo directo de Daniel, D-116, D-117, D-118 y D-119. Este bloque tiene prioridad para
 Remote sobre el relevo anterior. Único escritor en main.
