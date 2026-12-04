@@ -7,8 +7,7 @@
 // uno es que aqui SIEMPRE se ve que hay una sesion y SIEMPRE se puede cortar
 // desde el propio ordenador, sin depender del movil ni de la red.
 //
-// Por eso no hay ninguna opcion para ocultarlo. Si la hubiera, alguien con
-// acceso momentaneo al PC podria dejarla activada.
+// se puede plegar el detalle de la sesion, conservando el aviso y el corte.
 //
 // El texto y los datos se calculan en indicatorLabel, que es puro y tiene
 // pruebas; aqui solo queda la ventana.
@@ -40,8 +39,10 @@ export function indicatorLabel(state: IndicatorState, now: number): string {
   return `${nombre} ${verbo} ${tiempo}`;
 }
 
-const ANCHO = 340;
+const ANCHO = 370;
 const ALTO = 52;
+const ANCHO_PLEGADO = 212;
+const ALTO_PLEGADO = 40;
 const MARGEN = 16;
 
 /**
@@ -54,6 +55,8 @@ const MARGEN = 16;
 export class SessionIndicator {
   private window: BrowserWindow | null = null;
   private state: IndicatorState | null = null;
+  private compact = false;
+  private loaded = false;
 
   constructor(private readonly onCut: () => void) {}
 
@@ -65,17 +68,28 @@ export class SessionIndicator {
 
   update(state: IndicatorState): void {
     this.state = state;
-    if (this.window === null || this.window.isDestroyed() || this.window.webContents.isLoading()) return;
+    if (this.window === null || this.window.isDestroyed() || !this.loaded) return;
 
     const texto = indicatorLabel(state, Date.now());
     // se pasa por JSON.stringify y no por interpolacion directa: el nombre del
     // dispositivo lo controla quien empareja, y sin escapar podria inyectar
     // codigo en esta ventana, que es privilegiada
-    const carga = JSON.stringify({ texto, controlando: state.controlling });
+    const carga = JSON.stringify({ texto, controlando: state.controlling, compact: this.compact });
     const current = this.window;
     void current.webContents.executeJavaScript(
-      `{const state = ${carga}; document.getElementById('texto').textContent = state.texto;
-      document.getElementById('caja').classList.toggle('controlando', state.controlando);}`,
+      `(() => {const state = ${carga};
+      const box = document.getElementById('caja');
+      box.classList.toggle('controlando', state.controlando);
+      box.classList.toggle('plegado', state.compact);
+      document.getElementById('texto').textContent = state.texto;
+      document.getElementById('resumen').textContent = state.controlando ? 'Control remoto' : 'Vista remota';
+      const fold = document.getElementById('plegar');
+      const label = state.compact ? 'Desplegar aviso' : 'Plegar aviso';
+      fold.setAttribute('aria-label', label);
+      fold.setAttribute('aria-expanded', String(!state.compact));
+      fold.title = label;
+      fold.onclick = () => history.replaceState(null, '', state.compact ? '#desplegar' : '#plegar');
+      document.getElementById('cortar').onclick = () => history.replaceState(null, '', '#cortar');})()`,
     ).catch(() => { if (this.window === current) this.onCut(); });
   }
 
@@ -88,6 +102,8 @@ export class SessionIndicator {
 
   private crear(): void {
     const zona = screen.getPrimaryDisplay().workArea;
+    this.compact = false;
+    this.loaded = false;
 
     const ventana = new BrowserWindow({
       width: ANCHO,
@@ -107,8 +123,7 @@ export class SessionIndicator {
       focusable: false,
       show: false,
       webPreferences: {
-        // sin preload y sin node: esta ventana no necesita hablar con nada. El
-        // boton se comunica cambiando el hash de la URL, que el main observa.
+        // sin preload y sin node: el main observa los fragmentos de la url.
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: true,
@@ -120,15 +135,19 @@ export class SessionIndicator {
     // no debe robar el foco al usuario que esta trabajando
     ventana.setFocusable(false);
 
-    // el boton navega a #cortar; interceptarlo aqui evita tener otro canal IPC
-    // privilegiado abierto solo para esto
-    ventana.webContents.on('will-navigate', (evento, url) => {
-      evento.preventDefault();
-      if (url.endsWith('#cortar')) this.onCut();
-    });
+    // las acciones usan el historial de la misma página porque chromium no permite
+    // navegar con un enlace a un fragmento de una url data:.
+    const source = `data:text/html;charset=utf-8,${encodeURIComponent(HTML)}`;
+    const handleAction = (url: string) => {
+      if (this.window !== ventana) return;
+      if (url === `${source}#cortar`) this.onCut();
+      if (url === `${source}#plegar`) this.resize(ventana, true);
+      if (url === `${source}#desplegar`) this.resize(ventana, false);
+    };
+    ventana.webContents.on('will-navigate', (evento) => evento.preventDefault());
 
     ventana.webContents.on('did-navigate-in-page', (_event, url, mainFrame) => {
-      if (mainFrame && url.endsWith('#cortar')) this.onCut();
+      if (mainFrame) handleAction(url);
     });
     ventana.on('closed', () => {
       if (this.window === ventana) { this.window = null; this.onCut(); }
@@ -136,9 +155,27 @@ export class SessionIndicator {
     this.window = ventana;
     ventana.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     ventana.webContents.on('render-process-gone', () => { if (this.window === ventana) this.onCut(); });
-    void ventana.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(HTML)}`).then(() => {
-      if (this.window === ventana && this.state) this.update(this.state);
+    void ventana.loadURL(source).then(() => {
+      if (this.window !== ventana) return;
+      this.loaded = true;
+      if (this.state) this.update(this.state);
     }).catch(() => { if (this.window === ventana) this.onCut(); });
+  }
+
+  private resize(window: BrowserWindow, compact: boolean): void {
+    if (this.compact === compact || this.state === null) return;
+    this.compact = compact;
+    const current = window.getBounds();
+    const area = screen.getDisplayMatching(current).workArea;
+    const width = compact ? ANCHO_PLEGADO : ANCHO;
+    const height = compact ? ALTO_PLEGADO : ALTO;
+    window.setBounds({
+      x: Math.max(area.x, Math.min(current.x + current.width - width, area.x + area.width - width)),
+      y: Math.max(area.y, Math.min(current.y, area.y + area.height - height)),
+      width,
+      height,
+    });
+    this.update(this.state);
   }
 }
 
@@ -150,6 +187,7 @@ export class SessionIndicator {
  * faltar en una instalacion.
  */
 const HTML = `<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
 <style>
   html,body{margin:0;height:100%;font-family:"Segoe UI",system-ui,sans-serif;
     -webkit-user-select:none;user-select:none;background:transparent}
@@ -160,12 +198,27 @@ const HTML = `<!doctype html><html lang="es"><head><meta charset="utf-8">
     animation:latir 2s ease-in-out infinite}
   #caja.controlando #punto{background:#f85149}
   @keyframes latir{0%,100%{opacity:1}50%{opacity:.35}}
-  #texto{flex:1;font-size:12px;line-height:1.25;overflow:hidden}
-  #cortar{-webkit-app-region:no-drag;flex:0 0 auto;font-size:12px;font-weight:600;
-    color:#fff;background:#a1242c;border:0;border-radius:6px;padding:6px 10px;
-    cursor:pointer;text-decoration:none}
+  @media(prefers-reduced-motion:reduce){#punto{animation:none}}
+  #texto,#resumen{flex:1;min-width:0;font-size:12px;line-height:1.25;overflow:hidden}
+  #resumen{display:none;white-space:nowrap;font-weight:600}
+  #plegar,#cortar{-webkit-app-region:no-drag;flex:0 0 auto;cursor:pointer;font:inherit;border:0}
+  #plegar{display:grid;place-items:center;width:24px;height:24px;border-radius:6px;color:#e8ecf4;
+    padding:0;background:transparent}
+  #plegar:hover{background:#303746}
+  #plegar::before{content:"";width:6px;height:6px;border:solid currentColor;border-width:2px 0 0 2px;
+    transform:translateY(2px) rotate(45deg)}
+  #cortar{font-size:12px;font-weight:600;
+    color:#fff;background:#a1242c;border-radius:6px;padding:6px 10px;
+    white-space:nowrap}
   #cortar:hover{background:#c9333c}
+  #caja.plegado{gap:6px;padding:0 8px}
+  #caja.plegado #texto{display:none}
+  #caja.plegado #resumen{display:block}
+  #caja.plegado #plegar::before{transform:translateY(-2px) rotate(225deg)}
+  #caja.plegado #cortar{padding:4px 8px}
 </style></head><body>
-<div id="caja"><span id="punto"></span><span id="texto">Sesion remota activa</span>
-<a id="cortar" href="#cortar">Cortar</a></div>
+<div id="caja"><span id="punto" aria-hidden="true"></span><span id="texto">Sesión remota activa</span>
+<span id="resumen">Sesión remota</span>
+<button id="plegar" type="button" title="Plegar aviso" aria-label="Plegar aviso" aria-expanded="true" aria-controls="texto"></button>
+<button id="cortar" type="button">Cortar</button></div>
 </body></html>`;

@@ -27,6 +27,7 @@ function Get-MatchingCapture {
 }
 
 try {
+    Import-Module -Name (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Utility\Microsoft.PowerShell.Utility.psd1')
     $package = Get-MatchingCapture
     if ($null -eq $package) {
         if ($Mode -eq 'Inspect') { exit 10 }

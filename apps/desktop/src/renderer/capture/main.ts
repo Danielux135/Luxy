@@ -297,16 +297,16 @@ async function aplicarCodecs(transceptor: RTCRtpTransceiver): Promise<void> {
   const capacidades = RTCRtpSender.getCapabilities('video');
   if (capacidades === null) return;
 
-  let hardwareH264 = false;
+  let preferH264 = false;
   if (capacidades.codecs.some(codec => codec.mimeType.toLowerCase() === 'video/h264')) {
     try {
       const support = await navigator.mediaCapabilities.encodingInfo({ type: 'webrtc',
         video: { contentType: 'video/H264', width: 1920, height: 1080, bitrate: 18_000_000, framerate: 60 } });
-      hardwareH264 = support.supported && support.smooth && support.powerEfficient;
+      preferH264 = support.supported && support.smooth;
     } catch { /* Older runtimes keep their compatible software codecs. */ }
   }
   try {
-    transceptor.setCodecPreferences(orderCodecs(capacidades.codecs, hardwareH264));
+    transceptor.setCodecPreferences(orderCodecs(capacidades.codecs, preferH264));
   } catch (error) {
     // no es mortal: sin preferencias se negocia el orden por defecto
     fallo('codecs_no_aplicados', error);

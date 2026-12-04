@@ -55,6 +55,7 @@ export class CaptureHost {
   private reading = false;
   private pixelsOnly = false;
   private nextRead = 0;
+  private nextStatsLogAt = 0;
   private window: BrowserWindow | null = null;
   private directPort: typeof DIRECT_UDP_PORT | null = null;
   private displays: CapturableDisplay[] = [];
@@ -289,7 +290,13 @@ export class CaptureHost {
         return;
       }
 
-      this.options.onMessage(resultado.message);
+      const message = resultado.message;
+      if (this.activa && message.type === 'stats' && message.stats.codec && Date.now() >= this.nextStatsLogAt) {
+        this.nextStatsLogAt = Date.now() + 10_000;
+        const { codec, fps, width, height, bitrateKbps, rttMs, packetsLost } = message.stats;
+        this.options.onLog('Rendimiento de vídeo de Luxy Remote', { codec, fps, width, height, bitrateKbps, rttMs, packetsLost });
+      }
+      this.options.onMessage(message);
     });
   }
 
@@ -299,7 +306,11 @@ export class CaptureHost {
     if (message.type === 'start' || message.type === 'switch-monitor') {
       this.invalidateSource();
       this.monitor = message.monitorId;
-      if (message.type === 'start') { this.activa = true; this.pixelsOnly = false; }
+      if (message.type === 'start') {
+        this.activa = true;
+        this.pixelsOnly = false;
+        this.nextStatsLogAt = 0;
+      }
     } else if (message.type === 'stop') {
       this.activa = false;
       this.invalidateSource();

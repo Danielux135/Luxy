@@ -1,5 +1,7 @@
 # Luxy — estado canónico del proyecto
 
+**04/12/2026 · F8-REMOTE-001.8 · LA-094.** Daniel recibió vídeo a 1080p desde el PC de casa y confirmó que desapareció la franja amarilla. El patrón entre sus PCs dio 24,4 imágenes distintas/s y un peor segundo de 2. El aviso local de Luxy se puede plegar conservando «Cortar». El anfitrión prefiere H.264 cuando Chromium prevé codificación fluida. Queda repetir la medida entre los dos equipos.
+
 **04/12/2026 · F38-MARIPOSA-006.** En la compilación del repositorio, la mariposa alterna batidos y planeos, se inclina antes de virar y bordea el texto al abrir Conversaciones. El diagnóstico pasó en cuatro tamaños de ventana en Windows. [Vuelo al editor a velocidad real](docs/demos/luxy-vuelo.mp4).
 
 **03/12/2026 · F38-MARIPOSA-005.** Desde «Nueva conversación» la mariposa abre las alas para frenar y llega al editor de lado. En la toma de 8,31 s recorrió 24 px laterales durante el último batido. En Inicio y en el resto de posaderos alterna seis saludos. [Ver el antes y el después a velocidad real](docs/demos/luxy-aterrizaje.mp4).

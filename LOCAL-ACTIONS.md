@@ -91,6 +91,8 @@ Comprobación manual opcional de `F38-LISTA-MODELOS-002`. Abre la compilación d
 
 ## LA-094 — comprobar la ventana, los archivos, la captura sin borde y 1080p60 entre las redes de Daniel
 
+**04/12/2026.** Daniel confirmó imagen sin franja amarilla. El patrón dio 10 s a 1920 × 1080, 24,4 imágenes distintas/s, 0 % de segundos a 60 o más, un peor segundo de 2 imágenes y ninguna muestra inválida. Al repetir, usar el anfitrión actualizado con la preferencia de H.264 y plegar el aviso con el botón junto a «Cortar» si hace falta. Se mantienen pendientes la nueva medición y las comprobaciones de ratón, teclado y archivos.
+
 Estado: abierta. En los dos Windows, salir completamente de cualquier otra copia de Luxy cuando esté libre, extraer `Luxy-Remote-Diagnostico-Windows-x64-20261127-r7.zip` en una carpeta separada y abrir el `Luxy.exe` de esa carpeta.
 
 1. En el portátil, abrir **Inicio → Escritorio remoto → Controlar otro PC** y emparejar la ventana propia una vez con el PC de casa.

@@ -1,5 +1,9 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-12-04 — Codex — F8-REMOTE-001.8 · LA-094
+
+El preparador del capturador fue corregido para importar el módulo de Windows PowerShell que calcula la huella SHA-256. El paquete se registró en el perfil habitual y Daniel confirmó vídeo sin franja amarilla. El patrón físico dio 24,4 imágenes distintas/s a 1080p. El aviso local adquirió un botón de plegado y conserva «Cortar». El renderer prefiere H.264 cuando Chromium lo estima fluido y el anfitrión guarda localmente muestras del códec, la cadencia y el transporte para la siguiente prueba. TEST-RESULTS.md recoge la comparación local entre VP8 y H.264.
+
 ### 2026-12-04 — Codex — F38-MARIPOSA-006
 
 Inicio en `f888548`, árbol limpio. Revisados `flight.ts`, `wingbeat.ts`, los posaderos, el lector y la fixture con `review-animations`. El vídeo de F38-MARIPOSA-005 muestra dos cruces de las letras y el descenso repite el mismo ciclo de ala.

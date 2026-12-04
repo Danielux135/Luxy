@@ -76,11 +76,11 @@ function penalizacionH264(codec: CodecLike): number {
  * el otro extremo solo tiene el que se quito. Con un Android antiguo que solo
  * decodifique H.264, quitar H.264 significa pantalla negra para siempre.
  */
-export function orderCodecs<T extends CodecLike>(codecs: readonly T[], hardwareH264 = false): T[] {
+export function orderCodecs<T extends CodecLike>(codecs: readonly T[], preferH264 = false): T[] {
   return [...codecs]
     .map((codec, indice) => ({ codec, indice }))
     .sort((a, b) => {
-      if (hardwareH264) {
+      if (preferH264) {
         const accelerated = Number(b.codec.mimeType.toLowerCase() === 'video/h264') -
           Number(a.codec.mimeType.toLowerCase() === 'video/h264');
         if (accelerated) return accelerated;

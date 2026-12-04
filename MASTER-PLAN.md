@@ -1,5 +1,7 @@
 # Luxy — plan maestro
 
+> F8-REMOTE-001.8 · LA-094 (04/12/2026). El aviso de sesión se puede plegar y conserva el corte local. La captura sin borde está comprobada en el PC de casa. Para completar la aceptación, repetir el patrón de 1080p60 entre las dos redes con el códec preferido y anotar el peor segundo.
+
 > F38-MARIPOSA-006 (04/12/2026). El vuelo al editor debe dejar legible el título desde la entrada, mostrar impulsos de distinta intensidad separados por planeos y conservar el frenado, la redirección y el movimiento reducido.
 
 > F38-MARIPOSA-005 (03/12/2026). Conservar el despegue desde Inicio y verificar el avance lateral y la frenada durante la apertura de las alas junto al editor. Probar los seis saludos, su interrupción, el historial y la carga del chat en Electron para Windows.

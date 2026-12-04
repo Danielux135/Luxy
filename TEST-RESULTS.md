@@ -1,5 +1,13 @@
 # Luxy — resultados de comprobación
 
+### 2026-12-04 — F8-REMOTE-001.8 · prueba física de 1080p y aviso de sesión
+
+Daniel confirmó que la franja amarilla desapareció. En 10 s a 1920 × 1080 el visor presentó 24,4 imágenes distintas/s. El peor segundo tuvo 2 imágenes y ninguno alcanzó 60. Todas las muestras llevaban una marca válida.
+
+En el mismo PC, el ensayo de dos pares WebRTC con fuente RGBA sintética a 1920 × 1080 presentó 95 imágenes distintas en 8,000 s con VP8 (11,9/s). Al dar prioridad a H.264 en el mismo ensayo presentó 255 en 8,003 s (31,9/s). Se restauró la fixture tras la comparación. El ensayo local con Windows Graphics Capture se detuvo antes de producir una oferta y no dio una medida comparable. La consulta de Chromium declaró H.264 compatible y fluido para 1080p60. Queda medir el cambio con la captura real y dos PCs.
+
+En Electron para Windows, el aviso se plegó de 370 × 52 a 212 × 40, conservó su posición y actualizó el texto de control a vista. El botón «Cortar» despachó una sola acción y una sesión nueva se abrió desplegada. Pasaron 142 pruebas de captura, códecs, aviso y sesión. También pasaron ESLint focalizado, la compilación TypeScript y el build de Desktop.
+
 ### 2026-12-04 — F38-MARIPOSA-006 · vuelo al lector
 
 `verify.mjs --flight` en Electron para Windows, desde el botón **Nueva conversación** de Inicio, con datos ficticios. En cada cuadro observado se comparó la caja de cada trazado del SVG con la barra, los márgenes y los textos «Conversaciones», «Nueva conversación», la pregunta y la indicación del lector vacío. Las cuatro ventanas pasaron. El número de batidos cuenta las aperturas con recuperación de altura en la parte central del descenso.
