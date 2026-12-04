@@ -97,7 +97,7 @@ export function trustedOffer(
 
 interface ViewerHooks {
   status: (status: string) => void;
-  media: (stream: MediaStream, firstFrame: () => void) => void;
+  media: (stream: MediaStream, firstFrame: () => void, receiver: RTCRtpReceiver) => void;
   diagnostic?: (report: string) => void;
   monitors: (monitors: Monitors) => void;
   textAvailable?: (available: boolean) => void;
@@ -320,13 +320,13 @@ export class ViewerSession {
       else if (this.localIce.length < 96) this.localIce.push(ice);
       else this.close('Demasiados candidatos ICE.');
     };
-    peer.ontrack = ({ track }) => {
+    peer.ontrack = ({ track, receiver }) => {
       if (this.closed || track.kind !== 'video') return;
       this.trace.mark('videoTrack');
       this.hooks.media(new MediaStream([track]), () => {
         this.trace.mark('firstFrame');
         void this.trace.inspectSelectedRoute(peer);
-      });
+      }, receiver);
     };
     peer.oniceconnectionstatechange = () => {
       if (this.closed) return;

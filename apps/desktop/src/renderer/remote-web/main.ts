@@ -67,7 +67,9 @@ async function run() {
   let frames = 0;
   let stopRate: (() => void) | undefined;
   const rate = element('video-rate');
-  const stopPattern = bindPatternMeasurement(video, element<HTMLButtonElement>('measure-pattern'), element('pattern-result'));
+  let videoReceiver: RTCRtpReceiver | undefined;
+  const stopPattern = bindPatternMeasurement(video, element<HTMLButtonElement>('measure-pattern'),
+    element('pattern-result'), () => videoReceiver);
   const textForm = element<HTMLFormElement>('remote-text');
   const textComposer = bindTextComposer(
     textForm,
@@ -191,7 +193,9 @@ async function run() {
       textAvailable: available => {
         if (session === current) textComposer(available);
       },
-      media: (stream, firstFrame) => {
+      media: (stream, firstFrame, receiver) => {
+        stopPattern();
+        videoReceiver = receiver;
         stopRate?.();
         stopRate = undefined;
         rate.hidden = true;
@@ -210,6 +214,7 @@ async function run() {
       ended: (message) => {
         if (session !== current) return;
         stopPattern();
+        videoReceiver = undefined;
         session = null;
         textComposer(false);
         if (frames) video.cancelVideoFrameCallback(frames);

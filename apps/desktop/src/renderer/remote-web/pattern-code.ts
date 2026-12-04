@@ -26,6 +26,7 @@ export const patternSeconds = 10;
 
 export class PatternMeasurement {
   private bins: number[] = Array<number>(patternSeconds).fill(0);
+  private observations: number[] = Array<number>(patternSeconds).fill(0);
   private previous: number | null = null;
   private lastTime = -Infinity;
   private minWidth = Infinity;
@@ -38,12 +39,17 @@ export class PatternMeasurement {
     const second = Math.floor((time - this.start) / 1000);
     if (time <= this.lastTime || second < 0 || second >= this.bins.length) return;
     this.lastTime = time;
+    this.observations[second]!++;
     this.minWidth = Math.min(this.minWidth, width);
     this.minHeight = Math.min(this.minHeight, height);
     if (id === null) { this.invalid++; return; }
     // Los saltos cuentan como un dibujo observado, incluso cuando faltan muchos en la red.
     if (id !== this.previous) this.bins[second]!++;
     this.previous = id;
+  }
+
+  sampleCounts() {
+    return `Muestras de imagen   ${this.observations.join(' ')}\nMarcas distintas   ${this.bins.join(' ')}`;
   }
 
   result() {
