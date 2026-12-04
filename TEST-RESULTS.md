@@ -1,5 +1,11 @@
 # Luxy — resultados de comprobación
 
+### 2026-12-04 — F8-REMOTE-001.8 · repetición física con H.264
+
+La repetición de Daniel presentó 8,0 imágenes distintas/s a 1920 × 1080 en diez segundos. El peor segundo tuvo cinco imágenes y todas las muestras tenían una marca válida. Los registros del anfitrión confirmaron H.264, 0–9 FPS de salida durante la caída y 0 paquetes perdidos en las muestras. La latencia de ida y vuelta fue de 30–46 ms durante ese tramo. Más tarde la misma sesión reportó 64 FPS de salida, un dato distinto de las imágenes presentadas en el visor. Se restaura la selección anterior. Sigue pendiente medir entre los dos equipos con las métricas de fuente, codificación y transporte añadidas al registro del anfitrión.
+
+La prueba con una sesión simulada en Electron verificó que el cuadro se oculta por completo, se restaura desde el menú y se puede minimizar de nuevo. Cortar desde la bandeja restableció el icono. Un menú de una sesión anterior no afectó a otra sesión. Pasaron 200 pruebas de consentimiento, aviso, bandeja, captura y códecs, y se generó el instalador de escritorio.
+
 ### 2026-12-04 — F8-REMOTE-001.8 · prueba física de 1080p y aviso de sesión
 
 Daniel confirmó que la franja amarilla desapareció. En 10 s a 1920 × 1080 el visor presentó 24,4 imágenes distintas/s. El peor segundo tuvo 2 imágenes y ninguno alcanzó 60. Todas las muestras llevaban una marca válida.

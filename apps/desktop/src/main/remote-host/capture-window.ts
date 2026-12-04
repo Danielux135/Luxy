@@ -292,9 +292,11 @@ export class CaptureHost {
 
       const message = resultado.message;
       if (this.activa && message.type === 'stats' && message.stats.codec && Date.now() >= this.nextStatsLogAt) {
-        this.nextStatsLogAt = Date.now() + 10_000;
+        this.nextStatsLogAt = Date.now() + 4_000;
         const { codec, fps, width, height, bitrateKbps, rttMs, packetsLost } = message.stats;
-        this.options.onLog('Rendimiento de vídeo de Luxy Remote', { codec, fps, width, height, bitrateKbps, rttMs, packetsLost });
+        this.options.onLog('Rendimiento de vídeo de Luxy Remote', {
+          codec, fps, width, height, bitrateKbps, rttMs, packetsLost, ...message.video,
+        });
       }
       this.options.onMessage(message);
     });

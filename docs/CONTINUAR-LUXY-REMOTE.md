@@ -3,7 +3,7 @@
 Remote está en desarrollo desde el 24/11/2026 (D-116, D-117 y D-118).
 El bloque de trabajo es `F8-REMOTE-001` en CURRENT-TASK.md.
 
-En Windows 11, el anfitrión de ensayo requiere una identidad de paquete y el consentimiento de captura sin borde. «Recibir solicitudes de» comprueba la versión, el editor y el ejecutable. El MSIX de ensayo se instala localmente mediante el cuadro de Windows. Luxy usa el alias privado del paquete y sigue mostrando su indicador de sesión con el botón «Cortar». La prueba visual con Google Remote Desktop abierto corresponde a LA-094. Windows puede seguir mostrando un borde si otra aplicación lo requiere para el mismo monitor. [Permiso de captura sin borde](https://learn.microsoft.com/en-us/uwp/api/windows.graphics.capture.graphicscapturesession.isborderrequired)
+En Windows 11, el anfitrión de ensayo requiere una identidad de paquete y el consentimiento de captura sin borde. «Recibir solicitudes de» comprueba la versión, el editor y el ejecutable. El MSIX de ensayo se instala localmente mediante el cuadro de Windows. Luxy usa el alias privado del paquete. La sesión comienza con el aviso y «Cortar». Al minimizar el cuadro, la bandeja indica la sesión activa y permite mostrar el aviso o cortar. La prueba visual con Google Remote Desktop abierto corresponde a LA-094. Windows puede seguir mostrando un borde si otra aplicación lo requiere para el mismo monitor. [Permiso de captura sin borde](https://learn.microsoft.com/en-us/uwp/api/windows.graphics.capture.graphicscapturesession.isborderrequired)
 
 ## 0. Objetivo y alcance
 

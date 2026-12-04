@@ -23,6 +23,7 @@ import {
 } from '../../shared/codec-preferences.js';
 import {
   DATA_CHANNEL_LABEL,
+  qualityLimitationSchema,
   type DataChannelKind,
   type CaptureDeadline,
   type CaptureDiagnosticStage,
@@ -302,7 +303,7 @@ async function aplicarCodecs(transceptor: RTCRtpTransceiver): Promise<void> {
     try {
       const support = await navigator.mediaCapabilities.encodingInfo({ type: 'webrtc',
         video: { contentType: 'video/H264', width: 1920, height: 1080, bitrate: 18_000_000, framerate: 60 } });
-      preferH264 = support.supported && support.smooth;
+      preferH264 = support.supported && support.smooth && support.powerEfficient;
     } catch { /* Older runtimes keep their compatible software codecs. */ }
   }
   try {
@@ -344,6 +345,14 @@ async function aplicarCalidad(): Promise<void> {
 // estadisticas
 // -----------------------------------------------------------------------------
 
+function rtcStat(report: RTCStatsReport, id: unknown): Record<string, unknown> | undefined {
+  return typeof id === 'string' ? report.get(id) as Record<string, unknown> | undefined : undefined;
+}
+
+function nonnegative(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
 /**
  * publica estadisticas cada dos segundos.
  *
@@ -364,6 +373,7 @@ function arrancarEstadisticas(): void {
       let rttMs = 0;
       let relayed = false;
       let codec = '';
+      let outbound: Record<string, unknown> | undefined;
       const acumulado = { bytes: 0, fps: 0, width: 0, height: 0, lost: 0, dropped: 0, jitter: 0 };
       const codecsPorId = new Map<string, string>();
       const candidatosPorId = new Map<string, string>();
@@ -378,6 +388,7 @@ function arrancarEstadisticas(): void {
 
       informe.forEach((entrada: Record<string, unknown>) => {
         if (entrada['type'] === 'outbound-rtp' && entrada['kind'] === 'video') {
+          outbound = entrada;
           acumulado.bytes = Number(entrada['bytesSent'] ?? 0);
           acumulado.fps = Number(entrada['framesPerSecond'] ?? 0);
           acumulado.width = Number(entrada['frameWidth'] ?? 0);
@@ -405,8 +416,24 @@ function arrancarEstadisticas(): void {
       bytesPrevios = acumulado.bytes;
       momentoPrevio = ahora;
 
+      const mediaSource = rtcStat(informe, outbound?.['mediaSourceId']);
+      const transport = rtcStat(informe, outbound?.['transportId']);
+      const selectedPair = rtcStat(informe, transport?.['selectedCandidatePairId']);
+      const qualityLimitation = qualityLimitationSchema.safeParse(outbound?.['qualityLimitationReason']);
+      const efficient = outbound?.['powerEfficientEncoder'];
+      const sourceFps = nonnegative(mediaSource?.['framesPerSecond']);
+      const target = nonnegative(outbound?.['targetBitrate']);
+      const available = nonnegative(selectedPair?.['availableOutgoingBitrate']);
+
       enviar({
         type: 'stats',
+        video: {
+          sourceFps: sourceFps === undefined ? undefined : Math.min(sourceFps, 240),
+          targetBitrateKbps: target === undefined ? undefined : target / 1000,
+          availableOutgoingBitrateKbps: available === undefined ? undefined : available / 1000,
+          qualityLimitation: qualityLimitation.data,
+          powerEfficientEncoder: typeof efficient === 'boolean' ? efficient : undefined,
+        },
         stats: {
           type: 'stats',
           rttMs: Math.max(0, Math.min(rttMs, 60_000)),

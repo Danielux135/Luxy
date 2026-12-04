@@ -7,11 +7,11 @@
 // uno es que aqui SIEMPRE se ve que hay una sesion y SIEMPRE se puede cortar
 // desde el propio ordenador, sin depender del movil ni de la red.
 //
-// se puede plegar el detalle de la sesion, conservando el aviso y el corte.
+// se puede minimizar el aviso a la bandeja, que mantiene el estado y el corte.
 //
 // El texto y los datos se calculan en indicatorLabel, que es puro y tiene
 // pruebas; aqui solo queda la ventana.
-import { BrowserWindow, screen } from 'electron';
+import { BrowserWindow, screen, type MenuItemConstructorOptions } from 'electron';
 
 export interface IndicatorState {
   /** true si el remoto puede mover raton y teclado; false si solo mira */
@@ -41,12 +41,10 @@ export function indicatorLabel(state: IndicatorState, now: number): string {
 
 const ANCHO = 370;
 const ALTO = 52;
-const ANCHO_PLEGADO = 212;
-const ALTO_PLEGADO = 40;
 const MARGEN = 16;
 
 /**
- * ventanita siempre visible con el aviso y el boton de cortar.
+ * aviso local con el botón de cortar. se puede enviar a la bandeja durante la sesión.
  *
  * alwaysOnTop con nivel 'screen-saver' y visibleOnAllWorkspaces: si una
  * aplicacion a pantalla completa lo tapara, el aviso dejaria de cumplir su
@@ -55,15 +53,17 @@ const MARGEN = 16;
 export class SessionIndicator {
   private window: BrowserWindow | null = null;
   private state: IndicatorState | null = null;
-  private compact = false;
+  private minimized = false;
   private loaded = false;
 
-  constructor(private readonly onCut: () => void) {}
+  constructor(private readonly onCut: () => void, private readonly onActiveChange?: (active: boolean) => void) {}
 
   show(state: IndicatorState): void {
+    const opening = this.state === null;
     if (this.window === null || this.window.isDestroyed()) this.crear();
     this.update(state);
-    this.window?.showInactive();
+    if (!this.minimized) this.window?.showInactive();
+    if (opening) this.onActiveChange?.(true);
   }
 
   update(state: IndicatorState): void {
@@ -74,35 +74,52 @@ export class SessionIndicator {
     // se pasa por JSON.stringify y no por interpolacion directa: el nombre del
     // dispositivo lo controla quien empareja, y sin escapar podria inyectar
     // codigo en esta ventana, que es privilegiada
-    const carga = JSON.stringify({ texto, controlando: state.controlling, compact: this.compact });
+    const carga = JSON.stringify({ texto, controlando: state.controlling });
     const current = this.window;
     void current.webContents.executeJavaScript(
       `(() => {const state = ${carga};
-      const box = document.getElementById('caja');
-      box.classList.toggle('controlando', state.controlando);
-      box.classList.toggle('plegado', state.compact);
+      document.getElementById('caja').classList.toggle('controlando', state.controlando);
       document.getElementById('texto').textContent = state.texto;
-      document.getElementById('resumen').textContent = state.controlando ? 'Control remoto' : 'Vista remota';
-      const fold = document.getElementById('plegar');
-      const label = state.compact ? 'Desplegar aviso' : 'Plegar aviso';
-      fold.setAttribute('aria-label', label);
-      fold.setAttribute('aria-expanded', String(!state.compact));
-      fold.title = label;
-      fold.onclick = () => history.replaceState(null, '', state.compact ? '#desplegar' : '#plegar');
+      document.getElementById('minimizar').onclick = () => {
+        if (location.hash === '#minimizar') history.replaceState(null, '', location.href.split('#')[0]);
+        history.replaceState(null, '', '#minimizar');
+      };
       document.getElementById('cortar').onclick = () => history.replaceState(null, '', '#cortar');})()`,
     ).catch(() => { if (this.window === current) this.onCut(); });
   }
 
   hide(): void {
-    if (this.window === null || this.window.isDestroyed()) return;
     const window = this.window;
+    const active = this.state !== null;
     this.window = null;
-    window.destroy();
+    this.state = null;
+    this.minimized = false;
+    try {
+      if (window && !window.isDestroyed()) window.destroy();
+    } finally {
+      if (active) this.onActiveChange?.(false);
+    }
+  }
+
+  menuItems(): MenuItemConstructorOptions[] {
+    const window = this.window;
+    if (!this.state || !window) return [];
+    return [
+      { label: this.state.controlling ? 'Sesión activa · Control remoto' : 'Sesión activa · Solo ver', enabled: false },
+      ...(this.minimized ? [{ label: 'Restaurar aviso de sesión', click: () => this.restore(window) }] : []),
+      { label: 'Cortar sesión', click: () => { if (this.window === window) this.onCut(); } },
+      { type: 'separator' },
+    ];
+  }
+
+  private restore(window: BrowserWindow): void {
+    if (this.window !== window || !this.minimized || window.isDestroyed()) return;
+    this.minimized = false;
+    window.showInactive();
   }
 
   private crear(): void {
     const zona = screen.getPrimaryDisplay().workArea;
-    this.compact = false;
     this.loaded = false;
 
     const ventana = new BrowserWindow({
@@ -141,8 +158,10 @@ export class SessionIndicator {
     const handleAction = (url: string) => {
       if (this.window !== ventana) return;
       if (url === `${source}#cortar`) this.onCut();
-      if (url === `${source}#plegar`) this.resize(ventana, true);
-      if (url === `${source}#desplegar`) this.resize(ventana, false);
+      if (url === `${source}#minimizar` && this.state && this.onActiveChange) {
+        this.minimized = true;
+        ventana.hide();
+      }
     };
     ventana.webContents.on('will-navigate', (evento) => evento.preventDefault());
 
@@ -160,22 +179,6 @@ export class SessionIndicator {
       this.loaded = true;
       if (this.state) this.update(this.state);
     }).catch(() => { if (this.window === ventana) this.onCut(); });
-  }
-
-  private resize(window: BrowserWindow, compact: boolean): void {
-    if (this.compact === compact || this.state === null) return;
-    this.compact = compact;
-    const current = window.getBounds();
-    const area = screen.getDisplayMatching(current).workArea;
-    const width = compact ? ANCHO_PLEGADO : ANCHO;
-    const height = compact ? ALTO_PLEGADO : ALTO;
-    window.setBounds({
-      x: Math.max(area.x, Math.min(current.x + current.width - width, area.x + area.width - width)),
-      y: Math.max(area.y, Math.min(current.y, area.y + area.height - height)),
-      width,
-      height,
-    });
-    this.update(this.state);
   }
 }
 
@@ -199,26 +202,18 @@ const HTML = `<!doctype html><html lang="es"><head><meta charset="utf-8">
   #caja.controlando #punto{background:#f85149}
   @keyframes latir{0%,100%{opacity:1}50%{opacity:.35}}
   @media(prefers-reduced-motion:reduce){#punto{animation:none}}
-  #texto,#resumen{flex:1;min-width:0;font-size:12px;line-height:1.25;overflow:hidden}
-  #resumen{display:none;white-space:nowrap;font-weight:600}
-  #plegar,#cortar{-webkit-app-region:no-drag;flex:0 0 auto;cursor:pointer;font:inherit;border:0}
-  #plegar{display:grid;place-items:center;width:24px;height:24px;border-radius:6px;color:#e8ecf4;
+  #texto{flex:1;min-width:0;font-size:12px;line-height:1.25;overflow:hidden}
+  #minimizar,#cortar{-webkit-app-region:no-drag;flex:0 0 auto;cursor:pointer;font:inherit;border:0}
+  #minimizar{display:grid;place-items:center;width:24px;height:24px;border-radius:6px;color:#e8ecf4;
     padding:0;background:transparent}
-  #plegar:hover{background:#303746}
-  #plegar::before{content:"";width:6px;height:6px;border:solid currentColor;border-width:2px 0 0 2px;
-    transform:translateY(2px) rotate(45deg)}
+  #minimizar:hover{background:#303746}
+  #minimizar::before{content:"";width:9px;height:2px;border-radius:1px;background:currentColor}
   #cortar{font-size:12px;font-weight:600;
     color:#fff;background:#a1242c;border-radius:6px;padding:6px 10px;
     white-space:nowrap}
   #cortar:hover{background:#c9333c}
-  #caja.plegado{gap:6px;padding:0 8px}
-  #caja.plegado #texto{display:none}
-  #caja.plegado #resumen{display:block}
-  #caja.plegado #plegar::before{transform:translateY(-2px) rotate(225deg)}
-  #caja.plegado #cortar{padding:4px 8px}
 </style></head><body>
 <div id="caja"><span id="punto" aria-hidden="true"></span><span id="texto">Sesión remota activa</span>
-<span id="resumen">Sesión remota</span>
-<button id="plegar" type="button" title="Plegar aviso" aria-label="Plegar aviso" aria-expanded="true" aria-controls="texto"></button>
+<button id="minimizar" type="button" title="Minimizar a la bandeja" aria-label="Minimizar a la bandeja"></button>
 <button id="cortar" type="button">Cortar</button></div>
 </body></html>`;

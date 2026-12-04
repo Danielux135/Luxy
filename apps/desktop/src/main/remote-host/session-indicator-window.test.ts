@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import type { Rectangle } from 'electron';
+import type { MenuItem, MenuItemConstructorOptions } from 'electron';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SessionIndicator } from './session-indicator.js';
 
@@ -7,7 +7,7 @@ const windows = vi.hoisted(() => ({
   current: null as
     | (EventEmitter & {
         webContents: EventEmitter;
-        bounds: Rectangle;
+        visible: boolean;
         url: string;
         destroy(): void;
       })
@@ -16,18 +16,16 @@ const windows = vi.hoisted(() => ({
 vi.mock('electron', () => ({
   screen: {
     getPrimaryDisplay: () => ({ workArea: { x: 0, y: 0, width: 800, height: 600 } }),
-    getDisplayMatching: () => ({ workArea: { x: 0, y: 0, width: 800, height: 600 } }),
   },
   BrowserWindow: class extends EventEmitter {
-    bounds: Rectangle;
+    visible = false;
     url = '';
     webContents = Object.assign(new EventEmitter(), {
       executeJavaScript: vi.fn().mockResolvedValue(undefined),
       setWindowOpenHandler: vi.fn(),
     });
-    constructor({ x, y, width, height }: Rectangle) {
+    constructor() {
       super();
-      this.bounds = { x, y, width, height };
       windows.current = this;
     }
     setAlwaysOnTop() {}
@@ -36,9 +34,8 @@ vi.mock('electron', () => ({
     isDestroyed() {
       return false;
     }
-    showInactive() {}
-    getBounds() { return this.bounds; }
-    setBounds(bounds: Rectangle) { this.bounds = bounds; }
+    showInactive() { this.visible = true; }
+    hide() { this.visible = false; }
     async loadURL(url: string) { this.url = url; }
     destroy() {
       this.emit('closed');
@@ -47,7 +44,13 @@ vi.mock('electron', () => ({
 }));
 const state = { controlling: true, deviceName: 'portátil', since: 1000 };
 
-describe('corte local durante una sesión visible', () => {
+function action(items: MenuItemConstructorOptions[], label: string) {
+  const click = items.find(item => item.label === label)?.click;
+  if (!click) throw new Error('No se encontró la acción ' + label);
+  return () => click({} as MenuItem, undefined, {});
+}
+
+describe('aviso y corte local de la sesión remota', () => {
   beforeEach(() => {
     windows.current = null;
   });
@@ -58,39 +61,47 @@ describe('corte local durante una sesión visible', () => {
     window.webContents.emit('did-navigate-in-page', {}, `${window.url}#cortar`, true);
     expect(cut).toHaveBeenCalledOnce();
   });
-  it('pliega y despliega desde el mismo borde y permite cortar con el aviso plegado', () => {
+  it('minimiza por completo y permite restaurar o cortar desde la bandeja', () => {
     const cut = vi.fn();
-    const indicator = new SessionIndicator(cut);
+    const active = vi.fn();
+    const indicator = new SessionIndicator(cut, active);
     indicator.show(state);
     const window = windows.current!;
-    const initial = window.bounds;
-    window.webContents.emit('did-navigate-in-page', {}, `${window.url}#plegar`, true);
-    expect(window.bounds.width).toBeLessThan(initial.width);
-    expect(window.bounds.height).toBeLessThan(initial.height);
-    expect(window.bounds.x + window.bounds.width).toBe(initial.x + initial.width);
-    expect(window.bounds.y).toBe(initial.y);
-
-    window.webContents.emit('did-navigate-in-page', {}, `${window.url}#desplegar`, true);
-    expect(window.bounds).toEqual(initial);
-    window.webContents.emit('did-navigate-in-page', {}, `${window.url}#plegar`, true);
+    window.webContents.emit('did-navigate-in-page', {}, `${window.url}#minimizar`, true);
+    expect(window.visible).toBe(false);
+    indicator.update({ ...state, controlling: false });
+    expect(window.visible).toBe(false);
+    expect(active.mock.calls).toEqual([[true]]);
+    expect(indicator.menuItems()[0]).toMatchObject({ label: 'Sesión activa · Solo ver' });
+    action(indicator.menuItems(), 'Restaurar aviso de sesión')();
+    expect(window.visible).toBe(true);
+    window.webContents.emit('did-navigate-in-page', {}, `${window.url}#minimizar`, true);
+    expect(window.visible).toBe(false);
     expect(cut).not.toHaveBeenCalled();
-    window.webContents.emit('did-navigate-in-page', {}, `${window.url}#cortar`, true);
+    action(indicator.menuItems(), 'Cortar sesión')();
     expect(cut).toHaveBeenCalledOnce();
   });
-  it('ignora acciones de otras páginas y vuelve al tamaño normal en la siguiente sesión', () => {
+  it('ignora acciones de otras páginas y borra la minimización al terminar la sesión', () => {
     const cut = vi.fn();
-    const indicator = new SessionIndicator(cut);
+    const active = vi.fn();
+    const indicator = new SessionIndicator(cut, active);
     indicator.show(state);
     const first = windows.current!;
-    const initial = first.bounds;
     first.webContents.emit('did-navigate-in-page', {}, 'https://example.test/#cortar', true);
-    first.webContents.emit('did-navigate-in-page', {}, `${first.url}#plegar`, false);
-    expect(first.bounds).toEqual(initial);
-    first.webContents.emit('did-navigate-in-page', {}, `${first.url}#plegar`, true);
+    first.webContents.emit('did-navigate-in-page', {}, `${first.url}#minimizar`, false);
+    expect(first.visible).toBe(true);
+    first.webContents.emit('did-navigate-in-page', {}, `${first.url}#minimizar`, true);
+    const staleRestore = action(indicator.menuItems(), 'Restaurar aviso de sesión');
+    const staleCut = action(indicator.menuItems(), 'Cortar sesión');
     indicator.hide();
+    expect(indicator.menuItems()).toEqual([]);
+    expect(active.mock.calls).toEqual([[true], [false]]);
+    staleRestore();
+    staleCut();
 
     indicator.show(state);
-    expect(windows.current!.bounds).toEqual(initial);
+    expect(windows.current!.visible).toBe(true);
+    staleCut();
     first.webContents.emit('did-navigate-in-page', {}, `${first.url}#cortar`, true);
     expect(cut).not.toHaveBeenCalled();
   });

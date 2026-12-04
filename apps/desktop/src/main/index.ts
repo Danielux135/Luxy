@@ -497,7 +497,7 @@ async function bootstrap(): Promise<void> {
   };
   remoteReceiver = new AttendedReceiver(luxyConfigDir(), () => configStore?.load() ?? null,
     remoteSessions, captureHost, reportRemote, undefined, startupDiagnostics, () => directAccess.address(),
-    () => directAccess.enabled, () => borderlessHost.prepare());
+    () => directAccess.enabled, () => borderlessHost.prepare(), (active) => tray?.setRemoteActive(active));
   powerMonitor.on('lock-screen', stopRemoteOnLock);
   powerMonitor.on('suspend', stopRemoteOnSuspend);
   powerMonitor.on('unlock-screen', allowAttendedRemote);

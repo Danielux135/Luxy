@@ -2,6 +2,10 @@
 
 ### 2026-12-04 — Codex — F8-REMOTE-001.8 · LA-094
 
+El ensayo físico tras cambiar la preferencia a H.264 dio 8,0 imágenes distintas/s a 1080p. El anfitrión llegó a aproximadamente 0,4 Mbps y entre 0 y 9 FPS de salida en varias muestras, con cero paquetes perdidos y RTT de 30–46 ms. Después registró 64 FPS. Se recuperó la condición de selección anterior y se añadieron a los registros locales la cadencia de la fuente, el objetivo y la estimación de bitrate y la limitación de WebRTC. A petición de Daniel, ahora «Minimizar aviso» retira el cuadro entero y muestra el estado, restauración y corte en la bandeja.
+
+### 2026-12-04 — Codex — F8-REMOTE-001.8 · primera medición de LA-094
+
 El preparador del capturador fue corregido para importar el módulo de Windows PowerShell que calcula la huella SHA-256. El paquete se registró en el perfil habitual y Daniel confirmó vídeo sin franja amarilla. El patrón físico dio 24,4 imágenes distintas/s a 1080p. El aviso local adquirió un botón de plegado y conserva «Cortar». El renderer prefiere H.264 cuando Chromium lo estima fluido y el anfitrión guarda localmente muestras del códec, la cadencia y el transporte para la siguiente prueba. TEST-RESULTS.md recoge la comparación local entre VP8 y H.264.
 
 ### 2026-12-04 — Codex — F38-MARIPOSA-006

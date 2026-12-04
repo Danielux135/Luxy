@@ -44,6 +44,7 @@ interface Config {
 /** El host sólo escucha al par elegido desde la bandeja de la sesión local. */
 export class AttendedReceiver {
   private fileProgress: FileProgress | null = null;
+  private activeIndicator: SessionIndicator | null = null;
   private identity: RemoteIdentityStore;
   private context: { origin: string; client: RemoteClient } | null = null;
   private inbox: SignalingChannel | null = null;
@@ -73,6 +74,7 @@ export class AttendedReceiver {
     private readonly getDirectAddress?: () => Promise<string | null>,
     private readonly useFixedPort?: () => boolean,
     private readonly prepareCapture?: () => Promise<void>,
+    private readonly onRemoteActiveChange?: (active: boolean) => void,
   ) {
     this.identity = new RemoteIdentityStore(remoteIdentityPath(dataDir), safeStorage);
     this.cutStore = new AdminCutStore(dataDir, safeStorage);
@@ -85,6 +87,7 @@ export class AttendedReceiver {
       label: 'Historial local de Remote…',
       click: () => this.run(() => this.showHistory()),
     };
+    const activeItems = this.activeIndicator?.menuItems() ?? [];
     const localItems: MenuItemConstructorOptions[] = [history];
     const diagnostics = this.diagnostics;
     if (diagnostics) {
@@ -132,6 +135,7 @@ export class AttendedReceiver {
         },
       }));
       return [
+        ...activeItems,
         {
           label: 'Emparejar un aparato…',
           enabled: !this.pairing,
@@ -190,6 +194,7 @@ export class AttendedReceiver {
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Remote no disponible';
       return [
+        ...activeItems,
         ...localItems,
         { label: 'Estado de Remote…', click: () => this.report(message) },
       ];
@@ -533,6 +538,12 @@ export class AttendedReceiver {
         this.dispatcher = new InputDispatcher(input.backend, []);
       }
       const dispatcher = this.dispatcher;
+      const indicator = new SessionIndicator(() => this.run(() => host.cutFromIndicator()), (active) => {
+        if (active) this.activeIndicator = indicator;
+        else if (this.activeIndicator === indicator) this.activeIndicator = null;
+        else return;
+        this.onRemoteActiveChange?.(active);
+      });
       const host: SessionHost = new SessionHost({
         hostDeviceId: self,
         deviceName: peer.name,
@@ -546,7 +557,7 @@ export class AttendedReceiver {
         getDirectAddress: this.getDirectAddress,
         useFixedPort: this.useFixedPort?.() ?? false,
         dispatcher,
-        indicator: new SessionIndicator(() => this.run(() => host.cutFromIndicator())),
+        indicator,
         isDeviceActive: active,
         onAudit: (deviceId, sessionId, event) => this.record({ deviceId, sessionId, ...event }),
         askUser: async (_, available) => {

@@ -27,11 +27,11 @@ export interface TrayActions {
  * bandeja quede vacia en un build empaquetado. Es un cuadrado con la marca de
  * Luxy; el .ico de la aplicacion se usa para la ventana y el instalador.
  */
-function buildTrayIcon(connected: boolean): NativeImage {
+function buildTrayIcon(connected: boolean, remoteActive: boolean): NativeImage {
   const size = 16;
   const buffer = Buffer.alloc(size * size * 4);
-  // BGRA. verde cuando el gateway responde, ambar cuando no
-  const [b, g, r] = connected ? [120, 200, 90] : [60, 160, 230];
+  // bgra. la sesión remota tiene prioridad sobre el estado del gateway.
+  const [b, g, r] = remoteActive ? [65, 75, 235] : connected ? [120, 200, 90] : [60, 160, 230];
   for (let y = 0; y < size; y += 1) {
     for (let x = 0; x < size; x += 1) {
       const offset = (y * size + x) * 4;
@@ -71,13 +71,14 @@ export class LuxyTray {
   private tray: Tray | null = null;
   private shownMenu: Menu | null = null;
   private status: AgentHostStatus = { runState: 'stopped', agent: null, lastError: null };
+  private remoteActive = false;
 
   constructor(private readonly actions: TrayActions) {}
 
   create(): void {
     // se guarda en la instancia: si el recolector se lleva el Tray, el icono
     // desaparece de la bandeja sin mas explicacion
-    this.tray = new Tray(buildTrayIcon(false));
+    this.tray = new Tray(buildTrayIcon(false, this.remoteActive));
     this.tray.on('double-click', () => this.actions.onOpen());
     // En Windows Electron entrega también WM_CONTEXTMENU del teclado como right-click.
     this.tray.on('right-click', (_event, bounds) => this.showMenu(bounds));
@@ -86,12 +87,22 @@ export class LuxyTray {
 
   update(status: AgentHostStatus): void {
     this.status = status;
+    this.refreshIcon();
+  }
+
+  setRemoteActive(active: boolean): void {
+    if (this.remoteActive === active) return;
+    this.remoteActive = active;
+    this.refreshIcon();
+  }
+
+  private refreshIcon(): void {
     const tray = this.tray;
     if (tray === null) return;
 
-    const connected = status.runState === 'running' && status.agent?.gatewayConnected === true;
-    tray.setImage(buildTrayIcon(connected));
-    tray.setToolTip(`Luxy - ${describeStatus(status)}`);
+    const connected = this.status.runState === 'running' && this.status.agent?.gatewayConnected === true;
+    tray.setImage(buildTrayIcon(connected, this.remoteActive));
+    tray.setToolTip(this.remoteActive ? 'Luxy Remote - Sesión remota activa' : `Luxy - ${describeStatus(this.status)}`);
   }
 
   private showMenu(bounds: Rectangle): void {

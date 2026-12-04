@@ -6,6 +6,7 @@ const electron = vi.hoisted(() => ({
   listeners: new Map<string, (event: object, bounds: Rectangle) => void>(),
   setImage: vi.fn(),
   setToolTip: vi.fn(),
+  createFromBuffer: vi.fn(),
   setContextMenu: vi.fn(),
   popUpContextMenu: vi.fn(),
   destroy: vi.fn(),
@@ -23,7 +24,7 @@ vi.mock('electron', () => ({
     destroy = electron.destroy;
   },
   Menu: { buildFromTemplate: electron.build },
-  nativeImage: { createFromBuffer: vi.fn() },
+  nativeImage: { createFromBuffer: electron.createFromBuffer },
 }));
 
 const bounds = { x: -227, y: 911, width: 17, height: 18 };
@@ -55,6 +56,22 @@ describe('bandeja de Windows', () => {
     expect(electron.setContextMenu).not.toHaveBeenCalled();
     expect(electron.popUpContextMenu).not.toHaveBeenCalled();
     expect(a.remoteMenuItems).not.toHaveBeenCalled();
+  });
+
+  it('marca la sesión remota durante los cambios del agente y restaura el estado al cortar', () => {
+    const tray = new LuxyTray(actions());
+    tray.create();
+    const idleIcon = electron.createFromBuffer.mock.lastCall?.[0];
+    tray.setRemoteActive(true);
+    const activeIcon = electron.createFromBuffer.mock.lastCall?.[0];
+    expect(activeIcon).not.toEqual(idleIcon);
+    expect(electron.setToolTip).toHaveBeenLastCalledWith('Luxy Remote - Sesión remota activa');
+    tray.update({ runState: 'starting', agent: null, lastError: null });
+    expect(electron.createFromBuffer.mock.lastCall?.[0]).toEqual(activeIcon);
+    expect(electron.setToolTip).toHaveBeenLastCalledWith('Luxy Remote - Sesión remota activa');
+    tray.setRemoteActive(false);
+    expect(electron.setToolTip).toHaveBeenLastCalledWith('Luxy - Arrancando el agente...');
+    expect(electron.createFromBuffer.mock.lastCall?.[0]).toEqual(idleIcon);
   });
 
   it('abre una sola raíz en el icono con los pares y el estado vigentes en cada gesto', () => {

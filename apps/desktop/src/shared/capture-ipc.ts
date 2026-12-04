@@ -188,6 +188,8 @@ export const captureDiagnosticStageSchema = z.enum([
 ]);
 export type CaptureDiagnosticStage = z.infer<typeof captureDiagnosticStageSchema>;
 
+export const qualityLimitationSchema = z.enum(['none', 'cpu', 'bandwidth', 'other']);
+
 export const fromCaptureSchema = z.discriminatedUnion('type', [
   fileFrameSchema,
   z.object({ type: z.literal('file.open') }).strict(),
@@ -222,7 +224,17 @@ export const fromCaptureSchema = z.discriminatedUnion('type', [
     channel: z.enum(DATA_CHANNEL_KINDS),
     raw: z.string().max(MAX_CONTROL_BYTES),
   }),
-  z.object({ type: z.literal('stats'), stats: statsSchema }),
+  z.object({
+    type: z.literal('stats'),
+    stats: statsSchema,
+    video: z.object({
+      sourceFps: z.number().min(0).max(240).optional(),
+      targetBitrateKbps: z.number().finite().nonnegative().optional(),
+      availableOutgoingBitrateKbps: z.number().finite().nonnegative().optional(),
+      qualityLimitation: qualityLimitationSchema.optional(),
+      powerEfficientEncoder: z.boolean().optional(),
+    }).strict().optional(),
+  }),
   z.object({
     type: z.literal('error'),
     code: z.string().max(64),

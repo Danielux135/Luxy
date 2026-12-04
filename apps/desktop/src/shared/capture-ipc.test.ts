@@ -29,6 +29,27 @@ describe('diagnóstico privado del renderer', () => {
   });
 });
 
+describe('estadísticas locales de vídeo', () => {
+  it('admite la muestra anterior y valida las métricas nuevas sin aceptar direcciones', () => {
+    const message = {
+      type: 'stats',
+      stats: {
+        type: 'stats', rttMs: 30, packetsLost: 0, bitrateKbps: 430, framesDropped: 0,
+        fps: 8, jitterMs: 1, codec: 'video/H264', width: 1920, height: 1080, relayed: false,
+      },
+    };
+    expect(parseFromCapture(message)).toEqual({ ok: true, message });
+
+    const video = {
+      sourceFps: 60, targetBitrateKbps: 440, availableOutgoingBitrateKbps: 480,
+      qualityLimitation: 'bandwidth', powerEfficientEncoder: true,
+    };
+    expect(parseFromCapture({ ...message, video })).toEqual({ ok: true, message: { ...message, video } });
+    expect(parseFromCapture({ ...message, video: { ...video, address: '127.0.0.1' } }).ok).toBe(false);
+    expect(parseFromCapture({ ...message, video: { ...video, sourceFps: -1 } }).ok).toBe(false);
+  });
+});
+
 describe('el renderer oculto NO puede pedir acciones', () => {
   it('un mensaje de control solo puede llevar texto sin interpretar', () => {
     // si el contrato aceptara {type:'mouse.move', x, y}, un renderer

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type * as RemoteProtocol from '@luxy/remote-protocol';
 import type * as PairingModule from '../remote-pairing.js';
-import { generateIdentity, toBase64Url, signLocalCutReceipt, verifyLocalCutReceipt } from '@luxy/remote-crypto';
+import { generateIdentity, toBase64Url, signLocalCutReceipt, signSdp, verifyLocalCutReceipt } from '@luxy/remote-crypto';
 import { InputDispatcher } from './input-dispatcher.js';
 import { SessionAudit } from './session-audit.js';
 import { HostStartupDiagnostics } from './startup-diagnostics.js';
@@ -29,10 +29,11 @@ const mock = vi.hoisted(() => ({
 }));
 const hostIdentity = generateIdentity();
 const hostKey = toBase64Url(hostIdentity.publicKey);
-const peers = ['primero', 'segundo'].map((name, n) => ({
+const peerIdentities = ['primero', 'segundo'].map(name => ({ name, ...generateIdentity() }));
+const peers = peerIdentities.map(({ name, publicKey }, n) => ({
   id: '00000000-0000-4000-8000-00000000000' + (n + 1),
   name,
-  publicKey: toBase64Url(generateIdentity().publicKey),
+  publicKey: toBase64Url(publicKey),
   revokedAt: null,
 }));
 vi.mock('electron', () => ({
@@ -97,8 +98,12 @@ vi.mock('@luxy/remote-protocol', async (original) => ({
 }));
 vi.mock('./session-indicator.js', () => ({
   SessionIndicator: class {
-    constructor(cut: () => void) { mock.indicator(cut); }
-    hide() {}
+    constructor(private readonly cut: () => void, private readonly active: (active: boolean) => void) {
+      mock.indicator(cut);
+    }
+    show() { this.active(true); }
+    hide() { this.active(false); }
+    menuItems() { return [{ label: 'Cortar sesión', click: this.cut }]; }
   },
 }));
 vi.mock('./input-backend-koffi.js', () => ({ createKoffiInputBackend: mock.backend }));
@@ -130,6 +135,7 @@ function setup(
   vi.spyOn(audit, 'record').mockImplementation(() => {});
   vi.spyOn(audit, 'read').mockReturnValue([]);
   const report = vi.fn();
+  const active = vi.fn();
   const receiver = new AttendedReceiver(
     '.',
     () => (configured ? { gatewayUrl: getOrigin(), machineName: 'test' } : null),
@@ -139,10 +145,13 @@ function setup(
     audit,
     diagnostics,
     getDirectAddress,
+    undefined,
+    undefined,
+    active,
   );
   const menu = receiver.menuItems() as TestMenuItem[];
   expect(mock.menu).not.toHaveBeenCalled();
-  return { receiver, menu, audit, slot, report };
+  return { receiver, menu, audit, slot, report, active };
 }
 
 describe('acceso local al diagnóstico', () => {
@@ -332,16 +341,18 @@ describe('cortes y consentimiento del receptor atendido', () => {
       resets.mockRestore();
     }
   });
-  it('el botón del receptor firma el resultado con la identidad emparejada aunque la red no confirme el fin', async () => {
+  it('Cortar desde la bandeja limpia el aviso y firma el resultado aunque la red no confirme el fin', async () => {
     const display = { id: '1', label: '', sourceId: 'test', primary: true, rotation: 0,
       scaleFactor: 1, bounds: { x: 0, y: 0, width: 10, height: 10 }, physical: { x: 0, y: 0, width: 10, height: 10 } };
     const capture = { refreshDisplays: async () => [display], resolveSource: () => display,
       bindCaptureSession: vi.fn(), ensureWindow: async () => {}, send: vi.fn(), dispose: async () => {} };
-    const { menu, audit } = setup(async () => {}, true, undefined, capture);
+    const { receiver, menu, audit, slot, active } = setup(async () => {}, true, undefined, capture);
+    const adopted = vi.spyOn(slot, 'adopt');
     const sessionId = crypto.randomUUID(), peerId = peers[0]!.id;
+    const subscribe = vi.fn<(handler: (message: RemoteProtocol.SignalingMessage) => void) => () => void>(() => () => {});
     let resume!: () => void;
     mock.open.mockResolvedValue({ closed: false, authorizationRemainingMs: () => 45_000,
-      subscribe: () => () => {}, close: async () => {},
+      subscribe, close: async () => {},
       send: (message: { kind: string }) => message.kind === 'session.end' ? new Promise<void>(resolve => { resume = resolve; }) : Promise.resolve(),
     });
     mock.backend.mockResolvedValue({ ok: true, backend: {} });
@@ -352,9 +363,19 @@ describe('cortes y consentimiento del receptor atendido', () => {
     mock.listen.mock.calls[0]![0]({ kind: 'session.request', from: peerId, ts: Date.now(), sessionId,
       payload: { type: 'session.request', deviceId: peerId, requested: ['view'], mode: 'attended' } });
     await vi.waitFor(() => expect(capture.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'start' })));
-    mock.indicator.mock.lastCall![0]();
+    const host = adopted.mock.calls[0]![0];
+    const sdp = 'v=0\r\na=fingerprint:sha-256 AA:BB:CC\r\n';
+    await host.handleCaptureMessage({ type: 'offer', sdp });
+    subscribe.mock.lastCall![0]({ kind: 'sdp.answer', from: peerId, ts: Date.now(), sessionId,
+      payload: signSdp(peerIdentities[0]!.privateKey, 'answer', sessionId, sdp) });
+    await vi.waitFor(() => expect(capture.send).toHaveBeenCalledWith({ type: 'answer', sdp }));
+    await host.handleCaptureMessage({ type: 'state', state: 'connected', detail: '' });
+    expect(active.mock.calls).toEqual([[true]]);
+    clickMenu(receiver.menuItems() as TestMenuItem[], 'Cortar sesión');
     try {
       await vi.waitFor(() => expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ kind: 'cleanup', receipt: expect.any(Object) })));
+      expect(active.mock.calls).toEqual([[true], [false]]);
+      expect(receiver.menuItems().some(item => item.label === 'Cortar sesión')).toBe(false);
       const event = vi.mocked(audit.record).mock.calls.map(call => call[0]).find(e => e.kind === 'cleanup');
       expect(event?.kind === 'cleanup' && verifyLocalCutReceipt(event.receipt, {
         hostKey: hostIdentity.publicKey, hostId: mock.hostId, peerId, sessionId,
