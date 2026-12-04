@@ -424,6 +424,7 @@ function arrancarEstadisticas(): void {
       const sourceFps = nonnegative(mediaSource?.['framesPerSecond']);
       const target = nonnegative(outbound?.['targetBitrate']);
       const available = nonnegative(selectedPair?.['availableOutgoingBitrate']);
+      const configured = sender?.getParameters().encodings[0]?.maxBitrate;
 
       enviar({
         type: 'stats',
@@ -431,6 +432,7 @@ function arrancarEstadisticas(): void {
           sourceFps: sourceFps === undefined ? undefined : Math.min(sourceFps, 240),
           targetBitrateKbps: target === undefined ? undefined : target / 1000,
           availableOutgoingBitrateKbps: available === undefined ? undefined : available / 1000,
+          configuredBitrateKbps: configured === undefined ? undefined : configured / 1000,
           qualityLimitation: qualityLimitation.data,
           powerEfficientEncoder: typeof efficient === 'boolean' ? efficient : undefined,
         },

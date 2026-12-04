@@ -42,6 +42,7 @@ describe('estadísticas locales de vídeo', () => {
 
     const video = {
       sourceFps: 60, targetBitrateKbps: 440, availableOutgoingBitrateKbps: 480,
+      configuredBitrateKbps: 5000,
       qualityLimitation: 'bandwidth', powerEfficientEncoder: true,
     };
     expect(parseFromCapture({ ...message, video })).toEqual({ ok: true, message: { ...message, video } });

@@ -1,5 +1,9 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-12-04 — Codex — F8-REMOTE-001.8 · pausas de vídeo con VP8
+
+La nueva prueba física dio 6,4 imágenes distintas/s y un segundo sin imágenes nuevas. Cuando el visor sufría pausas, el anfitrión seguía capturando y codificando. El envío llegó a 16,5 Mbps, la latencia de ida y vuelta a 2,17 s y aumentó la pérdida acumulada mientras el estimador seguía subiendo. Se acota el perfil automático a 5 Mbps y se registra el techo real del emisor. En Electron se verificó que el parámetro sigue aplicado después de la respuesta SDP. Queda repetir el ensayo de diez segundos entre los dos equipos.
+
 ### 2026-12-04 — Codex — F8-REMOTE-001.8 · LA-094
 
 El ensayo físico tras cambiar la preferencia a H.264 dio 8,0 imágenes distintas/s a 1080p. El anfitrión llegó a aproximadamente 0,4 Mbps y entre 0 y 9 FPS de salida en varias muestras, con cero paquetes perdidos y RTT de 30–46 ms. Después registró 64 FPS. Se recuperó la condición de selección anterior y se añadieron a los registros locales la cadencia de la fuente, el objetivo y la estimación de bitrate y la limitación de WebRTC. A petición de Daniel, ahora «Minimizar aviso» retira el cuadro entero y muestra el estado, restauración y corte en la bandeja.

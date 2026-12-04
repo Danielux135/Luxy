@@ -118,9 +118,9 @@ export interface EncodingLimits {
  * horas; a 8 Mbps serian 270 y el limite se tocaria de verdad.
  */
 const PERFILES: Record<Exclude<QualityPreset, 'custom'>, EncodingLimits> = {
-  // auto deja que el estimador de ancho de banda decida, con un techo alto por
-  // si acaso: sin techo, una LAN de gigabit gasta 40 Mbps para nada
-  auto: { maxBitrate: 18_000_000, maxFramerate: 90, scaleResolutionDownBy: 1 },
+  // En la sesión física el estimador siguió subiendo pese a pérdidas y colas largas.
+  // El perfil automático acota la tasa de vídeo y permite a WebRTC bajarla.
+  auto: { maxBitrate: 5_000_000, maxFramerate: 90, scaleResolutionDownBy: 1 },
   saver: { maxBitrate: 1_500_000, maxFramerate: 12, scaleResolutionDownBy: 1 },
   balanced: { maxBitrate: 4_000_000, maxFramerate: 24, scaleResolutionDownBy: 1 },
   high: { maxBitrate: 24_000_000, maxFramerate: 90, scaleResolutionDownBy: 1 },

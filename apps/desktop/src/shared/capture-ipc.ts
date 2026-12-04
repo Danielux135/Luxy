@@ -231,6 +231,7 @@ export const fromCaptureSchema = z.discriminatedUnion('type', [
       sourceFps: z.number().min(0).max(240).optional(),
       targetBitrateKbps: z.number().finite().nonnegative().optional(),
       availableOutgoingBitrateKbps: z.number().finite().nonnegative().optional(),
+      configuredBitrateKbps: z.number().finite().nonnegative().optional(),
       qualityLimitation: qualityLimitationSchema.optional(),
       powerEfficientEncoder: z.boolean().optional(),
     }).strict().optional(),

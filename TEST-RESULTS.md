@@ -1,5 +1,9 @@
 # Luxy — resultados de comprobación
 
+### 2026-12-04 — F8-REMOTE-001.8 · pausas del visor a 1080p
+
+Daniel observó vídeo fluido durante las ráfagas y pausas entre ellas. El patrón de 10 s a 1920 × 1080 presentó 6,4 imágenes distintas/s, con un peor segundo de cero y ninguna marca inválida. El registro del anfitrión mostró una tasa de salida VP8 de 25–46 FPS en varias muestras durante la acumulación de pérdidas, cerca de la de la fuente. El vídeo se envió en varias muestras a 10–16,5 Mbps y el RTT alcanzó 2,17 s. El contador de pérdidas acumuladas aumentó de cero a más de 71.000. Una negociación local aislada en Electron mantuvo el nuevo techo de 5 Mbps tras la respuesta y conservó el límite de 90 FPS y la resolución sin escalar. La mejora entre los equipos sigue pendiente de verificar.
+
 ### 2026-12-04 — F8-REMOTE-001.8 · repetición física con H.264
 
 La repetición de Daniel presentó 8,0 imágenes distintas/s a 1920 × 1080 en diez segundos. El peor segundo tuvo cinco imágenes y todas las muestras tenían una marca válida. Los registros del anfitrión confirmaron H.264, 0–9 FPS de salida durante la caída y 0 paquetes perdidos en las muestras. La latencia de ida y vuelta fue de 30–46 ms durante ese tramo. Más tarde la misma sesión reportó 64 FPS de salida, un dato distinto de las imágenes presentadas en el visor. Se restaura la selección anterior. Sigue pendiente medir entre los dos equipos con las métricas de fuente, codificación y transporte añadidas al registro del anfitrión.
