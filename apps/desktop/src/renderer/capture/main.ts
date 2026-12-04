@@ -15,6 +15,7 @@
 import { attachFileChannel } from '../file-channel.js';
 import { FILE_LABEL } from '../../shared/remote-file-wire.js';
 import { NativeVideo } from './native-video.js';
+import { SenderStats } from './sender-stats.js';
 import {
   CONTENT_HINT,
   DEGRADATION_PREFERENCE,
@@ -23,7 +24,6 @@ import {
 } from '../../shared/codec-preferences.js';
 import {
   DATA_CHANNEL_LABEL,
-  qualityLimitationSchema,
   type DataChannelKind,
   type CaptureDeadline,
   type CaptureDiagnosticStage,
@@ -345,112 +345,25 @@ async function aplicarCalidad(): Promise<void> {
 // estadisticas
 // -----------------------------------------------------------------------------
 
-function rtcStat(report: RTCStatsReport, id: unknown): Record<string, unknown> | undefined {
-  return typeof id === 'string' ? report.get(id) as Record<string, unknown> | undefined : undefined;
-}
-
-function nonnegative(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
-}
-
-/**
- * publica estadisticas cada dos segundos.
- *
- * relayed importa mas de lo que parece: dice si la sesion va por TURN, que es lo
- * que consume la cuota gratuita. Sin este dato, el usuario no puede saber por
- * que se le agota.
- */
 function arrancarEstadisticas(): void {
-  if (statsTimer !== null) return;
+  if (statsTimer !== null || !sender) return;
 
-  let bytesPrevios = 0;
-  let momentoPrevio = 0;
-
-  statsTimer = window.setInterval(() => {
-    if (pc === null) return;
-
-    void pc.getStats().then((informe) => {
-      let rttMs = 0;
-      let relayed = false;
-      let codec = '';
-      let outbound: Record<string, unknown> | undefined;
-      const acumulado = { bytes: 0, fps: 0, width: 0, height: 0, lost: 0, dropped: 0, jitter: 0 };
-      const codecsPorId = new Map<string, string>();
-      const candidatosPorId = new Map<string, string>();
-
-      informe.forEach((entrada: Record<string, unknown>) => {
-        if (entrada['type'] === 'codec') {
-          codecsPorId.set(String(entrada['id']), String(entrada['mimeType'] ?? ''));
-        } else if (entrada['type'] === 'local-candidate') {
-          candidatosPorId.set(String(entrada['id']), String(entrada['candidateType'] ?? ''));
-        }
-      });
-
-      informe.forEach((entrada: Record<string, unknown>) => {
-        if (entrada['type'] === 'outbound-rtp' && entrada['kind'] === 'video') {
-          outbound = entrada;
-          acumulado.bytes = Number(entrada['bytesSent'] ?? 0);
-          acumulado.fps = Number(entrada['framesPerSecond'] ?? 0);
-          acumulado.width = Number(entrada['frameWidth'] ?? 0);
-          acumulado.height = Number(entrada['frameHeight'] ?? 0);
-          acumulado.dropped = Number(entrada['framesDropped'] ?? 0);
-          const codecId = entrada['codecId'];
-          if (typeof codecId === 'string') codec = codecsPorId.get(codecId) ?? '';
-        } else if (entrada['type'] === 'remote-inbound-rtp') {
-          rttMs = Number(entrada['roundTripTime'] ?? 0) * 1000;
-          acumulado.lost = Number(entrada['packetsLost'] ?? 0);
-          acumulado.jitter = Number(entrada['jitter'] ?? 0) * 1000;
-        } else if (entrada['type'] === 'candidate-pair' && entrada['state'] === 'succeeded') {
-          const local = entrada['localCandidateId'];
-          if (typeof local === 'string') {
-            relayed = candidatosPorId.get(local) === 'relay';
-          }
-        }
-      });
-
-      const ahora = Date.now();
-      const bitrateKbps =
-        momentoPrevio === 0
-          ? 0
-          : ((acumulado.bytes - bytesPrevios) * 8) / (ahora - momentoPrevio);
-      bytesPrevios = acumulado.bytes;
-      momentoPrevio = ahora;
-
-      const mediaSource = rtcStat(informe, outbound?.['mediaSourceId']);
-      const transport = rtcStat(informe, outbound?.['transportId']);
-      const selectedPair = rtcStat(informe, transport?.['selectedCandidatePairId']);
-      const qualityLimitation = qualityLimitationSchema.safeParse(outbound?.['qualityLimitationReason']);
-      const efficient = outbound?.['powerEfficientEncoder'];
-      const sourceFps = nonnegative(mediaSource?.['framesPerSecond']);
-      const target = nonnegative(outbound?.['targetBitrate']);
-      const available = nonnegative(selectedPair?.['availableOutgoingBitrate']);
-      const configured = sender?.getParameters().encodings[0]?.maxBitrate;
-
-      enviar({
-        type: 'stats',
-        video: {
-          sourceFps: sourceFps === undefined ? undefined : Math.min(sourceFps, 240),
-          targetBitrateKbps: target === undefined ? undefined : target / 1000,
-          availableOutgoingBitrateKbps: available === undefined ? undefined : available / 1000,
-          configuredBitrateKbps: configured === undefined ? undefined : configured / 1000,
-          qualityLimitation: qualityLimitation.data,
-          powerEfficientEncoder: typeof efficient === 'boolean' ? efficient : undefined,
-        },
-        stats: {
-          type: 'stats',
-          rttMs: Math.max(0, Math.min(rttMs, 60_000)),
-          packetsLost: Math.max(0, Math.round(acumulado.lost)),
-          bitrateKbps: Math.max(0, bitrateKbps),
-          framesDropped: Math.max(0, Math.round(acumulado.dropped)),
-          fps: Math.max(0, Math.min(acumulado.fps, 240)),
-          jitterMs: Math.max(0, acumulado.jitter),
-          codec: codec.slice(0, 32),
-          width: Math.max(0, Math.round(acumulado.width)),
-          height: Math.max(0, Math.round(acumulado.height)),
-          relayed,
-        },
-      });
-    });
+  const statsSender = sender;
+  const stats = new SenderStats();
+  let pending = false;
+  statsTimer = window.setInterval(async () => {
+    if (pending) return;
+    pending = true;
+    try {
+      const report = await statsSender.getStats();
+      if (sender !== statsSender) return;
+      const sample = stats.read(report, statsSender.getParameters().encodings[0]?.maxBitrate);
+      if (sample) enviar(sample.message);
+    } catch {
+      if (sender === statsSender) console.warn('Luxy Remote no pudo leer las estadísticas del emisor.');
+    } finally {
+      pending = false;
+    }
   }, 2000);
 }
 
