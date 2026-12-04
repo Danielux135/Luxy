@@ -13,7 +13,7 @@ Al abrir Studio, la mariposa saluda junto a **Mesa de trabajo**. Pulsa **Nueva c
 
 Desde **Explorar Luxy**, abre **Proyectos** y pasa a **Ajustes**. Verás cómo la mariposa gira al aterrizar en Proyectos e inclina el cuerpo en Ajustes. Cambia de **Apariencia** a **Seguridad**. Al compartir posadero, la mariposa despega con un batido, describe una vuelta inclinada y regresa por el otro lado. Si eliges otra pestaña durante esa vuelta, termina de posarse junto a la última que abriste. En **Laboratorio** bate las alas a destiempo y en **Trabajos** hace un doble aleteo. [Ver la vuelta a velocidad real](demos/luxy-vuelta.mp4).
 
-El vuelo tarda más cuando los posaderos están lejos. En un descenso largo, la mariposa se mantiene de tres cuartos. Se acerca desde el interior del chat, abre las alas para frenar y recorre los últimos píxeles de lado. Puedes escribir o volver a navegar durante el trayecto. Si cambias de destino, la mariposa gira desde el punto en que la ves. [Comparar el aterrizaje anterior y el actual a velocidad real](demos/luxy-aterrizaje.mp4).
+En **Inicio → Nueva conversación**, la mariposa despega a la derecha del título de la mesa y entra por el espacio libre del chat. Inclina las alas al entrar en curva, alterna batidos cortos con un planeo más largo y abre las alas para frenar junto al editor. Puedes escribir durante el vuelo. Si vuelves o eliges otra sección, continúa desde la posición y el batido que ves. [Ver el vuelo a velocidad real](demos/luxy-vuelo.mp4).
 
 Mientras se ejecuta una tarea, la mariposa se eleva y aletea. El **?** acompaña una decisión pendiente. Un trabajo terminado provoca un salto con un destello, un fallo recoge las alas con un **!** breve y una cancelación la devuelve suavemente a su sitio. Los detalles y los botones están en el aviso de la tarea. La preferencia de movimiento reducido de Windows y la de **Ajustes → Apariencia** colocan la mariposa directamente y conservan los signos estáticos.
 
@@ -24,7 +24,7 @@ Desde la raíz del repositorio, este comando prueba el recorrido en una ventana 
 .\node_modules\.bin\electron.cmd apps/desktop/diagnostics/butterfly/verify.mjs --routes
 ```
 
-Con `--landing`, el diagnóstico graba el trayecto desde **Nueva conversación**. Con `--demo` también graba dos turnos de ejemplo. Ambos usan el FFmpeg disponible en el equipo para generar el MP4. [Ver la muestra de éxito y fallo](demos/luxy-mariposa.mp4).
+Con `--flight`, el diagnóstico repite **Inicio → Nueva conversación** en cuatro tamaños de ventana. Comprueba los márgenes, la barra superior y los textos de la cabecera y del chat vacío durante el vuelo. Con `--landing` graba ese vuelo. Con `--demo` también graba dos turnos de ejemplo. Ambas grabaciones usan el FFmpeg disponible en el equipo. [Ver la muestra de éxito y fallo](demos/luxy-mariposa.mp4).
 
 La opción `--private` recorre las pestañas de una bóveda ficticia. Con `--tour` se graba un paseo de Proyectos a Ajustes, Seguridad y Registros. [Ver el paseo por Studio](demos/luxy-recorrido.mp4).
 

@@ -14,6 +14,28 @@ it('el lóbulo posterior termina de plegarse después del anterior y el abdomen 
   expect(frames[lift]!.flex).toBeLessThan(0);
 });
 
+it('en descenso alterna impulsos de distinta amplitud y sigue planeando entre ellos', () => {
+  const closures: number[] = [];
+  const peaks: number[] = [];
+  let open = 0, longestGlide = 0, peak = 0;
+  let previous = wingbeat(0,1);
+  for (let ms = 5; ms < 3000; ms += 5) {
+    const frame = wingbeat(ms,1);
+    if (frame.fold > 55 && previous.fold <= 55) closures.push(ms);
+    peak = Math.max(peak,frame.fold);
+    if (frame.fold <= 55 && previous.fold > 55) { peaks.push(peak); peak = 0; }
+    open = frame.fold < 12 && frame.hindFold < 12 ? open+5 : 0;
+    longestGlide = Math.max(longestGlide,open);
+    previous = frame;
+  }
+  const intervals = closures.slice(1).map((ms,i) => ms-closures[i]!);
+  expect(closures.length).toBeGreaterThan(4);
+  expect(Math.max(...intervals)-Math.min(...intervals)).toBeGreaterThan(150);
+  expect(Math.max(...peaks)-Math.min(...peaks)).toBeGreaterThan(5);
+  expect(longestGlide).toBeGreaterThan(220);
+  expect(wingbeat(115,1).advance).toBeGreaterThan(wingbeat(40,1).advance);
+});
+
 it('las dos bisagras se proyectan en espejo al volar recto y cambian de profundidad en el viraje', () => {
   const coefficients = (matrix: string): number[] => matrix.substring(7,matrix.length-1).split(',').map(Number);
   const left = coefficients(wingProjection(56,0,-1,.3));

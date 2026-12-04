@@ -1,5 +1,9 @@
 # Luxy — tarea activa
 
+## F38-MARIPOSA-006 — vuelo orgánico al editor (04/12/2026)
+
+Estado: `done` en la compilación del repositorio. La mariposa adapta el batido al giro, intercala planeos y aterriza de lado en el editor. El recorrido dejó libres la barra, los rótulos y la ayuda del chat vacío en cuatro tamaños de Electron. Pasaron la matriz, la redirección y el movimiento reducido. La siguiente comprobación personal es ver el gesto a velocidad real. [Grabación final](docs/demos/luxy-vuelo.mp4).
+
 ## F38-MARIPOSA-005 — aproximación al chat y saludos (03/12/2026)
 
 Estado: `done` en la compilación del repositorio. Verificados el aterrizaje desde «Nueva conversación», el vuelo corto a Ajustes, los seis saludos y su interrupción en Windows. Pasaron el diagnóstico de Electron y las comprobaciones del repositorio. Daniel puede comparar la última apertura de las alas y probar el gesto en el checkout. [Antes y después](docs/demos/luxy-aterrizaje.mp4).

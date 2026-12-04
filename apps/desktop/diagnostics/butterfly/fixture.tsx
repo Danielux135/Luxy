@@ -177,12 +177,32 @@ async function flyToChat() {
   check(action.textContent?.trim() === 'Nueva conversación', 'Acceso principal de Inicio');
   action.click(); await atPose('flying'); el('#workspace[data-place="conversaciones"]');
   el('#chat-message');
+  const lettering = ['.chat-title-switch > span','.chat-flow__location','.chat-empty-reader h3','.chat-empty-reader p'].map(selector => {
+    const range = document.createRange();
+    range.selectNodeContents(el(selector));
+    return range;
+  });
+  const silhouette = Array.from(visual.querySelectorAll('svg path'));
+  const checkClearance = (): void => {
+    const labels = lettering.map(range => range.getBoundingClientRect());
+    const toolbarBottom = el('.flow-bar').getBoundingClientRect().bottom;
+    for (const part of silhouette) {
+      const box = part.getBoundingClientRect();
+      check(box.top >= toolbarBottom,'El ala invade la barra superior');
+      check(box.left >= -1 && box.right <= innerWidth+1,'El ala sale por el lateral de la ventana: '+box.x);
+      const overlap = labels.findIndex(ink => box.right > ink.left && box.left < ink.right &&
+        box.bottom > ink.top && box.top < ink.bottom);
+      if (overlap !== -1) throw Error('La silueta tapa «'+lettering[overlap]!.toString()+'» a '+(Date.now()-started)+' ms '+JSON.stringify({box,text:labels[overlap]}));
+    }
+  };
+  checkClearance();
   check(!document.elementFromPoint(...center(el('.butterfly').getBoundingClientRect()))?.closest('.butterfly'),'Vuelo permeable');
   check(el<HTMLButtonElement>('.butterfly-hit').disabled,'Vuelo fuera del foco');
   while (pet()?.dataset.pose === 'flying' && Date.now() - started < 14000) {
     await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
     const now = performance.now();
     const rect = visual.getBoundingClientRect();
+    checkClearance();
     // dos observadores de rAF se pueden intercalar. Una muestra abarca al menos un cuadro del vídeo.
     if (now - previousTime < 32) continue;
     const shift = distance(previous, rect);
@@ -234,7 +254,8 @@ async function flyToChat() {
   const lateral = Math.abs(tucked.x-glide.x);
   check(lateral > glide.size*.28, 'Avance lateral mientras abre las alas: '+lateral.toFixed(1));
   check(Math.abs(glide.y-painted.at(-1)!.y) < 4,'Planeo final hasta el posadero');
-  return { started, ended, elapsed, steps, supports, lateral:Math.round(lateral), maxSink:Math.round(maxSink), peakPxPerSecond:Math.round(1000*peakSpeed) };
+  return { viewport:[innerWidth,innerHeight], started, ended, elapsed, steps, supports,
+    lateral:Math.round(lateral), maxSink:Math.round(maxSink), peakPxPerSecond:Math.round(1000*peakSpeed) };
 }
 async function verifyButterfly(): Promise<string> {
   await mount(); await atPose('welcome'); await atPose('idle'); placed('home');

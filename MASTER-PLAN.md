@@ -1,5 +1,7 @@
 # Luxy — plan maestro
 
+> F38-MARIPOSA-006 (04/12/2026). El vuelo al editor debe dejar legible el título desde la entrada, mostrar impulsos de distinta intensidad separados por planeos y conservar el frenado, la redirección y el movimiento reducido.
+
 > F38-MARIPOSA-005 (03/12/2026). Conservar el despegue desde Inicio y verificar el avance lateral y la frenada durante la apertura de las alas junto al editor. Probar los seis saludos, su interrupción, el historial y la carga del chat en Electron para Windows.
 
 > F38-MARIPOSA-004 (03/12/2026). Ajuste del vuelo local. El criterio de aceptación exige una ida y una vuelta separadas, batidos visibles, giro moderado del cuerpo y llegada continua al posadero con la pestaña ya disponible.

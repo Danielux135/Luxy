@@ -189,11 +189,25 @@ export class PerchLayout {
       const leavingWait = from === 'header' && (!this.flight ||
         Math.hypot(previous.x-this.flight.from.x,previous.y-this.flight.from.y) > 4);
       const descending = from === to && !visit && approach && approach.frame.support > .5;
+      const title = to === 'composer' && perch.node.closest('.chat-reader')?.querySelector('.chat-title-switch > span');
+      const heading = title ? title.getBoundingClientRect() : null;
+      const clearHeading = heading && previous.x > heading.right && Math.abs(previous.y-heading.bottom) < previous.size;
+      // la entrada en perspectiva desplaza el lector entero. El vuelo dura más y rodea su posición de reposo.
+      const workspace = perch.node.closest<HTMLElement>('#workspace');
+      const area = workspace?.getBoundingClientRect();
+      const empty = clearHeading && perch.node.closest('.chat-reader')?.querySelector('.chat-empty-reader');
+      const question = empty && empty.querySelector('h3')?.getBoundingClientRect();
+      const hint = empty && empty.querySelector('p')?.getBoundingClientRect();
+      const offset = workspace && area ? area.left-workspace.offsetLeft : 0;
+      const message = heading && question && hint ? {
+        left:Math.min(question.left,hint.left)-offset, right:Math.max(question.right,hint.right)-offset,
+        top:question.top, bottom:hint.bottom,
+      } : undefined;
       this.flight = planFlight(previous, perch.point, innerWidth, innerHeight, now,
         Boolean(moved || (hiddenTarget && !visit) || fallback || outside), approach, visit,
-        perch.node.closest('#workspace')?.getBoundingClientRect().top,
-        to === 'composer' ? (leavingWait || descending ? 'handoff' : 'composer') :
-          from === 'home' && to === 'section' ? 'nearby' : undefined);
+        area?.top,
+        to === 'composer' ? (leavingWait || descending ? 'handoff' : clearHeading ? 'reader-edge' : 'composer') :
+          from === 'home' && to === 'section' ? 'nearby' : undefined, message);
     } else if (this.flight && !samePoint(this.flight.to, perch.point)) {
       // el nuevo destino puede moverse en cada fotograma por la transición de la página.
       // se conserva el plazo para que esa transición no prolongue el aterrizaje.

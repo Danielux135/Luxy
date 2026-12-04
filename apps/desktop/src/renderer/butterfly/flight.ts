@@ -1,19 +1,20 @@
 import { wingbeat } from './wingbeat.js';
 
 interface Vector { x: number; y: number }
+interface ReaderMessage { left: number; right: number; top: number; bottom: number }
 export interface ButterflyPoint extends Vector { size: number }
 interface FlightFrame extends ButterflyPoint {
   bank: number; roll: number; fold: number; hindFold: number; flex: number;
   beat: number; support: number; strength: number; opacity: number; done: boolean;
 }
 interface Approach { frame: FlightFrame; velocity: Vector }
-type Destination = 'composer' | 'nearby' | 'handoff';
+type Destination = 'composer' | 'reader-edge' | 'nearby' | 'handoff';
 type Curve = [Vector, Vector, Vector, Vector];
 export interface Flight {
   from: ButterflyPoint; to: ButterflyPoint; started: number; duration: number; fade: boolean;
   points: Vector[]; descent: number; side: number; circle: { top: number; bottom: number } | null;
   finalSweep: number;
-  lengths: number[]; headings: number[]; entry: number; approach: Approach | undefined;
+  lengths: number[]; headings: number[]; bends: number[]; entry: number; approach: Approach | undefined;
 }
 
 const cruise = .29; // píxeles CSS por milisegundo a lo largo del arco.
@@ -100,20 +101,23 @@ function circlePoints(from: ButterflyPoint, to: ButterflyPoint, width: number, b
 }
 
 function transferPath(from: ButterflyPoint, to: ButterflyPoint, width: number, height: number, direction: number,
-  approach: Approach | undefined, entrySpeed: number) {
+  approach: Approach | undefined, entrySpeed: number, readerTop?: number) {
   const span = distance(from, to);
   const pad = Math.max(from.size, to.size) / 2;
   const withinX = (x: number): number => clamp(x, pad, width - pad);
-  const withinY = (y: number): number => clamp(y, pad, height - pad);
+  // la envergadura y la oscilación del tórax caben bajo la barra incluso en la cima del arco.
+  const ceiling = readerTop === undefined ? pad : Math.min(from.y,to.y,readerTop + 1.4*pad);
+  const withinY = (y: number): number => clamp(y, ceiling, height - pad);
   const dx = to.x - from.x;
   const lift = Math.min(90, height * .11, 12 + span * .18);
   const top = Math.min(from.y, to.y);
-  const crest = { x: withinX(mix(from.x, to.x, .43) + direction * Math.min(width * .15, 135, span * .25)),
+  const crestStart = readerTop !== undefined ? from.x : mix(from.x, to.x, .43);
+  const crest = { x: withinX(crestStart + direction * Math.min(width * .15, 135, span * .25)),
     y: withinY(top - lift) };
   const reach = Math.min(80, 10 + span * .12);
   const first = approach && entrySpeed > .015
     ? { x: withinX(from.x + reach * approach.velocity.x / entrySpeed), y: withinY(from.y + reach * approach.velocity.y / entrySpeed) }
-    : { x: withinX(from.x + dx * .045), y: withinY(from.y - lift * .84) };
+    : { x: withinX(from.x + (readerTop !== undefined ? reach*.50 : dx*.045)), y: withinY(from.y - lift * .84) };
   const shoulder = Math.min(width * .10, 7 + span * .18);
   const climb: Curve = [from, first, { x: withinX(crest.x - direction * shoulder), y: crest.y }, crest];
   const glide: Curve = [crest, { x: withinX(crest.x + direction * shoulder), y: crest.y },
@@ -124,6 +128,39 @@ function transferPath(from: ButterflyPoint, to: ButterflyPoint, width: number, h
   const points = Array.from({ length:samples+1 }, (_,i) => path(climb, glide, drift, descent, i/samples));
   supportTurns(points, descent);
   return { points, descent };
+}
+
+// estrecha gradualmente los barridos junto al mensaje. El cuerpo sigue la tangente de la curva resultante.
+function skirtMessage(points: Vector[], message: ReaderMessage, from: ButterflyPoint, to: ButterflyPoint, width: number): void {
+  const radius = Math.max(from.size,to.size)*.60;
+  const landingRoom = to.size*.65;
+  const leftRoom = message.left-landingRoom, rightRoom = width-message.right;
+  const nearLeft = from.x < (message.left+message.right)/2;
+  const fitsLeft = leftRoom >= 2*radius, fitsRight = rightRoom >= 2*radius;
+  const left = fitsLeft && fitsRight ? nearLeft : leftRoom >= rightRoom;
+  const edge = left ? radius : width-radius;
+  const boundary = left ? message.left-radius-landingRoom : message.right+radius;
+  const top = message.top-radius;
+  const bottom = message.bottom+radius;
+  const beside = (p: Vector): boolean => p.y >= top && p.y <= bottom;
+  const first = points.findIndex(beside), last = points.findLastIndex(beside);
+  // si un posadero ya está dentro de la franja, apartarlo rompería el despegue o la llegada.
+  if (first < 1 || last >= points.length-1) return;
+  const reach = Math.max(...points.slice(first,last+1).map(p => Math.abs(p.x-edge)));
+  const scale = clamp((left ? boundary-edge : edge-boundary)/Math.max(1,reach));
+  if (scale === 1) return;
+  const arc = [0];
+  for (let i=1; i<points.length; i++) arc.push(arc[i-1]! + distance(points[i-1]!,points[i]!));
+  // la longitud del arco da tiempo a ladearse aunque el título esté justo encima de la pregunta.
+  const transition = Math.max(2*radius,1.5*reach*(1-scale));
+  const start = Math.max(0,arc[first]!-transition);
+  const end = Math.min(arc[arc.length-1]!,arc[last]!+transition);
+  for (let i=1; i<points.length-1; i++) {
+    const enter = smooth(clamp((arc[i]!-start)/Math.max(1,arc[first]!-start)));
+    const leave = smooth(clamp((end-arc[i]!)/Math.max(1,end-arc[last]!)));
+    const p = points[i]!;
+    p.x = mix(p.x,edge+(p.x-edge)*scale,enter*leave);
+  }
 }
 
 // desde Inicio se bordea el título de Ajustes por debajo hasta quedar a su derecha.
@@ -144,29 +181,37 @@ function directPath(from: ButterflyPoint, to: ButterflyPoint, width: number, hei
 
 /** el reloj recorre longitud de arco: una bajada larga conserva la misma cadencia que un tramo horizontal. */
 export function planFlight(from: ButterflyPoint, to: ButterflyPoint, width: number, height: number, now: number,
-  fade: boolean, approach?: Approach, visit = false, contentTop = 0, destination?: Destination): Flight {
+  fade: boolean, approach?: Approach, visit = false, contentTop = 0, destination?: Destination, message?: ReaderMessage): Flight {
   const span = distance(from,to);
   const dx = to.x-from.x;
-  const nearby = destination === 'nearby' && span < 180 && !approach;
+  const nearby = destination === 'nearby' && span < 340 && !approach;
   const direct = nearby || destination === 'handoff';
   const circle = !direct && visit && !fade && !approach && span <= Math.max(from.size,to.size)*1.5 ? { top:Math.max(0,contentTop), bottom:height } : null;
   const innerSide = (circle ? (from.x+to.x)/2 : from.x) < width/2 ? 1 : -1;
-  const side = !circle && Math.abs(dx)>Math.max(24,span*.32) ? Math.sign(dx) : innerSide;
+  // desde la mesa sale al aire libre, a la derecha del rótulo que ocupa su antigua cabecera.
+  const clearHeading = destination === 'reader-edge';
+  const side = clearHeading ? 1 : !circle && Math.abs(dx)>Math.max(24,span*.32) ? Math.sign(dx) : innerSide;
   const entrySpeed = approach ? Math.hypot(approach.velocity.x,approach.velocity.y) : 0;
   const { points,descent } = direct ? {points:directPath(from,to,width,height,nearby,approach),descent:nearby ? 0 : .7} :
     circle ? { points:circlePoints(from,to,width,circle,side),descent:0 } :
-    transferPath(from,to,width,height,side,approach,entrySpeed);
+    transferPath(from,to,width,height,side,approach,entrySpeed,clearHeading ? contentTop : undefined);
+  if (clearHeading && message) skirtMessage(points,message,from,to,width);
   const lengths = [0];
   const headings: number[] = [];
+  const bends = [0];
   let previous: Vector = from;
   for (let i = 1; i <= samples; i++) {
     const point = points[i]!;
     // presupuestar la pérdida de altura aparte evita que la pendiente acelere a la mascota tras el viraje.
-    lengths.push(lengths[i-1]! + distance(previous, point) + 1.65*descent*Math.max(0, point.y-previous.y));
+    const step = distance(previous,point);
+    lengths.push(lengths[i-1]! + step + 1.65*descent*Math.max(0, point.y-previous.y));
     const heading = Math.atan2(point.x - previous.x, previous.y - point.y) * 180/Math.PI;
     const last = headings.at(-1) ?? heading;
     // conserva el sentido al pasar por el sur, donde atan2 cambia de signo.
-    headings.push(last + ((heading - last + 540) % 360) - 180);
+    const change = ((heading - last + 540) % 360) - 180;
+    headings.push(last + change);
+    // el esfuerzo de virar se acumula por distancia para que una cúspide no salte un batido.
+    bends.push(bends[i-1]! + Math.min(Math.abs(change),step*.9));
     previous = point;
   }
   const entry = clamp(entrySpeed / cruise, 0, 1);
@@ -175,9 +220,9 @@ export function planFlight(from: ButterflyPoint, to: ButterflyPoint, width: numb
     Math.max(circle ? 2100 : 850, lengths[samples]! / (speed * (1 - ramp + ramp * entry / 2)));
   const inward = to.x < width/2 ? 1 : -1;
   const room = inward > 0 ? width-to.x-to.size/2 : to.x-to.size/2;
-  const finalSweep = (destination === 'composer' || destination === 'handoff') && to.y-from.y > 120 ?
+  const finalSweep = (destination === 'composer' || clearHeading || destination === 'handoff') && to.y-from.y > 120 ?
     inward*Math.min(room,width*.11,1.55*to.size) : 0;
-  return { from, to, started: now, duration, fade, points, descent, side, circle, finalSweep, lengths, headings, entry, approach };
+  return { from, to, started: now, duration, fade, points, descent, side, circle, finalSweep, lengths, headings, bends, entry, approach };
 }
 
 // integra una rampa suave al despegar y al tomar tierra. La zona central conserva el ritmo de crucero.
@@ -189,7 +234,7 @@ function travel(t: number, entry: number): number {
   return (t - ramp*(1-entry)/2) / area;
 }
 
-function along(flight: Flight, progress: number): Vector & { heading: number; fraction: number } {
+function along(flight: Flight, progress: number): Vector & { heading: number; fraction: number; bend: number } {
   const length = flight.lengths[samples]! * progress;
   let index = 1;
   while (index < samples && flight.lengths[index]! < length) index++;
@@ -201,7 +246,8 @@ function along(flight: Flight, progress: number): Vector & { heading: number; fr
   const end = flight.points[samples]!;
   const follow = smooth(progress);
   return { x:mix(a.x,b.x,local) + (flight.to.x-end.x)*follow,
-    y:mix(a.y,b.y,local) + (flight.to.y-end.y)*follow, heading, fraction };
+    y:mix(a.y,b.y,local) + (flight.to.y-end.y)*follow, heading, fraction,
+    bend:mix(flight.bends[index-1]!,flight.bends[index]!,local) };
 }
 
 export function flightFrame(flight: Flight, now: number): FlightFrame {
@@ -220,7 +266,7 @@ export function flightFrame(flight: Flight, now: number): FlightFrame {
   const baseSize = mix(from.size, to.size, smooth(scaleProgress));
   const broad = smooth(clamp(progress/.15))*smooth(clamp((1-progress)/.23));
   const size = baseSize + Math.max(0, 54-baseSize)*flight.descent*broad;
-  const beat = (approach?.frame.beat ?? 0) + t * flight.duration;
+  const beat = (approach?.frame.beat ?? 0) + t*flight.duration + base.bend*1.35;
   const stroke = wingbeat(beat, support);
   const inherited = approach && takeoff < 1 ? wingbeat(approach.frame.beat, approach.frame.support) : undefined;
   const push = (stroke.advance - (inherited?.advance ?? 0) * (1-takeoff)) * size * .15 * strength;
@@ -237,8 +283,10 @@ export function flightFrame(flight: Flight, now: number): FlightFrame {
   const steering = (ahead.x-behind.x) / (8 + distance(ahead,behind));
   const hoverHeading = flight.side*12 + 44*steering;
   const heading = (flight.circle ? 31*steering : mix(freeHeading, hoverHeading, support)) + stroke.flex * .55;
-  const turn = clamp((ahead.heading - behind.heading) * .85, -20, 20);
-  const roll = (turn + 14 * Math.sin(heading*Math.PI/180))*(1-.63*support);
+  // el cuerpo carga el ala interior antes de cambiar de rumbo y se endereza al salir del giro.
+  const lookahead = along(flight, clamp(station + 37/length));
+  const turn = clamp((lookahead.heading - position.heading) * .84, -25, 25);
+  const roll = turn*(1-.20*support) + 12*Math.sin(heading*Math.PI/180)*(1-.55*support);
   const straighten = smooth(clamp((1-t)*flight.duration / Math.min(850, flight.duration*.35)));
   const heave = (rise+supportLift)*strength;
   const room = flight.circle ? Math.min(position.y-flight.circle.top,flight.circle.bottom-position.y)-size/2 : Infinity;
@@ -251,7 +299,9 @@ export function flightFrame(flight: Flight, now: number): FlightFrame {
   if (flight.finalSweep) {
     const remaining = (1-t)*flight.duration;
     const descent = smooth(clamp((base.fraction-.5)/.43));
-    frame.x += flight.finalSweep * descent * smooth(clamp(remaining/1240));
+    // reserva el desplazamiento lateral para la aproximación, cuando ya dejó atrás el margen del lector.
+    const approachSweep = smooth(clamp((2450-remaining)/1120)) * smooth(clamp(remaining/1240));
+    frame.x += flight.finalSweep * descent * approachSweep;
     // la velocidad vertical pasa de descenso a planeo mientras se abren las alas.
     // integrar la misma rampa que abre el ala deja posición y velocidad continuas hasta el contacto.
     const reopening = clamp((remaining-260)/280);

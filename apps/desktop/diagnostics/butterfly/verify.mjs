@@ -62,6 +62,15 @@ verifyRenderer(import.meta.dirname, 'butterfly-', 'verifyButterfly', { timeoutMs
   });
   const page = win.webContents.getURL();
   const results = [];
+  if (process.argv.includes('--flight')) {
+    for (const [width,height] of [[390,600],[840,640],[1120,720],[1280,820]]) {
+      win.setContentSize(width,height);
+      await win.loadURL(page);
+      await run('demoReady');
+      results.push(await run('demoLanding'));
+    }
+    return results;
+  }
   if (process.argv.some(arg => ['--routes','--private','--approach'].includes(arg))) {
     for (const [width,height] of [[1280,820],[390,600]]) {
       win.setContentSize(width,height);

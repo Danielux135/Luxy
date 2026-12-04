@@ -1,5 +1,22 @@
 # Luxy — resultados de comprobación
 
+### 2026-12-04 — F38-MARIPOSA-006 · vuelo al lector
+
+`verify.mjs --flight` en Electron para Windows, desde el botón **Nueva conversación** de Inicio, con datos ficticios. En cada cuadro observado se comparó la caja de cada trazado del SVG con la barra, los márgenes y los textos «Conversaciones», «Nueva conversación», la pregunta y la indicación del lector vacío. Las cuatro ventanas pasaron. El número de batidos cuenta las aperturas con recuperación de altura en la parte central del descenso.
+
+| Ventana (px CSS) | Vuelo | Batidos con recuperación | Avance lateral al frenar |
+| --- | ---: | ---: | ---: |
+| 392 × 601 | 5.878 ms | 5 | 24 px |
+| 841 × 641 | 6.653 ms | 5 | 25 px |
+| 1121 × 721 | 8.054 ms | 7 | 25 px |
+| 1281 × 821 | 8.543 ms | 7 | 21 px |
+
+Pasaron las 25 pruebas focales de `flight.test.ts` y `wingbeat.test.ts`. Cubren la variación del aleteo, el intervalo de planeo, la fase al redirigir y los dos lados de paso. Incluyen un margen estrecho y un mensaje a la altura de la salida. `--approach` comprobó la carga interrumpida, el regreso y la llegada breve a Ajustes en las dos ventanas. Pasaron también el diagnóstico general, el movimiento reducido, Intro y Espacio, el cambio de tamaño en vuelo, las once secciones (`--routes`) y las vistas de una bóveda ficticia (`--private`).
+
+La grabación final de `--landing` midió 8.111 ms entre el clic y el aterrizaje, siete aperturas con recuperación, 23 px de avance lateral al frenar y 242 pinturas en vuelo. La mayor separación entre pinturas fue de 103 ms. Se descartaron tomas simultáneas a la suite que superaron el límite de captura. La [demo](docs/demos/luxy-vuelo.mp4) conserva los tiempos de Electron.
+
+`npm.cmd run check` pasó en Windows. Vitest completó 7.202 pruebas y omitió 14 en 294,15 s. Pasaron lint, los tipos de producción y pruebas y el build de todos los paquetes. También se comprobó la fixture aislada con TypeScript y las referencias de `tsconfig.renderer.json`.
+
 ### 2026-12-03 — F38-MARIPOSA-005 · aterrizaje y seis gestos
 
 - **Vuelo al editor.** En Windows se grabaron dos tomas desde «Nueva conversación» con el renderer de Studio en Electron, el mismo tamaño de ventana y datos ficticios. El vuelo anterior duró 8.305 ms y el final 8.311 ms. La nueva toma midió 24 px de avance lateral al abrir las alas y seis batidos con sustentación durante el descenso. Las capturas aceptadas tuvieron 248 pinturas en vuelo cada una. La comparación conserva el mismo encuadre y escala en ambos lados, con 288 fotogramas a 30 fps. [Comparación](docs/demos/luxy-aterrizaje.mp4).

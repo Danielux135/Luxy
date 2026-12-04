@@ -1,5 +1,15 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-12-04 — Codex — F38-MARIPOSA-006
+
+Inicio en `f888548`, árbol limpio. Revisados `flight.ts`, `wingbeat.ts`, los posaderos, el lector y la fixture con `review-animations`. El vídeo de F38-MARIPOSA-005 muestra dos cruces de las letras y el descenso repite el mismo ciclo de ala.
+
+En la ventana grande el posadero original se proyectaba sobre el título desde el primer cuadro. `verify.mjs --flight` permitió mover el posadero al extremo del rótulo de la mesa y ajustar el primer arco. La primera toma intermedia aún rozaba la entrada en perspectiva a 1120 px. Los primeros ensayos de batido también superaron el límite de caída del test puro. Al repartir la sustentación durante el planeo pasaron las primeras 21 pruebas focales. El cierre que impulsa y la apertura que sostiene toman como referencia la observación de despegues de Henningsson y Johansson. La cadencia se adapta a la escala de Studio. [Estudio de referencia](https://pmc.ncbi.nlm.nih.gov/articles/PMC7879755/).
+
+La toma intermedia dejaba libres los rótulos del chat en las cuatro ventanas, pero a los 2,3 s se veía un ala sobre «Explorar» y a los 5,2 s sobre la ayuda central. La ruta ahora lee la posición del texto del lector al planificar, limita la cima a la zona de contenido y distribuye el rodeo según la distancia recorrida. La fixture comprueba también la barra, los márgenes y la pregunta central. En el modelo puro se reprodujo además un salto inicial al coincidir la franja del mensaje con un extremo del vuelo. El rodeo conserva ambos posaderos y elige un lado que tenga espacio. Pendiente de cerrar las verificaciones y sustituir la grabación intermedia.
+
+Cierre de F38-MARIPOSA-006. Se reservó el desplazamiento lateral de frenada para la aproximación porque antes podía sacar un ala por el borde de la ventana estrecha. Pasaron las 25 pruebas focales, `verify.mjs --flight`, el diagnóstico general y sus opciones `--approach`, `--routes` y `--private`. `npm.cmd run check` pasó con 7.202 pruebas aprobadas y 14 omitidas. Se comprobaron los tipos de la fixture y se repitieron lint y typecheck sobre la entrega. `--landing` grabó 8.111 ms de vuelo con 103 ms de separación máxima entre pinturas. La revisión de los fotogramas de la copia en `docs/demos/luxy-vuelo.mp4` confirmó el recorrido. Los resultados detallados están en TEST-RESULTS.md. Entrega en el repositorio, pendiente sólo de la valoración personal de Daniel.
+
 ### 2026-12-03 — Codex — F38-MARIPOSA-005
 
 Inicio en `df889b2`, con el checkout limpio. Se revisaron la trayectoria, las alas, el registro de posaderos, los saludos y la prueba de Electron. El diagnóstico anterior entraba por el acceso de la barra. Se prepara una toma de referencia desde el botón principal de Inicio antes de tocar el movimiento.

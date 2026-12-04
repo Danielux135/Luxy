@@ -1,5 +1,7 @@
 # Luxy — estado canónico del proyecto
 
+**04/12/2026 · F38-MARIPOSA-006.** En la compilación del repositorio, la mariposa alterna batidos y planeos, se inclina antes de virar y bordea el texto al abrir Conversaciones. El diagnóstico pasó en cuatro tamaños de ventana en Windows. [Vuelo al editor a velocidad real](docs/demos/luxy-vuelo.mp4).
+
 **03/12/2026 · F38-MARIPOSA-005.** Desde «Nueva conversación» la mariposa abre las alas para frenar y llega al editor de lado. En la toma de 8,31 s recorrió 24 px laterales durante el último batido. En Inicio y en el resto de posaderos alterna seis saludos. [Ver el antes y el después a velocidad real](docs/demos/luxy-aterrizaje.mp4).
 
 **03/12/2026 · F38-MARIPOSA-004.** Cuando dos pestañas comparten sitio, la mariposa abre una vuelta dentro del contenido. Los batidos acompañan el giro y la aproximación termina con las alas abiertas. [Vuelta en Ajustes](docs/demos/luxy-vuelta.mp4).

@@ -1,6 +1,12 @@
 const phraseMs = 1130;
 const radians = Math.PI / 180;
-const supportPeriod = 540;
+// dos impulsos y una apertura más larga dejan avanzar al cuerpo entre correcciones.
+const supportingStrokes = [
+  { duration: 360, amplitude: 1, glide: 0 },
+  { duration: 440, amplitude: .89, glide: .04 },
+  { duration: 640, amplitude: .96, glide: .17 },
+] as const;
+const supportingPhrase = supportingStrokes.reduce((total, stroke) => total + stroke.duration, 0);
 
 const smooth = (t: number): number => t*t*(3 - 2*t);
 const ramp = (t: number): number => smooth(Math.min(1, Math.max(0, t)));
@@ -14,15 +20,28 @@ function accumulatedRamp(t: number, start: number, end: number): number {
 }
 
 function supportingBeat(ms: number) {
-  const t = (ms % supportPeriod) / supportPeriod;
+  let elapsed = ((ms % supportingPhrase) + supportingPhrase) % supportingPhrase;
+  let stroke: typeof supportingStrokes[number] = supportingStrokes[0];
+  for (const candidate of supportingStrokes) {
+    stroke = candidate;
+    if (elapsed < stroke.duration) break;
+    elapsed -= stroke.duration;
+  }
+  const phase = elapsed / stroke.duration;
+  // adelanta la reapertura del batido de planeo sin romper la fase ni su pendiente en los extremos.
+  const glide = stroke.glide * Math.sin(Math.PI*phase)**2;
+  const t = phase + glide;
   const closure = (phase: number): number => ramp((phase-.02)/.30) - ramp((phase-.45)/.30);
   const fore = closure(t);
   const hind = closure(t-.085);
   // mientras abre las alas sostiene y recupera altura. El integral vuelve a cero en cada ciclo.
   const supportArea = (.72+.88-.44-.56)/2;
   const integral = accumulatedRamp(t,.44,.56) - accumulatedRamp(t,.72,.88);
-  const liftTime = supportPeriod*1.95*(integral - supportArea*t);
-  return { fold:6+70*fore, hindFold:5+51*hind, flex:5*(hind-fore), liftTime };
+  const liftTime = stroke.duration*1.95*(integral - supportArea*t)/(1 + 3*glide);
+  // el cierre impulsa el tórax, que sigue avanzando al extender las alas para sostener el peso.
+  const advance = .45*stroke.amplitude*pulse(t,.13,.50,.98);
+  return { fold:6+70*fore*stroke.amplitude, hindFold:5+51*hind*stroke.amplitude,
+    flex:6*(hind-fore), advance, liftTime };
 }
 
 // el ala se recoge despacio, abre de un golpe y permanece extendida durante el planeo.
@@ -48,7 +67,7 @@ export function wingbeat(elapsedMs: number, support = 0) {
   return {
     fold: blend(12 + 59*(first.close + second.close*.92), hovering.fold, support),
     hindFold: blend(8 + 50*(first.trailing + second.trailing*.90), hovering.hindFold, support),
-    advance: (first.advance + second.advance*.92)*(1-support),
+    advance: blend(first.advance + second.advance*.92, hovering.advance, support),
     lift: (first.lift + second.lift*.92)*(1-support),
     flex: blend(7*(first.recoil + second.recoil*.92), hovering.flex, support),
     liftTime: hovering.liftTime*support,

@@ -126,6 +126,56 @@ it('redirige desde la posición pintada con la misma inclinación, batido y sent
   expect(flightFrame(redirected, at + redirected.duration)).toMatchObject({ ...start, done: true });
 });
 
+it.each([
+  { width:1280, launch:{x:425,y:141,size:86}, message:{left:473,right:807,top:296,bottom:354}, side:'left' },
+  { width:390, launch:{x:268,y:110,size:54}, message:{left:63,right:327,top:221,bottom:286}, side:'right' },
+  { width:390, launch:{x:130,y:110,size:54}, message:{left:15,right:280,top:221,bottom:286}, side:'right' },
+])('rodea el mensaje por el lado libre y respeta la barra en $width px', ({width,launch,message,side}) => {
+  const toolbar = 52;
+  const target = {...end,y:width > 400 ? 724 : 540};
+  const flight = planFlight(launch,target,width,820,0,false,undefined,true,toolbar,'reader-edge',message);
+  let beside = 0;
+  for (let ms=0; ms<flight.duration; ms+=12) {
+    const frame = flightFrame(flight,ms);
+    expect(frame.y-frame.size/2).toBeGreaterThan(toolbar-1);
+    expect(frame.x+frame.size/2).toBeLessThanOrEqual(width+1);
+    expect(frame.x-frame.size/2).toBeGreaterThanOrEqual(-1);
+    if (frame.y < message.top || frame.y > message.bottom) continue;
+    beside++;
+    if (side === 'left') expect(frame.x+frame.size*.4).toBeLessThan(message.left);
+    else expect(frame.x-frame.size*.4).toBeGreaterThan(message.right);
+  }
+  expect(beside).toBeGreaterThan(5);
+  expect(flightFrame(flight,flight.duration)).toMatchObject(target);
+});
+
+it('conserva ambos posaderos cuando un texto queda a la altura de la salida', () => {
+  const launch = {x:338,y:130,size:60}, target = {x:55,y:340,size:36};
+  const text = {left:200,right:600,top:150,bottom:240};
+  const flight = planFlight(launch,target,840,420,0,false,undefined,true,52,'reader-edge',text);
+  expect(flightFrame(flight,0)).toMatchObject(launch);
+  expect(distance(flightFrame(flight,16),launch)).toBeLessThan(1);
+  expect(flightFrame(flight,flight.duration)).toMatchObject(target);
+});
+
+it('acelera la cadencia en las curvas y conserva la fase al cambiar de destino', () => {
+  const flight = planFlight({x:395,y:140,size:86},end,1280,820,0,false,undefined,true,0,'reader-edge');
+  let slowest = Infinity, fastest = 0;
+  for (let at=150; at<flight.duration-150; at+=30) {
+    const phase = flightFrame(flight,at).beat;
+    const rate = (flightFrame(flight,at+30).beat-phase)/30;
+    slowest = Math.min(slowest,rate);
+    fastest = Math.max(fastest,rate);
+  }
+  expect(slowest).toBeCloseTo(1,1);
+  expect(fastest).toBeGreaterThan(1.12);
+  const at = flight.duration*.47;
+  const approach = approachAt(flight,at);
+  if (!approach) throw Error('Se esperaba vuelo en curva');
+  const next = planFlight(approach.frame,start,1280,820,at,false,approach);
+  expect(flightFrame(next,at).beat).toBe(approach.frame.beat);
+});
+
 it('un salto corto termina antes que un trayecto largo y ambos llegan con las alas abiertas', () => {
   const near = { ...start, y:start.y + 24 };
   const flight = planFlight(start, near, 1024, 720, 0, false);
