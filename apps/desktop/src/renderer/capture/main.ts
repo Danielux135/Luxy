@@ -15,6 +15,7 @@
 import { attachFileChannel } from '../file-channel.js';
 import { FILE_LABEL } from '../../shared/remote-file-wire.js';
 import { NativeVideo } from './native-video.js';
+import { AutoVideoBitrate } from '../../shared/auto-video-bitrate.js';
 import { SenderStats } from './sender-stats.js';
 import {
   CONTENT_HINT,
@@ -67,6 +68,17 @@ function announceMonitors(order: Extract<ToCapture, { type: 'start' | 'switch-mo
   if (controlChannel?.readyState === 'open') controlChannel.send(monitorState);
 }
 let calidad: Parameters<typeof encodingFor>[0] = { preset: 'balanced' };
+let bitrateAutomatico: AutoVideoBitrate | undefined;
+let actualizacionCalidad = Promise.resolve();
+
+function seleccionarCalidad(solicitud: typeof calidad): void {
+  calidad = solicitud;
+  if (calidad.preset === 'auto') {
+    bitrateAutomatico ??= new AutoVideoBitrate(encodingFor(calidad, alturaFuente).maxBitrate);
+  } else {
+    bitrateAutomatico = undefined;
+  }
+}
 
 function enviar(message: FromCapture): void {
   puente?.send(message);
@@ -167,7 +179,7 @@ async function iniciar(orden: Extract<ToCapture, { type: 'start' }>): Promise<vo
   if (!current(owner)) return;
   enviar({ type: 'state', state: 'starting', detail: orden.audio ? 'La captura nativa sólo entrega vídeo.' : '' });
 
-  calidad = orden.quality;
+  seleccionarCalidad(orden.quality);
 
   reached(owner, 'display_requested', 'display_failed');
   if (!puente) throw new Error('No está disponible el puente de captura.');
@@ -314,31 +326,33 @@ async function aplicarCodecs(transceptor: RTCRtpTransceiver): Promise<void> {
   }
 }
 
-async function aplicarCalidad(): Promise<void> {
-  if (sender === null) return;
+function aplicarCalidad(porCongestion = false): Promise<void> {
+  const emisor = sender;
+  if (!emisor) return Promise.resolve();
 
-  const parametros = sender.getParameters();
-  const limites = encodingFor(calidad, alturaFuente);
-
-  // sacrificar fotogramas antes que pixeles: si baja la resolucion, el texto
-  // deja de leerse y el usuario se conecto justo para leer
-  parametros.degradationPreference = DEGRADATION_PREFERENCE;
-
-  // getParameters puede devolver encodings vacio antes de negociar; asignar uno
-  // nuevo en ese caso hace que setParameters falle con InvalidModificationError,
-  // asi que solo se modifica lo que ya existe
-  if (parametros.encodings.length === 0) parametros.encodings = [{}];
-  for (const encoding of parametros.encodings) {
-    encoding.maxBitrate = limites.maxBitrate;
-    encoding.maxFramerate = limites.maxFramerate;
-    encoding.scaleResolutionDownBy = limites.scaleResolutionDownBy;
-  }
-
-  try {
-    await sender.setParameters(parametros);
-  } catch (error) {
-    fallo('calidad_no_aplicada', error);
-  }
+  // El monitor, el usuario y el informe RTCP pueden pedir cambios simultáneamente.
+  // Cada escritura usa los parámetros actuales del mismo emisor y la última selección.
+  const actualizar = async () => {
+    if (sender !== emisor) return;
+    try {
+      const parametros = emisor.getParameters();
+      const limites = encodingFor(calidad, alturaFuente);
+      parametros.degradationPreference = DEGRADATION_PREFERENCE;
+      if (parametros.encodings.length === 0) parametros.encodings = [{}];
+      for (const encoding of parametros.encodings) {
+        encoding.maxBitrate = bitrateAutomatico?.bitrateBps ?? limites.maxBitrate;
+        encoding.maxFramerate = limites.maxFramerate;
+        encoding.scaleResolutionDownBy = limites.scaleResolutionDownBy;
+      }
+      await emisor.setParameters(parametros);
+    } catch (error) {
+      if (sender !== emisor) return;
+      if (porCongestion) console.warn('Luxy Remote no pudo ajustar el caudal de vídeo.');
+      else fallo('calidad_no_aplicada', error);
+    }
+  };
+  actualizacionCalidad = actualizacionCalidad.then(actualizar, actualizar);
+  return actualizacionCalidad;
 }
 
 // -----------------------------------------------------------------------------
@@ -359,6 +373,10 @@ function arrancarEstadisticas(): void {
       if (sender !== statsSender) return;
       const sample = stats.read(report, statsSender.getParameters().encodings[0]?.maxBitrate);
       if (sample) enviar(sample.message);
+      const age = sample?.message.video?.remoteReportAgeMs;
+      if (age !== undefined && age <= 6_000 && bitrateAutomatico?.observe(sample?.feedback) !== undefined) {
+        await aplicarCalidad(true);
+      }
     } catch {
       if (sender === statsSender) console.warn('Luxy Remote no pudo leer las estadísticas del emisor.');
     } finally {
@@ -381,6 +399,8 @@ function arrancarEstadisticas(): void {
 function parar(): void {
   const video = permit?.video;
   permit = null;
+  bitrateAutomatico = undefined;
+  actualizacionCalidad = Promise.resolve();
   clearTimeout(expiryTimer);
   expiryTimer = undefined;
   controlChannel = null;
@@ -447,7 +467,7 @@ async function manejar(orden: ToCapture): Promise<void> {
       return;
 
     case 'quality':
-      calidad = orden.quality;
+      seleccionarCalidad(orden.quality);
       await aplicarCalidad();
       return;
 
