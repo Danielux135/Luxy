@@ -5,6 +5,7 @@ import {
   DEGRADATION_PREFERENCE,
   encodingFor,
   orderCodecs,
+  orderSenderCodecs,
   scaleFor,
   type CodecLike,
 } from './codec-preferences.js';
@@ -41,11 +42,27 @@ describe('orden de codecs', () => {
     expect(tipos(orderCodecs(DEL_NAVEGADOR))).toContain('video/vp8');
   });
 
-  it('prioriza H.264 cuando el equipo informa de codificación acelerada y fluida a 1080p60', () => {
-    const ordered = orderCodecs(DEL_NAVEGADOR, true);
-    expect(ordered[0]?.mimeType).toBe('video/H264');
-    expect(ordered).toHaveLength(DEL_NAVEGADOR.length);
-    expect(tipos(ordered)).toContain('video/vp8');
+  it('negocia primero la variante concreta de H.264 que el equipo puede acelerar', async () => {
+    const fast = { mimeType: 'video/H264', sdpFmtpLine: 'packetization-mode=1;profile-level-id=42001f' };
+    const codecs = [...DEL_NAVEGADOR, fast];
+    const checked: string[] = [];
+    const ordered = await orderSenderCodecs(codecs, async format => {
+      checked.push(format);
+      if (format.includes('packetization-mode=0')) throw Error('formato de prueba sin soporte');
+      return { supported: true, smooth: true, powerEfficient: format === fast.mimeType + '; ' + fast.sdpFmtpLine };
+    });
+    expect(checked).not.toContain('video/H264');
+    expect(ordered).toEqual([fast, ...orderCodecs(DEL_NAVEGADOR)]);
+  });
+
+  it('conserva la negociación de todos los códecs si el navegador no acelera ningún perfil', async () => {
+    for (const support of [
+      { supported: false, smooth: true, powerEfficient: true },
+      { supported: true, smooth: false, powerEfficient: true },
+      { supported: true, smooth: true, powerEfficient: false },
+    ]) {
+      expect(await orderSenderCodecs(DEL_NAVEGADOR, async () => support)).toEqual(orderCodecs(DEL_NAVEGADOR));
+    }
   });
 
   it('rtx, red y ulpfec SIGUEN AHI, al final', () => {

@@ -76,13 +76,12 @@ function penalizacionH264(codec: CodecLike): number {
  * el otro extremo solo tiene el que se quito. Con un Android antiguo que solo
  * decodifique H.264, quitar H.264 significa pantalla negra para siempre.
  */
-export function orderCodecs<T extends CodecLike>(codecs: readonly T[], preferH264 = false): T[] {
+export function orderCodecs<T extends CodecLike>(codecs: readonly T[], preferred?: ReadonlySet<T>): T[] {
   return [...codecs]
     .map((codec, indice) => ({ codec, indice }))
     .sort((a, b) => {
-      if (preferH264) {
-        const accelerated = Number(b.codec.mimeType.toLowerCase() === 'video/h264') -
-          Number(a.codec.mimeType.toLowerCase() === 'video/h264');
+      if (preferred) {
+        const accelerated = Number(preferred.has(b.codec)) - Number(preferred.has(a.codec));
         if (accelerated) return accelerated;
       }
       const porTipo = rango(a.codec) - rango(b.codec);
@@ -96,6 +95,22 @@ export function orderCodecs<T extends CodecLike>(codecs: readonly T[], preferH26
       return a.indice - b.indice;
     })
     .map((entrada) => entrada.codec);
+}
+
+/** el acelerador puede admitir un perfil y modo de paquetización, y rechazar otro con el mismo MIME. */
+export async function orderSenderCodecs<T extends CodecLike>(
+  codecs: readonly T[],
+  assess: (contentType: string) => Promise<{ supported: boolean; smooth: boolean; powerEfficient: boolean }>,
+): Promise<T[]> {
+  const efficient = new Set<T>();
+  await Promise.all(codecs.filter(codec => codec.mimeType.toLowerCase() === 'video/h264').map(async codec => {
+    const format = codec.sdpFmtpLine ? codec.mimeType + '; ' + codec.sdpFmtpLine : codec.mimeType;
+    try {
+      const support = await assess(format);
+      if (support.supported && support.smooth && support.powerEfficient) efficient.add(codec);
+    } catch { /* un perfil que el navegador no puede consultar conserva su prioridad normal */ }
+  }));
+  return orderCodecs(codecs, efficient);
 }
 
 // -----------------------------------------------------------------------------
