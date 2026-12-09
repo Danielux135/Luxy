@@ -42,6 +42,7 @@ describe('estadísticas locales de vídeo', () => {
 
     const video = {
       sourceFps: 60, targetBitrateKbps: 440, availableOutgoingBitrateKbps: 480,
+      sourceFramesDelta: 120, framesEncodedDelta: 118, meanEncodeTimeMs: 4.5, encoderImplementation: 'libvpx',
       configuredBitrateKbps: 5000,
       sampleIntervalMs: 2000, retransmittedBitrateKbps: 80, nonRetransmittedBitrateKbps: 350,
       packetsSentDelta: 100, nackCountDelta: 4, pliCountDelta: 1, keyFramesEncodedDelta: 2,
@@ -53,6 +54,9 @@ describe('estadísticas locales de vídeo', () => {
     expect(parseFromCapture({ ...message, video: { ...video, sourceFps: -1 } }).ok).toBe(false);
     expect(parseFromCapture({ ...message, video: { ...video, nackCountDelta: 0.5 } }).ok).toBe(false);
     expect(parseFromCapture({ ...message, video: { ...video, meanPacketSendDelayMs: -1 } }).ok).toBe(false);
+    expect(parseFromCapture({ ...message, video: { ...video, meanEncodeTimeMs: -1 } }).ok).toBe(false);
+    expect(parseFromCapture({ ...message, video: { ...video, framesEncodedDelta: 0.5 } }).ok).toBe(false);
+    expect(parseFromCapture({ ...message, video: { ...video, encoderImplementation: 'https://example.test' } }).ok).toBe(false);
   });
 });
 

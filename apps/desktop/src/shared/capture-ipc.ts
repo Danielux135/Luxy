@@ -189,6 +189,8 @@ export const captureDiagnosticStageSchema = z.enum([
 export type CaptureDiagnosticStage = z.infer<typeof captureDiagnosticStageSchema>;
 
 export const qualityLimitationSchema = z.enum(['none', 'cpu', 'bandwidth', 'other']);
+// Nombres de backend y adaptador de Chromium, p. ej. "SimulcastEncoderAdapter (libvpx)".
+export const encoderImplementationSchema = z.string().regex(/^[A-Za-z][A-Za-z0-9_ +(),-]{0,127}$/);
 
 export const fromCaptureSchema = z.discriminatedUnion('type', [
   fileFrameSchema,
@@ -229,6 +231,10 @@ export const fromCaptureSchema = z.discriminatedUnion('type', [
     stats: statsSchema,
     video: z.object({
       sourceFps: z.number().min(0).max(240).optional(),
+      sourceFramesDelta: z.number().int().nonnegative().optional(),
+      framesEncodedDelta: z.number().int().nonnegative().optional(),
+      meanEncodeTimeMs: z.number().finite().nonnegative().optional(),
+      encoderImplementation: encoderImplementationSchema.optional(),
       targetBitrateKbps: z.number().finite().nonnegative().optional(),
       availableOutgoingBitrateKbps: z.number().finite().nonnegative().optional(),
       configuredBitrateKbps: z.number().finite().nonnegative().optional(),

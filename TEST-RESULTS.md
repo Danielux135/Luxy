@@ -1,5 +1,9 @@
 # Luxy — resultados de comprobación
 
+### 2026-12-09 — F8-REMOTE-001.8.4 · medición del codificador
+
+Las pruebas de `sender-stats` y `capture-ipc` verifican que 40 fotogramas codificados con 250 ms de tiempo acumulado adicional producen `meanEncodeTimeMs = 6.25`. La duración va desde que el codificador recibe el fotograma hasta que entrega su salida. `sourceFramesDelta` cuenta lo que WebRTC observa a la entrada del codificador, después de la adaptación de la pista. Los campos ausentes, los cambios de implementación y los reinicios de contadores conservan el resto del informe. Los registros anteriores siguen siendo válidos. La prueba física corresponde a LA-094.
+
 ### 2026-12-04 — F8-REMOTE-001.8 · caudal adaptativo y diagnóstico de las pausas
 
 Con el techo fijo de 5 Mbps, Daniel observó 8,3 imágenes distintas/s en 10 s a 1080p, un peor segundo de cero, cero segundos a 60 y cero marcas inválidas. Entre 15:41 y 15:51 CET se guardaron 119 muestras del anfitrión. Las medianas de origen y codificación fueron 35 y 34 FPS, el RTT mediano fue 870 ms y el máximo 6,27 s. El visor de esa prueba no guardaba la hora de inicio.

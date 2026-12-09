@@ -1,5 +1,9 @@
 # Luxy — registro de trabajo de IA
 
+### 2026-12-09 — Codex — F8-REMOTE-001.8.4 · contadores del codificador
+
+`SenderStats` recoge el nombre de la implementación que informa Chromium, los fotogramas de entrada y codificados por intervalo y el tiempo medio de codificación. El contrato local de captura admite cada campo de forma opcional. En la aplicación aparecen en «Rendimiento de vídeo de Luxy Remote» y en el banco que utiliza ese renderer, en `sender-stats.video`. Para comparar códecs, cotejar las muestras del emisor con los mismos diez segundos de marcas del visor.
+
 ### 2026-12-04 — F8-REMOTE-001.8 · caudal adaptativo y diagnóstico de las pausas
 
 El anfitrión adapta en caliente el techo automático de vídeo cuando los informes RTCP de la misma pista indican pérdida creciente y RTT elevado sostenidos. El emisor registra carga original, retransmisiones y espera de envío. El visor mide por separado recepción, decodificación, presentación y lectura de la marca, y muestra la hora UTC. Las pruebas del emisor, del visor y de los perfiles, ESLint, TypeScript y una negociación real de dos pares en Electron cubrieron el cambio. Queda validar el peor segundo en casa y el portátil.

@@ -1,4 +1,4 @@
-import { qualityLimitationSchema, type FromCapture } from '../../shared/capture-ipc.js';
+import { encoderImplementationSchema, qualityLimitationSchema, type FromCapture } from '../../shared/capture-ipc.js';
 
 type Stat = Record<string, unknown>;
 type Report = {
@@ -23,6 +23,11 @@ function delta(previous: Stat | undefined, current: Stat, name: string): number 
   return start !== undefined && end !== undefined && end >= start ? end - start : undefined;
 }
 
+function frameDelta(previous: Stat | undefined, current: Stat, name: 'frames' | 'framesEncoded'): number | undefined {
+  if (!Number.isSafeInteger(previous?.[name]) || !Number.isSafeInteger(current[name])) return;
+  return delta(previous, current, name);
+}
+
 function kilo(value: unknown): number | undefined {
   const bits = nonnegative(value);
   return bits === undefined ? undefined : bits / 1000;
@@ -30,7 +35,7 @@ function kilo(value: unknown): number | undefined {
 
 /** un emisor de Luxy tiene una sola codificación de vídeo, sin simulcast. */
 export class SenderStats {
-  private previous: Stat | undefined;
+  private previous: { outbound: Stat; source: Stat | undefined } | undefined;
 
   read(report: Report, configuredBitrate?: number): { message: Message; feedback?: Feedback } | undefined {
     const streams: Stat[] = [];
@@ -51,10 +56,13 @@ export class SenderStats {
       this.previous = undefined;
       return;
     }
-    const previous = this.previous?.['id'] === id && this.previous['ssrc'] === ssrc ? this.previous : undefined;
+    const snapshot = this.previous;
+    const previous = snapshot?.outbound['id'] === id && snapshot.outbound['ssrc'] === ssrc ? snapshot.outbound : undefined;
     const intervalMs = delta(previous, outbound, 'timestamp');
     if (previous && !intervalMs) return;
-    this.previous = outbound;
+    const mediaSource = linked(report, outbound['mediaSourceId'], 'media-source');
+    const previousSource = previous && previous['mediaSourceId'] === outbound['mediaSourceId'] ? snapshot?.source : undefined;
+    this.previous = { outbound, source: mediaSource };
 
     const bytes = delta(previous, outbound, 'bytesSent');
     const retryBytes = delta(previous, outbound, 'retransmittedBytesSent');
@@ -68,7 +76,12 @@ export class SenderStats {
     const sendDelay = delta(previous, outbound, 'totalPacketSendDelay');
 
     const codec = linked(report, outbound['codecId'], 'codec')?.['mimeType'];
-    const mediaSource = linked(report, outbound['mediaSourceId'], 'media-source');
+    const sourceFrames = mediaSource && frameDelta(previousSource, mediaSource, 'frames');
+    // Un cambio de códec o backend dentro del mismo SSRC interrumpe la comparación.
+    const sameEncoder = previous && previous['codecId'] === outbound['codecId'] &&
+      previous['encoderImplementation'] === outbound['encoderImplementation'] ? previous : undefined;
+    const encodedFrames = frameDelta(sameEncoder, outbound, 'framesEncoded');
+    const encodeSeconds = delta(sameEncoder, outbound, 'totalEncodeTime');
     const transport = linked(report, outbound['transportId'], 'transport');
     const pair = linked(report, transport?.['selectedCandidatePairId'], 'candidate-pair');
     const localCandidate = linked(report, pair?.['localCandidateId'], 'local-candidate');
@@ -97,6 +110,10 @@ export class SenderStats {
         keyFramesEncodedDelta: delta(previous, outbound, 'keyFramesEncoded'),
         meanPacketSendDelayMs: packets && sendDelay !== undefined ? sendDelay * 1000 / packets : undefined,
         sourceFps: sourceFps === undefined ? undefined : Math.min(sourceFps, 240),
+        sourceFramesDelta: sourceFrames,
+        framesEncodedDelta: encodedFrames,
+        meanEncodeTimeMs: encodedFrames && encodeSeconds !== undefined ? encodeSeconds * 1000 / encodedFrames : undefined,
+        encoderImplementation: encoderImplementationSchema.safeParse(outbound['encoderImplementation']).data,
         targetBitrateKbps: kilo(outbound['targetBitrate']),
         availableOutgoingBitrateKbps: kilo(pair?.['availableOutgoingBitrate']),
         configuredBitrateKbps: kilo(configuredBitrate),
