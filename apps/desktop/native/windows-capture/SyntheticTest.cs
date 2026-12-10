@@ -69,9 +69,10 @@ namespace Luxy.WindowsCapture
             internal MotionPattern(bool visible)
             {
                 FormBorderStyle = FormBorderStyle.None;
-                ShowInTaskbar = false;
+                // A visible WGC test needs an eligible top-level HWND. WinForms otherwise adds a hidden owner.
+                ShowInTaskbar = visible;
                 StartPosition = FormStartPosition.Manual;
-                var desktop = SystemInformation.VirtualScreen;
+                var desktop = visible ? Screen.PrimaryScreen.Bounds : SystemInformation.VirtualScreen;
                 // Keep a compositor surface without taking focus, input or visibly covering other windows.
                 Location = new Point(desktop.Left, desktop.Top);
                 visiblePattern = visible;
