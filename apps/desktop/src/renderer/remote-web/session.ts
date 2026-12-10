@@ -454,7 +454,7 @@ export class ViewerSession {
     const ch = this.channels.get(kind);
     if (ch?.readyState !== 'open') return false;
     if (ch.bufferedAmount > 65536) {
-      if (kind === 'control') this.close('Se ha saturado el canal de control.');
+      if (kind === 'control' && message.type !== 'quality.set') this.close('Se ha saturado el canal de control.');
       return false;
     }
     try {
@@ -465,7 +465,7 @@ export class ViewerSession {
       ch.send(raw);
       return true;
     } catch {
-      this.close('No se pudo entregar la entrada.');
+      if (message.type !== 'quality.set') this.close('No se pudo entregar la entrada.');
       return false;
     }
   }
