@@ -124,6 +124,9 @@ async function run() {
     evaluate(() => ({
       page: document.querySelector('#status')?.textContent,
       quality: document.querySelector('#quality-status')?.textContent,
+      videoRate: document.querySelector('#video-rate')?.hidden
+        ? ''
+        : document.querySelector('#video-rate')?.textContent,
       paired: document.querySelector('#paired')?.hidden === false,
       ready: document.querySelector('#connect')?.hidden === false,
     }));
@@ -153,16 +156,23 @@ async function run() {
       evaluate(() => globalThis.profileStats?.('inbound-rtp')),
       status(),
     ]);
-    return { sender, receiver, panel: panel.quality };
+    return { sender, receiver, panel: panel.quality, videoRate: panel.videoRate };
   };
   async function observe(name, expected, previousTrack) {
     let before;
-    const result = await until(name, samples, ({ sender, receiver, panel }) => {
+    const checkCodecLabel = !baseline && (name === 'default' || name.endsWith('-reconnected'));
+    const result = await until(name, samples, ({ sender, receiver, panel, videoRate }) => {
       if (
         !sender ||
         !receiver ||
         sender.connected !== 'connected' ||
         receiver.connected !== 'connected'
+      )
+        return false;
+      if (
+        checkCodecLabel &&
+        (!receiver.codec ||
+          videoRate?.split(' · ').at(-1) !== receiver.codec.split('/').at(-1).toUpperCase())
       )
         return false;
       if (
@@ -204,6 +214,7 @@ async function run() {
       sender,
       receiver,
       panel,
+      ...(checkCodecLabel ? { videoRate: result.videoRate } : {}),
       advance: {
         encoded: sender.sourceFrames - before.sender,
         decoded: receiver.sourceFrames - before.receiver,
