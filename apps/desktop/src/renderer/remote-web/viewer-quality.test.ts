@@ -42,6 +42,11 @@ it('envía el perfil guardado al abrir el canal, correlaciona las confirmaciones
   expect(status()).toContain('12 FPS y 1,5 Mbps');
   expect(status()).toContain('volver a conectar');
   expect(store.saveVideoPreferences).toHaveBeenCalledWith('gateway', 'host-a', { selected: { preset: 'saver' }, custom });
+  ui.select({ preset: 'high' });
+  quality.acknowledge({ type: 'quality.state', status: 'rejected', requestSeq: 4 });
+  quality.acknowledge({ type: 'quality.state', status: 'applied', effective: { preset: 'saver', adaptiveBitrate: false } });
+  expect(ui.setState.mock.lastCall?.[0].retry).toBe(true);
+  expect(status()).toContain('rechazó');
   quality.end();
   expect(quality.start()).toBe('auto');
   quality.end();

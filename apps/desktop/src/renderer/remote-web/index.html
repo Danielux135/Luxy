@@ -59,12 +59,12 @@
                 <select id="quality-profile"></select>
                 <div class="quality-grid">
                   <label>
-                    Fotogramas por segundo
+                    FPS máximos
                     <input id="quality-fps" type="number" min="1" max="144" step="1" inputmode="numeric" required />
                   </label>
                   <label>
-                    Límite (Mbps)
-                    <input id="quality-mbps" type="number" min="0.1" max="50" step="any" inputmode="decimal" required />
+                    Ancho de banda máximo (Mbps)
+                    <input id="quality-mbps" type="number" min="0.1" max="50" step="0.001" inputmode="decimal" required />
                   </label>
                   <label>
                     Resolución máxima
@@ -103,7 +103,7 @@
                   <input id="quality-adaptive" type="checkbox" aria-describedby="quality-limit-help" />
                   Adaptar al ancho de banda
                 </label>
-                <p id="quality-limit-help" class="quality-help">El límite de Mbps es el máximo.</p>
+                <p id="quality-limit-help" class="quality-help">Luxy puede bajar el límite si detecta congestión y recuperarlo cuando mejora la conexión.</p>
                 <p id="quality-codec-help" class="quality-help">El códec se negocia al conectar.</p>
                 <button id="quality-apply" type="submit" class="secondary">Guardar ajustes</button>
               </fieldset>

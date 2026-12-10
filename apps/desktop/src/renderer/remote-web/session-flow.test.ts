@@ -371,6 +371,10 @@ describe('negociación atendida del visor', () => {
     TestPeer.current?.ondatachannel?.({ channel: reliable });
     reliable.onopen?.();
     expect(qualityReady).toHaveBeenCalledOnce();
+    reliable.bufferedAmount = 70000;
+    expect(session.setVideoQuality({ preset: 'saver' })).toBeUndefined();
+    expect(ended).not.toHaveBeenCalled();
+    reliable.bufferedAmount = 0;
     expect(session.setVideoQuality({ preset: 'saver' })).toBe(1);
     expect(JSON.parse(reliable.send.mock.calls[0]![0])).toMatchObject({ seq: 1, msg: { type: 'quality.set', preset: 'saver' } });
     const notice = { type: 'quality.state', status: 'applied', requestSeq: 1 };

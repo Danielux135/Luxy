@@ -15,7 +15,8 @@ const DECREASE_INTERVAL_MS = 12_000;
 const RECOVERY_MS = 30_000;
 const RECOVERY_REPORTS = 6;
 const RECOVERY_STEP_BPS = 250_000;
-const MIN_BITRATE_BPS = 1_250_000;
+const AUTO_FLOOR_BPS = 1_250_000;
+const MIN_CUSTOM_BPS = 100_000;
 
 interface Evidence {
   kind: 'pressure' | 'recovery';
@@ -23,18 +24,23 @@ interface Evidence {
   reports: number;
 }
 
-/** Ajusta solo el techo de bitrate del perfil automático de una sesión. */
+/** Ajusta el techo de bitrate durante una sesión con adaptación habilitada. */
 export class AutoVideoBitrate {
+  private readonly floorBps: number;
   private currentBps: number;
   private previous: VideoPathSample | undefined;
   private healthyRttMs: number | undefined;
   private evidence: Evidence | undefined;
   private lastDecreaseAt = Number.NEGATIVE_INFINITY;
 
-  constructor(readonly ceilingBps: number) {
+  constructor(readonly ceilingBps: number, profile: 'auto' | 'custom' = 'auto') {
     if (!Number.isSafeInteger(ceilingBps) || ceilingBps <= 0) {
       throw new RangeError('El techo de bitrate debe ser un entero positivo.');
     }
+    const floor = profile === 'custom'
+      ? Math.min(AUTO_FLOOR_BPS, Math.max(MIN_CUSTOM_BPS, Math.round(ceilingBps / 4)))
+      : AUTO_FLOOR_BPS;
+    this.floorBps = Math.min(ceilingBps, floor);
     this.currentBps = ceilingBps;
   }
 
@@ -77,8 +83,7 @@ export class AutoVideoBitrate {
   }
 
   private onPressure(timestamp: number): number | undefined {
-    const floor = Math.min(this.ceilingBps, MIN_BITRATE_BPS);
-    if (this.currentBps <= floor) {
+    if (this.currentBps <= this.floorBps) {
       this.evidence = undefined;
       return;
     }
@@ -88,7 +93,7 @@ export class AutoVideoBitrate {
 
     this.lastDecreaseAt = timestamp;
     this.evidence = undefined;
-    this.currentBps = Math.max(floor, Math.round(this.currentBps * 0.75));
+    this.currentBps = Math.max(this.floorBps, Math.round(this.currentBps * 0.75));
     return this.currentBps;
   }
 

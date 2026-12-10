@@ -89,7 +89,7 @@ export function bindViewerQuality(root: HTMLElement, gateway: string, session: (
       send();
     },
     acknowledge(state: QualityState) {
-      if (!ready || (state.requestSeq === undefined ? waiting : state.requestSeq !== latestSeq)) return;
+      if (!ready || (state.requestSeq === undefined ? waiting || retry : state.requestSeq !== latestSeq)) return;
       clearTimeout(timer);
       waiting = false;
       retry = state.status === 'rejected';
