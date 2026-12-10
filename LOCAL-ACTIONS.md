@@ -2,7 +2,7 @@
 
 **10/12/2026 · Calidad de vídeo.** En el visor de un equipo emparejado, **Calidad del vídeo** permite guardar el perfil antes de conectar y aplicarlo durante la sesión. Para recuperar la configuración de los dos PCs, elige **Por defecto** y confirma el cambio. [Guía de los ajustes](docs/CONTINUAR-LUXY-REMOTE.md#elegir-la-calidad-del-vídeo).
 
-En el sobremesa se instaló y abrió la revisión `77e56b2` desde el acceso habitual de Inicio. La comprobación posterior encontró los dos dispositivos emparejados y el archivo de visor `index-DHvj38Qb.js` enlazado desde su HTML.
+En el sobremesa, Inicio apunta al ejecutable instalado de la revisión `77e56b2`. Se comprobó que la ventana principal carga y responde en el escritorio interactivo. La comprobación posterior encontró los dos dispositivos emparejados y el archivo de visor `index-DHvj38Qb.js` enlazado desde su HTML.
 
 El acceso de Inicio del portátil apunta a la misma revisión. Se dejó abierta la instancia anterior para respetar la sesión de Daniel. Al elegir **Salir** en la bandeja y abrir **Luxy** desde Inicio, se utilizará el visor nuevo.
 
