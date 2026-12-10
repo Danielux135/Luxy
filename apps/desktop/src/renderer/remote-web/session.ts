@@ -8,10 +8,13 @@ import {
 import {
   GatewaySignalingTransport,
   nextEnvelope,
+  qualityStateSchema,
   realtimeTicketSchema,
   requiredCapability,
   signalingMessage,
   type ControlMessage,
+  type QualityState,
+  type QualityOptions,
   type SignalingChannel,
   type SignalingMessage,
 } from '@luxy/remote-protocol';
@@ -29,6 +32,8 @@ import { DirectCandidateHints } from '../../shared/direct-candidate.js';
 import { readDirectIPv4, signedPost, usesWindowsViewerServer } from './gateway.js';
 import { ViewerConnectionTrace, type ViewerEnd } from './connection-trace.js';
 import type { Pairing, ViewerIdentity } from './store.js';
+import { preferReceiveCodec } from './receive-codec.js';
+import type { VideoCodec } from './video-settings.js';
 
 const offerSchema = z.object({
   role: z.literal('offer'),
@@ -62,7 +67,7 @@ const monitorSchema = z
       m.monitors.some((item) => item.id === m.selectedId),
   );
 export type Monitors = z.infer<typeof monitorSchema>;
-const hostNoticeSchema = z.union([monitorSchema, inputProtectionSchema]);
+const hostNoticeSchema = z.union([monitorSchema, inputProtectionSchema, qualityStateSchema]);
 
 export function readHostNotice(raw: unknown): z.infer<typeof hostNoticeSchema> | null {
   if (typeof raw !== 'string' || raw.length > 16384) return null;
@@ -101,6 +106,8 @@ interface ViewerHooks {
   diagnostic?: (report: string) => void;
   monitors: (monitors: Monitors) => void;
   textAvailable?: (available: boolean) => void;
+  qualityReady?: () => void;
+  qualityState?: (state: QualityState) => void;
   ended: (reason: string) => void;
 }
 
@@ -121,6 +128,7 @@ export class ViewerSession {
   private answerSent = false;
   private inputPaused = false;
   private closed = false;
+  private qualityReady = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
@@ -130,6 +138,7 @@ export class ViewerSession {
     private readonly control: boolean,
     private readonly hooks: ViewerHooks,
     private readonly files?: ViewerFiles,
+    private readonly receiveCodec: VideoCodec = 'auto',
   ) {
     this.trace = new ViewerConnectionTrace(hooks.diagnostic);
     this.credentials = new GatewaySignalingTransport({
@@ -239,6 +248,7 @@ export class ViewerSession {
         await peer.setRemoteDescription({ type: 'offer', sdp: verified.sdp });
         this.trace.mark('remoteSet');
         for (const ice of this.remoteIce.splice(0)) await this.applyRemoteIce(peer, ice);
+        preferReceiveCodec(peer, this.receiveCodec);
         const answer = await peer.createAnswer();
         await peer.setLocalDescription(answer);
         const sdp = peer.localDescription?.sdp;
@@ -341,6 +351,7 @@ export class ViewerSession {
       if (this.closed) return;
       this.notifyTextAvailability();
       if (peer.connectionState === 'connected') {
+        this.notifyQualityReady();
         this.trace.mark('connected');
         clearTimeout(this.timer);
         void this.trace.inspectSelectedRoute(peer);
@@ -384,8 +395,12 @@ export class ViewerSession {
       }
       this.channels.set(kind, channel);
       if (kind === 'control') {
-        channel.onopen = () => this.notifyTextAvailability();
+        channel.onopen = () => {
+          this.notifyTextAvailability();
+          this.notifyQualityReady();
+        };
         this.notifyTextAvailability();
+        this.notifyQualityReady();
       }
       channel.onclose = () => this.close('Se ha cerrado un canal de la sesión.');
       if (kind === 'control')
@@ -395,6 +410,8 @@ export class ViewerSession {
           if (!notice) return;
           if (notice.type === 'monitors') {
             this.hooks.monitors(notice);
+          } else if (notice.type === 'quality.state') {
+            this.hooks.qualityState?.(notice);
           } else if (this.granted.includes('control') && this.inputPaused !== notice.paused) {
             this.inputPaused = notice.paused;
             this.notifyTextAvailability();
@@ -405,6 +422,18 @@ export class ViewerSession {
         };
     };
     return peer;
+  }
+
+  private notifyQualityReady(): void {
+    if (this.closed || this.qualityReady || this.peer?.connectionState !== 'connected' ||
+        this.channels.get('control')?.readyState !== 'open' || !this.granted.includes('view')) return;
+    this.qualityReady = true;
+    this.hooks.qualityReady?.();
+  }
+
+  setVideoQuality(options: QualityOptions): number | undefined {
+    if (this.send({ type: 'quality.set', ...options })) return this.counters.control.seq;
+    return undefined;
   }
 
   private notifyTextAvailability(): void {

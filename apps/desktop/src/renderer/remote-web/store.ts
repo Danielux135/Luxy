@@ -1,5 +1,6 @@
 import { toBase64Url } from '@luxy/remote-crypto';
 import { z } from 'zod';
+import { videoPreferencesSchema, type VideoPreferences } from './video-settings.js';
 
 export interface ViewerIdentity {
   privateKey: CryptoKey;
@@ -73,9 +74,23 @@ export async function savePairing(gateway: string, pairing: Pairing): Promise<vo
   await record('readwrite', (s) => s.add(pairingSchema.parse(pairing), 'pair:' + gateway));
 }
 
-export async function forgetPairing(gateway: string): Promise<void> {
+const videoKey = (gateway: string, hostId: string) => 'video:' + gateway + ':' + hostId;
+
+export async function loadVideoPreferences(gateway: string, hostId: string): Promise<VideoPreferences> {
+  const raw: unknown = await record('readonly', s => s.get(videoKey(gateway, hostId)));
+  const parsed = videoPreferencesSchema.safeParse(raw);
+  return parsed.success ? parsed.data : { selected: { preset: 'auto' } };
+}
+
+export async function saveVideoPreferences(gateway: string, hostId: string, value: VideoPreferences): Promise<void> {
+  const preferences = videoPreferencesSchema.parse(value);
+  await record('readwrite', s => s.put(preferences, videoKey(gateway, hostId)));
+}
+
+export async function forgetPairing(gateway: string, hostId?: string): Promise<void> {
   await record('readwrite', (s) => {
     s.delete('identity:' + gateway);
+    if (hostId) s.delete(videoKey(gateway, hostId));
     return s.delete('pair:' + gateway);
   });
 }

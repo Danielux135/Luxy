@@ -8,6 +8,8 @@ import { bindInput } from './input.js';
 import { bindReceiptCheck } from './receipt.js';
 import { bindTextComposer } from './text-composer.js';
 import { measureVideoRate } from './video-rate.js';
+import { bindViewerQuality } from './viewer-quality.js';
+import { receivedVideoCodec } from './receive-codec.js';
 import { ViewerFiles } from './viewer-files.js';
 import type { ViewerFileBridge } from '../../shared/remote-file-wire.js';
 import { ViewerSession, type Monitors } from './session.js';
@@ -42,6 +44,8 @@ async function run() {
   );
   let pending: Pending | null = null;
   let session: ViewerSession | null = null;
+  const quality = bindViewerQuality(element('quality-panel'), gateway, () => session);
+  await quality.load(pair);
   const bridge = (window as Window & { luxyFiles?: ViewerFileBridge }).luxyFiles;
   const askFiles = element<HTMLInputElement>('ask-files');
   const sendFile = element<HTMLButtonElement>('send-file');
@@ -145,6 +149,7 @@ async function run() {
         if (confirmed) {
           await savePairing(gateway, confirmed);
           pair = confirmed;
+          await quality.load(pair);
         }
       } finally {
         pending = null;
@@ -165,7 +170,7 @@ async function run() {
         return;
       clearMailbox();
       forgetAdminRequest();
-      await forgetPairing(gateway);
+      await forgetPairing(gateway, pair?.hostId);
       location.reload();
     });
   };
@@ -190,6 +195,8 @@ async function run() {
         status.textContent = message;
       },
       monitors: showMonitors,
+      qualityReady: () => { if (session === current) quality.ready(); },
+      qualityState: state => { if (session === current) quality.acknowledge(state); },
       textAvailable: available => {
         if (session === current) textComposer(available);
       },
@@ -205,8 +212,14 @@ async function run() {
           if (session !== current) return;
           firstFrame();
           empty.hidden = true;
+          let codec: string | undefined;
+          let readingCodec = false;
           stopRate = measureVideoRate(video, fps => {
-            rate.textContent = `Última medición del visor · ${video.videoWidth} × ${video.videoHeight} · ${fps} fps`;
+            if (receiver && !codec && !readingCodec) {
+              readingCodec = true;
+              void receivedVideoCodec(receiver).then(value => { codec = value; readingCodec = false; });
+            }
+            rate.textContent = `Última medición del visor · ${video.videoWidth} × ${video.videoHeight} · ${fps} fps` + (codec ? ' · ' + codec : '');
             rate.hidden = false;
           });
         });
@@ -216,6 +229,7 @@ async function run() {
         stopPattern();
         videoReceiver = undefined;
         session = null;
+        quality.end();
         textComposer(false);
         if (frames) video.cancelVideoFrameCallback(frames);
         frames = 0;
@@ -227,7 +241,7 @@ async function run() {
         controls(false);
         status.textContent = message;
       },
-    }, askFiles.checked ? files : undefined);
+    }, askFiles.checked ? files : undefined, quality.start());
     session = current;
     expectReceiptFor(current.sid);
     controls(true);
