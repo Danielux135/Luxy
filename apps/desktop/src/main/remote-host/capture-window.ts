@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { NativeFrameReader, type NativeFrameSource } from './native-frame-reader.js';
 import { deliverTexture } from './shared-texture.js';
+import { TextureClock } from './texture-clock.js';
 import { DIRECT_UDP_PORT } from './direct-candidate.js';
 import type { PhysicalRect } from './monitors.js';
 import {
@@ -55,6 +56,7 @@ export class CaptureHost {
   private reading = false;
   private pixelsOnly = false;
   private nextRead = 0;
+  private textureClock: TextureClock | null = null;
   private nextStatsLogAt = 0;
   private window: BrowserWindow | null = null;
   private directPort: typeof DIRECT_UDP_PORT | null = null;
@@ -181,6 +183,8 @@ export class CaptureHost {
 
   private invalidateSource(): void {
     this.generation++;
+    this.textureClock?.close();
+    this.textureClock = null;
     this.source?.close();
     this.source = null;
     this.sourceRect = null;
@@ -196,6 +200,12 @@ export class CaptureHost {
     return screen.dipToScreenRect(null, live.bounds);
   }
 
+  protected waitForTextureRead(delayMs: number): Promise<void> {
+    if (process.platform !== 'win32') return wait(Math.ceil(delayMs));
+    this.textureClock ??= new TextureClock();
+    return this.textureClock.wait(Math.ceil(delayMs));
+  }
+
   private async readFrame(event: Electron.IpcMainInvokeEvent, args: unknown[], textures = false): Promise<NativeFrameResult | 'texture' | 'retry-pixels'> {
     const owner = this.window;
     const ownsFrame = () => owner !== null && owner === this.window && !owner.isDestroyed() &&
@@ -209,7 +219,10 @@ export class CaptureHost {
         return null;
       }
       const delay = this.nextRead - performance.now();
-      if (delay > 0) await wait(Math.ceil(delay));
+      if (delay > 0) {
+        if (textures && !this.pixelsOnly) await this.waitForTextureRead(delay);
+        else await wait(Math.ceil(delay));
+      }
       if (!ownsFrame() || generation !== this.generation) return null;
       const rect = this.physicalMonitor();
       if (!rect) {
@@ -258,6 +271,8 @@ export class CaptureHost {
           this.options.onLog('Captura por píxeles de compatibilidad', { stage });
           // Retry the first frame even on a still desktop if this GPU cannot import it.
           this.pixelsOnly = true;
+          this.textureClock?.close();
+          this.textureClock = null;
           this.source?.close();
           this.source = null;
           this.sourceRect = null;
