@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { forgetPairing, loadPairing, savePairing, viewerIdentity } from './store.js';
+import { forgetPairing, loadPairing, loadVideoPreferences, savePairing, saveVideoPreferences, viewerIdentity } from './store.js';
 
 function inMemoryIdb() {
   const data = new Map<string, unknown>();
@@ -11,6 +11,10 @@ function inMemoryIdb() {
         onabort: () => {},
         objectStore: () => ({
           get: (key: string) => ({ result: data.get(key) }),
+          put: (item: unknown, key: string) => {
+            data.set(key, structuredClone(item));
+            return { result: key };
+          },
           add: (item: unknown, key: string) => {
             if (data.has(key)) throw new Error('ConstraintError');
             data.set(key, structuredClone(item));
@@ -37,6 +41,17 @@ function inMemoryIdb() {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('identidad del visor', () => {
+  it('mantiene el perfil por pareja y lo elimina con el equipo olvidado', async () => {
+    vi.stubGlobal('indexedDB', inMemoryIdb());
+    const stored = { selected: { preset: 'saver' }, custom: { preset: 'custom', maxFps: 144, codec: 'vp8' } } as const;
+    await saveVideoPreferences('gateway', 'a', stored);
+    await saveVideoPreferences('gateway', 'b', { selected: { preset: 'balanced' } });
+    expect(await loadVideoPreferences('gateway', 'a')).toEqual(stored);
+    expect(await loadVideoPreferences('otro-gateway', 'a')).toEqual({ selected: { preset: 'auto' } });
+    await forgetPairing('gateway', 'a');
+    expect(await loadVideoPreferences('gateway', 'a')).toEqual({ selected: { preset: 'auto' } });
+    expect(await loadVideoPreferences('gateway', 'b')).toEqual({ selected: { preset: 'balanced' } });
+  });
   it('mantiene una privada P-256 no extraíble y reutiliza la misma clave por gateway', async () => {
     vi.stubGlobal('indexedDB', inMemoryIdb());
     const key = await viewerIdentity('https://uno.test');

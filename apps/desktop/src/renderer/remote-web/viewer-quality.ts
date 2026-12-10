@@ -13,6 +13,7 @@ export function bindViewerQuality(root: HTMLElement, gateway: string, session: (
   let ready = false;
   let latestSeq: number | undefined;
   let waiting = false;
+  let retry = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let status = '';
   let storageMessage = '';
@@ -22,7 +23,7 @@ export function bindViewerQuality(root: HTMLElement, gateway: string, session: (
   function render() {
     const changedCodec = connectedCodec !== undefined && connectedCodec !== resolveVideoSettings(preferences.selected).codec;
     panel.setState({
-      settings: preferences.selected, supportedCodecs, active: connectedCodec !== undefined,
+      settings: preferences.selected, supportedCodecs, active: connectedCodec !== undefined, retry: retry || !!storageMessage,
       ...(preferences.custom && { custom: preferences.custom }), target: pair?.hostId ?? '',
       status: [status, storageMessage, changedCodec ? 'La nueva preferencia de códec se usará al volver a conectar.' : ''].filter(Boolean).join(' '),
     });
@@ -52,8 +53,10 @@ export function bindViewerQuality(root: HTMLElement, gateway: string, session: (
     clearTimeout(timer);
     latestSeq = session()?.setVideoQuality(videoQualityRequest(preferences.selected));
     waiting = latestSeq !== undefined;
+    retry = !waiting;
     status = waiting ? 'Esperando confirmación del anfitrión…' : 'No se pudo enviar el ajuste al anfitrión.';
     if (waiting) timer = setTimeout(() => {
+      retry = true;
       status = 'El anfitrión aún no ha confirmado los ajustes enviados.';
       render();
     }, 5000);
@@ -63,6 +66,7 @@ export function bindViewerQuality(root: HTMLElement, gateway: string, session: (
   return {
     async load(target: Pairing | null) {
       pair = target;
+      storageMessage = '';
       try {
         preferences = target ? await loadVideoPreferences(gateway, target.hostId) : { selected: { preset: 'auto' } };
       } catch {
@@ -85,6 +89,7 @@ export function bindViewerQuality(root: HTMLElement, gateway: string, session: (
       if (!ready || (state.requestSeq === undefined ? waiting : state.requestSeq !== latestSeq)) return;
       clearTimeout(timer);
       waiting = false;
+      retry = state.status === 'rejected';
       const { effective } = state;
       if (state.status === 'rejected') {
         status = 'El anfitrión rechazó los ajustes de vídeo.';
@@ -102,6 +107,7 @@ export function bindViewerQuality(root: HTMLElement, gateway: string, session: (
       latestSeq = undefined;
       ready = false;
       waiting = false;
+      retry = false;
       status = '';
       render();
     },

@@ -8,6 +8,7 @@ export interface QualityPanelState {
   target?: string;
   status?: string;
   busy?: boolean;
+  retry?: boolean;
 }
 
 const codecLabels: Record<VideoCodec, string> = {
@@ -91,7 +92,7 @@ export function mountQualityPanel(root: HTMLElement, onChange: (settings: VideoS
     const { active, busy } = state;
     const changed = dirty();
     controls.disabled = !!busy;
-    apply.disabled = !!busy || !changed;
+    apply.disabled = !!busy || (!changed && !state.retry);
     apply.textContent = busy ? (active ? 'Aplicando…' : 'Guardando…') : active ? 'Aplicar cambios' : 'Guardar ajustes';
     const message = [state.status, !busy && changed ? 'Cambios pendientes.' : undefined].filter(Boolean).join(' ');
     if (status.textContent !== message) status.textContent = message;
