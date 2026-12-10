@@ -1,5 +1,11 @@
 # Luxy — acciones locales de Daniel
 
+**10/12/2026 · Calidad de vídeo.** En el visor de un equipo emparejado, **Calidad del vídeo** permite guardar el perfil antes de conectar y aplicarlo durante la sesión. Para recuperar la configuración de los dos PCs, elige **Por defecto** y confirma el cambio. [Guía de los ajustes](docs/CONTINUAR-LUXY-REMOTE.md#elegir-la-calidad-del-vídeo).
+
+En el sobremesa se instaló y abrió la revisión `77e56b2` desde el acceso habitual de Inicio. La comprobación posterior encontró los dos dispositivos emparejados y el archivo de visor `index-DHvj38Qb.js` enlazado desde su HTML.
+
+El acceso de Inicio del portátil apunta a la misma revisión. Se dejó abierta la instancia anterior para respetar la sesión de Daniel. Al elegir **Salir** en la bandeja y abrir **Luxy** desde Inicio, se utilizará el visor nuevo.
+
 **03/12/2026 · F38-MARIPOSA-001.** Para ver la mariposa en el checkout, sal de la edición habitual desde la bandeja y ejecuta `npm.cmd run desktop:dev` en la raíz. Abre Inicio, Escribir y Ajustes. El [diagnóstico de la mariposa](docs/DESKTOP.md#la-mariposa-de-luxy) reproduce dos turnos simulados en una ventana aislada y puede grabarlos sin usar cuentas ni modelos.
 
 **03/12/2026 · PROV-ERRORES-001.** Los avisos nuevos de error llegan con la edición compilada que lleve este cambio: reconstruye Luxy y reinícialo. La conexión AI Horde vuelve a tener el «Máximo de tokens» en 1024 desde las 11:38, y desde entonces responde; con 4096 y con 8192 cada llamada dio 403. Si vuelves a subirlo y reaparece el 403, el aviso nuevo dirá el motivo que dé el Horde.

@@ -1,5 +1,9 @@
 # Luxy — tarea activa
 
+## Luxy Remote · perfiles de vídeo por equipo · 10/12/2026
+
+El visor permite guardar un perfil y modificar la calidad durante una sesión atendida. Los límites de **Por defecto** mantienen los 96 FPS y 5 Mbps de la versión anterior. Los perfiles y el uso de **Personalizado** se describen en [la guía de Luxy Remote](docs/CONTINUAR-LUXY-REMOTE.md#elegir-la-calidad-del-vídeo).
+
 ## F38-MARIPOSA-006 — vuelo orgánico al editor (04/12/2026)
 
 Estado: `done` en la compilación del repositorio. La mariposa adapta el batido al giro, intercala planeos y aterriza de lado en el editor. El recorrido dejó libres la barra, los rótulos y la ayuda del chat vacío en cuatro tamaños de Electron. Pasaron la matriz, la redirección y el movimiento reducido. La siguiente comprobación personal es ver el gesto a velocidad real. [Grabación final](docs/demos/luxy-vuelo.mp4).

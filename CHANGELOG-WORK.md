@@ -1,5 +1,9 @@
 # Luxy — registro de trabajo de IA
 
+### 10/12/2026 · Perfiles y controles de vídeo
+
+El visor incorpora ajustes por equipo y conserva el último perfil personalizado. Permite cambiar la frecuencia, el caudal, el límite de resolución, el tipo de contenido, la prioridad de degradación y la adaptación al ancho de banda. Añade selección de códec para la próxima conexión y muestra el formato decodificado.
+
 ### 2026-12-09 — Codex — F8-REMOTE-001.8.4 · contadores del codificador
 
 `SenderStats` recoge el nombre de la implementación que informa Chromium, los fotogramas de entrada y codificados por intervalo y el tiempo medio de codificación. El contrato local de captura admite cada campo de forma opcional. En la aplicación aparecen en «Rendimiento de vídeo de Luxy Remote» y en el banco que utiliza ese renderer, en `sender-stats.video`. Para comparar códecs, cotejar las muestras del emisor con los mismos diez segundos de marcas del visor.

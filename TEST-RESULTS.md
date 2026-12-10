@@ -1,5 +1,17 @@
 # Luxy — resultados de comprobación
 
+### 10/12/2026 · Cambios de perfil y códec
+
+En un único PC Windows, el emisor y el visor de Luxy transmitieron vídeo mediante WebRTC y UDP local. Se contrastaron los controles del visor, las confirmaciones del anfitrión, los parámetros del codificador y la pista RTP decodificada. En la misma sesión, Por defecto aplicó 96 FPS y 5 Mbps a 1080p, Ahorro pasó a 12 FPS y 1,5 Mbps, y Personalizado a 30 FPS, 3,2 Mbps y 1280 × 720. Volver a Por defecto restauró los valores originales. También se aplicaron en caliente 144 FPS máximos a 720p, la preferencia de detalle y la prioridad de fluidez. Estas cifras son límites configurados.
+
+Al reconectar, el vídeo llegó primero en H.264 y después en VP8, con el perfil conservado. Otra tanda retrasó en el banco 550 ms la activación del anfitrión. Las tres conexiones recuperaron la selección después del primer envío rechazado, incluidos los 720p con VP8. El formulario también pasó en Electron a 320 y 1000 píxeles de ancho y aceptó 144 FPS como límite personalizado.
+
+El banco reproducible está en la rama local `codex/luxy-profile-product-diagnostic`, commit `e0b3e32`. Se ejecuta con `node apps/desktop/diagnostics/video-profiles/verify.mjs`. La opción `--delayed-active` añade el retraso de activación.
+
+La comprobación general terminó con ESLint, TypeScript y compilación correctos, 7.246 pruebas aprobadas y 19 omitidas. En la revisión de producto `77e56b2`, el texto del visor identificó H264 y VP8 de acuerdo con los informes RTP de las conexiones reales.
+
+Las copias completas de ambos equipos tienen el mismo `app.asar`, SHA-256 `a76a0ce8b4061d373ff974de9ab96042e75eb7ccebd635eca82a780a58ec0979`. Un primer instalador del sobremesa omitía 154 archivos de `@luxy/agent/dist`. Se repusieron y se comprobaron las 506 referencias de módulos a partir del proceso principal. El mando de empaquetado desde la raíz compila sus dependencias antes de generar la aplicación.
+
 ### 2026-12-09 — F8-REMOTE-001.8.4 · medición del codificador
 
 Las pruebas de `sender-stats` y `capture-ipc` verifican que 40 fotogramas codificados con 250 ms de tiempo acumulado adicional producen `meanEncodeTimeMs = 6.25`. La duración va desde que el codificador recibe el fotograma hasta que entrega su salida. `sourceFramesDelta` cuenta lo que WebRTC observa a la entrada del codificador, después de la adaptación de la pista. Los campos ausentes, los cambios de implementación y los reinicios de contadores conservan el resto del informe. Los registros anteriores siguen siendo válidos. La prueba física corresponde a LA-094.

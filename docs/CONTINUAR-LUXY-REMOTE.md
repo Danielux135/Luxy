@@ -3,6 +3,23 @@
 Remote está en desarrollo desde el 24/11/2026 (D-116, D-117 y D-118).
 El bloque de trabajo es `F8-REMOTE-001` en CURRENT-TASK.md.
 
+## Elegir la calidad del vídeo
+
+En el visor, abre el equipo emparejado y despliega **Calidad del vídeo**. Elige un perfil y pulsa **Guardar ajustes** antes de conectarte, o **Aplicar cambios** durante la sesión. El visor guarda una selección por equipo. Puedes recuperar tu último **Personalizado** después de probar otro perfil.
+
+| Perfil | FPS máximos | Máximo de vídeo | Uso |
+| --- | ---: | ---: | --- |
+| Por defecto | 96 | 5 Mbps | Configuración validada entre el sobremesa y el portátil. Luxy puede reducir el límite según las condiciones de la conexión. |
+| Ahorro | 12 | 1,5 Mbps | Leer documentos y reducir tráfico. |
+| Equilibrado | 24 | 4 Mbps | Trabajo de escritorio con un consumo moderado. |
+| Alta calidad | 90 | 24 Mbps | Dar al codificador más margen para conservar detalle con movimiento. |
+
+Al modificar una opción se selecciona **Personalizado**. Puedes elegir entre 1 y 144 FPS, de 0,1 a 50 Mbps, resolución nativa o una altura máxima, y priorizar movimiento, detalle o texto. La prioridad con congestión indica si conservar resolución, fluidez o equilibrar ambas. La casilla de adaptación permite que Luxy reduzca su propio techo de envío cuando detecta congestión. Los FPS y el caudal reales dependen de la captura, los dos equipos y la conexión.
+
+El códec también se puede elegir en **Personalizado**. El menú ofrece los formatos que anuncia el visor. Al conectar, ambos equipos negocian el formato utilizado. Un cambio de preferencia de códec durante la sesión entra en vigor en la siguiente conexión. La lectura de FPS del visor indica el formato que está decodificando. **Por defecto** recupera la negociación automática y los límites originales.
+
+Para empaquetar el escritorio desde la raíz usa `npm run desktop:package`. El proceso principal importa módulos de `@luxy/agent/dist` y el subproceso del agente carga `resources/agent/host-entry.js`. Al comprobar un instalador, valida ambos en el paquete y abre la ventana principal desde Inicio.
+
 En Windows 11, el anfitrión de ensayo requiere una identidad de paquete y el consentimiento de captura sin borde. «Recibir solicitudes de» comprueba la versión, el editor y el ejecutable. El MSIX de ensayo se instala localmente mediante el cuadro de Windows. Luxy usa el alias privado del paquete. La sesión comienza con el aviso y «Cortar». Al minimizar el cuadro, la bandeja indica la sesión activa y permite mostrar el aviso o cortar. La prueba visual con Google Remote Desktop abierto corresponde a LA-094. Windows puede seguir mostrando un borde si otra aplicación lo requiere para el mismo monitor. [Permiso de captura sin borde](https://learn.microsoft.com/en-us/uwp/api/windows.graphics.capture.graphicscapturesession.isborderrequired)
 
 ## 0. Objetivo y alcance
