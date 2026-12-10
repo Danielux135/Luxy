@@ -33,9 +33,10 @@ it('envía el perfil guardado al abrir el canal, correlaciona las confirmaciones
   quality.acknowledge({ type: 'quality.state', status: 'applied', requestSeq: 1 });
   expect(ui.setState).toHaveBeenCalledTimes(count);
   await vi.advanceTimersByTimeAsync(5001);
+  expect(setVideoQuality).toHaveBeenCalledTimes(3);
   const status = () => ui.setState.mock.lastCall?.[0].status;
   expect(status()).toContain('aún no ha confirmado');
-  quality.acknowledge({ type: 'quality.state', status: 'applied', requestSeq: 2, effective: {
+  quality.acknowledge({ type: 'quality.state', status: 'applied', requestSeq: 3, effective: {
     preset: 'saver', maxFps: 12, maxBitrateKbps: 1500, adaptiveBitrate: false,
   } });
   expect(status()).toContain('12 FPS y 1,5 Mbps');

@@ -49,17 +49,20 @@ export function bindViewerQuality(root: HTMLElement, gateway: string, session: (
     }
   }
 
-  function send() {
+  function send(retryOnSilence = true) {
     clearTimeout(timer);
     latestSeq = session()?.setVideoQuality(videoQualityRequest(preferences.selected));
     waiting = latestSeq !== undefined;
     retry = !waiting;
     status = waiting ? 'Esperando confirmación del anfitrión…' : 'No se pudo enviar el ajuste al anfitrión.';
-    if (waiting) timer = setTimeout(() => {
-      retry = true;
-      status = 'El anfitrión aún no ha confirmado los ajustes enviados.';
-      render();
-    }, 5000);
+    if (waiting) {
+      // El visor puede abrir el canal antes de que el anfitrión termine de activar la sesión.
+      timer = retryOnSilence ? setTimeout(() => send(false), 1000) : setTimeout(() => {
+        retry = true;
+        status = 'El anfitrión aún no ha confirmado los ajustes enviados.';
+        render();
+      }, 4000);
+    }
     render();
   }
 
