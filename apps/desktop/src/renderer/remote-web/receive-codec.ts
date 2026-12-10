@@ -18,7 +18,7 @@ export async function receivedVideoCodec(receiver: RTCRtpReceiver): Promise<stri
     for (const entry of stats.values()) {
       if (entry.type !== 'inbound-rtp' || entry.kind !== 'video' || !entry.framesDecoded) continue;
       const mime: unknown = stats.get(entry.codecId)?.mimeType;
-      if (typeof mime === 'string' && /^video\/[a-z\d.-]+$/i.test(mime)) return mime.slice(5).toUpperCase();
+      if (typeof mime === 'string' && /^video\/[a-z\d.-]+$/i.test(mime)) return mime.slice('video/'.length).toUpperCase();
     }
   } catch { /* Stats can disappear while switching monitors or closing a session. */ }
   return undefined;

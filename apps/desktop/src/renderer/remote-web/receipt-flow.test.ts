@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
 import { generateIdentity, signLocalCutReceipt, toBase64Url } from '@luxy/remote-crypto';
+import { attachQualityForm } from './viewer-form-fixture.js';
 import {
   signalingMessage,
   type SignalingListener,
@@ -55,6 +56,7 @@ it('el visor abierto desde main conserva la sesión tras terminar y verifica el 
     [...html.matchAll(/ id="([^"]+)"/g)].map((match) => [match[1]!, node()] as const),
   );
   const get = (id: string) => nodes.get(id)!;
+  attachQualityForm(get);
   vi.stubGlobal('document', {
     getElementById: (id: string) => nodes.get(id),
     querySelector: () => ({ content: 'https://gateway.test' }),
