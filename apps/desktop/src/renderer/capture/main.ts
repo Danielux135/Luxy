@@ -15,11 +15,10 @@
 import { attachFileChannel } from '../file-channel.js';
 import { FILE_LABEL } from '../../shared/remote-file-wire.js';
 import { NativeVideo } from './native-video.js';
-import { AutoVideoBitrate } from '../../shared/auto-video-bitrate.js';
+import type { QualityOptions, QualityState } from '@luxy/remote-protocol';
+import { LiveVideoQuality } from './live-quality.js';
 import { SenderStats } from './sender-stats.js';
 import {
-  CONTENT_HINT,
-  DEGRADATION_PREFERENCE,
   encodingFor,
   orderSenderCodecs,
 } from '../../shared/codec-preferences.js';
@@ -67,18 +66,8 @@ function announceMonitors(order: Extract<ToCapture, { type: 'start' | 'switch-mo
   monitorState = JSON.stringify({ type: 'monitors', monitors: order.monitors ?? [], selectedId: order.monitorId });
   if (controlChannel?.readyState === 'open') controlChannel.send(monitorState);
 }
-let calidad: Parameters<typeof encodingFor>[0] = { preset: 'balanced' };
-let bitrateAutomatico: AutoVideoBitrate | undefined;
-let actualizacionCalidad = Promise.resolve();
-
-function seleccionarCalidad(solicitud: typeof calidad): void {
-  calidad = solicitud;
-  if (calidad.preset === 'auto') {
-    bitrateAutomatico ??= new AutoVideoBitrate(encodingFor(calidad, alturaFuente).maxBitrate);
-  } else {
-    bitrateAutomatico = undefined;
-  }
-}
+let videoQuality: LiveVideoQuality | undefined;
+let qualityNotice: QualityState | undefined;
 
 function enviar(message: FromCapture): void {
   puente?.send(message);
@@ -179,7 +168,7 @@ async function iniciar(orden: Extract<ToCapture, { type: 'start' }>): Promise<vo
   if (!current(owner)) return;
   enviar({ type: 'state', state: 'starting', detail: orden.audio ? 'La captura nativa sólo entrega vídeo.' : '' });
 
-  seleccionarCalidad(orden.quality);
+  alturaFuente = orden.sourceHeight;
 
   reached(owner, 'display_requested', 'display_failed');
   if (!puente) throw new Error('No está disponible el puente de captura.');
@@ -189,7 +178,7 @@ async function iniciar(orden: Extract<ToCapture, { type: 'start' }>): Promise<vo
     enviar({ type: 'state', state: 'failed', detail: 'Se perdió la fuente de vídeo autorizada.' });
   }, (height) => {
     alturaFuente = height;
-    if (sender) void aplicarCalidad();
+    void videoQuality?.resize();
   }, puente.textureBridge === true, puente.textureBridge ? puente : undefined);
   const media = await owner.video.start();
   if (!media || !current(owner)) return;
@@ -209,9 +198,6 @@ async function iniciar(orden: Extract<ToCapture, { type: 'start' }>): Promise<vo
   const pista = stream.getVideoTracks()[0];
   if (pista === undefined) throw new Error('la captura no devolvio ninguna pista de video');
 
-  // que se optimice NITIDEZ y no suavidad: un escritorio se usa para leer
-  pista.contentHint = CONTENT_HINT;
-
   // si el usuario detiene la captura desde el aviso de Windows, hay que
   // enterarse: sin esto la sesion seguiria viva mandando negro
   pista.onended = () => {
@@ -224,12 +210,19 @@ async function iniciar(orden: Extract<ToCapture, { type: 'start' }>): Promise<vo
     streams: [stream],
   });
   sender = transceptor.sender;
+  videoQuality = new LiveVideoQuality(sender, pista, () => alturaFuente, () => current(owner), state => {
+    qualityNotice = state;
+    enviar({ ...state, sessionId: owner.sessionId });
+    if (controlChannel?.readyState === 'open') {
+      try { controlChannel.send(JSON.stringify(state)); } catch { /* el canal se está cerrando */ }
+    }
+  });
 
   for (const audio of stream.getAudioTracks()) conexion.addTrack(audio, stream);
 
-  await aplicarCodecs(transceptor);
+  await aplicarCodecs(transceptor, orden.quality);
   if (!current(owner)) return;
-  await aplicarCalidad();
+  await videoQuality.select(orden.quality);
   if (!current(owner)) return;
 
   abrirCanal(conexion, 'input');
@@ -249,6 +242,7 @@ async function iniciar(orden: Extract<ToCapture, { type: 'start' }>): Promise<vo
     if (!current(owner) || controlChannel?.readyState !== 'open') return;
     if (monitorState !== null) controlChannel.send(monitorState);
     if (inputProtection !== null) controlChannel.send(inputProtection);
+    if (qualityNotice) controlChannel.send(JSON.stringify(qualityNotice));
   };
 
   conexion.onicecandidate = (evento) => {
@@ -306,7 +300,7 @@ async function iniciar(orden: Extract<ToCapture, { type: 'start' }>): Promise<vo
  * afecta a la siguiente negociacion. Llamarlo despues no cambia nada y no da
  * ningun error.
  */
-async function aplicarCodecs(transceptor: RTCRtpTransceiver): Promise<void> {
+async function aplicarCodecs(transceptor: RTCRtpTransceiver, calidad: QualityOptions): Promise<void> {
   const capacidades = RTCRtpSender.getCapabilities('video');
   if (capacidades === null) return;
 
@@ -316,39 +310,10 @@ async function aplicarCodecs(transceptor: RTCRtpTransceiver): Promise<void> {
       navigator.mediaCapabilities.encodingInfo({ type: 'webrtc',
         video: { contentType, width: 1920, height: 1080, bitrate, framerate: 60 } }));
     transceptor.setCodecPreferences(ordered);
-  } catch (error) {
+  } catch {
     // no es mortal: sin preferencias se negocia el orden por defecto
-    fallo('codecs_no_aplicados', error);
+    console.warn('Luxy Remote no pudo aplicar el orden preferido de códecs.');
   }
-}
-
-function aplicarCalidad(porCongestion = false): Promise<void> {
-  const emisor = sender;
-  if (!emisor) return Promise.resolve();
-
-  // El monitor, el usuario y el informe RTCP pueden pedir cambios simultáneamente.
-  // Cada escritura usa los parámetros actuales del mismo emisor y la última selección.
-  const actualizar = async () => {
-    if (sender !== emisor) return;
-    try {
-      const parametros = emisor.getParameters();
-      const limites = encodingFor(calidad, alturaFuente);
-      parametros.degradationPreference = DEGRADATION_PREFERENCE;
-      if (parametros.encodings.length === 0) parametros.encodings = [{}];
-      for (const encoding of parametros.encodings) {
-        encoding.maxBitrate = bitrateAutomatico?.bitrateBps ?? limites.maxBitrate;
-        encoding.maxFramerate = limites.maxFramerate;
-        encoding.scaleResolutionDownBy = limites.scaleResolutionDownBy;
-      }
-      await emisor.setParameters(parametros);
-    } catch (error) {
-      if (sender !== emisor) return;
-      if (porCongestion) console.warn('Luxy Remote no pudo ajustar el caudal de vídeo.');
-      else fallo('calidad_no_aplicada', error);
-    }
-  };
-  actualizacionCalidad = actualizacionCalidad.then(actualizar, actualizar);
-  return actualizacionCalidad;
 }
 
 // -----------------------------------------------------------------------------
@@ -370,8 +335,8 @@ function arrancarEstadisticas(): void {
       const sample = stats.read(report, statsSender.getParameters().encodings[0]?.maxBitrate);
       if (sample) enviar(sample.message);
       const age = sample?.message.video?.remoteReportAgeMs;
-      if (age !== undefined && age <= 6_000 && bitrateAutomatico?.observe(sample?.feedback) !== undefined) {
-        await aplicarCalidad(true);
+      if (sample?.feedback && age !== undefined && age <= 6_000) {
+        await videoQuality?.observe(sample.feedback);
       }
     } catch {
       if (sender === statsSender) console.warn('Luxy Remote no pudo leer las estadísticas del emisor.');
@@ -395,8 +360,8 @@ function arrancarEstadisticas(): void {
 function parar(): void {
   const video = permit?.video;
   permit = null;
-  bitrateAutomatico = undefined;
-  actualizacionCalidad = Promise.resolve();
+  videoQuality = undefined;
+  qualityNotice = undefined;
   clearTimeout(expiryTimer);
   expiryTimer = undefined;
   controlChannel = null;
@@ -463,8 +428,7 @@ async function manejar(orden: ToCapture): Promise<void> {
       return;
 
     case 'quality':
-      seleccionarCalidad(orden.quality);
-      await aplicarCalidad();
+      await videoQuality?.select(orden.quality, orden.requestSeq);
       return;
 
     case 'file.frame':

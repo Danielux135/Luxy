@@ -31,7 +31,7 @@ export class AutoVideoBitrate {
   private evidence: Evidence | undefined;
   private lastDecreaseAt = Number.NEGATIVE_INFINITY;
 
-  constructor(private readonly ceilingBps: number) {
+  constructor(readonly ceilingBps: number) {
     if (!Number.isSafeInteger(ceilingBps) || ceilingBps <= 0) {
       throw new RangeError('El techo de bitrate debe ser un entero positivo.');
     }

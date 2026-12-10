@@ -1192,6 +1192,17 @@ describe('SessionHost', () => {
     expect(h.indicator.show).toHaveBeenCalledWith(expect.objectContaining({ controlling: false }));
   });
 
+  it('traslada los límites de calidad y la secuencia del canal fiable en una sesión de sólo ver', async () => {
+    const h = await harness(['view']);
+    await activate(h);
+    const counter = { seq: 0 };
+    const quality = { preset:'custom',maxFps:144,maxBitrateKbps:7800,maxHeight:720,
+      contentHint:'text',degradationPreference:'balanced',adaptiveBitrate:true } as const;
+    await h.host.handleCaptureMessage({ type:'control',channel:'control',
+      raw:controlRaw({type:'quality.set',...quality},counter,h.now.value) });
+    expect(h.capture.sent).toContainEqual({ type:'quality', quality, requestSeq:counter.seq });
+  });
+
   it('aplica el limite de control en bytes UTF-8 antes del despacho', async () => {
     const h = await harness();
     await activate(h);

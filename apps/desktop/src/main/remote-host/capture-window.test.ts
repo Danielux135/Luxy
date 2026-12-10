@@ -54,11 +54,43 @@ async function setup(authorized = () => true, started = true) {
   const [channel, request] = ipc.handle.mock.calls[0]!;
   expect(channel).toBe(CAPTURE_CHANNEL.readNativeFrame);
   const event = { sender: api.contents, senderFrame: api.contents.mainFrame };
-  if (started) host.send({ type: 'start', monitorId: '1' } as ToCapture);
-  return { host, request, event, read, close, openFrameSource, select: (id: string) => { selected = id; } };
+  if (started) host.send({ type: 'start', sessionId: 'session', monitorId: '1', quality: { preset:'auto' } } as ToCapture);
+  return { host, request, requestTexture: ipc.handle.mock.calls[1]![1], notice: ipc.on.mock.calls[0]![1],
+    event, read, close, openFrameSource, select: (id: string) => { selected = id; } };
 }
 
 describe('permiso de la ventana de captura', () => {
+  it('sólo adelanta las consultas de textura tras confirmar el personalizado dentro de esta sesión', async () => {
+    const f = await setup();
+    let now = 100;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const delay = vi.spyOn(f.host as unknown as { waitForTextureRead(ms:number):Promise<void> }, 'waitForTextureRead')
+      .mockImplementation(async ms => { now += ms; });
+    const ack = { type:'quality.state', sessionId:'session', status:'applied', requestSeq:1,
+      effective:{preset:'custom',maxFps:144,adaptiveBitrate:false} };
+    const rate = async (hz:number) => {
+      // La primera lectura puede terminar el intervalo del perfil anterior.
+      await f.requestTexture(f.event);
+      await f.requestTexture(f.event);
+      expect(delay.mock.lastCall?.[0]).toBeCloseTo(1000/hz,5);
+    };
+    try {
+      f.notice(f.event, ack);
+      await rate(120);
+      f.host.send({ type:'quality', requestSeq:1, quality:{preset:'custom',maxFps:144} });
+      f.notice(f.event, {...ack,sessionId:'old'});
+      await rate(120);
+      f.notice(f.event, ack);
+      await rate(144);
+      f.host.send({ type:'quality', requestSeq:2, quality:{preset:'saver'} });
+      f.notice(f.event, {...ack,status:'rejected',requestSeq:2});
+      await rate(144);
+      f.host.send({ type:'quality', requestSeq:3, quality:{preset:'auto'} });
+      f.notice(f.event, {...ack,requestSeq:3,effective:{preset:'auto',maxFps:96,adaptiveBitrate:true}});
+      f.notice(f.event, ack);
+      await rate(120);
+    } finally {delay.mockRestore();clock.mockRestore();}
+  });
   it('sólo fija el puerto UDP de la ventana de prueba cuando lo solicita el anfitrión', async () => {
     await setup();
     expect(api.contents.setWebRTCUDPPortRange).not.toHaveBeenCalled();

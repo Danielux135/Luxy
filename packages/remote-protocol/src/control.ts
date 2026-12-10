@@ -109,14 +109,35 @@ export const monitorSelectSchema = z.object({
 export const QUALITY_PRESETS = ['auto', 'saver', 'balanced', 'high', 'custom'] as const;
 export type QualityPreset = (typeof QUALITY_PRESETS)[number];
 
-export const qualitySetSchema = z.object({
-  type: z.literal('quality.set'),
+export const VIDEO_CONTENT_HINTS = ['motion', 'detail', 'text'] as const;
+export const VIDEO_DEGRADATION_PREFERENCES = ['maintain-resolution', 'maintain-framerate', 'balanced'] as const;
+
+export const qualityOptionsSchema = z.object({
   preset: z.enum(QUALITY_PRESETS),
   /** solo se miran si preset es custom */
-  maxFps: z.number().int().min(1).max(60).optional(),
+  maxFps: z.number().int().min(1).max(144).optional(),
   maxBitrateKbps: z.number().int().min(100).max(50_000).optional(),
   maxHeight: z.number().int().min(240).max(2160).optional(),
+  contentHint: z.enum(VIDEO_CONTENT_HINTS).optional(),
+  degradationPreference: z.enum(VIDEO_DEGRADATION_PREFERENCES).optional(),
+  adaptiveBitrate: z.boolean().optional(),
 });
+export type QualityOptions = z.infer<typeof qualityOptionsSchema>;
+export const qualitySetSchema = qualityOptionsSchema.extend({ type: z.literal('quality.set') });
+
+/** Aviso fiable host → visor. El seq opcional corresponde a la solicitud original. */
+export const effectiveQualitySchema = qualityOptionsSchema.extend({
+  maxBitrateKbps: z.number().finite().min(0).max(50_000).optional(),
+  scaleResolutionDownBy: z.number().finite().min(1).optional(),
+  adaptiveBitrate: z.boolean(),
+}).strict();
+export const qualityStateSchema = z.object({
+  type: z.literal('quality.state'),
+  status: z.enum(['applied', 'rejected']),
+  requestSeq: z.number().int().nonnegative().safe().optional(),
+  effective: effectiveQualitySchema.optional(),
+}).strict();
+export type QualityState = z.infer<typeof qualityStateSchema>;
 
 /** union de todo lo que un cliente puede mandar al host durante una sesion */
 export const controlMessageSchema = z.discriminatedUnion('type', [

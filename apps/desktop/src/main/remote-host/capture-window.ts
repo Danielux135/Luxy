@@ -29,6 +29,9 @@ function sameRectangle(a: PhysicalRect, b: PhysicalRect): boolean {
   return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 }
 
+// Los sobres empiezan en 0. La selección de inicio precede al primer sobre del visor.
+const initialQualitySequence = -1;
+
 export interface CaptureHostOptions {
   /** se invoca con cada mensaje ya validado que manda el renderer oculto */
   onMessage: (message: FromCapture) => void;
@@ -56,6 +59,11 @@ export class CaptureHost {
   private reading = false;
   private pixelsOnly = false;
   private nextRead = 0;
+  private texturePollHz = NATIVE_TEXTURE_POLL_HZ;
+  private qualitySession = '';
+  private lastRequestedQuality = initialQualitySequence;
+  private lastApprovedFast = Number.NEGATIVE_INFINITY;
+  private lastQualityReceipt = Number.NEGATIVE_INFINITY;
   private textureClock: TextureClock | null = null;
   private nextStatsLogAt = 0;
   private window: BrowserWindow | null = null;
@@ -229,7 +237,7 @@ export class CaptureHost {
         if (this.source) this.invalidateSource();
         return null;
       }
-      const interval = 1000 / (textures && !this.pixelsOnly ? NATIVE_TEXTURE_POLL_HZ : NATIVE_CAPTURE_MAX_FPS);
+      const interval = 1000 / (textures && !this.pixelsOnly ? this.texturePollHz : NATIVE_CAPTURE_MAX_FPS);
       const now = performance.now();
       this.nextRead = this.nextRead >= now - interval / 2 ? this.nextRead + interval : now + interval;
       if (this.sourceRect && !sameRectangle(this.sourceRect, rect)) {
@@ -306,6 +314,19 @@ export class CaptureHost {
       }
 
       const message = resultado.message;
+      if (message.type === 'quality.state') {
+        if (!this.activa || message.sessionId !== this.qualitySession) return;
+        const seq = message.requestSeq ?? initialQualitySequence;
+        if (seq <= this.lastQualityReceipt || seq > this.lastRequestedQuality) return;
+        this.lastQualityReceipt = seq;
+        if (message.status === 'applied') {
+          // Un acuse sólo habilita 144 Hz después de una petición validada para esa sesión.
+          const fast = seq <= this.lastApprovedFast && message.effective?.preset === 'custom' &&
+            (message.effective.maxFps ?? 0) > NATIVE_TEXTURE_POLL_HZ;
+          this.texturePollHz = fast ? 144 : NATIVE_TEXTURE_POLL_HZ;
+        }
+        return;
+      }
       if (this.activa && message.type === 'stats' && message.stats.codec && Date.now() >= this.nextStatsLogAt) {
         // El emisor muestrea cada dos segundos. Se conserva cada intervalo normal de la prueba.
         this.nextStatsLogAt = Date.now() + 1_500;
@@ -332,6 +353,19 @@ export class CaptureHost {
         this.activa = true;
         this.pixelsOnly = false;
         this.nextStatsLogAt = 0;
+        this.qualitySession = message.sessionId;
+        this.texturePollHz = NATIVE_TEXTURE_POLL_HZ;
+        this.lastRequestedQuality = initialQualitySequence;
+        this.lastQualityReceipt = Number.NEGATIVE_INFINITY;
+        this.lastApprovedFast = message.quality?.preset === 'custom' &&
+          (message.quality.maxFps ?? 0) > NATIVE_TEXTURE_POLL_HZ ? initialQualitySequence : Number.NEGATIVE_INFINITY;
+      }
+    } else if (message.type === 'quality' && this.activa) {
+      if (message.requestSeq !== undefined) {
+        this.lastRequestedQuality = message.requestSeq;
+        if (message.quality.preset === 'custom' && (message.quality.maxFps ?? 0) > NATIVE_TEXTURE_POLL_HZ) {
+          this.lastApprovedFast = message.requestSeq;
+        }
       }
     } else if (message.type === 'stop') {
       this.activa = false;

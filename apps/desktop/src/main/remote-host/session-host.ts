@@ -699,19 +699,8 @@ export class SessionHost {
         this.options.captureHost.send(this.switchMessage(source));
       }
     } else if (guarded.message.type === 'quality.set') {
-      this.options.captureHost.send({
-        type: 'quality',
-        quality: {
-          preset: guarded.message.preset,
-          ...(guarded.message.maxFps === undefined ? {} : { maxFps: guarded.message.maxFps }),
-          ...(guarded.message.maxBitrateKbps === undefined
-            ? {}
-            : { maxBitrateKbps: guarded.message.maxBitrateKbps }),
-          ...(guarded.message.maxHeight === undefined
-            ? {}
-            : { maxHeight: guarded.message.maxHeight }),
-        },
-      });
+      const { type: _type, ...quality } = guarded.message;
+      this.options.captureHost.send({ type: 'quality', quality, requestSeq: guarded.seq });
     }
     session.touch(this.now());
   }

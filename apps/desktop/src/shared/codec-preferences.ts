@@ -5,7 +5,7 @@
 // automatica es la negociacion real, no la logica.
 //
 // La sesión atendida transporta también vídeo en movimiento a resolución completa.
-import type { QualityPreset } from '@luxy/remote-protocol';
+import type { QualityOptions, QualityPreset } from '@luxy/remote-protocol';
 
 /** lo minimo de RTCRtpCodecCapability que hace falta para ordenar */
 export interface CodecLike {
@@ -141,12 +141,7 @@ const PERFILES: Record<Exclude<QualityPreset, 'custom'>, EncodingLimits> = {
   high: { maxBitrate: 24_000_000, maxFramerate: 90, scaleResolutionDownBy: 1 },
 };
 
-export interface QualityRequest {
-  preset: QualityPreset;
-  maxFps?: number | undefined;
-  maxBitrateKbps?: number | undefined;
-  maxHeight?: number | undefined;
-}
+export type QualityRequest = QualityOptions;
 
 /**
  * traduce un mensaje quality.set a parametros de codificacion.

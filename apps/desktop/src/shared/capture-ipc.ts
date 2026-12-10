@@ -14,7 +14,7 @@
 // Un renderer comprometido no tiene mas poder que el dispositivo emparejado.
 import { z } from 'zod';
 import { validFileFrame, type FileFrame } from './remote-file-wire.js';
-import { QUALITY_PRESETS, statsSchema } from '@luxy/remote-protocol';
+import { qualityOptionsSchema, qualityStateSchema, statsSchema } from '@luxy/remote-protocol';
 
 // los nombres de canal viven en shared/channels.ts porque los necesita el
 // preload de la ventana oculta, que corre en sandbox y no puede importar zod
@@ -96,13 +96,6 @@ const monitorListSchema = z.array(z.object({
   label: z.string().max(64),
 })).min(1).max(16);
 
-const qualitySchema = z.object({
-  preset: z.enum(QUALITY_PRESETS),
-  maxFps: z.number().int().min(1).max(60).optional(),
-  maxBitrateKbps: z.number().int().min(100).max(50_000).optional(),
-  maxHeight: z.number().int().min(240).max(2160).optional(),
-});
-
 // -----------------------------------------------------------------------------
 // main -> renderer oculto
 // -----------------------------------------------------------------------------
@@ -136,7 +129,7 @@ export const toCaptureSchema = z.discriminatedUnion('type', [
     sourceId: z.string().min(1).max(128),
     monitorId: z.string().min(1).max(64),
     sourceHeight: z.number().int().min(1).max(8192),
-    quality: qualitySchema,
+    quality: qualityOptionsSchema,
     iceServers: z.array(iceServerSchema).max(8).default([]),
     /**
      * audio del sistema. Va explicito y por defecto FALSE: capturar el sonido
@@ -152,7 +145,8 @@ export const toCaptureSchema = z.discriminatedUnion('type', [
     monitorId: z.string().min(1).max(64),
     sourceHeight: z.number().int().min(1).max(8192),
   }),
-  z.object({ type: z.literal('quality'), quality: qualitySchema }),
+  z.object({ type: z.literal('quality'), quality: qualityOptionsSchema,
+    requestSeq: z.number().int().nonnegative().safe().optional() }),
   /** la respuesta del movil, ya verificada su firma por el main */
   z.object({ type: z.literal('answer'), sdp: z.string().min(1).max(64 * 1024) }),
   z.object({
@@ -193,6 +187,7 @@ export const qualityLimitationSchema = z.enum(['none', 'cpu', 'bandwidth', 'othe
 export const encoderImplementationSchema = z.string().regex(/^[A-Za-z][A-Za-z0-9_ +(),-]{0,127}$/);
 
 export const fromCaptureSchema = z.discriminatedUnion('type', [
+  qualityStateSchema.extend({ sessionId: z.string().min(1).max(128) }).strict(),
   fileFrameSchema,
   z.object({ type: z.literal('file.open') }).strict(),
   z.object({ type: z.literal('file.closed') }).strict(),
