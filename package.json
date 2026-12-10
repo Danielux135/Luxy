@@ -26,7 +26,7 @@
     "setup:machine": "npm run setup --workspace @luxy/agent",
     "desktop:dev": "npm run build --workspace @luxy/agent && npm run dev --workspace @luxy/desktop",
     "desktop:build": "npm run build --workspace @luxy/desktop",
-    "desktop:package": "npm run package --workspace @luxy/desktop",
+    "desktop:package": "tsc -b tsconfig.build.json && npm run package --workspace @luxy/desktop",
     "desktop:test": "vitest run apps/desktop",
     "demo": "npm run demo --workspace @luxy/agent",
     "check": "npm run lint && npm run typecheck && npm run test && npm run build",
