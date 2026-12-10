@@ -135,7 +135,7 @@ export interface EncodingLimits {
 const PERFILES: Record<Exclude<QualityPreset, 'custom'>, EncodingLimits> = {
   // En la sesión física el estimador siguió subiendo pese a pérdidas y colas largas.
   // El perfil automático acota la tasa de vídeo y permite a WebRTC bajarla.
-  auto: { maxBitrate: 5_000_000, maxFramerate: 90, scaleResolutionDownBy: 1 },
+  auto: { maxBitrate: 5_000_000, maxFramerate: 96, scaleResolutionDownBy: 1 },
   saver: { maxBitrate: 1_500_000, maxFramerate: 12, scaleResolutionDownBy: 1 },
   balanced: { maxBitrate: 4_000_000, maxFramerate: 24, scaleResolutionDownBy: 1 },
   high: { maxBitrate: 24_000_000, maxFramerate: 90, scaleResolutionDownBy: 1 },

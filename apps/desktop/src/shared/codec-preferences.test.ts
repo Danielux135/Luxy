@@ -141,7 +141,7 @@ describe('limites de codificacion', () => {
   });
 
   it('auto y alta admiten 1080p60 con un límite de bitrate', () => {
-    expect(encodingFor({ preset: 'auto' }, 1080)).toEqual({ maxBitrate: 5_000_000, maxFramerate: 90, scaleResolutionDownBy: 1 });
+    expect(encodingFor({ preset: 'auto' }, 1080)).toEqual({ maxBitrate: 5_000_000, maxFramerate: 96, scaleResolutionDownBy: 1 });
     expect(encodingFor({ preset: 'high' }, 1080).maxFramerate).toBe(90);
   });
 
