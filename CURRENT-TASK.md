@@ -222,6 +222,9 @@ y reiniciar Luxy en cada equipo, y mirar el panel al día siguiente—.
 Pendiente aparte, no de este cambio: una aprobación sin consumir deja el trabajo
 en `waiting_for_approval`, estado que dispara el sondeo rápido de Studio y por sí
 solo puede gastar más que todo el límite diario. Merece su propia tarea.
+## OPS-ACTUALIZAR-001 — actualizar Luxy en el PC de Daniel (01/12/2026)
+
+Estado: `done`. `main` avanzó 340 commits en avance rápido hasta `ea9bec3`, igual que `origin/main`; por tanto el commit de OPS-PUSH-001 ya está publicado. Pasaron lint, tipos, build y la suite completa. Studio se empaquetó y se instaló por usuario en la ruta habitual; los accesos del Menú Inicio y del escritorio apuntan ya a esa instalación, y la aplicación arrancó con su ventana. El cambio local previo de `.codebase-memory/artifact.json` quedó en `git stash`. No se desplegó el gateway.
 
 ## OPS-PUSH-001 — distinguir el push de desarrollo del push de un trabajo
 

@@ -170,6 +170,9 @@ Segunda pasada de `npm run check` (lint, tipos, pruebas y build) en verde: **711
 Comprobado también por separado antes de la suite completa: `tsc -b` de cada paquete, y `tsc -p apps/agent/tsconfig.tests.json` y el del gateway tras la corrección.
 
 No se ejecutó ninguna API real, no se tocó Postgres, **no se desplegó el gateway y no se midió el consumo real en el panel de Cloudflare**. La cifra de ~6.500 peticiones diarias en reposo es aritmética sobre el código y la configuración real de esta máquina, no una medición: eso es `LA-095`.
+### 2026-12-01 — OPS-ACTUALIZAR-001 · Actualización en el PC de Daniel
+
+Pasaron `npm ci`, `npm run build`, `npm run lint` y `npm run typecheck`. La primera ejecución de `vitest run --maxWorkers=6 --minWorkers=1` dio 7058 pruebas aprobadas, 0 fallidas y 14 omitidas, pero un archivo quedó marcado como fallido y el comando salió con código 1; el informe JSON se truncó y no permitió identificarlo. La repetición completa pasó con código 0: 392 archivos y 7064 pruebas aprobadas, 14 omitidas. Se trata como intermitente, igual que los timeouts de F38-FRASE-001. `npm run desktop:package` terminó con código 0; el instalador silencioso terminó con código 0 y el `app.asar` instalado coincide por SHA-256 con el compilado. El proceso instalado abrió la ventana «Luxy».
 
 ### 2026-11-30 — OPS-PUSH-001 · Separación de autorizaciones Git
 

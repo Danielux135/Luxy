@@ -390,6 +390,9 @@ Continúa la entrada de las 10:30 de este mismo día; no la reescribe.
 - Estado nuevo: implementado y verificado automáticamente; sin confirmar en
   Windows ni en el panel de Cloudflare.
 - Siguiente paso exacto: Daniel ejecuta `LA-095`.
+### 2026-12-01 — Claude — OPS-ACTUALIZAR-001, Luxy actualizado en este PC
+
+`main` estaba 340 commits por detrás de `origin/main`. El único cambio local con conflicto, `.codebase-memory/artifact.json` (borrado en el remoto), se guardó con `git stash` («pre-actualizacion: artifact.json local») y `git pull --ff-only` llevó `main` a `ea9bec3`. Siguieron `npm ci`, `npm run build`, lint, tipos y la suite (resultados en TEST-RESULTS.md). `npm run desktop:package` generó `Luxy Setup 0.1.0.exe`, instalado con `/S` en `%LOCALAPPDATA%\Programs\Luxy`; su `app.asar` coincide por SHA-256 con `release\win-unpacked`. El acceso del Menú Inicio, que apuntaba a la carpeta de diagnóstico r6, apunta ahora a la instalación. Luxy arrancó y mostró su ventana. Sin push, despliegue ni migraciones.
 
 ### 2026-11-30 — Cline — OPS-PUSH-001 validado; publicación pendiente
 
