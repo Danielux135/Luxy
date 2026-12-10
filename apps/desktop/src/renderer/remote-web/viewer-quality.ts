@@ -23,7 +23,7 @@ export function bindViewerQuality(root: HTMLElement, gateway: string, session: (
     const changedCodec = connectedCodec !== undefined && connectedCodec !== resolveVideoSettings(preferences.selected).codec;
     panel.setState({
       settings: preferences.selected, supportedCodecs, active: connectedCodec !== undefined,
-      ...(preferences.custom && { custom: preferences.custom }), target: pair?.name ?? '',
+      ...(preferences.custom && { custom: preferences.custom }), target: pair?.hostId ?? '',
       status: [status, storageMessage, changedCodec ? 'La nueva preferencia de códec se usará al volver a conectar.' : ''].filter(Boolean).join(' '),
     });
   }

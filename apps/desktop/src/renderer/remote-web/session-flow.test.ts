@@ -74,6 +74,8 @@ class TestPeer {
 }
 let identity: ViewerIdentity;
 const ended = vi.fn();
+const qualityReady = vi.fn();
+const qualityState = vi.fn();
 const textAvailable = vi.fn();
 const status = vi.fn();
 const diagnostic = vi.fn<(report: string) => void>();
@@ -114,6 +116,8 @@ async function start(control: boolean) {
     media,
     diagnostic,
     monitors: vi.fn(),
+    qualityReady,
+    qualityState,
     textAvailable,
     ended,
   });
@@ -353,6 +357,30 @@ describe('negociación atendida del visor', () => {
     TestPeer.current?.onconnectionstatechange?.();
     expect(diagnostic.mock.lastCall?.[0]).toBe(report);
   });
+  it('solicita y confirma calidad en el canal fiable de una sesión de solo lectura', async () => {
+    const sid = await start(false);
+    deliver(sid, 'session.accept', { granted: ['view'] });
+    deliver(sid, 'sdp.offer', offer(sid));
+    await vi.waitFor(() => expect(wire.publish).toHaveBeenCalled());
+    expect(session.setVideoQuality({ preset: 'high' })).toBeUndefined();
+    const reliable = {
+      label: 'luxy-control', ordered: true, maxRetransmits: null, maxPacketLifeTime: null,
+      readyState: 'open', bufferedAmount: 0, send: vi.fn(),
+      onopen: null as (() => void) | null, onmessage: null as ((event: { data: string }) => void) | null,
+    };
+    TestPeer.current?.ondatachannel?.({ channel: reliable });
+    reliable.onopen?.();
+    expect(qualityReady).toHaveBeenCalledOnce();
+    expect(session.setVideoQuality({ preset: 'saver' })).toBe(1);
+    expect(JSON.parse(reliable.send.mock.calls[0]![0])).toMatchObject({ seq: 1, msg: { type: 'quality.set', preset: 'saver' } });
+    const notice = { type: 'quality.state', status: 'applied', requestSeq: 1 };
+    reliable.onmessage?.({ data: JSON.stringify(notice) });
+    reliable.onmessage?.({ data: JSON.stringify({ ...notice, extra: true }) });
+    expect(qualityState).toHaveBeenCalledOnce();
+    expect(qualityState).toHaveBeenCalledWith(notice);
+    expect(session.send({ type: 'key.text', text: 'a' })).toBe(false);
+  });
+
   it.each([true, false])('sólo muestra transiciones válidas con permiso de control (%s)', async control => {
     const sid = await start(true);
     deliver(sid, 'session.accept', { granted: control ? ['view', 'control'] : ['view'] });
