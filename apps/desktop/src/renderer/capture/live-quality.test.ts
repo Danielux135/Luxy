@@ -58,6 +58,22 @@ describe('ajustes del emisor durante una sesión', () => {
     expect(f.notice).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [100, 100],
+    [200, 100],
+    [900, 225],
+    [8000, 1250],
+  ])('adapta un presupuesto personalizado de %i kbps hasta %i kbps', async (budget, floor) => {
+    const f = fixture();
+    await f.settings.select({ ...custom, maxBitrateKbps: budget });
+    await f.settings.observe({ streamId: 'video', timestamp: 0, rttMs: 20, packetsLost: 0 });
+    await f.settings.observe({ streamId: 'video', timestamp: 2000, rttMs: 20, packetsLost: 0 });
+    for (let index = 1; index <= 45; index++) {
+      await f.settings.observe({ streamId: 'video', timestamp: 2000 + index * 3000, rttMs: 400, packetsLost: index });
+    }
+    expect(f.last()?.effective).toMatchObject({ maxBitrateKbps: floor, adaptiveBitrate: true });
+  });
+
   it('el techo adaptativo personalizado se reinicia al cambiar de presupuesto y se desactiva a petición', async () => {
     const f = fixture();
     await f.settings.select(custom, 1);

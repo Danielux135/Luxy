@@ -45,10 +45,11 @@ export class LiveVideoQuality {
   private async apply(request: QualityOptions, requestSeq?: number): Promise<void> {
     const limits = encodingFor(request, this.sourceHeight());
     const custom = request.preset === 'custom';
-    const adaptive = request.preset === 'auto' || (custom && request.adaptiveBitrate === true);
-    const controller = adaptive
+    const adaptivePreset = request.preset === 'auto' || (request.preset === 'custom' && request.adaptiveBitrate)
+      ? request.preset : undefined;
+    const controller = adaptivePreset
       ? this.selected?.preset === request.preset && this.controller?.ceilingBps === limits.maxBitrate
-        ? this.controller : new AutoVideoBitrate(limits.maxBitrate)
+        ? this.controller : new AutoVideoBitrate(limits.maxBitrate, adaptivePreset)
       : undefined;
     const bitrate = controller?.bitrateBps ?? limits.maxBitrate;
     const priorHint = this.track.contentHint;
@@ -75,7 +76,7 @@ export class LiveVideoQuality {
       this.selected = request;
       this.controller = controller;
       this.appliedBitrate = bitrate;
-      this.effective = { preset: request.preset, adaptiveBitrate: adaptive,
+      this.effective = { preset: request.preset, adaptiveBitrate: !!controller,
         ...(custom && request.maxHeight !== undefined ? { maxHeight: request.maxHeight } : {}) };
       const hint = this.track.contentHint;
       if (hint === 'motion' || hint === 'text' || hint === 'detail') this.effective.contentHint = hint;
