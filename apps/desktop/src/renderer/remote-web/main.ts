@@ -96,7 +96,6 @@ async function run() {
     if (document.fullscreenElement) toolbar.focusLocal();
     else (session ? disconnect : pair ? connect : element<HTMLInputElement>('name')).focus();
   });
-  input.setEnabled(false);
   const sound = bindRemoteSound(video, refreshToolbar);
   const toolbar = mountFullscreen(element('remote-screen'), {
     toggleMuted: () => sound.toggle(),
@@ -111,6 +110,7 @@ async function run() {
     disconnect: () => session?.close('Has desconectado la sesión.'),
     releaseInput,
   });
+  input.setEnabled(false);
   function releaseInput() {
     inputOn = false;
     input.setEnabled(false);
