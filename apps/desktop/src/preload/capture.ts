@@ -11,9 +11,11 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type { NativeFrameResult, NativeTrackBridge } from '../shared/capture-ipc.js';
 import { prepareNativeTrack, readTrackFrame, publishTrackFrame, releaseTrackFrames } from './native-track.js';
 import { CAPTURE_CHANNEL } from '../shared/channels.js';
+import { SYSTEM_AUDIO, type SystemAudioBridge } from '../shared/system-audio.js';
+import { publishSystemAudio, SystemAudioReceiver } from './system-audio.js';
 
 /** lo unico que la ventana oculta puede hacer con el main */
-export interface CaptureBridge extends NativeTrackBridge {
+export interface CaptureBridge extends NativeTrackBridge, SystemAudioBridge {
   textureBridge: boolean;
   /** se suscribe a las ordenes del main; devuelve la funcion para darse de baja */
   onCommand(handler: (message: unknown) => void): () => void;
@@ -22,7 +24,9 @@ export interface CaptureBridge extends NativeTrackBridge {
   readNativeFrame(): Promise<NativeFrameResult>;
 }
 
-const textureBridge = prepareNativeTrack();
+const audioSource = process.argv.includes(SYSTEM_AUDIO.sourceArgument);
+const textureBridge = !audioSource && prepareNativeTrack();
+const systemAudio = new SystemAudioReceiver(sessionId => ipcRenderer.send(SYSTEM_AUDIO.close, sessionId));
 
 const bridge: CaptureBridge = {
   textureBridge,
@@ -39,6 +43,17 @@ const bridge: CaptureBridge = {
   },
   send: (message) => ipcRenderer.send(CAPTURE_CHANNEL.fromCapture, message),
   readNativeFrame: () => ipcRenderer.invoke(CAPTURE_CHANNEL.readNativeFrame),
+  openSystemAudio: sessionId => systemAudio.open(sessionId, () => ipcRenderer.invoke(SYSTEM_AUDIO.open, sessionId)),
+  stopSystemAudio: () => systemAudio.stop(),
 };
 
-contextBridge.exposeInMainWorld('luxyCapture', bridge);
+if (audioSource) {
+  ipcRenderer.once(SYSTEM_AUDIO.port, event => {
+    if (event.ports[0]) void publishSystemAudio(event.ports[0]);
+  });
+} else {
+  ipcRenderer.on(SYSTEM_AUDIO.port, (event, id: unknown) => {
+    if (event.ports[0]) systemAudio.connect(id, event.ports[0]);
+  });
+  contextBridge.exposeInMainWorld('luxyCapture', bridge);
+}

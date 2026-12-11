@@ -4,6 +4,8 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { NativeFrameReader, type NativeFrameSource } from './native-frame-reader.js';
 import { deliverTexture } from './shared-texture.js';
 import { TextureClock } from './texture-clock.js';
+import { SystemAudioWindow } from './system-audio-window.js';
+import { SYSTEM_AUDIO } from '../../shared/system-audio.js';
 import { DIRECT_UDP_PORT } from './direct-candidate.js';
 import type { PhysicalRect } from './monitors.js';
 import {
@@ -51,6 +53,9 @@ export interface CaptureHostOptions {
  */
 export class CaptureHost {
   private captureAuthorized: () => boolean = () => false;
+  private audioSession?: string;
+  private muteHost: boolean | undefined;
+  private audioWindow: SystemAudioWindow | undefined;
   private selected: () => string | null = () => null;
   private monitor: string | null = null;
   private source: NativeFrameSource | null = null;
@@ -168,6 +173,7 @@ export class CaptureHost {
     this.window = ventana;
     ventana.on('closed', () => {
       if (this.window !== ventana) return;
+      this.closeAudio();
       this.invalidateSource();
       this.window = null;
       this.activa = false;
@@ -183,10 +189,37 @@ export class CaptureHost {
   }
 
   bindCaptureSession(selected: () => string | null, authorized: () => boolean): void {
+    this.closeAudio();
     this.invalidateSource();
     this.activa = false;
     this.selected = selected;
     this.captureAuthorized = authorized;
+  }
+
+  private closeAudio(): void {
+    this.audioSession = undefined;
+    this.muteHost = undefined;
+    this.audioWindow?.close();
+    this.audioWindow = undefined;
+  }
+
+  private async openAudio(event: Electron.IpcMainInvokeEvent, id: unknown): Promise<boolean> {
+    const owner = this.window;
+    const frame = event.senderFrame;
+    if (typeof id !== 'string' || !owner || !frame || event.sender !== owner.webContents) return false;
+    const allowed = () => process.platform === 'win32' && id === this.audioSession &&
+      this.activa && this.captureAuthorized() && owner === this.window && !owner.isDestroyed() &&
+      frame === owner.webContents.mainFrame;
+    if (this.audioWindow || this.muteHost === undefined || !allowed()) return false;
+    const page = this.options.rendererUrl ? join(app.getAppPath(), 'src', 'renderer', 'public', 'system-audio.html')
+      : outDir('renderer', 'system-audio.html');
+    const audio = new SystemAudioWindow(page, outDir('preload', 'capture.cjs'), allowed, this.muteHost);
+    this.audioWindow = audio;
+    try {
+      if (await audio.connect(frame, id)) return true;
+    } catch { /* La sesión de vídeo puede continuar si el dispositivo está ocupado. */ }
+    audio.close();
+    return false;
   }
 
   private invalidateSource(): void {
@@ -300,6 +333,7 @@ export class CaptureHost {
   attachListener(ipcMain: Electron.IpcMain): void {
     ipcMain.handle(CAPTURE_CHANNEL.readNativeFrame, (event, ...args: unknown[]) => this.readFrame(event, args));
     ipcMain.handle(CAPTURE_CHANNEL.readNativeTexture, (event, ...args: unknown[]) => this.readFrame(event, args, true));
+    ipcMain.handle(SYSTEM_AUDIO.open, (event, id: unknown) => this.openAudio(event, id));
     ipcMain.on(CAPTURE_CHANNEL.fromCapture, (event, payload: unknown) => {
       // solo se acepta lo que venga de NUESTRA ventana: cualquier otro renderer
       // que conociera el nombre del canal podria hacerse pasar por ella
@@ -341,6 +375,11 @@ export class CaptureHost {
       }
       this.options.onMessage(message);
     });
+    ipcMain.on(SYSTEM_AUDIO.close, (event, id: unknown) => {
+      const owner = this.window;
+      if (typeof id === 'string' && id === this.audioSession && owner && !owner.isDestroyed() &&
+          event.sender === owner.webContents && event.senderFrame === owner.webContents.mainFrame) this.closeAudio();
+    });
   }
 
   /** manda una orden al renderer oculto */
@@ -350,6 +389,8 @@ export class CaptureHost {
       this.invalidateSource();
       this.monitor = message.monitorId;
       if (message.type === 'start') {
+        this.closeAudio();
+        if (message.audio === true) this.audioSession = message.sessionId;
         this.activa = true;
         this.pixelsOnly = false;
         this.nextStatsLogAt = 0;
@@ -360,6 +401,9 @@ export class CaptureHost {
         this.lastApprovedFast = message.quality?.preset === 'custom' &&
           (message.quality.maxFps ?? 0) > NATIVE_TEXTURE_POLL_HZ ? initialQualitySequence : Number.NEGATIVE_INFINITY;
       }
+    } else if (message.type === 'audio.start') {
+      if (!this.activa || !this.audioSession || this.muteHost !== undefined || !this.captureAuthorized()) return;
+      this.muteHost = message.muteHost;
     } else if (message.type === 'quality' && this.activa) {
       if (message.requestSeq !== undefined) {
         this.lastRequestedQuality = message.requestSeq;
@@ -368,6 +412,7 @@ export class CaptureHost {
         }
       }
     } else if (message.type === 'stop') {
+      this.closeAudio();
       this.activa = false;
       this.invalidateSource();
     }
@@ -387,6 +432,7 @@ export class CaptureHost {
    * destruye.
    */
   async dispose(reason: string): Promise<void> {
+    this.closeAudio();
     const owner = this.window;
     this.activa = false;
     this.invalidateSource();

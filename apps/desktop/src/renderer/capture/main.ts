@@ -15,6 +15,7 @@
 import { attachFileChannel } from '../file-channel.js';
 import { FILE_LABEL } from '../../shared/remote-file-wire.js';
 import { NativeVideo } from './native-video.js';
+import { SYSTEM_AUDIO, type SystemAudioBridge } from '../../shared/system-audio.js';
 import type { QualityOptions, QualityState } from '@luxy/remote-protocol';
 import { LiveVideoQuality } from './live-quality.js';
 import { SenderStats } from './sender-stats.js';
@@ -33,7 +34,7 @@ import {
   type ToCapture,
 } from '../../shared/capture-ipc.js';
 
-interface CaptureBridge extends NativeTrackBridge {
+interface CaptureBridge extends NativeTrackBridge, SystemAudioBridge {
   textureBridge?: boolean;
   onCommand(handler: (message: unknown) => void): () => void;
   send(message: unknown): void;
@@ -57,6 +58,8 @@ type CapturePermit = {
   deadline: CaptureDeadline;
   diagnostic?: { failure: StartupFailure | null };
   video?: NativeVideo;
+  audioElement?: HTMLAudioElement;
+  audioSender?: RTCRtpSender;
 };
 let permit: CapturePermit | null = null;
 let expiryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -166,7 +169,7 @@ async function iniciar(orden: Extract<ToCapture, { type: 'start' }>): Promise<vo
   permit = owner;
   arm(owner);
   if (!current(owner)) return;
-  enviar({ type: 'state', state: 'starting', detail: orden.audio ? 'La captura nativa sólo entrega vídeo.' : '' });
+  enviar({ type: 'state', state: 'starting', detail: '' });
 
   alturaFuente = orden.sourceHeight;
 
@@ -218,7 +221,7 @@ async function iniciar(orden: Extract<ToCapture, { type: 'start' }>): Promise<vo
     }
   });
 
-  for (const audio of stream.getAudioTracks()) conexion.addTrack(audio, stream);
+  if (orden.audio) owner.audioSender = conexion.addTransceiver('audio', { direction: 'sendonly', streams: [media] }).sender;
 
   await aplicarCodecs(transceptor, orden.quality);
   if (!current(owner)) return;
@@ -358,8 +361,14 @@ function arrancarEstadisticas(): void {
  * creeria que le siguen viendo la pantalla.
  */
 function parar(): void {
-  const video = permit?.video;
+  const owner = permit;
+  const video = owner?.video;
   permit = null;
+  if (owner?.audioElement) {
+    puente?.stopSystemAudio();
+    owner.audioElement.srcObject = null;
+    owner.audioElement.remove();
+  }
   videoQuality = undefined;
   qualityNotice = undefined;
   clearTimeout(expiryTimer);
@@ -384,6 +393,34 @@ function parar(): void {
     } finally {
       pc = null;
     }
+  }
+}
+
+async function startSystemSound(owner: CapturePermit): Promise<void> {
+  const audioSender = owner.audioSender;
+  if (!audioSender || owner.audioElement || !puente) return;
+  const element = document.createElement('audio');
+  element.id = SYSTEM_AUDIO.element;
+  element.hidden = true;
+  document.body.append(element);
+  owner.audioElement = element;
+  const notice = (status: 'active' | 'unavailable') => {
+    if (current(owner) && controlChannel?.readyState === 'open') {
+      try { controlChannel.send(JSON.stringify({ type: 'audio.state', status })); } catch { /* el visor se desconectó */ }
+    }
+  };
+  try {
+    const available = await puente.openSystemAudio(owner.sessionId);
+    if (!current(owner)) return;
+    const track = available ? (element.srcObject as MediaStream | null)?.getAudioTracks()[0] : undefined;
+    if (!track) { notice('unavailable'); return; }
+    await audioSender.replaceTrack(track);
+    if (!current(owner)) return;
+    if (track.readyState !== 'live') { notice('unavailable'); return; }
+    element.addEventListener(SYSTEM_AUDIO.ended, () => notice('unavailable'), { once: true });
+    notice('active');
+  } catch {
+    if (current(owner)) { puente.stopSystemAudio(); notice('unavailable'); }
   }
 }
 
@@ -429,6 +466,10 @@ async function manejar(orden: ToCapture): Promise<void> {
 
     case 'quality':
       await videoQuality?.select(orden.quality, orden.requestSeq);
+      return;
+
+    case 'audio.start':
+      if (current(owner)) await startSystemSound(owner);
       return;
 
     case 'file.frame':

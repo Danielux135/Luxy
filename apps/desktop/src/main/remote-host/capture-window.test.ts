@@ -55,11 +55,28 @@ async function setup(authorized = () => true, started = true) {
   expect(channel).toBe(CAPTURE_CHANNEL.readNativeFrame);
   const event = { sender: api.contents, senderFrame: api.contents.mainFrame };
   if (started) host.send({ type: 'start', sessionId: 'session', monitorId: '1', quality: { preset:'auto' } } as ToCapture);
-  return { host, request, requestTexture: ipc.handle.mock.calls[1]![1], notice: ipc.on.mock.calls[0]![1],
+  return { host, request, requestTexture: ipc.handle.mock.calls[1]![1], openAudio: ipc.handle.mock.calls[2]![1], notice: ipc.on.mock.calls[0]![1],
     event, read, close, openFrameSource, select: (id: string) => { selected = id; } };
 }
 
 describe('permiso de la ventana de captura', () => {
+  it('pedir audio por IPC exige concesión, orden autenticada, sesión y frame correctos', async () => {
+    let active = true;
+    const f = await setup(() => active);
+    const open = (id: string, event = f.event) => f.openAudio(event, id);
+    f.host.send({ type: 'audio.start', muteHost: true });
+    expect(await open('session')).toBe(false);
+    f.host.send({ type: 'start', sessionId: 'nueva', monitorId: '1', quality: { preset: 'auto' }, audio: true } as ToCapture);
+    expect(await open('nueva')).toBe(false);
+    f.host.send({ type: 'audio.start', muteHost: false });
+    expect(await open('session')).toBe(false);
+    expect(await open('nueva', { ...f.event, senderFrame: {} })).toBe(false);
+    active = false;
+    expect(await open('nueva')).toBe(false);
+    f.host.send({ type: 'stop', reason: 'fin' });
+    active = true;
+    expect(await open('nueva')).toBe(false);
+  });
   it('sólo adelanta las consultas de textura tras confirmar el personalizado dentro de esta sesión', async () => {
     const f = await setup();
     let now = 100;

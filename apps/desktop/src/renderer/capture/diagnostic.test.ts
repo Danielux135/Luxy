@@ -6,7 +6,7 @@ type Point = 'display' | 'peer' | 'setup' | 'offer' | 'description' | 'ipc';
 type Options = {
   fail?: Point;
   errorName?: string;
-  audioFallback?: boolean;
+  audio?: 'available' | 'unavailable';
   holdDisplay?: boolean;
   noLocal?: boolean;
   noSdp?: boolean;
@@ -19,6 +19,10 @@ async function setup(options: Options = {}) {
   const order: string[] = [];
   const messages: FromCapture[] = [];
   const wire = vi.fn();
+  const openSound = vi.fn(async () => options.audio === 'available');
+  const stopSound = vi.fn();
+  const audioTrack = { readyState: 'live' };
+  const replaceTrack = vi.fn(async () => {});
   const track = { stop: vi.fn() };
   const stream = { getTracks: () => [track], getVideoTracks: () => [track], getAudioTracks: () => [] };
   const mediaError = () => new DOMException(sensitive, options.errorName ?? 'UnknownError');
@@ -32,6 +36,8 @@ async function setup(options: Options = {}) {
     addEventListener: vi.fn(),
     luxyCapture: {
       onCommand: (fn: typeof command) => { command = fn; },
+      openSystemAudio: openSound,
+      stopSystemAudio: stopSound,
       async readNativeFrame() {
         check('display');
         if (options.holdDisplay) await new Promise<void>((done) => { release = done; });
@@ -47,16 +53,21 @@ async function setup(options: Options = {}) {
       },
     },
   });
-  installCanvas(stream);
+  const { canvas } = installCanvas(stream);
+  if (options.audio) {
+    const element = { srcObject: { getAudioTracks: () => [audioTrack] }, remove: vi.fn(), addEventListener: vi.fn() };
+    vi.stubGlobal('document', { createElement: (tag: string) => tag === 'audio' ? element : canvas, body: { append: vi.fn() } });
+  }
   vi.stubGlobal('RTCRtpSender', { getCapabilities: () => null });
   vi.stubGlobal('RTCPeerConnection', class {
     localDescription: RTCSessionDescriptionInit | null = null;
     constructor() { check('peer'); }
-    addTransceiver() {
+    addTransceiver(source: unknown) {
       check('setup');
+      if (source === 'audio') return { sender: { replaceTrack } };
       return { sender: { getParameters: () => ({ encodings: [] }), setParameters: async () => {} } };
     }
-    createDataChannel() { return { readyState: 'connecting', send: wire }; }
+    createDataChannel() { return { readyState: options.audio ? 'open' : 'connecting', send: wire }; }
     async createOffer() {
       check('offer');
       return { type: 'offer', sdp: options.noSdp ? undefined : 'oferta privada de prueba' };
@@ -77,13 +88,13 @@ async function setup(options: Options = {}) {
     command({
       type: 'start', ...(diagnostics ? { diagnostics: true } : {}),
       sessionId: 'sesion-privada', sourceId: 'fuente-privada', monitorId: 'privado',
-      sourceHeight: 800, audio: !!options.audioFallback, quality: { preset: 'balanced' }, iceServers: [],
+      sourceHeight: 800, audio: !!options.audio, quality: { preset: 'balanced' }, iceServers: [],
       deadline: { wall: now + 30000, monotonic: Math.ceil(performance.timeOrigin + performance.now()) + 30000 },
     });
     await settled();
   }
   const diagnostic = () => messages.filter((m) => m.type === 'diagnostic');
-  return { start, settled, order, messages, diagnostic, command, wire, track, release: () => release() };
+  return { start, settled, order, messages, diagnostic, command, wire, track, openSound, stopSound, replaceTrack, release: () => release() };
 }
 
 afterEach(() => {
@@ -137,16 +148,25 @@ describe('diagnóstico local de creación de la oferta', () => {
     expect(f.messages.some(m => m.type === 'offer')).toBe(!failure);
   });
 
-  it('no declara fallo terminal si la captura sin audio permite continuar', async () => {
-    const f = await setup({ audioFallback: true, errorName: 'NotAllowedError' });
+  it.each(['available', 'unavailable'] as const)('reserva audio y lo intenta una sola vez cuando la salida está %s', async audio => {
+    const f = await setup({ audio });
     await f.start();
     expect(f.order.filter(x => x === 'display')).toHaveLength(1);
-    expect(f.messages).toContainEqual({ type: 'state', state: 'starting', detail: 'La captura nativa sólo entrega vídeo.' });
+    expect(f.order.filter(x => x === 'setup')).toHaveLength(2);
+    expect(f.openSound).not.toHaveBeenCalled();
+    f.command({ type: 'audio.start', muteHost: true });
+    f.command({ type: 'audio.start', muteHost: false });
+    await f.settled();
+    expect(f.openSound).toHaveBeenCalledOnce();
+    expect(f.replaceTrack).toHaveBeenCalledTimes(audio === 'available' ? 1 : 0);
+    expect(f.wire).toHaveBeenCalledWith(JSON.stringify({ type: 'audio.state', status: audio === 'available' ? 'active' : 'unavailable' }));
     expect(f.messages.some(m => m.type === 'error')).toBe(false);
     expect(f.diagnostic().map(x => x.stage)).toEqual([
       'display_requested', 'display_acquired', 'peer_created', 'offer_created', 'local_description_set',
     ]);
     expect(f.messages.some(m => m.type === 'offer')).toBe(true);
+    f.command({ type: 'stop', reason: 'fin' });
+    expect(f.stopSound).toHaveBeenCalledOnce();
   });
 
   it('no afirma que esté instalada una descripción local ausente', async () => {
