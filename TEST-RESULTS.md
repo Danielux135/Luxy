@@ -1,5 +1,9 @@
 # Luxy — resultados de comprobación
 
+### Luxy Remote · Documenta los controles de sesión y las opciones de sonido
+
+Las pruebas de pantalla completa cubren la barra superior, la salida por teclado y la liberación de los botones del ratón al volver al control local. Las de sonido comprueban la autorización de la pista, el destino de reproducción y la restauración del estado de audio.
+
 ### 10/12/2026 · Cambios de perfil y códec
 
 En un único PC Windows, el emisor y el visor de Luxy transmitieron vídeo mediante WebRTC y UDP local. Se contrastaron los controles del visor, las confirmaciones del anfitrión, los parámetros del codificador y la pista RTP decodificada. En la misma sesión, Por defecto aplicó 96 FPS y 5 Mbps a 1080p, Ahorro pasó a 12 FPS y 1,5 Mbps, y Personalizado a 30 FPS, 3,2 Mbps y 1280 × 720. Volver a Por defecto restauró los valores originales. También se aplicaron en caliente 144 FPS máximos a 720p, la preferencia de detalle y la prioridad de fluidez. Estas cifras son límites configurados.

@@ -1,5 +1,7 @@
 # Luxy — plan maestro
 
+**Luxy Remote.** La sesión atendida incluye pantalla completa, control de entrada con pausa local y selección del destino de reproducción del audio.
+
 **Luxy Remote · perfiles de vídeo.** La selección por equipo incluye Por defecto, Ahorro, Equilibrado, Alta calidad y Personalizado. Los límites y el contenido se aplican en caliente. La preferencia de códec se usa en la negociación de cada sesión.
 
 > F8-REMOTE-001.8 · LA-094 (04/12/2026). El aviso se puede minimizar a la bandeja y conserva el corte local. La captura sin borde está comprobada en el PC de casa. Para completar la aceptación, repetir el patrón de 1080p60 entre las dos redes con el ajuste de caudal por pérdida y latencia sostenidas. Cotejar el peor segundo con los fotogramas completos, decodificados y presentados del visor y los reenvíos del emisor.

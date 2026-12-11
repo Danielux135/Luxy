@@ -3,6 +3,16 @@
 Remote está en desarrollo desde el 24/11/2026 (D-116, D-117 y D-118).
 El bloque de trabajo es `F8-REMOTE-001` en CURRENT-TASK.md.
 
+## Ver, controlar y escuchar otro PC
+
+En la bandeja del equipo que vas a compartir, elige el par en **Recibir solicitudes de**. En **Permitir solicitudes**, elige el permiso máximo que quieras conceder. En el visor puedes marcar **Ratón y teclado** y elegir el **Sonido del equipo remoto** antes de solicitar la sesión. En el equipo compartido, **Ver y escuchar** permite compartir sonido. **Ver, escuchar y controlar** concede también el control. **Solo ver** permite seguir compartiendo vídeo sin esos permisos.
+
+Para escuchar el sonido del anfitrión con auriculares, selecciónalos como salida de Windows en el visor. En Luxy, elige **Sólo en este equipo (silenciar el remoto)**. Luxy envía el sonido al visor y silencia la salida del anfitrión durante la captura. Al terminar, Windows recupera su estado anterior. **En ambos equipos** reproduce el sonido también en el anfitrión. **Sin sonido** es la opción inicial. El botón **Silenciar audio** de la barra afecta a la reproducción del visor.
+
+Con imagen, pulsa **Pantalla completa**. Acerca el puntero al borde superior para desplegar la barra. **F6** devuelve el foco a los controles locales. **Escape** y **Salir de pantalla completa** vuelven a la ventana. Con el control concedido, pulsa **Tomar control remoto** para dirigir el ratón y el teclado al equipo compartido. **Volver al control local** permite trabajar en el visor.
+
+Windows necesita que Luxy y la aplicación que vas a controlar se ejecuten como usuario normal en el equipo compartido. Si Luxy se abrió como administrador, el anfitrión lo indica antes de conceder control. Mientras la entrada está en pausa se puede seguir viendo la imagen y escuchando el sonido autorizado.
+
 ## Elegir la calidad del vídeo
 
 En el visor, abre el equipo emparejado y despliega **Calidad del vídeo**. Elige un perfil y pulsa **Guardar ajustes** antes de conectarte, o **Aplicar cambios** durante la sesión. El visor guarda una selección por equipo. Puedes recuperar tu último **Personalizado** después de probar otro perfil.

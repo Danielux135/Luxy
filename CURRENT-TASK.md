@@ -1,5 +1,7 @@
 # Luxy — tarea activa
 
+**Luxy Remote.** Comprobar las combinaciones de permisos de una sesión atendida y la recuperación del foco local al salir de pantalla completa.
+
 ## Luxy Remote · perfiles de vídeo por equipo · 10/12/2026
 
 El visor permite guardar un perfil y modificar la calidad durante una sesión atendida. Los límites de **Por defecto** mantienen los 96 FPS y 5 Mbps de la versión anterior. Los perfiles y el uso de **Personalizado** se describen en [la guía de Luxy Remote](docs/CONTINUAR-LUXY-REMOTE.md#elegir-la-calidad-del-vídeo).

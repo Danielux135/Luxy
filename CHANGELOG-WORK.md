@@ -1,5 +1,9 @@
 # Luxy — registro de trabajo de IA
 
+### Luxy Remote · Documenta los controles de sesión y las opciones de sonido
+
+El visor permite entrar y salir de pantalla completa, ceder el foco al teclado local y escoger dónde se reproduce el audio. El anfitrión decide qué permisos concede en una solicitud atendida.
+
 ### 10/12/2026 · Perfiles y controles de vídeo
 
 El visor incorpora ajustes por equipo y conserva el último perfil personalizado. Permite cambiar la frecuencia, el caudal, el límite de resolución, el tipo de contenido, la prioridad de degradación y la adaptación al ancho de banda. Añade selección de códec para la próxima conexión y muestra el formato decodificado.
