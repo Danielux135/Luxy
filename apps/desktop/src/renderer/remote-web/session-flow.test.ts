@@ -147,6 +147,23 @@ function selectedRouteStats() {
 }
 
 describe('sonido de una sesión atendida', () => {
+  it.each(['lleno', 'error de envío'])('reintenta la petición de sonido sin cerrar el vídeo (%s)', async fallo => {
+    const sid = await start(false, 'viewer-only');
+    deliver(sid, 'session.accept', { granted: ['view', 'audio'] });
+    deliver(sid, 'sdp.offer', offer(sid));
+    await vi.waitFor(() => expect(wire.publish).toHaveBeenCalled());
+    vi.useFakeTimers();
+    const channel = { label: 'luxy-control', ordered: true, readyState: 'open', bufferedAmount: fallo === 'lleno' ? 65537 : 0,
+      maxRetransmits: null, maxPacketLifeTime: null, send: vi.fn() };
+    if (fallo === 'error de envío') channel.send.mockImplementationOnce(() => { throw Error('Canal ocupado'); });
+    TestPeer.current?.ondatachannel?.({ channel });
+    expect(channel.send).toHaveBeenCalledTimes(fallo === 'lleno' ? 0 : 1);
+    expect(ended).not.toHaveBeenCalled();
+    channel.bufferedAmount = 0;
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(JSON.parse(channel.send.mock.lastCall![0]).msg).toEqual({ type: 'audio.start', muteHost: true });
+    expect(ended).not.toHaveBeenCalled();
+  });
   it.each(['both', 'viewer-only'] as const)('pide audio y comunica su destino (%s) sólo por el canal fiable', async mode => {
     const sid = await start(false, mode);
     expect(wire.request.mock.lastCall?.[0].payload).toMatchObject({ requested: ['view', 'audio'] });

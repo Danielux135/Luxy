@@ -488,8 +488,9 @@ export class ViewerSession {
     const kind = channelForMessage(message.type);
     const ch = this.channels.get(kind);
     if (ch?.readyState !== 'open') return false;
+    const retryable = message.type === 'quality.set' || message.type === 'audio.start';
     if (ch.bufferedAmount > 65536) {
-      if (kind === 'control' && message.type !== 'quality.set') this.close('Se ha saturado el canal de control.');
+      if (kind === 'control' && !retryable) this.close('Se ha saturado el canal de control.');
       return false;
     }
     try {
@@ -500,7 +501,7 @@ export class ViewerSession {
       ch.send(raw);
       return true;
     } catch {
-      if (message.type !== 'quality.set') this.close('No se pudo entregar la entrada.');
+      if (!retryable) this.close('No se pudo entregar la entrada.');
       return false;
     }
   }
