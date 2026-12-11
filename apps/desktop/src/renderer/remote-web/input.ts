@@ -53,11 +53,21 @@ export function translateKey(event: KeyboardInput): ControlMessage | null {
 
 const buttons: Partial<Record<number, MouseButton>> = { 0: 'left', 1: 'middle', 2: 'right' };
 
+// Chromium can deliver one wheel notch as roughly 100 CSS pixels or three lines.
+// Preserve fractional touchpad deltas instead of rounding every tiny movement to a notch.
+function wheelNotches(delta: number, mode: number, pagePixels: number): number {
+  const steps = mode === 1 ? delta / 3 : mode === 2 ? delta * pagePixels / 100 : delta / 100;
+  return Math.max(-100, Math.min(100, steps));
+}
+
 export function bindInput(
   video: HTMLVideoElement,
   send: (message: ControlMessage) => boolean,
   focusLocal: () => void = () => video.blur(),
 ) {
+  let enabled = true;
+  let released = false;
+  let pointer: number | undefined;
   const point = (event: MouseEvent) =>
     picturePoint(
       event.clientX,
@@ -66,44 +76,58 @@ export function bindInput(
       video.videoWidth,
       video.videoHeight,
     );
-  const release = () => send({ type: 'input.release_all' });
+  const forward = (message: ControlMessage) => {
+    if (!enabled || !send(message)) return false;
+    released = false;
+    return true;
+  };
+  const release = () => {
+    const captured = pointer;
+    pointer = undefined;
+    if (enabled && !released) released = send({ type: 'input.release_all' });
+    if (captured !== undefined && video.hasPointerCapture(captured))
+      video.releasePointerCapture(captured);
+  };
   video.addEventListener('pointerdown', (event) => {
-    if (!event.isPrimary) return;
+    if (!enabled || !event.isPrimary) return;
     const coords = point(event);
     const button = buttons[event.button];
     if (!coords || !button) return;
-    video.focus();
-    if (send({ type: 'mouse.button', action: 'down', button, ...coords })) {
+    if (forward({ type: 'mouse.button', action: 'down', button, ...coords })) {
       event.preventDefault();
+      video.focus();
+      pointer = event.pointerId;
       video.setPointerCapture(event.pointerId);
     }
   });
   video.addEventListener('pointerup', (event) => {
-    if (!event.isPrimary) return;
+    if (!enabled || !event.isPrimary || event.pointerId !== pointer) return;
     const coords = point(event);
     const button = buttons[event.button];
     if (!coords || !button) {
       release();
       return;
     }
-    if (send({ type: 'mouse.button', action: 'up', button, ...coords })) event.preventDefault();
+    if (forward({ type: 'mouse.button', action: 'up', button, ...coords })) event.preventDefault();
+    else release();
   });
   video.addEventListener('pointermove', (event) => {
-    if (!event.isPrimary || document.activeElement !== video) return;
+    if (!enabled || !event.isPrimary || document.activeElement !== video) return;
     const coords = point(event);
-    if (coords) send({ type: 'mouse.move', ...coords });
+    if (coords) forward({ type: 'mouse.move', ...coords });
+    else if (event.pointerId === pointer) release();
   });
   video.addEventListener(
     'wheel',
     (event) => {
-      if (document.activeElement !== video) return;
+      if (!enabled || document.activeElement !== video) return;
       const coords = point(event);
       if (!coords) return;
       if (
-        send({
+        forward({
           type: 'mouse.scroll',
-          dx: Math.sign(event.deltaX),
-          dy: -Math.sign(event.deltaY),
+          dx: wheelNotches(event.deltaX, event.deltaMode, video.clientWidth),
+          dy: -wheelNotches(event.deltaY, event.deltaMode, video.clientHeight),
           ...coords,
         })
       )
@@ -112,21 +136,36 @@ export function bindInput(
     { passive: false },
   );
   video.addEventListener('keydown', (event) => {
-    // F6 devuelve siempre el foco a los controles locales.
-    if (event.key === 'F6') {
-      event.preventDefault();
+    // Leave Escape's normal fullscreen exit to the browser. F6 always returns local focus.
+    if (event.key === 'F6' || (event.key === 'Escape' && document.fullscreenElement)) {
+      if (event.key === 'F6') event.preventDefault();
       release();
       focusLocal();
       return;
     }
+    if (!enabled) return;
     const message = translateKey(event);
-    if (message && send(message)) event.preventDefault();
+    if (message && forward(message)) event.preventDefault();
   });
-  video.addEventListener('contextmenu', (event) => event.preventDefault());
-  for (const name of ['blur', 'pointercancel', 'lostpointercapture'])
-    video.addEventListener(name, release);
+  video.addEventListener('contextmenu', (event) => { if (enabled) event.preventDefault(); });
+  video.addEventListener('blur', release);
+  for (const name of ['pointercancel', 'pointerleave', 'lostpointercapture'] as const)
+    video.addEventListener(name, event => { if (event.pointerId === pointer) release(); });
   window.addEventListener('blur', release);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) release();
   });
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement) release();
+  });
+  return {
+    release,
+    setEnabled(next: boolean) {
+      if (enabled === next) return;
+      if (!next) release();
+      enabled = next;
+      released = !next;
+      if (!next && document.activeElement === video) focusLocal();
+    },
+  };
 }
