@@ -19,6 +19,8 @@ import { z } from 'zod';
 
 export const SIGNALING_KINDS = [
   'session.request',
+  'session.challenge',
+  'session.proof',
   'session.accept',
   'session.deny',
   'sdp.offer',

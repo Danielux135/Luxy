@@ -3,6 +3,7 @@ import type * as SQLite from 'node:sqlite';
 import { createRequire } from 'node:module';
 import { describe, expect, it, vi } from 'vitest';
 import { REALTIME_TICKET_TTL_MS, type RemoteEndpoint, signalingMessage } from '@luxy/remote-protocol';
+import { generateIdentity, RemoteAccessVerifier, toBase64Url } from '@luxy/remote-crypto';
 import { RemoteSignalRoom } from './remote-signal-room.js';
 
 // Vitest 2 no reconoce el módulo incorporado node:sqlite al transformar imports de ESM.
@@ -114,14 +115,14 @@ describe('sala privada de dos dispositivos', () => {
       db.close();
     }
   });
-  it('vincula emisor, rol y sesión; el buzón sólo acepta solicitudes atendidas', async () => {
+  it.each(['attended', 'unattended'])('vincula emisor, rol y sesión en el buzón para %s', async mode => {
     const { room, local, remote, peer, host, db } = fixture(null);
     try {
       const sessionId = crypto.randomUUID();
       const request = {
         type: 'session.request',
         deviceId: peer.self,
-        mode: 'attended',
+        mode,
         requested: ['view'],
       };
       const signal = (from: string, payload: unknown) =>
@@ -132,7 +133,7 @@ describe('sala privada de dos dispositivos', () => {
         });
       await room.webSocketMessage(
         asWebSocket(remote),
-        signal(peer.self, { ...request, mode: 'unattended' }),
+        signal(peer.self, { ...request, mode: 'admin' }),
       );
       await room.webSocketMessage(asWebSocket(remote), signal(host.self, request));
       await room.webSocketMessage(
@@ -146,6 +147,36 @@ describe('sala privada de dos dispositivos', () => {
     } finally {
       db.close();
     }
+  });
+  it('entrega reto y prueba de acceso en la sesión exacta y sólo desde quien debe firmarlos', async () => {
+    const { room, local, remote, host, peer, db } = fixture();
+    try {
+      const sessionId = host.sessionId!, hostIdentity = generateIdentity(), peerIdentity = generateIdentity();
+      const verifier = new RemoteAccessVerifier(() => ({ scope: {
+        sessionId, hostId: host.self, peerId: peer.self, hostKey: toBase64Url(hostIdentity.publicKey),
+        peerKey: toBase64Url(peerIdentity.publicKey), gatewayOrigin: 'https://gateway.invalid',
+        mode: 'enroll', requested: ['view'], ceiling: ['view'],
+      }, factor: null }));
+      const challenge = verifier.issue(hostIdentity.privateKey);
+      const proof = { sessionId, version: 1, challenge: challenge.challenge, credentialId: 'YQ', spki: 'YQ',
+        assertion: { credentialId: 'YQ', authenticatorData: 'YQ', clientDataJSON: 'YQ', signature: 'YQ' },
+        pairSignature: 'A'.repeat(86) };
+      for (const [kind, payload, sender, id, receiver, other] of [
+        ['session.challenge', challenge, local, host.self, remote, peer.self],
+        ['session.proof', proof, remote, peer.self, local, host.self],
+      ] as const) {
+        sender.send.mockClear();
+        receiver.send.mockClear();
+        const event = signalingMessage(kind, sessionId, id, payload);
+        const wire = (message: typeof event) => JSON.stringify({ op: 'signal', ref: 1, message });
+        await room.webSocketMessage(asWebSocket(receiver), wire({ ...event, from: other }));
+        await room.webSocketMessage(asWebSocket(sender), wire({ ...event, payload: { ...payload, sessionId: crypto.randomUUID() } }));
+        expect(receiver.send).not.toHaveBeenCalled();
+        expect(sender.send).not.toHaveBeenCalled();
+        await room.webSocketMessage(asWebSocket(sender), wire(event));
+        expect(receiver.send).toHaveBeenCalledWith(JSON.stringify({ op: 'signal', message: event }));
+      }
+    } finally { db.close(); }
   });
   it('consume una sola vez el ticket de renovación y no persiste el secreto en claro', async () => {
     const { room, local, host, db } = fixture();

@@ -83,6 +83,7 @@ export const sessionRequestSchema = z.object({
   /** que pide poder hacer; el host concede esto o menos, nunca mas */
   requested: z.array(capabilitySchema).min(1).max(8),
   mode: z.enum(SESSION_MODES).default('attended'),
+  rememberable: z.literal(true).optional(),
 });
 
 export const sessionGrantSchema = z.object({

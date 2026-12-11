@@ -8,6 +8,7 @@ import {
   verify,
 } from './identity.js';
 import { localFactorAssertionSchema, verifyLocalFactorAssertion } from './webauthn-diagnostic.js';
+import { factorPublicKey } from './factor-public-key.js';
 
 export const ADMIN_ENROLLMENT_ORIGIN = 'http://localhost:47831';
 export const ADMIN_ENROLLMENT_RESPONSE_CONTEXT = 'luxy.admin.enroll.peer.v1';
@@ -126,25 +127,8 @@ const grantBody = pins.extend({
   credentialId: encoded(1364),
   spki: encoded(256),
 });
-// DER SubjectPublicKeyInfo para id-ecPublicKey + prime256v1 y punto sin comprimir de 65 bytes.
-const spkiPrefix = [
-  48, 89, 48, 19, 6, 7, 42, 134, 72, 206, 61, 2, 1, 6, 8, 42, 134, 72, 206, 61, 3, 1, 7, 3, 66, 0,
-];
-function factorKey(spki: string): string | null {
-  try {
-    const bytes = fromBase64Url(spki);
-    if (
-      bytes.length !== spkiPrefix.length + 65 ||
-      !spkiPrefix.every((byte, i) => bytes[i] === byte)
-    )
-      return null;
-    return canonicalPublicKey(toBase64Url(bytes.subarray(spkiPrefix.length)));
-  } catch {
-    return null;
-  }
-}
 export const adminCutGrantSchema = grantBody.strict().refine((value) => {
-  const factor = factorKey(value.spki);
+  const factor = factorPublicKey(value.spki);
   return distinct(value) && factor !== null && factor !== value.hostKey && factor !== value.peerKey;
 });
 export type AdminCutGrant = z.infer<typeof adminCutGrantSchema>;

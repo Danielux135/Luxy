@@ -1,0 +1,276 @@
+import {
+  createHash,
+  createPrivateKey,
+  createPublicKey,
+  generateKeyPairSync,
+  randomUUID,
+  sign as signWebAuthn,
+} from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import type {
+  RemoteAccessChallenge,
+  RemoteAccessFactor,
+  RemoteAccessProof,
+  RemoteAccessScope,
+} from '@luxy/remote-protocol';
+import { generateIdentity, sign, toBase64Url, type Identity } from './identity.js';
+import {
+  REMOTE_ACCESS_CONTROLLER_ORIGIN,
+  REMOTE_ACCESS_PROOF_CONTEXT,
+  RemoteAccessVerifier,
+  remoteAccessProofParts,
+  verifyRemoteAccessChallenge,
+  type RemoteAccessAuthority,
+} from './remote-access.js';
+
+const hash = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest();
+const es256 = () => generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+function asFactor(identity: Identity) {
+  const raw = identity.publicKey;
+  const privateKey = createPrivateKey({
+    format: 'jwk',
+    key: {
+      kty: 'EC',
+      crv: 'P-256',
+      x: toBase64Url(raw.subarray(1, 33)),
+      y: toBase64Url(raw.subarray(33)),
+      d: toBase64Url(identity.privateKey),
+    },
+  });
+  return { privateKey, publicKey: createPublicKey(privateKey) };
+}
+const pin = (key: ReturnType<typeof es256>): RemoteAccessFactor => ({
+  credentialId: 'Y3JlZA',
+  spki: key.publicKey.export({ format: 'der', type: 'spki' }).toString('base64url'),
+});
+function fixture(mode: 'enroll' | 'connect' = 'enroll') {
+  const host = generateIdentity(),
+    peer = generateIdentity(),
+    key = es256(),
+    factor = pin(key);
+  const scope: RemoteAccessScope = {
+    sessionId: randomUUID(),
+    hostId: randomUUID(),
+    peerId: randomUUID(),
+    hostKey: toBase64Url(host.publicKey),
+    peerKey: toBase64Url(peer.publicKey),
+    gatewayOrigin: 'https://remote.invalid',
+    requested: ['view', 'control'],
+    ceiling: ['view'],
+    mode,
+  };
+  const state = {
+    authority: { scope, factor: mode === 'enroll' ? null : factor } as RemoteAccessAuthority | null,
+    wall: 10_000,
+    mono: 200,
+  };
+  const verifier = new RemoteAccessVerifier(
+    () => state.authority,
+    () => state.wall,
+    () => state.mono,
+  );
+  const challenge = verifier.issue(host.privateKey);
+  function proof(
+    c: RemoteAccessChallenge = challenge,
+    opts: {
+      key?: ReturnType<typeof es256>;
+      flags?: number;
+      origin?: string;
+      rpId?: string;
+      challenge?: string;
+      signer?: Identity;
+    } = {},
+  ): RemoteAccessProof {
+    const signingKey = opts.key ?? key,
+      factorPin = pin(signingKey);
+    const client = Buffer.from(
+      JSON.stringify({
+        origin: opts.origin ?? REMOTE_ACCESS_CONTROLLER_ORIGIN,
+        type: 'webauthn.get',
+        challenge: opts.challenge ?? c.challenge,
+      }),
+    );
+    const auth = Buffer.concat([
+      hash(opts.rpId ?? 'localhost'),
+      Buffer.from([opts.flags ?? 5, 0, 0, 0, 0]),
+    ]);
+    const body = {
+      version: 1 as const,
+      sessionId: c.sessionId,
+      challenge: c.challenge,
+      ...factorPin,
+      assertion: {
+        credentialId: factorPin.credentialId,
+        clientDataJSON: client.toString('base64url'),
+        authenticatorData: auth.toString('base64url'),
+        signature: signWebAuthn(
+          'sha256',
+          Buffer.concat([auth, hash(client)]),
+          signingKey.privateKey,
+        ).toString('base64url'),
+      },
+    };
+    return {
+      ...body,
+      pairSignature: toBase64Url(
+        sign(
+          (opts.signer ?? peer).privateKey,
+          REMOTE_ACCESS_PROOF_CONTEXT,
+          remoteAccessProofParts(c, body),
+        ),
+      ),
+    };
+  }
+  return { verifier, scope, state, challenge, peer, host, factor, key, proof };
+}
+
+describe('concesión expresa de acceso recordado', () => {
+  it.each(['enroll', 'connect'] as const)(
+    'verifica %s exactamente una vez con identidad y presencia/verificación del usuario',
+    async (mode) => {
+      const f = fixture(mode),
+        c = f.challenge;
+      expect(verifyRemoteAccessChallenge(c, f.scope, f.state.wall)).toEqual(c);
+      expect(c.factor).toEqual(mode === 'connect' ? f.factor : null);
+      expect(c.createChallenge === null).toBe(mode === 'connect');
+      const p = f.proof(),
+        first = f.verifier.check(p),
+        replay = f.verifier.check(p);
+      expect(await replay).toBeNull();
+      const result = await first;
+      expect(result?.factor).toEqual(f.factor);
+      expect(result?.consume()).toBe(true);
+      expect(result?.consume()).toBe(false);
+      expect(await f.verifier.check(p)).toBeNull();
+    },
+  );
+  it('el visor exige firma, contexto del par, finalidad y permisos de su propia solicitud antes del autenticador', () => {
+    const f = fixture(),
+      g = fixture('connect'),
+      c = f.challenge;
+    for (const change of [
+      { sessionId: randomUUID() },
+      { hostId: randomUUID() },
+      { peerId: randomUUID() },
+      { hostKey: g.scope.hostKey },
+      { peerKey: g.scope.peerKey },
+      { gatewayOrigin: 'https://other.invalid' },
+      { ceiling: ['view', 'control'] },
+      { requested: ['view'] },
+      { issuedAt: c.issuedAt - 1 },
+      { challenge: g.challenge.challenge },
+      { signature: g.challenge.signature },
+      { mode: 'connect', createChallenge: null, factor: g.factor },
+    ]) {
+      expect(verifyRemoteAccessChallenge({ ...c, ...change }, f.scope, f.state.wall)).toBeNull();
+    }
+    expect(
+      verifyRemoteAccessChallenge(c, { ...f.scope, mode: 'connect' }, f.state.wall),
+    ).toBeNull();
+    expect(
+      verifyRemoteAccessChallenge(c, { ...f.scope, requested: ['view'] }, f.state.wall),
+    ).toBeNull();
+    expect(verifyRemoteAccessChallenge(c, f.scope, c.expiresAt)).toBeNull();
+  });
+  it.each([
+    'no-up',
+    'no-uv',
+    'origen',
+    'rp',
+    'nonce',
+    'par',
+    'credencial',
+    'spki',
+    'firma',
+    'campo',
+    'sid',
+    'modo',
+  ] as const)('rechaza %s y consume el intento', async (kind) => {
+    const f = fixture('connect');
+    const opts = {
+      'no-up': { flags: 4 },
+      'no-uv': { flags: 1 },
+      origen: { origin: 'http://localhost:47832' },
+      rp: { rpId: 'otra.local' },
+      nonce: { challenge: fixture().challenge.challenge },
+      par: { signer: generateIdentity() },
+      spki: { key: es256() },
+      credencial: {},
+      firma: {},
+      campo: {},
+      sid: {},
+      modo: {},
+    }[kind];
+    const p = f.proof(f.challenge, opts);
+    if (kind === 'credencial') {
+      p.credentialId = 'c2VndW5kbw';
+      p.assertion.credentialId = p.credentialId;
+    }
+    if (kind === 'sid') p.sessionId = randomUUID();
+    if (kind === 'firma') p.pairSignature = f.challenge.signature;
+    if (kind === 'campo') Object.assign(p, { admin: true });
+    if (kind === 'modo')
+      f.state.authority = { scope: { ...f.scope, mode: 'enroll' }, factor: null };
+    expect(await f.verifier.check(p)).toBeNull();
+    expect(await f.verifier.check(f.proof())).toBeNull();
+  });
+  it.each(['host', 'peer'] as const)(
+    'la credencial es independiente de la identidad %s incluso con aserción auténtica',
+    async (who) => {
+      const f = fixture();
+      expect(await f.verifier.check(f.proof(f.challenge, { key: asFactor(f[who]) }))).toBeNull();
+    },
+  );
+  it.each(['wall', 'mono'] as const)(
+    'no conserva permisos cuando vence %s durante la verificación',
+    async (clock) => {
+      const f = fixture(),
+        promise = f.verifier.check(f.proof());
+      f.state[clock] += 60_000;
+      expect(await promise).toBeNull();
+    },
+  );
+  it.each(['pendiente', 'antes del efecto'] as const)(
+    'revocar o cambiar el techo %s invalida una prueba auténtica',
+    async (when) => {
+      const f = fixture('connect'),
+        check = f.verifier.check(f.proof());
+      if (when === 'pendiente') {
+        f.state.authority = null;
+        expect(await check).toBeNull();
+      } else {
+        const result = await check;
+        f.state.authority = { scope: { ...f.scope, ceiling: ['view', 'audio'] }, factor: f.factor };
+        expect(result?.consume()).toBe(false);
+      }
+    },
+  );
+  it('el reto de una sesión anterior no permite acceder tras reemitir, cancelar, reiniciar o cambiar el factor', async () => {
+    const f = fixture('connect'),
+      old = f.proof(),
+      next = f.verifier.issue(f.host.privateKey);
+    expect(next.challenge).not.toBe(f.challenge.challenge);
+    expect(await f.verifier.check(old)).toBeNull();
+    expect(await new RemoteAccessVerifier(() => f.state.authority).check(old)).toBeNull();
+    const check = f.verifier.check(f.proof(next));
+    f.verifier.cancel();
+    expect(await check).toBeNull();
+    const last = f.verifier.issue(f.host.privateKey);
+    const valid = await f.verifier.check(f.proof(last));
+    f.state.authority = { scope: f.scope, factor: pin(es256()) };
+    expect(valid?.consume()).toBe(false);
+  });
+  it('el alta sólo se emite con opción local y la conexión sólo con el factor fijado', () => {
+    const f = fixture();
+    for (const wrong of [
+      null,
+      { scope: f.scope, factor: f.factor },
+      { scope: { ...f.scope, mode: 'connect' as const }, factor: null },
+    ]) {
+      f.state.authority = wrong;
+      expect(() => f.verifier.issue(f.host.privateKey)).toThrow();
+    }
+    f.state.authority = { scope: f.scope, factor: null };
+    expect(() => f.verifier.issue(f.peer.privateKey)).toThrow();
+  });
+});

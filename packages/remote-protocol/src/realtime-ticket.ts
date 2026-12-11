@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { capabilitySchema } from './capabilities.js';
+import { remoteAccessChallengeSchema, remoteAccessProofSchema } from './remote-access.js';
 import { sessionRequestSchema } from './session.js';
 import { MAX_SIGNALING_BYTES, signalingMessageSchema } from './signaling.js';
 
@@ -82,12 +83,24 @@ export function allowedSignal(raw: unknown, sender: RemoteEndpoint) {
   if (sender.sessionId === null) {
     if (sender.role !== 'controller' || msg.kind !== 'session.request') return null;
     const result = sessionRequestSchema.strict().safeParse(msg.payload);
-    return result.success && result.data.deviceId === sender.self && result.data.mode === 'attended'
+    return result.success &&
+      result.data.deviceId === sender.self &&
+      (!result.data.rememberable || result.data.mode === 'attended')
       ? msg
       : null;
   }
   if (msg.sessionId !== sender.sessionId) return null;
   switch (msg.kind) {
+    case 'session.challenge': {
+      const challenge = remoteAccessChallengeSchema.safeParse(msg.payload);
+      return sender.role === 'host' && challenge.success &&
+        challenge.data.sessionId === msg.sessionId && challenge.data.hostId === sender.self &&
+        challenge.data.peerId === sender.peerDeviceId ? msg : null;
+    }
+    case 'session.proof': {
+      const proof = remoteAccessProofSchema.safeParse(msg.payload);
+      return sender.role === 'controller' && proof.success && proof.data.sessionId === msg.sessionId ? msg : null;
+    }
     case 'sdp.offer':
     case 'sdp.answer': {
       const role = sender.role === 'host' ? 'offer' : 'answer';
