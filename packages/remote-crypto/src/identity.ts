@@ -109,6 +109,7 @@ export const SIGNING_CONTEXTS = [
   'luxy.session.request.v1',
   'luxy.session.access.host.v1',
   'luxy.session.access.peer.v1',
+  'luxy.local.remembered-access.v1',
   'luxy.sdp.offer.v1',
   'luxy.sdp.answer.v1',
   'luxy.auth.challenge.v1',

@@ -2,6 +2,25 @@ import { z } from 'zod';
 import { ATTENDED_PERMISSIONS } from '../../shared/remote-file-wire.js';
 import type { Capability, SignalingMessage } from '@luxy/remote-protocol';
 
+const directoryPeer = z.object({ id: z.string().uuid(), publicKey: z.string(), revoked: z.boolean() });
+const accessDirectory = z.object({
+  self: directoryPeer,
+  devices: z.array(directoryPeer.extend({
+    unattended: z.boolean(), requireBiometrics: z.boolean(), permissions: z.array(z.string()),
+  })),
+});
+
+export function confirmsRememberedAccess(directory: unknown, self: string, hostKey: string,
+  peerId: string, peerKey: string, permissions: readonly Capability[]): boolean {
+  const parsed = accessDirectory.safeParse(directory);
+  if (!parsed.success || parsed.data.self.revoked || parsed.data.self.id !== self ||
+      parsed.data.self.publicKey !== hostKey) return false;
+  const matches = parsed.data.devices.filter(peer => peer.id === peerId || peer.publicKey === peerKey);
+  const peer = matches[0];
+  return matches.length === 1 && !!peer && peer.id === peerId && peer.publicKey === peerKey &&
+    !peer.revoked && peer.unattended && peer.requireBiometrics && permissions.every(p => peer.permissions.includes(p));
+}
+
 const requestSchema = z.object({
   type: z.literal('session.request'),
   deviceId: z.string().uuid(),
@@ -9,11 +28,12 @@ const requestSchema = z.object({
     .array(z.enum(ATTENDED_PERMISSIONS))
     .min(1)
     .max(ATTENDED_PERMISSIONS.length),
-  mode: z.literal('attended'),
-});
+  mode: z.enum(['attended', 'unattended']),
+  rememberable: z.literal(true).optional(),
+}).strict();
 
 /** El buzon identifica al par; el cuerpo por si solo no autoriza una solicitud. */
-export function attendedRequest(message: SignalingMessage, peerId: string, now: number) {
+export function attendedRequest(message: SignalingMessage, peerId: string, now: number, remembered = false) {
   if (
     message.kind !== 'session.request' ||
     message.from !== peerId ||
@@ -24,10 +44,12 @@ export function attendedRequest(message: SignalingMessage, peerId: string, now: 
   if (
     !request.success ||
     request.data.deviceId !== peerId ||
-    !request.data.requested.includes('view')
+    !request.data.requested.includes('view') ||
+    (request.data.mode === 'unattended' && (!remembered || request.data.rememberable))
   )
     return null;
-  return { sessionId: message.sessionId, deviceId: peerId, requested: request.data.requested };
+  return { sessionId: message.sessionId, deviceId: peerId, requested: request.data.requested, mode: request.data.mode,
+    ...(request.data.rememberable ? { rememberable: true } : {}) };
 }
 
 export function sessionChoices(available: readonly Capability[]): Array<{

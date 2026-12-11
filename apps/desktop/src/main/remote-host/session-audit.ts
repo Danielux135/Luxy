@@ -19,7 +19,7 @@ const ids = { deviceId: z.string().uuid(), sessionId: z.string().uuid() };
 const eventSchema = z.discriminatedUnion('kind', [
   z.object({ ...ids, kind: z.literal('requested') }).strict(),
   z
-    .object({ ...ids, kind: z.literal('allowed'), permission: z.enum(['view', 'control']), audio: z.literal(true).optional(), files: z.array(z.enum(['file_receive', 'file_send'])).min(1).max(2).optional() })
+    .object({ ...ids, kind: z.literal('allowed'), permission: z.enum(['view', 'control']), remembered: z.literal(true).optional(), audio: z.literal(true).optional(), files: z.array(z.enum(['file_receive', 'file_send'])).min(1).max(2).optional() })
     .strict(),
   z.object({ ...ids, kind: z.literal('connected') }).strict(),
   z
@@ -97,6 +97,7 @@ export function describeAuditEntry({ at, event }: AuditEntry): string {
       summary =
         event.permission === 'control' ? 'Autorizado ver y controlar' : event.audio || event.files?.length ? 'Autorizado ver' : 'Autorizado solo ver';
       if (event.audio) summary += ' · escuchar el sonido del equipo';
+      if (event.remembered) summary += ' · permiso recordado y autenticador verificado';
       if (event.files?.includes('file_receive')) summary += ' · recibir archivos';
       if (event.files?.includes('file_send')) summary += ' · enviar archivos';
       break;

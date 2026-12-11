@@ -24,6 +24,7 @@ const mock = vi.hoisted(() => ({
   clipboard: vi.fn(),
   revokeLocal: vi.fn(),
   revokeGateway: vi.fn(),
+  remembered: vi.fn(),
   open: vi.fn(),
   backend: vi.fn(),
 }));
@@ -35,6 +36,7 @@ const peers = peerIdentities.map(({ name, publicKey }, n) => ({
   name,
   publicKey: toBase64Url(publicKey),
   revokedAt: null,
+  permissions: ['view'],
 }));
 vi.mock('electron', () => ({
   Menu: { buildFromTemplate: mock.menu },
@@ -78,6 +80,7 @@ vi.mock('../remote-identity.js', () => ({
       return peers.find((p) => p.id === id) ?? null;
     }
     rememberHost() {}
+    rememberedAccess = mock.remembered;
     setPermissions() {}
   },
 }));
@@ -126,9 +129,12 @@ function setup(
   capture = {} as CaptureHostPort,
   diagnostics?: ConstructorParameters<typeof AttendedReceiver>[6],
   getDirectAddress?: ConstructorParameters<typeof AttendedReceiver>[7],
+  prepareCapture?: ConstructorParameters<typeof AttendedReceiver>[9],
+  rememberedDesktopReady: () => boolean = () => true,
 ) {
   vi.clearAllMocks();
   mock.menu.mockReturnValue({ popup: vi.fn() });
+  mock.remembered.mockReturnValue(null);
   const slot = new SessionHostSlot();
   vi.spyOn(slot, 'end').mockImplementation(end);
   const audit = new SessionAudit('.');
@@ -146,13 +152,132 @@ function setup(
     diagnostics,
     getDirectAddress,
     undefined,
-    undefined,
+    prepareCapture,
     active,
+    rememberedDesktopReady,
   );
   const menu = receiver.menuItems() as TestMenuItem[];
   expect(mock.menu).not.toHaveBeenCalled();
   return { receiver, menu, audit, slot, report, active };
 }
+
+describe('primer clic para recibir solicitudes', () => {
+  it('muestra la elección antes de preparar la captura y protege el intento frente al segundo clic', async () => {
+    let finish!: () => void;
+    const preparation = new Promise<void>(resolve => { finish = resolve; });
+    const prepare = vi.fn(() => preparation);
+    const { menu, report } = setup(async () => {}, true, undefined, undefined, undefined, undefined, prepare);
+    let choose!: (answer: { response: number }) => void;
+    mock.ask.mockImplementationOnce(() => new Promise(resolve => { choose = resolve; }));
+    mock.listen.mockResolvedValue({ close: vi.fn() });
+    try {
+      clickMenu(menu, 'Recibir solicitudes de', 0);
+      await vi.waitFor(() => expect(mock.ask).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Permitir solicitudes' }),
+      ));
+      expect(prepare).not.toHaveBeenCalled();
+      choose({ response: 1 });
+      await vi.waitFor(() => expect(prepare).toHaveBeenCalledOnce());
+      clickMenu(menu, 'Recibir solicitudes de', 0);
+      expect(mock.ask).toHaveBeenCalledOnce();
+      expect(mock.access).not.toHaveBeenCalled();
+      expect(report).not.toHaveBeenCalledWith(expect.stringContaining('Esperando solicitudes'));
+      finish();
+      await vi.waitFor(() => expect(report).toHaveBeenCalledWith(expect.stringContaining('Esperando solicitudes')));
+      expect(mock.listen).toHaveBeenCalledOnce();
+      expect(mock.access).toHaveBeenCalledWith(peers[0]!.id, { permissions: ['view'] });
+    } finally { finish(); choose?.({ response: 0 }); }
+  });
+
+  it('permite cancelar sin preparar Windows y vuelve a atender tras un error visible', async () => {
+    const prepare = vi.fn(async () => { throw Error('Falló la prueba local de captura.'); });
+    const { menu, report } = setup(async () => {}, true, undefined, undefined, undefined, undefined, prepare);
+    mock.ask.mockResolvedValueOnce({ response: 0 }).mockResolvedValueOnce({ response: 1 });
+    clickMenu(menu, 'Recibir solicitudes de', 0);
+    await vi.waitFor(() => expect(mock.ask).toHaveBeenCalledOnce());
+    expect(prepare).not.toHaveBeenCalled();
+    expect(mock.listen).not.toHaveBeenCalled();
+    clickMenu(menu, 'Recibir solicitudes de', 0);
+    await vi.waitFor(() => expect(report).toHaveBeenCalledWith('Falló la prueba local de captura.'));
+    expect(mock.access).not.toHaveBeenCalled();
+    expect(mock.listen).not.toHaveBeenCalled();
+    mock.ask.mockResolvedValueOnce({ response: 0 });
+    clickMenu(menu, 'Recibir solicitudes de', 0);
+    await vi.waitFor(() => expect(mock.ask).toHaveBeenCalledTimes(3));
+  });
+});
+
+describe('escucha recordada', () => {
+  it('no rearma al arrancar ni reanudar hasta verificar el escritorio', async () => {
+    let verified = false;
+    const { receiver } = setup(async () => {}, true, undefined, undefined, undefined, undefined, undefined,
+      () => verified);
+    mock.remembered.mockImplementation(id => id === peers[0]!.id ? { permissions: ['view'] } : null);
+    mock.listen.mockResolvedValue({ close: vi.fn(async () => {}) });
+    receiver.startRemembered();
+    receiver.lock('system_suspend');
+    receiver.resume();
+    await Promise.resolve();
+    expect(mock.listen).not.toHaveBeenCalled();
+    verified = true;
+    receiver.resume();
+    await vi.waitFor(() => expect(mock.listen).toHaveBeenCalledOnce());
+    await receiver.stop();
+  });
+
+  it('restaura sólo el buzón ya autorizado y conserva el emparejamiento si se corta', async () => {
+    const prepare = vi.fn(async () => {});
+    const { receiver, report } = setup(async () => {}, true, undefined, undefined, undefined, undefined, prepare);
+    mock.remembered.mockImplementation(id => id === peers[0]!.id ? { permissions: ['view'] } : null);
+    const close = vi.fn(async () => {});
+    mock.listen.mockResolvedValue({ close });
+    receiver.startRemembered();
+    await vi.waitFor(() => expect(receiver.menuItems()).toContainEqual(
+      expect.objectContaining({ label: 'Recibiendo solicitudes de primero', enabled: false }),
+    ));
+    expect(mock.listen).toHaveBeenCalledOnce();
+    expect(mock.ask).not.toHaveBeenCalled();
+    expect(mock.access).not.toHaveBeenCalled();
+    expect(prepare).not.toHaveBeenCalled();
+    expect(report).not.toHaveBeenCalled();
+    receiver.rememberedAccessChanged(peers[0]!.id);
+    expect(mock.listen).toHaveBeenCalledOnce();
+
+    receiver.lock();
+    await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
+    receiver.unlock();
+    await vi.waitFor(() => expect(mock.listen).toHaveBeenCalledTimes(2));
+    await receiver.stop();
+    receiver.unlock();
+    await Promise.resolve();
+    expect(mock.listen).toHaveBeenCalledTimes(2);
+    expect(mock.access).not.toHaveBeenCalled();
+    expect(mock.revokeLocal).not.toHaveBeenCalled();
+  });
+
+  it('muestra la ambigüedad y no cierra un buzón de otro aparato al retirarle su concesión', async () => {
+    const { receiver } = setup(async () => {});
+    mock.remembered.mockReturnValue({ permissions: ['view'] });
+    const close = vi.fn(async () => {});
+    mock.listen.mockResolvedValue({ close });
+    receiver.startRemembered();
+    expect(mock.listen).not.toHaveBeenCalled();
+    expect(receiver.menuItems()).toContainEqual(expect.objectContaining({
+      label: 'Hay varios permisos recordados. Elige un aparato.',
+    }));
+    receiver.rememberedAccessChanged(peers[1]!.id);
+    await vi.waitFor(() => expect(receiver.menuItems()).toContainEqual(
+      expect.objectContaining({ label: 'Recibiendo solicitudes de segundo' }),
+    ));
+    mock.remembered.mockImplementation(id => id === peers[1]!.id ? { permissions: ['view'] } : null);
+    receiver.rememberedAccessChanged(peers[0]!.id);
+    expect(close).not.toHaveBeenCalled();
+    mock.remembered.mockReturnValue(null);
+    receiver.rememberedAccessChanged(peers[1]!.id);
+    await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
+    expect(mock.listen).toHaveBeenCalledOnce();
+  });
+});
 
 describe('acceso local al diagnóstico', () => {
   it('el menú concede archivos solo en la dirección elegida y lo registra en el historial', async () => {

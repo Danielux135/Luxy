@@ -8,6 +8,7 @@ import {
   type ControlMessage,
   type SessionEndCause,
   type SignalingChannel,
+  type RemoteAccessChallenge,
 } from '@luxy/remote-protocol';
 import { generateIdentity, signSdp, verifySdp, verifyLocalCutReceipt } from '@luxy/remote-crypto';
 import type { ToCapture } from '../../shared/capture-ipc.js';
@@ -218,6 +219,47 @@ async function start(h: Harness, requested: readonly Capability[] = ['view', 'co
   });
   expect(result.ok).toBe(true);
 }
+
+describe('permiso recordado antes de la captura', () => {
+  const request = { sessionId: SESSION_ID, deviceId: MOBILE_ID, requested: ['view'], mode: 'unattended' };
+  it('rechaza una solicitud sin verificador aunque la política antigua diga unattended', async () => {
+    const askUser = vi.fn();
+    const h = await harness(['view'], { askUser });
+    expect((await h.host.start(request)).ok).toBe(false);
+    expect(askUser).not.toHaveBeenCalled();
+    expect(h.capture.sent).toEqual([]);
+    expect(h.indicator.show).not.toHaveBeenCalled();
+  });
+  it.each([true, false])('comprueba consumo único, aviso y apertura de captura (vigente=%s)', async valid => {
+    const check = vi.fn(async () => ({ factor: { credentialId: 'abc', spki: 'test' }, consume: () => valid }));
+    const askUser = vi.fn();
+    const h = await harness(['view'], {
+      askUser,
+      remembered: {
+        verifier: () => ({
+          issue: () => ({ expiresAt: Date.now() + 30000 }) as RemoteAccessChallenge,
+          check,
+          cancel: vi.fn(),
+        }),
+        enroll: vi.fn(),
+      },
+    });
+    h.mobileChannel.subscribe(message => {
+      if (message.kind === 'session.challenge') {
+        expect(h.capture.sent).toEqual([]);
+        void h.mobileChannel.send(signalingMessage('session.proof', SESSION_ID, MOBILE_ID, { simulated: true }));
+      }
+    });
+    h.indicator.show.mockImplementation(() => expect(h.capture.sent).toEqual([]));
+    try {
+      expect((await h.host.start(request)).ok).toBe(valid);
+      expect(askUser).not.toHaveBeenCalled();
+      expect(check).toHaveBeenCalledOnce();
+      expect(h.indicator.show).toHaveBeenCalledTimes(valid ? 1 : 0);
+      expect(h.capture.sent.some(m => m.type === 'start')).toBe(valid);
+    } finally { await h.host.end('user_ended_local'); }
+  });
+});
 
 async function activate(h: Harness, requested?: readonly Capability[]): Promise<void> {
   await start(h, requested);

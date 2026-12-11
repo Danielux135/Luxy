@@ -28,6 +28,7 @@ import {
 import {
   fingerprintsUnchanged,
   signSdp,
+  type RemoteAccessVerifier,
   signLocalCutReceipt,
   type LocalCutReceipt,
   verifySdp,
@@ -62,6 +63,8 @@ const requestSchema = z.object({
   sessionId: z.string().uuid(),
   deviceId: z.string().uuid(),
   requested: z.array(capabilitySchema).min(1).max(8),
+  mode: z.enum(['attended', 'unattended']).default('attended'),
+  rememberable: z.literal(true).optional(),
 });
 
 const signedSdpSchema = z.object({
@@ -86,6 +89,7 @@ export type SessionHostRequest = z.infer<typeof requestSchema>;
 export interface SessionDecision {
   accepted: boolean;
   granted: readonly Capability[];
+  enroll?: boolean;
 }
 
 export interface CaptureHostPort {
@@ -132,6 +136,10 @@ export interface SessionHostOptions {
     request: SessionHostRequest,
     available: readonly Capability[],
   ) => Promise<SessionDecision>;
+  remembered?: {
+    verifier: (request: SessionHostRequest, granted: readonly Capability[], enrolling: boolean) => Pick<RemoteAccessVerifier, 'issue' | 'check' | 'cancel'>;
+    enroll: (factor: { credentialId: string; spki: string }, granted: readonly Capability[], consume: () => boolean) => Promise<boolean>;
+  };
   isDeviceActive: () => boolean;
   now?: () => number;
   scheduler?: SessionScheduler;
@@ -174,6 +182,7 @@ export class SessionHost {
   private ticker: unknown = null;
   private expiryTimer: ReturnType<typeof setTimeout> | undefined;
   private ending: Promise<void> | null = null;
+  private factorResponse: ((proof: unknown) => void) | null = null;
   private released = false;
 
   isReleased(): boolean { return this.released; }
@@ -252,7 +261,16 @@ export class SessionHost {
     this.startTicker();
     let decision: SessionDecision;
     try {
-      decision = await this.options.askUser(request, requested.granted);
+      if (request.mode === 'unattended') {
+        const accepted = this.options.policy.unattended && await this.checkFactor(request, requested.granted, false);
+        decision = { accepted, granted: accepted ? requested.granted : [] };
+      } else {
+        decision = await this.options.askUser(request, requested.granted);
+        if (decision.accepted && decision.enroll) {
+          if (!request.rememberable) throw new Error('El visor no ha solicitado guardar el permiso.');
+          if (!await this.checkFactor(request, decision.granted, true)) decision = { accepted: false, granted: [] };
+        }
+      }
     } catch (error) {
       this.log('no se pudo pedir la decision local', { error: String(error) });
       await this.end('protocol_error');
@@ -274,7 +292,7 @@ export class SessionHost {
 
     const granted = this.session.snapshot().granted;
     const files = granted.filter((cap): cap is 'file_receive' | 'file_send' => cap === 'file_receive' || cap === 'file_send');
-    if (!this.audit({ kind: 'allowed', permission: granted.includes('control') ? 'control' : 'view', ...(granted.includes('audio') ? { audio: true } : {}), ...(files.length ? { files } : {}) })) {
+    if (!this.audit({ kind: 'allowed', permission: granted.includes('control') ? 'control' : 'view', ...(request.mode === 'unattended' ? { remembered: true } : {}), ...(granted.includes('audio') ? { audio: true } : {}), ...(files.length ? { files } : {}) })) {
       await this.end('protocol_error');
       return { ok: false, reason: 'No se pudo guardar la autorización en el historial local.' };
     }
@@ -297,6 +315,10 @@ export class SessionHost {
     }
 
     try {
+      if (request.mode === 'unattended') {
+        this.options.indicator.show({ ...this.indicatorState(), controlling: granted.includes('control') });
+        if (!this.authorized()) throw new Error('El permiso recordado ha caducado.');
+      }
       await this.prepareCapture(request.sessionId);
     } catch (error) {
       this.log('no se pudo preparar la captura', { error: String(error) });
@@ -305,6 +327,28 @@ export class SessionHost {
     }
 
     return { ok: true, granted: [...granted] };
+  }
+
+  private async checkFactor(request: SessionHostRequest, granted: readonly Capability[], enrolling: boolean): Promise<boolean> {
+    const access = this.options.remembered;
+    if (!access || !this.authorized()) return false;
+    const verifier = access.verifier(request, granted, enrolling);
+    const challenge = verifier.issue(this.options.privateKey);
+    const response = new Promise<unknown>(resolve => { this.factorResponse = resolve; });
+    const timer = setTimeout(() => this.factorResponse?.(null), Math.max(0, challenge.expiresAt - this.now()));
+    try {
+      if (!await this.send('session.challenge', challenge)) return false;
+      const proof = await response;
+      if (!proof || !this.authorized()) return false;
+      const result = await verifier.check(proof);
+      if (!result || !this.authorized()) return false;
+      const consume = () => this.authorized() && result.consume();
+      return enrolling ? await access.enroll(result.factor, granted, consume) : consume();
+    } finally {
+      clearTimeout(timer);
+      this.factorResponse = null;
+      verifier.cancel();
+    }
   }
 
   /** entrada unica de los mensajes ya validados por CaptureHost */
@@ -594,6 +638,15 @@ export class SessionHost {
     const message = verdict.message;
     if (message.from !== session.deviceId) return;
     switch (message.kind) {
+      case 'session.proof': {
+        const respond = this.factorResponse;
+        this.factorResponse = null;
+        respond?.(message.payload);
+        return;
+      }
+      case 'session.challenge':
+        await this.end('protocol_error');
+        return;
       case 'sdp.answer': {
         this.markStartup('answer_received');
         const parsed = signedSdpSchema.safeParse(message.payload);
@@ -794,6 +847,8 @@ export class SessionHost {
   }
 
   private async cleanup(cause: SessionEndCause, fromIndicator: boolean): Promise<void> {
+    this.factorResponse?.(null);
+    this.factorResponse = null;
     clearTimeout(this.expiryTimer);
     if (this.ticker !== null) {
       this.scheduler.clearInterval(this.ticker);

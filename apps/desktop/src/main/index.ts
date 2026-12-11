@@ -59,6 +59,7 @@ import { motionPatternMenu } from './remote-host/motion-pattern-window.js';
 import { RemoteViewerWindow } from './remote-viewer-window.js';
 import { RemoteViewerLauncher } from './remote-viewer-launcher.js';
 import { HostStartupDiagnostics } from './remote-host/startup-diagnostics.js';
+import { createWindowsDesktopStatus } from './remote-host/windows-desktop-status.js';
 import { DirectAccess } from './remote-host/direct-access.js';
 import { AttendedReceiver } from './remote-host/attended-receiver.js';
 import { BorderlessHost } from './remote-host/borderless-host.js';
@@ -99,9 +100,7 @@ let remoteViewer: RemoteViewerLauncher | null = null;
 const stopRemoteOnLock = (): void => remoteReceiver?.lock();
 const stopRemoteOnSuspend = (): void => remoteReceiver?.lock('system_suspend');
 const allowAttendedRemote = (): void => remoteReceiver?.unlock();
-const onRemoteResume = (): void => {
-  if (powerMonitor.getSystemIdleState(1) === 'active') allowAttendedRemote();
-};
+const onRemoteResume = (): void => remoteReceiver?.resume();
 /** distingue ocultar la ventana de salir de verdad */
 let quitting = false;
 let readyToQuit = false;
@@ -495,13 +494,19 @@ async function bootstrap(): Promise<void> {
     void dialog.showMessageBox({ title: 'Luxy Remote', message, buttons: ['Cerrar'] })
       .catch(() => log('no se pudo mostrar el aviso local de Remote'));
   };
+  const nativeDesktopReady = await createWindowsDesktopStatus();
+  const rememberedDesktopReady = (): boolean => {
+    const state = powerMonitor.getSystemIdleState(1);
+    return (state === 'active' || state === 'idle') && nativeDesktopReady();
+  };
   remoteReceiver = new AttendedReceiver(luxyConfigDir(), () => configStore?.load() ?? null,
     remoteSessions, captureHost, reportRemote, undefined, startupDiagnostics, () => directAccess.address(),
-    () => directAccess.enabled, () => borderlessHost.prepare(), (active) => tray?.setRemoteActive(active));
+    () => directAccess.enabled, () => borderlessHost.prepare(), (active) => tray?.setRemoteActive(active), rememberedDesktopReady);
+  if (process.platform === 'win32' && powerMonitor.getSystemIdleState(1) === 'locked') remoteReceiver.lock();
   powerMonitor.on('lock-screen', stopRemoteOnLock);
   powerMonitor.on('suspend', stopRemoteOnSuspend);
   powerMonitor.on('unlock-screen', allowAttendedRemote);
-  // Tras una suspension con bloqueo, solo unlock-screen permite volver a aceptar.
+  // Sólo reanudar si el sistema confirma una sesión desbloqueada en Default.
   powerMonitor.on('resume', onRemoteResume);
   tray = new LuxyTray({
     islandMenuItems: () => process.platform === 'win32' && island ? [island.trayItem(), island.settingsTrayItem()] : [],
@@ -518,6 +523,7 @@ async function bootstrap(): Promise<void> {
     onQuit: () => void quitCompletely(),
   });
   tray.create();
+  remoteReceiver.startRemembered();
 
   openMainWindow();
   if (process.platform === 'win32') island.start();

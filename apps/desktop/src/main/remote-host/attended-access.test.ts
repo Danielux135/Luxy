@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { attendedRequest, sessionChoices } from './attended-access.js';
+import { attendedRequest, confirmsRememberedAccess, sessionChoices } from './attended-access.js';
 import type { SignalingMessage } from '@luxy/remote-protocol';
 
 const peer = '00000000-0000-4000-8000-000000000001';
@@ -11,6 +11,15 @@ const request: SignalingMessage = {
   payload: { type: 'session.request', mode: 'attended', deviceId: peer, requested: ['view'] },
 };
 describe('solicitud en el buzon del host', () => {
+  it('un permiso retirado en el gateway impide reconectar incluso con una copia local anterior', () => {
+    const self = { id: request.sessionId, publicKey: 'host', revoked: false };
+    const device = { id: peer, publicKey: 'visor', revoked: false, permissions: ['view'], unattended: true, requireBiometrics: true };
+    const allows = (devices: unknown[]) => confirmsRememberedAccess({ self, devices }, self.id, 'host', peer, 'visor', ['view']);
+    expect(allows([device])).toBe(true);
+    for (const change of [{ unattended: false }, { revoked: true }, { permissions: [] }, { requireBiometrics: false }, { publicKey: 'otra' }])
+      expect(allows([{ ...device, ...change }])).toBe(false);
+    expect(allows([device, device])).toBe(false);
+  });
   it('admite al par del buzon y solo en modo atendido', () => {
     expect(attendedRequest(request, peer, 1000)?.requested).toEqual(['view']);
     expect(attendedRequest(request, request.sessionId, 1000)).toBeNull();

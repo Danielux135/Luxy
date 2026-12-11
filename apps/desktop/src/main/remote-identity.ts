@@ -20,9 +20,31 @@ import {
   toBase64Url,
   fromBase64Url,
   isValidPublicKey,
+  sign, verify,
   type Identity,
 } from '@luxy/remote-crypto';
 import { DEVICE_KINDS, type Capability } from '@luxy/remote-protocol';
+
+const rememberedSchema = z.object({
+  version: z.literal(1),
+  grantId: z.string().uuid(),
+  origin: z.string().url(),
+  hostId: z.string().uuid(),
+  hostKey: z.string().min(80).max(100),
+  peerId: z.string().uuid(),
+  peerKey: z.string().min(80).max(100),
+  credentialId: z.string().min(1).max(1364).regex(/^[A-Za-z0-9_-]+$/),
+  spki: z.string().min(1).max(256).regex(/^[A-Za-z0-9_-]+$/),
+  permissions: z.array(z.enum(['view', 'control', 'audio'])).min(1).max(3),
+  signature: z.string().regex(/^[A-Za-z0-9_-]{86}$/),
+}).strict();
+export type RememberedAccess = z.infer<typeof rememberedSchema>;
+type GrantBody = Omit<RememberedAccess, 'signature'>;
+const grantContext = 'luxy.local.remembered-access.v1';
+function grantParts(g: GrantBody): string[] {
+  return [String(g.version), g.grantId, g.origin, g.hostId, g.hostKey, g.peerId, g.peerKey,
+    g.credentialId, g.spki, ...g.permissions];
+}
 
 /** lo minimo que hace falta de safeStorage, para poder probar sin Electron */
 export interface EncryptionBackend {
@@ -49,6 +71,7 @@ export const pairedDeviceSchema = z.object({
    * dispositivo, desde el ordenador.
    */
   unattended: z.boolean().default(false),
+  remembered: rememberedSchema.optional(),
   /** exigir biometria en el movil antes de conectar */
   requireBiometrics: z.boolean().default(false),
   revokedAt: z.string().nullable().default(null),
@@ -70,6 +93,7 @@ export class RemoteIdentityStore {
   private identity: Identity | null = null;
   private devices: PairedDevice[] = [];
   private publicKeyB64 = '';
+  private readonly verifiedGrants = new WeakSet<RememberedAccess>();
   private registration: { origin: string; hostId: string } | undefined;
 
   constructor(
@@ -237,7 +261,7 @@ export class RemoteIdentityStore {
 
     const devices = this.devices.map((entry) =>
       entry.id === id
-        ? { ...entry, revokedAt: now.toISOString(), unattended: false, permissions: [] }
+        ? { ...entry, revokedAt: now.toISOString(), unattended: false, remembered: undefined, permissions: [] }
         : entry,
     );
     this.persist(devices);
@@ -250,9 +274,54 @@ export class RemoteIdentityStore {
     const device = this.devices.find((entry) => entry.id === id);
     if (device === undefined || device.revokedAt !== null) return false;
 
-    device.permissions = [...permissions];
-    this.persist();
+    const saved = this.rememberedAccess(id);
+    const allowed = saved?.permissions.filter(p => permissions.includes(p));
+    const remembered = saved && allowed?.includes('view') ? this.signGrant({ ...saved, permissions: allowed }) : undefined;
+    this.replaceDevice({ ...device, permissions: [...permissions], remembered,
+      unattended: device.remembered ? !!remembered : device.unattended });
     return true;
+  }
+
+  private replaceDevice(device: PairedDevice): void {
+    const devices = this.devices.map(current => current.id === device.id ? device : current);
+    this.persist(devices);
+    this.devices = devices;
+  }
+
+  private signGrant(grant: GrantBody): RememberedAccess {
+    const signature = toBase64Url(sign(this.privateKey(), grantContext, grantParts(grant)));
+    return rememberedSchema.parse({ ...grant, signature });
+  }
+
+  rememberedAccess(id: string): RememberedAccess | null {
+    const device = this.findDevice(id);
+    const saved = device?.remembered;
+    if (!device || !saved || !device.unattended || device.revokedAt !== null ||
+      saved.peerId !== device.id || saved.peerKey !== device.publicKey ||
+      saved.hostKey !== this.publicKeyB64 || saved.hostId !== this.registration?.hostId ||
+      saved.origin !== this.registration.origin || !saved.permissions.includes('view') ||
+      !saved.permissions.every(p => device.permissions.includes(p))) return null;
+    if (!this.verifiedGrants.has(saved)) {
+      if (!verify(this.publicKey(), grantContext, grantParts(saved), fromBase64Url(saved.signature))) return null;
+      Object.freeze(saved.permissions);
+      Object.freeze(saved);
+      this.verifiedGrants.add(saved);
+    }
+    return { ...saved, permissions: [...saved.permissions] };
+  }
+
+  rememberAccess(id: string, factor: { credentialId: string; spki: string }, grants: readonly Capability[]): void {
+    const device = this.findDevice(id);
+    const registration = this.registration;
+    if (!registration || !device || device.revokedAt !== null || this.rememberedAccess(id) ||
+      !grants.includes('view') || !grants.every(p => device.permissions.includes(p)))
+      throw new Error('El permiso o la identidad del aparato han cambiado.');
+    const permissions = grants.filter((p): p is 'view' | 'control' | 'audio' => p === 'view' || p === 'control' || p === 'audio');
+    if (permissions.length !== grants.length) throw new Error('El permiso recordado sólo admite pantalla, control y sonido.');
+    const remembered = this.signGrant({ version: 1, grantId: randomUUID(),
+      ...registration, hostKey: this.publicKeyB64, peerId: id, peerKey: device.publicKey,
+      credentialId: factor.credentialId, spki: factor.spki, permissions: [...new Set(permissions)] });
+    this.replaceDevice({ ...device, remembered, unattended: true, requireBiometrics: true });
   }
 
   /**
@@ -264,8 +333,7 @@ export class RemoteIdentityStore {
     const device = this.devices.find((entry) => entry.id === id);
     if (device === undefined || device.revokedAt !== null) return false;
 
-    device.unattended = enabled;
-    this.persist();
+    this.replaceDevice({ ...device, unattended: enabled, remembered: enabled ? device.remembered : undefined });
     return true;
   }
 

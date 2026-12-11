@@ -264,7 +264,11 @@ export default {
         service: 'luxy-gateway',
         status: 'ok',
         configured,
-        remote: { signaling: Boolean(env.REMOTE_SIGNAL_ROOMS), enrollment: Boolean(env.REMOTE_ENROLLMENT_MAILBOXES) },
+        remote: {
+          signaling: Boolean(env.REMOTE_SIGNAL_ROOMS),
+          enrollment: Boolean(env.REMOTE_ENROLLMENT_MAILBOXES),
+          rememberedAccess: Boolean(env.REMOTE_SIGNAL_ROOMS),
+        },
         time: new Date().toISOString(),
       });
     }

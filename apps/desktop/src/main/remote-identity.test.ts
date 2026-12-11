@@ -69,6 +69,44 @@ describe('identidad del host y pares por origen', () => {
     store.load();
     return store;
   };
+  it('rechaza una concesión modificada en disco sin volver a firmarla al cambiar permisos', () => {
+    const store = reopen(a);
+    const peer = dispositivo();
+    store.rememberHost(a, randomUUID());
+    store.addDevice(peer);
+    store.rememberAccess(peer.id, { credentialId: 'YWJj', spki: 'YWJj' }, ['view']);
+    const file = remoteIdentityPath(raiz, a);
+    const contents = JSON.parse(readFileSync(file, 'utf8'));
+    contents.devices[0].remembered.permissions.push('control');
+    writeFileSync(file, JSON.stringify(contents));
+    const loaded = reopen(a);
+    expect(loaded.rememberedAccess(peer.id)).toBeNull();
+    loaded.setPermissions(peer.id, ['view', 'control']);
+    expect(reopen(a).rememberedAccess(peer.id)).toBeNull();
+  });
+  it('sólo restaura la concesión del par confirmado y no vuelve a ampliar su techo', () => {
+    const store = reopen(a);
+    store.rememberHost(a, randomUUID());
+    const first = dispositivo({ unattended: true });
+    const second = dispositivo({ name: first.name });
+    store.addDevice(first);
+    store.addDevice(second);
+    expect(store.rememberedAccess(first.id)).toBeNull();
+    const factor = { credentialId: 'YWJj', spki: 'YWJj' };
+    store.rememberAccess(first.id, factor, ['view', 'control']);
+    const loaded = reopen(a);
+    expect(loaded.rememberedAccess(first.id)).toMatchObject({ ...factor, permissions: ['view', 'control'] });
+    expect(loaded.rememberedAccess(second.id)).toBeNull();
+    loaded.setPermissions(first.id, ['view']);
+    loaded.setPermissions(first.id, ['view', 'control']);
+    expect(reopen(a).rememberedAccess(first.id)?.permissions).toEqual(['view']);
+    loaded.setUnattended(first.id, false);
+    expect(reopen(a).rememberedAccess(first.id)).toBeNull();
+    expect(loaded.findDevice(first.id)?.revokedAt).toBeNull();
+    loaded.rememberAccess(first.id, factor, ['view']);
+    loaded.revokeDevice(first.id);
+    expect(reopen(a).rememberedAccess(first.id)).toBeNull();
+  });
   it('conserva los pares anteriores sólo en el origen registrado, incluidas sus revocaciones', () => {
     const old = reopen(), host = randomUUID(), device = dispositivo();
     old.rememberHost(a, host);
