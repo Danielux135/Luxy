@@ -265,6 +265,23 @@ describe('acceso local al diagnóstico', () => {
 });
 
 describe('cortes y consentimiento del receptor atendido', () => {
+  it.each([true, false])('explica el bloqueo en el consentimiento si Luxy está elevado (%s)', async hostElevated => {
+    const { menu } = setup(async () => {});
+    mock.ask.mockResolvedValueOnce({ response: 2 }).mockResolvedValue({ response: 0 });
+    mock.listen.mockResolvedValue({ close: vi.fn() });
+    mock.backend.mockResolvedValue({ ok: true, hostElevated, backend: {} });
+    mock.open.mockResolvedValue({ closed: false, authorizationRemainingMs: () => Infinity,
+      subscribe: () => () => {}, send: async () => {}, close: async () => {} });
+    clickMenu(menu, 'Recibir solicitudes de', 0);
+    await vi.waitFor(() => expect(mock.listen).toHaveBeenCalledOnce());
+    const peer=peers[0]!;
+    mock.listen.mock.calls[0]![0]({kind:'session.request',from:peer.id,sessionId:crypto.randomUUID(),ts:Date.now(),
+      payload:{type:'session.request',deviceId:peer.id,mode:'attended',requested:['view','control']}});
+    await vi.waitFor(() => expect(mock.ask).toHaveBeenCalledWith(expect.objectContaining({ title:'Solicitud de Luxy Remote' })));
+    const prompt=mock.ask.mock.calls.find(([value]) => value.title === 'Solicitud de Luxy Remote')![0];
+    expect(prompt.detail.includes('como administrador')).toBe(hostElevated);
+    expect(prompt.buttons).toContain('Ver y controlar');
+  });
   it('drena la entrada física de la sesión anterior y conserva sólo vista mientras siga pendiente', async () => {
     const { menu, audit } = setup(async () => {});
     const peer = peers[0]!;

@@ -58,6 +58,7 @@ export class AttendedReceiver {
   private readonly denied = new Set<string>();
   private auditProblem = false;
   private dispatcher: InputDispatcher | null = null;
+  private hostElevated = false;
   private readonly cutCredentials: AdminCutMenu;
   private readonly cutStore: AdminCutStore;
   private readonly adminRequests: AdminRequestMenu;
@@ -536,6 +537,7 @@ export class AttendedReceiver {
         if (!input.ok) throw new Error(input.reason);
         if (!active()) return;
         this.dispatcher = new InputDispatcher(input.backend, []);
+        this.hostElevated = input.hostElevated;
       }
       const dispatcher = this.dispatcher;
       const indicator = new SessionIndicator(() => this.run(() => host.cutFromIndicator()), (active) => {
@@ -568,12 +570,15 @@ export class AttendedReceiver {
               ? available.filter((capability) => capability !== 'control')
               : available,
           );
+          const details = ['El permiso se aplica sólo a esta sesión.'];
+          if (available.includes('audio'))
+            details.push('Si autorizas el sonido, el visor puede silenciar temporalmente la salida de este PC.');
+          if (this.hostElevated && available.includes('control'))
+            details.push('Luxy se ejecuta como administrador. Para usar el teclado y el ratón, abre Luxy con una cuenta de Windows sin elevar.');
           const pick = await dialog.showMessageBox({
             title: 'Solicitud de Luxy Remote',
             message: peer.name + ' solicita acceso a este PC.',
-            detail: available.includes('audio')
-              ? 'Si autorizas el sonido, el visor puede silenciar temporalmente la salida de este PC. El permiso dura esta sesión.'
-              : 'El permiso se aplica sólo a esta sesión.',
+            detail: details.join(' '),
             ...(available.some(p => p === 'file_send' || p === 'file_receive') ? { checkboxLabel: 'Permitir archivos en esta sesión', checkboxChecked: false } : {}),
             buttons: choices.map((c) => c.label),
             defaultId: 0,

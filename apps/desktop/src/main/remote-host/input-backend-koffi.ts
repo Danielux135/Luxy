@@ -4,7 +4,7 @@
 // lote. Windows conserva las barreras de escritorio y de integridad al entregarlo.
 import type { Modifier, MouseButton, SpecialKey } from '@luxy/remote-protocol';
 import { InputAuthorizationExpired, type InputBackend } from './input-dispatcher.js';
-import { canSendWindowsInput, WindowsInputPaused, type InputDesktopApi } from './windows-input-guard.js';
+import { canSendWindowsInput, hostRunsElevated, WindowsInputPaused, type InputDesktopApi } from './windows-input-guard.js';
 import type { AbsolutePoint } from './monitors.js';
 import {
   INPUT_KEYBOARD,
@@ -218,7 +218,7 @@ class KoffiInputBackend implements InputBackend {
  * util, y es mejor que no poder conectar.
  */
 export async function createKoffiInputBackend(): Promise<
-  { ok: true; backend: InputBackend & { inputAvailable(): boolean } } | { ok: false; reason: string }
+  { ok: true; hostElevated: boolean; backend: InputBackend & { inputAvailable(): boolean } } | { ok: false; reason: string }
 > {
   if (process.platform !== 'win32') {
     return { ok: false, reason: 'el control de entrada solo esta implementado en Windows' };
@@ -226,7 +226,7 @@ export async function createKoffiInputBackend(): Promise<
 
   try {
     const { user32, inputSize } = await cargar();
-    return { ok: true, backend: new KoffiInputBackend(user32, inputSize) };
+    return { ok: true, hostElevated: hostRunsElevated(user32), backend: new KoffiInputBackend(user32, inputSize) };
   } catch (error) {
     return { ok: false, reason: error instanceof Error ? error.message : String(error) };
   }

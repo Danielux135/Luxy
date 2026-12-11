@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { canSendWindowsInput, type InputDesktopApi } from './windows-input-guard.js';
+import { canSendWindowsInput, hostRunsElevated, type InputDesktopApi } from './windows-input-guard.js';
 
 function windows() {
   const api: InputDesktopApi = {
@@ -39,6 +39,18 @@ function windows() {
 }
 
 describe('puerta de entrada del host Windows', () => {
+  it('sólo avisa de elevación si Windows la confirma en el token de Luxy', () => {
+    const api = windows();
+    expect(hostRunsElevated(api)).toBe(false);
+    api.GetTokenInformation = (token, kind, flag, length, used) => {
+      expect([token,kind]).toEqual(['self-token',20]); flag[0]=1; used[0]=length; return 1;
+    };
+    expect(hostRunsElevated(api)).toBe(true);
+    api.GetTokenInformation = () => 1;
+    expect(hostRunsElevated(api)).toBe(false);
+    api.OpenProcessToken = () => 0;
+    expect(hostRunsElevated(api)).toBe(false);
+  });
   it('autoriza sólo escritorio interactivo, host ordinario y aplicación ordinaria', () => {
     const api = windows();
     expect(canSendWindowsInput(api)).toBe(true);
