@@ -189,6 +189,17 @@ export class SessionHost {
 
   isReleased(): boolean { return this.released; }
   isViewing(): boolean { return !this.released && this.session?.snapshot().state === 'active'; }
+  hasLiveControl(): boolean { return this.session?.activeCapabilities().includes('control') === true && this.authorized(); }
+
+  withdrawControl(): void {
+    const session = this.session;
+    if (!session || !this.hasLiveControl()) return;
+    try { this.options.dispatcher.releaseAll(); }
+    catch { this.log('Windows no confirmó la liberación de la entrada al retirar control'); }
+    finally { session.withdrawControl(); }
+    this.options.indicator.update(this.indicatorState());
+    this.options.captureHost.send({ type: 'input.revoked' });
+  }
   private captureStarted = false;
   private audioStarted = false;
   private directHints: DirectCandidateHints | null = null;

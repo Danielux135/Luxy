@@ -56,7 +56,8 @@ export class SessionIndicator {
   private minimized = false;
   private loaded = false;
 
-  constructor(private readonly onCut: () => void, private readonly onActiveChange?: (active: boolean) => void) {}
+  constructor(private readonly onCut: () => void, private readonly onActiveChange?: (active: boolean) => void,
+    private readonly onWithdrawControl?: () => void) {}
 
   show(state: IndicatorState): void {
     const opening = this.state === null;
@@ -107,6 +108,10 @@ export class SessionIndicator {
     return [
       { label: this.state.controlling ? 'Sesión activa · Control remoto' : 'Sesión activa · Solo ver', enabled: false },
       ...(this.minimized ? [{ label: 'Restaurar aviso de sesión', click: () => this.restore(window) }] : []),
+      ...(this.state.controlling && this.onWithdrawControl ? [{
+        label: 'Retirar ratón y teclado',
+        click: () => { if (this.window === window && this.state?.controlling) this.onWithdrawControl?.(); },
+      }] : []),
       { label: 'Cortar sesión', click: () => { if (this.window === window) this.onCut(); } },
       { type: 'separator' },
     ];

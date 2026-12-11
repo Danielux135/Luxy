@@ -76,6 +76,61 @@ describe('raton', () => {
 });
 
 describe('LO QUE NO PUEDE QUEDAR PULSADO', () => {
+  it('tras perder el permiso sólo reintenta los UP confirmados por el propio backend', () => {
+    vi.useFakeTimers();
+    let remaining = 0, desktopAvailable = true;
+    const cleanup = vi.fn(() => {
+      if (!desktopAvailable) throw new WindowsInputPaused();
+      remaining = 0;
+    });
+    const input = {
+      ...backendFalso(),
+      ownedInput: { count: () => remaining, releaseAll: cleanup },
+      mouseButton: vi.fn(() => { remaining++; }),
+      keyUp: vi.fn(),
+      typeText: vi.fn(),
+    };
+    const d = new InputDispatcher(input, [display()]);
+    try {
+      expect(d.dispatch({ type: 'mouse.button', action: 'down', button: 'left', x: 0.1, y: 0.5 }, () => true).ok).toBe(true);
+      expect(d.pressedCount()).toBe(1);
+      const released = vi.fn();
+      d.whenReleased(released);
+      desktopAvailable = false;
+      d.releaseAll();
+      expect(d.pressedCount()).toBe(1);
+      expect(d.dispatch({ type: 'key.text', text: 'a' }, () => false).ok).toBe(false);
+      expect(d.dispatch({ type: 'input.release_all' }, () => false).ok).toBe(false);
+      expect(cleanup).toHaveBeenCalledOnce();
+      vi.advanceTimersByTime(1_000);
+      expect(released).not.toHaveBeenCalled();
+      desktopAvailable = true;
+      vi.advanceTimersByTime(3_000);
+      expect(d.pressedCount()).toBe(0);
+      expect(released).toHaveBeenCalledOnce();
+      expect(d.dispatch({ type: 'key.text', text: 'a' }, () => false).ok).toBe(false);
+      expect(cleanup.mock.calls.every(args => args.length === 0)).toBe(true);
+      expect(input.mouseButton).toHaveBeenCalledOnce();
+      expect(input.keyUp).not.toHaveBeenCalled();
+      expect(input.typeText).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it.each([0, 1])('respeta el prefijo nativo confirmado de un lote de texto interrumpido (%s DOWN)', inserted => {
+    let remaining = 0;
+    const cleanup = vi.fn(() => { remaining = 0; });
+    const input = { ...backendFalso(), ownedInput: { count: () => remaining, releaseAll: cleanup },
+      typeText: () => { remaining = inserted; throw new Error('inserción incompleta'); } };
+    const d = new InputDispatcher(input, [display()]);
+    expect(d.dispatch({ type: 'key.text', text: 'X' }).ok).toBe(false);
+    expect(d.pressedCount()).toBe(inserted);
+    d.releaseAll();
+    expect(d.pressedCount()).toBe(0);
+    expect(cleanup.mock.calls).toEqual([[]]);
+    expect(input.llamadas).toEqual([]);
+  });
+
   it('un arrastre interrumpido deja el boton pulsado... hasta releaseAll', () => {
     // el caso real: se cae el canal a mitad de arrastrar una ventana
     dispatcher.dispatch(mensaje({ type: 'mouse.button', button: 'left', action: 'down', x: 0.2, y: 0.2 }));

@@ -33,32 +33,34 @@ describe('preparación local de captura sin borde', () => {
     expect(mocks.spawn.mock.calls[1]?.[1]).toEqual(['--border-status']);
   });
 
-  it('descarta permisos antiguos si Windows deniega la siguiente preparación', async () => {
+  it('si se revoca el permiso descarta el alias sin solicitarlo de nuevo', async () => {
     const host = new BorderlessHost();
     returns(0, family); returns(0);
     await host.prepare();
-    returns(0, family); returns(21); returns(21);
-    await expect(host.prepare()).rejects.toThrow('permiso');
+    returns(0, family); returns(21);
+    await host.prepare();
     expect(host.executable).toBeNull();
-    expect(mocks.spawn.mock.calls[4]?.[1]).toEqual(['--prepare-borderless']);
+    expect(mocks.spawn).toHaveBeenCalledTimes(4);
+    expect(mocks.spawn.mock.calls[3]?.[1]).toEqual(['--border-status']);
+    expect(mocks.prompt).not.toHaveBeenCalled();
   });
 
-  it('la cancelación local termina antes de instalar', async () => {
-    returns(10); mocks.prompt.mockResolvedValue({ response: 0 });
-    const host = new BorderlessHost();
-    await expect(host.prepare()).rejects.toThrow('cancelada');
-    expect(mocks.spawn).toHaveBeenCalledTimes(1);
-    expect(host.executable).toBeNull();
-  });
-
-  it('el alta usa una sola preparación local y espera al consentimiento de Windows', async () => {
-    returns(10); returns(0, family); returns(21); returns(0);
-    mocks.prompt.mockResolvedValue({ response: 1 });
+  it.each([10, 12, 13, -1])('continúa con captura estándar cuando Inspect devuelve %i', async code => {
+    returns(code);
     const host = new BorderlessHost();
     await Promise.all([host.prepare(), host.prepare()]);
-    expect(mocks.prompt).toHaveBeenCalledTimes(1);
-    expect(mocks.spawn.mock.calls[1]?.[1].at(-1)).toBe('Install');
-    expect(host.executable).toBe(captureAlias('/local', family));
+    expect(mocks.spawn).toHaveBeenCalledTimes(1);
+    expect(mocks.spawn.mock.calls[0]?.[1].slice(-2)).toEqual(['-Mode', 'Inspect']);
+    expect(mocks.prompt).not.toHaveBeenCalled();
+    expect(host.executable).toBeNull();
+  });
+
+  it('con una identidad inesperada no ejecuta el alias', async () => {
+    returns(0, '../otro.exe');
+    const host = new BorderlessHost();
+    await host.prepare();
+    expect(host.executable).toBeNull();
+    expect(mocks.spawn).toHaveBeenCalledTimes(1);
   });
 
   it('rechaza una ruta inyectada o una familia diferente', () => {

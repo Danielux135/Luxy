@@ -316,6 +316,12 @@ async function run() {
         inputProtected = paused;
         refreshToolbar();
       },
+      inputRevoked: () => {
+        if (session !== current) return;
+        controlAccess = 'withdrawn';
+        inputProtected = false;
+        releaseInput();
+      },
       accessChallenge: challenge => {
         if (session !== current) return;
         verifyingEnrollment = challenge.mode === 'enroll';

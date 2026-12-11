@@ -25,7 +25,8 @@ namespace Luxy.WindowsCapture
             internal Pattern()
             {
                 FormBorderStyle = FormBorderStyle.None;
-                ShowInTaskbar = false;
+                // WGC requires an unowned top-level HWND. TestWindow still prevents activation.
+                ShowInTaskbar = true;
                 StartPosition = FormStartPosition.Manual;
                 DesktopLocation = new Point(50, 50);
                 ClientSize = new Size(160, 96);
@@ -287,6 +288,9 @@ namespace Luxy.WindowsCapture
                         !IsColor(frame, (48 * width + 120) * 4, 29, 77, 191)) return 5;
                     phase = "keep_wgc_session";
                     var firstSession = source.TestSession;
+                    if (Windows.Foundation.Metadata.ApiInformation.IsPropertyPresent(
+                        "Windows.Graphics.Capture.GraphicsCaptureSession", "IsBorderRequired") && !firstSession.IsBorderRequired)
+                        throw new InvalidOperationException("missing_system_border");
                     source.Read(size.Width, size.Height, delegate { }, out width, out height);
                     if (firstSession == null || !Object.ReferenceEquals(firstSession, source.TestSession))
                         throw new InvalidOperationException("capture_session_restarted");

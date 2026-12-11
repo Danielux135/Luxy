@@ -1,5 +1,7 @@
 # Luxy — plan maestro
 
+**Luxy Remote.** La distribución portátil abre el visor y admite captura de pantalla en Windows. El control de un anfitrión elevado exige una sesión atendida y confirmación local específica.
+
 **Luxy Remote.** La sesión atendida incluye pantalla completa, control de entrada con pausa local y selección del destino de reproducción del audio.
 
 **Luxy Remote · perfiles de vídeo.** La selección por equipo incluye Por defecto, Ahorro, Equilibrado, Alta calidad y Personalizado. Los límites y el contenido se aplican en caliente. La preferencia de códec se usa en la negociación de cada sesión.

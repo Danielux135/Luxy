@@ -4,6 +4,12 @@ Las decisiones recientes prevalecen sobre documentos antiguos. Una IA no las
 reabre por preferencia personal: necesita nueva evidencia, un conflicto técnico
 demostrado o una petición explícita de Daniel.
 
+### 11/12/2026 · F8-REMOTE-001 · Entrada en el escritorio de la cuenta actual
+
+Un anfitrión que ya se ejecuta con privilegios elevados puede utilizar su token en el escritorio interactivo si el usuario confirma localmente el control para ese aparato e intento. La sesión debe seguir autenticada, activa, autorizada y dentro de plazo. El permiso termina con la sesión. Se conservan las comprobaciones del escritorio seguro, la cuenta y el nivel de integridad.
+
+El diálogo nativo comprueba el origen de la entrada según la clasificación de Windows. Windows incluye en esa categoría la entrada de software local de confianza con UIAccess. Luxy carece de UIAccess. La entrega de eventos sigue el foco del escritorio al procesarlos. [Origen de la entrada](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ne-winuser-input_message_origin_id) · [SendInput](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput)
+
 ## D-001 — producto privado y coste cero
 
 Fecha: 2026-08-01  

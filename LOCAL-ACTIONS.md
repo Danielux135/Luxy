@@ -1,5 +1,7 @@
 # Luxy — acciones locales de Daniel
 
+**Luxy Remote.** Para comprobar control atendido, usa un par de ensayo, solicita el permiso de entrada y confirma en el diálogo nativo del anfitrión. Comprueba en una ventana de prueba que retirar el control interrumpe la entrada.
+
 **Luxy Remote.** Para comprobar la interfaz, abre una sesión atendida con un perfil de ensayo. Verifica la salida de pantalla completa mediante Escape y comprueba el destino del sonido durante la sesión y al desconectar.
 
 **10/12/2026 · Calidad de vídeo.** En el visor de un equipo emparejado, **Calidad del vídeo** permite guardar el perfil antes de conectar y aplicarlo durante la sesión. Para recuperar la configuración de los dos PCs, elige **Por defecto** y confirma el cambio. [Guía de los ajustes](docs/CONTINUAR-LUXY-REMOTE.md#elegir-la-calidad-del-vídeo).

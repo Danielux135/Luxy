@@ -5,13 +5,21 @@ El bloque de trabajo es `F8-REMOTE-001` en CURRENT-TASK.md.
 
 ## Ver, controlar y escuchar otro PC
 
-En la bandeja del equipo que vas a compartir, elige el par en **Recibir solicitudes de**. En **Permitir solicitudes**, elige el permiso máximo que quieras conceder. En el visor puedes marcar **Ratón y teclado** y elegir el **Sonido del equipo remoto** antes de solicitar la sesión. En el equipo compartido, **Ver y escuchar** permite compartir sonido. **Ver, escuchar y controlar** concede también el control. **Solo ver** permite seguir compartiendo vídeo sin esos permisos.
+En un PC ya configurado, abre **Luxy-portable** para entrar directamente en el visor. En Luxy de Inicio también puedes elegir **Luxy Remote → Conectar con otro PC…** en la bandeja. Elige el equipo emparejado, marca **Solicitar ratón y teclado** y solicita una sesión atendida. Con un solo aparato emparejado el anfitrión abre su buzón automáticamente. Si hay varios, puedes elegir de cuál recibir solicitudes en su bandeja.
+
+Si Luxy ya se ejecuta como administrador en el anfitrión, la solicitud de pantalla y control muestra tres botones en ese PC. **Ver y controlar** concede teclado y ratón para las aplicaciones del escritorio abierto durante esa sesión. **Solo ver** concede la pantalla. **Rechazar** y Escape cancelan la solicitud. Para usar sólo el teclado local, ve al botón con Tab y pulsa Espacio. Desde la bandeja puedes cortar la sesión. El permiso de control elevado caduca al terminar. El modo recordado conserva su política de permisos y requiere una solicitud atendida para este control.
+
+Para seguir compartiendo vídeo y quitar el control al visitante, pulsa **Retirar ratón y teclado** en la bandeja del anfitrión. Si después quieres volver a conceder el control, solicita una nueva sesión.
+
+La aplicación portátil incluye la captura con el borde de Windows. Los equipos con la captura sin borde autorizada pueden seguir usándola. La primera conexión entre equipos nuevos requiere el emparejamiento de Luxy.
+
+Para cambiar el límite de un equipo, elige el par en **Recibir solicitudes de** y ajusta **Permitir solicitudes**. En el visor puedes marcar **Ratón y teclado** y elegir el **Sonido del equipo remoto** antes de solicitar la sesión. En el equipo compartido, **Ver y escuchar** permite compartir sonido. **Ver, escuchar y controlar** concede también el control. **Solo ver** permite seguir compartiendo vídeo sin esos permisos.
 
 Para escuchar el sonido del anfitrión con auriculares, selecciónalos como salida de Windows en el visor. En Luxy, elige **Sólo en este equipo (silenciar el remoto)**. Luxy envía el sonido al visor y silencia la salida del anfitrión durante la captura. Al terminar, Windows recupera su estado anterior. **En ambos equipos** reproduce el sonido también en el anfitrión. **Sin sonido** es la opción inicial. El botón **Silenciar audio** de la barra afecta a la reproducción del visor.
 
 Con imagen, pulsa **Pantalla completa**. Acerca el puntero al borde superior para desplegar la barra. **F6** devuelve el foco a los controles locales. **Escape** y **Salir de pantalla completa** vuelven a la ventana. Con el control concedido, pulsa **Tomar control remoto** para dirigir el ratón y el teclado al equipo compartido. **Volver al control local** permite trabajar en el visor.
 
-Windows necesita que Luxy y la aplicación que vas a controlar se ejecuten como usuario normal en el equipo compartido. Si Luxy se abrió como administrador, el anfitrión lo indica antes de conceder control. Mientras la entrada está en pausa se puede seguir viendo la imagen y escuchando el sonido autorizado.
+Windows limita la entrada al nivel de privilegios del anfitrión. Si el anfitrión ya se ejecuta como administrador, la aprobación local de la sesión atendida habilita las aplicaciones de su cuenta en el escritorio ordinario. La pantalla de bloqueo y el escritorio seguro de Windows quedan fuera de ese permiso. Mientras la entrada está en pausa se conserva el vídeo y el sonido autorizado.
 
 ### Recordar el permiso de un equipo
 

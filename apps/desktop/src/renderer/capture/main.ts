@@ -51,7 +51,15 @@ let alturaFuente = 1080;
 let controlChannel: RTCDataChannel | null = null;
 let fileChannel: RTCDataChannel | null = null;
 let monitorState: string | null = null;
-let inputProtection: string | null = null;
+let inputProtection: Extract<ToCapture, {type: 'input.protection' | 'input.revoked'}> | null = null;
+function announceInputProtection(): void {
+  if (!inputProtection || controlChannel?.readyState !== 'open') return;
+  if (inputProtection.type === 'input.revoked') {
+    // Los visores anteriores reconocen la pausa por el mismo canal fiable.
+    controlChannel.send(JSON.stringify({ type: 'input.protection', paused: true }));
+  }
+  controlChannel.send(JSON.stringify(inputProtection));
+}
 type StartupFailure = Extract<CaptureDiagnosticStage, `${string}_failed`>;
 type CapturePermit = {
   sessionId: string;
@@ -244,7 +252,7 @@ async function iniciar(orden: Extract<ToCapture, { type: 'start' }>): Promise<vo
   controlChannel.onopen = () => {
     if (!current(owner) || controlChannel?.readyState !== 'open') return;
     if (monitorState !== null) controlChannel.send(monitorState);
-    if (inputProtection !== null) controlChannel.send(inputProtection);
+    announceInputProtection();
     if (qualityNotice) controlChannel.send(JSON.stringify(qualityNotice));
   };
 
@@ -480,8 +488,10 @@ async function manejar(orden: ToCapture): Promise<void> {
       return;
 
     case 'input.protection':
-      inputProtection = JSON.stringify({ type: orden.type, paused: orden.paused });
-      if (controlChannel?.readyState === 'open') controlChannel.send(inputProtection);
+    case 'input.revoked':
+      if (inputProtection?.type === 'input.revoked') return;
+      inputProtection = orden;
+      announceInputProtection();
       return;
 
     case 'stop':

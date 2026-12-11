@@ -1,5 +1,7 @@
 # AGENTS.md — reglas para agentes en Luxy
 
+En Luxy Remote para Windows, el control con anfitrión elevado usa sólo el token que el programa ya posee. Requiere consentimiento local específico, par autenticado, sesión atendida vigente y escritorio ordinario de la misma cuenta. La decisión y sus límites están en `DECISIONS.md` (11/12/2026, Entrada en el escritorio de la cuenta actual).
+
 Para Codex y cualquier agente compatible con `AGENTS.md`. Comparte los límites
 esenciales con `CLAUDE.md`; si algo parece contradecirse, gana la versión más
 restrictiva y avisa de la discrepancia.

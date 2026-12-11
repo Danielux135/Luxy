@@ -31,6 +31,7 @@ namespace Luxy.WindowsCapture
         private static extern int CreateDirect3D11DeviceFromDXGIDevice(IntPtr dxgi, out IntPtr device);
 
         private readonly GraphicsCaptureItem item;
+        private readonly bool systemBorder;
         private readonly IDirect3DDevice device;
         private Direct3D11CaptureFramePool pool;
         private readonly AutoResetEvent arrived = new AutoResetEvent(false);
@@ -41,9 +42,10 @@ namespace Luxy.WindowsCapture
         private volatile bool lost;
         internal const int MaxWidth = 1920, MaxHeight = 1080;
 
-        private FrameSource(GraphicsCaptureItem chosen)
+        private FrameSource(GraphicsCaptureItem chosen, bool systemBorder)
         {
             item = chosen;
+            this.systemBorder = systemBorder;
             item.Closed += delegate { lost = true; };
             device = CreateDevice();
         }
@@ -74,14 +76,14 @@ namespace Luxy.WindowsCapture
             }
         }
 
-        internal static FrameSource ForMonitor(IntPtr monitor)
+        internal static FrameSource ForMonitor(IntPtr monitor, bool systemBorder)
         {
             if (monitor == IntPtr.Zero || !GraphicsCaptureSession.IsSupported()) throw new CaptureFailure(5);
             IntPtr value;
             var iid = new Guid("79C3F95B-31F7-4EC2-A464-632EF5D30760");
             var factory = (ICaptureItemInterop)WindowsRuntimeMarshal.GetActivationFactory(typeof(GraphicsCaptureItem));
             factory.CreateForMonitor(monitor, ref iid, out value);
-            return FromItem(value);
+            return FromItem(value, systemBorder);
         }
 
 #if CAPTURE_TEST
@@ -98,24 +100,24 @@ namespace Luxy.WindowsCapture
             var iid = new Guid("79C3F95B-31F7-4EC2-A464-632EF5D30760");
             var factory = (ICaptureItemInterop)WindowsRuntimeMarshal.GetActivationFactory(typeof(GraphicsCaptureItem));
             factory.CreateForWindow(hwnd, ref iid, out value);
-            return FromItem(value);
+            return FromItem(value, true);
         }
 
         // una instantánea de la isla usa el borde normal de Windows y el tamaño del propio elemento.
         internal byte[] ReadWindow(Action validate, out int width, out int height)
         {
             var size = item.Size;
-            return Read(size.Width, size.Height, validate, out width, out height, null, true);
+            return Read(size.Width, size.Height, validate, out width, out height);
         }
 
-        private static FrameSource FromItem(IntPtr value)
+        private static FrameSource FromItem(IntPtr value, bool systemBorder)
         {
             if (value == IntPtr.Zero) throw new CaptureFailure(5);
-            try { return new FrameSource((GraphicsCaptureItem)Marshal.GetObjectForIUnknown(value)); }
+            try { return new FrameSource((GraphicsCaptureItem)Marshal.GetObjectForIUnknown(value), systemBorder); }
             finally { Marshal.Release(value); }
         }
 
-        internal byte[] Read(int expectedWidth, int expectedHeight, Action validate, out int width, out int height, SharedFrames shared = null, bool windowSnapshot = false)
+        internal byte[] Read(int expectedWidth, int expectedHeight, Action validate, out int width, out int height, SharedFrames shared = null)
         {
             validate();
             var size = item.Size;
@@ -140,12 +142,8 @@ namespace Luxy.WindowsCapture
                     catch (System.Reflection.TargetInvocationException) { }
                     catch (NotSupportedException) { }
                 }
-#if CAPTURE_TEST
-                session.StartCapture();
-#else
-                if (windowSnapshot) session.StartCapture();
+                if (systemBorder) session.StartCapture();
                 else BorderlessCapture.Start(session);
-#endif
             }
             var clock = Stopwatch.StartNew();
             bool waitForUpdate = doubleBuffered;

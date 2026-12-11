@@ -89,10 +89,15 @@ it('cablea solicitud, permiso, foco y pausa de Windows con la barra del visor re
   expect(document.activeElement).toBe(video);
   expect(state()).toContain('Pulsa F6');
   hooks.inputProtection?.(true);
-  expect(state()).toContain('Si Luxy se ejecuta como administrador');
+  expect(state()).toContain('solicita una sesión atendida');
   hooks.inputProtection?.(false);
   expect(state()).toContain('Pulsa F6');
   await control.onclick();
   expect(document.activeElement).toBe(control);
   expect(state()).toContain('Haz clic en la imagen');
+  await control.onclick();
+  hooks.inputRevoked?.();
+  expect(state()).toContain('El anfitrión ha retirado el control');
+  expect(control.hidden).toBe(true);
+  expect(get('viewer-disconnect').disabled).toBe(false);
 });

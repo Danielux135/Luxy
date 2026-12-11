@@ -1,4 +1,5 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { generateKeyPairSync } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -13,6 +14,7 @@ import { SessionHostSlot, type CaptureHostPort } from './session-host.js';
 const mock = vi.hoisted(() => ({
   menu: vi.fn(),
   indicator: vi.fn<(cut: () => void) => void>(),
+  withdrawal: vi.fn<(withdraw: () => void) => void>(),
   hostId: '11111111-1111-4111-8111-111111111111',
   listGateway: vi.fn(),
   ask: vi.fn(),
@@ -25,8 +27,10 @@ const mock = vi.hoisted(() => ({
   revokeLocal: vi.fn(),
   revokeGateway: vi.fn(),
   remembered: vi.fn(),
+  activeDevices: vi.fn(),
   open: vi.fn(),
   backend: vi.fn(),
+  chooseControl: vi.fn<(options: { peerName: string; signal: AbortSignal }) => Promise<'view' | 'reject' | 'control'>>(),
 }));
 const hostIdentity = generateIdentity();
 const hostKey = toBase64Url(hostIdentity.publicKey);
@@ -63,9 +67,7 @@ vi.mock('../remote-identity.js', () => ({
     registeredHost() {
       return '11111111-1111-4111-8111-111111111111';
     }
-    activeDevices() {
-      return peers;
-    }
+    activeDevices = mock.activeDevices;
     listDevices() {
       return peers;
     }
@@ -101,15 +103,19 @@ vi.mock('@luxy/remote-protocol', async (original) => ({
 }));
 vi.mock('./session-indicator.js', () => ({
   SessionIndicator: class {
-    constructor(private readonly cut: () => void, private readonly active: (active: boolean) => void) {
+    constructor(private readonly cut: () => void, private readonly active: (active: boolean) => void,
+      withdraw?: () => void) {
       mock.indicator(cut);
+      if (withdraw) mock.withdrawal(withdraw);
     }
     show() { this.active(true); }
+    update() {}
     hide() { this.active(false); }
     menuItems() { return [{ label: 'Cortar sesión', click: this.cut }]; }
   },
 }));
 vi.mock('./input-backend-koffi.js', () => ({ createKoffiInputBackend: mock.backend }));
+vi.mock('./local-control-confirmation.js', () => ({ chooseLocalControl: mock.chooseControl }));
 
 import { AttendedReceiver } from './attended-receiver.js';
 
@@ -135,6 +141,7 @@ function setup(
   vi.clearAllMocks();
   mock.menu.mockReturnValue({ popup: vi.fn() });
   mock.remembered.mockReturnValue(null);
+  mock.activeDevices.mockReturnValue(peers);
   const slot = new SessionHostSlot();
   vi.spyOn(slot, 'end').mockImplementation(end);
   const audit = new SessionAudit('.');
@@ -209,6 +216,21 @@ describe('primer clic para recibir solicitudes', () => {
 });
 
 describe('escucha recordada', () => {
+  it('abre sólo el buzón para un único aparato emparejado sin acceso recordado', async () => {
+    const { receiver, slot } = setup(async () => {});
+    mock.activeDevices.mockReturnValue([peers[0]]);
+    mock.listen.mockResolvedValue({ close: vi.fn(async () => {}) });
+    receiver.startRemembered();
+    await vi.waitFor(() => expect(mock.listen).toHaveBeenCalledOnce());
+    expect(mock.access).not.toHaveBeenCalled();
+    expect(mock.open).not.toHaveBeenCalled();
+    expect(mock.ask).not.toHaveBeenCalled();
+    expect(slot.activeIdFor(peers[0]!.id)).toBeFalsy();
+    await receiver.stop();
+    receiver.startRemembered();
+    expect(mock.listen).toHaveBeenCalledOnce();
+  });
+
   it('no rearma al arrancar ni reanudar hasta verificar el escritorio', async () => {
     let verified = false;
     const { receiver } = setup(async () => {}, true, undefined, undefined, undefined, undefined, undefined,
@@ -239,7 +261,8 @@ describe('escucha recordada', () => {
     expect(mock.listen).toHaveBeenCalledOnce();
     expect(mock.ask).not.toHaveBeenCalled();
     expect(mock.access).not.toHaveBeenCalled();
-    expect(prepare).not.toHaveBeenCalled();
+    expect(prepare).toHaveBeenCalledOnce();
+    expect(prepare.mock.invocationCallOrder[0]).toBeLessThan(mock.listen.mock.invocationCallOrder[0]!);
     expect(report).not.toHaveBeenCalled();
     receiver.rememberedAccessChanged(peers[0]!.id);
     expect(mock.listen).toHaveBeenCalledOnce();
@@ -264,7 +287,7 @@ describe('escucha recordada', () => {
     receiver.startRemembered();
     expect(mock.listen).not.toHaveBeenCalled();
     expect(receiver.menuItems()).toContainEqual(expect.objectContaining({
-      label: 'Hay varios permisos recordados. Elige un aparato.',
+      label: 'Hay varios aparatos emparejados. Elige de cuál recibir solicitudes.',
     }));
     receiver.rememberedAccessChanged(peers[1]!.id);
     await vi.waitFor(() => expect(receiver.menuItems()).toContainEqual(
@@ -451,7 +474,7 @@ describe('cortes y consentimiento del receptor atendido', () => {
     expect(detail).toContain(nextStep);
     expect(detail).not.toContain('pendiente liberar');
   });
-  it.each([true, false])('explica el bloqueo en el consentimiento si Luxy está elevado (%s)', async hostElevated => {
+  it.each([true, false])('explica el alcance de la confirmación local si Luxy está elevado (%s)', async hostElevated => {
     const { menu } = setup(async () => {});
     mock.ask.mockResolvedValueOnce({ response: 2 }).mockResolvedValue({ response: 0 });
     mock.listen.mockResolvedValue({ close: vi.fn() });
@@ -462,11 +485,192 @@ describe('cortes y consentimiento del receptor atendido', () => {
     await vi.waitFor(() => expect(mock.listen).toHaveBeenCalledOnce());
     const peer=peers[0]!;
     mock.listen.mock.calls[0]![0]({kind:'session.request',from:peer.id,sessionId:crypto.randomUUID(),ts:Date.now(),
-      payload:{type:'session.request',deviceId:peer.id,mode:'attended',requested:['view','control']}});
+      payload:{type:'session.request',deviceId:peer.id,mode:'attended',requested:['view','control','audio']}});
     await vi.waitFor(() => expect(mock.ask).toHaveBeenCalledWith(expect.objectContaining({ title:'Solicitud de Luxy Remote' })));
     const prompt=mock.ask.mock.calls.find(([value]) => value.title === 'Solicitud de Luxy Remote')![0];
     expect(prompt.detail.includes('como administrador')).toBe(hostElevated);
+    expect(prompt.detail.includes('aplicaciones del escritorio abierto con los permisos de tu cuenta')).toBe(hostElevated);
     expect(prompt.buttons).toContain('Ver y controlar');
+    expect(mock.chooseControl).not.toHaveBeenCalled();
+  });
+  it.each(['rechazado', 'vista', 'error', 'corte previo'] as const)('resuelve la elección local elevada en un solo diálogo de sesión (%s)', async outcome => {
+    const { receiver, menu, slot, audit } = setup(async () => {});
+    vi.mocked(slot.end).mockRestore();
+    mock.ask.mockResolvedValue({ response: 2 });
+    mock.backend.mockResolvedValue({ ok: true, hostElevated: true, backend: {} });
+    mock.listen.mockResolvedValue({ close: vi.fn() });
+    const send = vi.fn(async () => {});
+    mock.open.mockResolvedValue({ closed: false, authorizationRemainingMs: () => Infinity,
+      subscribe: () => () => {}, send, close: async () => {} });
+    let finish!: (choice: 'view' | 'reject' | 'control') => void;
+    mock.chooseControl.mockImplementationOnce(() => outcome === 'error'
+      ? Promise.reject(new Error('Windows no está disponible')) : new Promise(resolve => { finish = resolve; }));
+    clickMenu(menu, 'Recibir solicitudes de', 0);
+    await vi.waitFor(() => expect(mock.listen).toHaveBeenCalledOnce());
+    const peer = peers[0]!, sessionId = crypto.randomUUID();
+    mock.listen.mock.calls[0]![0]({ kind: 'session.request', from: peer.id, ts: Date.now(), sessionId,
+      payload: { type: 'session.request', deviceId: peer.id, requested: ['view', 'control'], mode: 'attended' } });
+    await vi.waitFor(() => expect(mock.chooseControl).toHaveBeenCalledOnce());
+    const { peerName, signal } = mock.chooseControl.mock.calls[0]![0];
+    expect(mock.ask).toHaveBeenCalledTimes(1); // Sólo la elección previa del techo.
+    expect(peerName).toBe(peer.name);
+    const allowed = mock.backend.mock.calls[0]![0] as () => boolean;
+    expect(allowed()).toBe(false);
+    if (outcome === 'corte previo') {
+      receiver.lock();
+      expect(signal.aborted).toBe(true);
+      finish('control'); // Una respuesta tardía que ignora la cancelación no es válida.
+      await vi.waitFor(() => expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ kind: 'ended', cause: 'system_lock' })));
+      expect(send).not.toHaveBeenCalledWith(expect.objectContaining({ kind: 'session.accept' }));
+    } else if (outcome === 'vista') {
+      finish('view');
+      await vi.waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({
+        kind: 'session.accept', payload: { granted: ['view'] },
+      })));
+    } else {
+      if (outcome === 'rechazado') finish('reject');
+      await vi.waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({ kind: 'session.deny' })));
+      expect(send).not.toHaveBeenCalledWith(expect.objectContaining({ kind: 'session.accept' }));
+    }
+    expect(allowed()).toBe(false);
+    await receiver.stop();
+  });
+  it.each(['corte', 'caducidad', 'retirada'] as const)('liga el control elevado a la sesión firmada, lo pausa en la gestión y lo retira por %s', async ending => {
+    const display = { id: '1', label: '', sourceId: 'test', primary: true, rotation: 0,
+      scaleFactor: 1, bounds: { x: 0, y: 0, width: 10, height: 10 }, physical: { x: 0, y: 0, width: 10, height: 10 } };
+    const capture = { refreshDisplays: async () => [display], resolveSource: () => display,
+      bindCaptureSession: vi.fn(), ensureWindow: async () => {}, send: vi.fn(), dispose: async () => {} };
+    const { receiver, menu, slot } = setup(async () => {}, true, undefined, capture);
+    vi.mocked(slot.end).mockRestore();
+    const adopted = vi.spyOn(slot, 'adopt');
+    const subscribe = vi.fn<(handler: (message: RemoteProtocol.SignalingMessage) => void) => () => void>(() => () => {});
+    let remaining = 45_000;
+    mock.open.mockResolvedValue({ closed: false, authorizationRemainingMs: () => remaining,
+      subscribe, close: async () => {}, send: async () => {} });
+    mock.backend.mockResolvedValue({ ok: true, hostElevated: true, backend: {} });
+    mock.ask.mockResolvedValue({ response: 2 });
+    mock.chooseControl.mockResolvedValueOnce('control');
+    mock.listen.mockResolvedValue({ close: vi.fn() });
+    clickMenu(menu, 'Recibir solicitudes de', 0);
+    await vi.waitFor(() => expect(mock.listen).toHaveBeenCalledOnce());
+    const sessionId = crypto.randomUUID(), peerId = peers[0]!.id;
+    const receive = mock.listen.mock.calls[0]![0];
+    receive({ kind: 'session.request', from: peerId, ts: Date.now(), sessionId,
+      payload: { type: 'session.request', deviceId: peerId, requested: ['view', 'control'], mode: 'attended' } });
+    await vi.waitFor(() => expect(capture.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'start' })));
+    const allowed = mock.backend.mock.calls[0]![0] as () => boolean;
+    const host = adopted.mock.calls[0]![0];
+    expect(allowed()).toBe(false);
+    const sdp = 'v=0\r\na=fingerprint:sha-256 AA:BB:CC\r\n';
+    await host.handleCaptureMessage({ type: 'offer', sdp });
+    subscribe.mock.lastCall![0]({ kind: 'sdp.answer', from: peerId, ts: Date.now(), sessionId,
+      payload: signSdp(peerIdentities[0]!.privateKey, 'answer', sessionId, sdp) });
+    await vi.waitFor(() => expect(capture.send).toHaveBeenCalledWith({ type: 'answer', sdp }));
+    expect(allowed()).toBe(false);
+    await host.handleCaptureMessage({ type: 'state', state: 'connected', detail: '' });
+    expect(allowed()).toBe(true);
+    let dismiss!: (value: { response: number }) => void;
+    mock.ask.mockImplementationOnce(() => new Promise(resolve => { dismiss = resolve; }));
+    clickMenu(receiver.menuItems() as TestMenuItem[], 'Revocar un aparato o reintentar', 1);
+    await vi.waitFor(() => expect(mock.ask).toHaveBeenCalledWith(expect.objectContaining({ title: 'Revocar aparato' })));
+    expect(allowed()).toBe(false);
+    dismiss({ response: 0 });
+    await vi.waitFor(() => expect(allowed()).toBe(true));
+    const withdraw = mock.withdrawal.mock.calls[0]![0];
+    if (ending === 'retirada') {
+      withdraw();
+      expect(allowed()).toBe(false);
+      expect(host.snapshot()).toMatchObject({ state: 'active', granted: ['view'] });
+    } else if (ending === 'caducidad') {
+      remaining = 0;
+      expect(allowed()).toBe(false); // Comprueba el siguiente lote sin esperar al vigilante.
+      expect(host.snapshot()?.endCause).toBe('permission_expired');
+    }
+    const cut = host.cutFromIndicator();
+    expect(allowed()).toBe(false);
+    await cut;
+    remaining = 45_000;
+    mock.ask.mockResolvedValueOnce({ response: 1 });
+    receive({ kind: 'session.request', from: peerId, ts: Date.now(), sessionId,
+      payload: { type: 'session.request', deviceId: peerId, requested: ['view'], mode: 'attended' } });
+    await vi.waitFor(() => expect(adopted).toHaveBeenCalledTimes(2));
+    const nextWithdraw = vi.spyOn(adopted.mock.calls[1]![0], 'withdrawControl');
+    withdraw();
+    expect(nextWithdraw).not.toHaveBeenCalled();
+    expect(mock.chooseControl).toHaveBeenCalledTimes(1);
+    expect(allowed()).toBe(false);
+    await receiver.stop();
+  });
+  it.each(['archivos', 'guardar', 'recordado'] as const)('excluye el control administrativo al pedir %s', async mode => {
+    const { receiver, menu, slot } = setup(async () => {});
+    vi.mocked(slot.end).mockRestore();
+    const peer = peers[0]!, permissions = ['view', 'control'];
+    const send = vi.fn(async () => {});
+    mock.open.mockResolvedValue({ closed: false, authorizationRemainingMs: () => Infinity,
+      subscribe: () => () => {}, close: async () => {}, send });
+    mock.backend.mockResolvedValue({ ok: true, hostElevated: true, backend: {} });
+    mock.listen.mockResolvedValue({ close: vi.fn() });
+    mock.ask.mockResolvedValueOnce({ response: 2, checkboxChecked: mode === 'archivos' });
+    if (mode === 'archivos') {
+      mock.ask.mockResolvedValueOnce({ response: 1 }); // Permitir recibir archivos en este PC.
+      permissions.push('file_receive');
+    }
+    if (mode === 'recordado') {
+      const { publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+      mock.remembered.mockReturnValue({ grantId: crypto.randomUUID(), permissions,
+        credentialId: 'YQ', spki: publicKey.export({ type: 'spki', format: 'der' }).toString('base64url') });
+      mock.listGateway.mockResolvedValue({ self: { id: mock.hostId, publicKey: hostKey, revoked: false },
+        devices: [{ ...peer, permissions, revoked: false, unattended: true, requireBiometrics: true }] });
+    } else {
+      mock.ask.mockResolvedValueOnce({ response: 2, checkboxChecked: true });
+      if (mode === 'archivos') mock.ask.mockResolvedValueOnce({ response: 1 });
+    }
+    clickMenu(menu, 'Recibir solicitudes de', 0);
+    await vi.waitFor(() => expect(mock.listen).toHaveBeenCalledOnce());
+    const sessionId = crypto.randomUUID();
+    mock.listen.mock.calls[0]![0]({ kind: 'session.request', from: peer.id, ts: Date.now(), sessionId,
+      payload: { type: 'session.request', deviceId: peer.id, requested: permissions,
+        mode: mode === 'recordado' ? 'unattended' : 'attended', ...(mode === 'guardar' ? { rememberable: true } : {}) } });
+    try {
+      if (mode === 'archivos') {
+        await vi.waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({
+          kind: 'session.accept', payload: { granted: ['view', 'file_receive'] },
+        })));
+      } else {
+        await vi.waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({ kind: 'session.challenge',
+          payload: expect.objectContaining({ ceiling: ['view'], mode: mode === 'guardar' ? 'enroll' : 'connect' }),
+        })));
+      }
+      expect(mock.chooseControl).not.toHaveBeenCalled();
+      expect(mock.backend.mock.calls[0]![0]()).toBe(false);
+    } finally { await receiver.stop(); }
+  });
+  it.each(['reject', 'view', 'control'] as const)('respeta %s en la confirmación adicional de una sesión con sonido', async choice => {
+    const { receiver, menu, slot } = setup(async () => {});
+    vi.mocked(slot.end).mockRestore();
+    const send = vi.fn(async () => {});
+    mock.open.mockResolvedValue({ closed: false, authorizationRemainingMs: () => Infinity,
+      subscribe: () => () => {}, close: async () => {}, send });
+    mock.backend.mockResolvedValue({ ok: true, hostElevated: true, backend: {} });
+    mock.listen.mockResolvedValue({ close: vi.fn() });
+    mock.ask.mockResolvedValue({ response: 4 });
+    mock.chooseControl.mockResolvedValueOnce(choice);
+    clickMenu(menu, 'Recibir solicitudes de', 0);
+    await vi.waitFor(() => expect(mock.listen).toHaveBeenCalledOnce());
+    const peer = peers[0]!, sessionId = crypto.randomUUID();
+    mock.listen.mock.calls[0]![0]({ kind: 'session.request', from: peer.id, ts: Date.now(), sessionId,
+      payload: { type: 'session.request', deviceId: peer.id, requested: ['view', 'control', 'audio'], mode: 'attended' } });
+    try {
+      if (choice === 'reject') {
+        await vi.waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({ kind: 'session.deny' })));
+        expect(send).not.toHaveBeenCalledWith(expect.objectContaining({ kind: 'session.accept' }));
+      } else {
+        await vi.waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({ kind: 'session.accept',
+          payload: { granted: choice === 'view' ? ['view'] : ['view', 'control', 'audio'] },
+        })));
+      }
+      expect(mock.chooseControl).toHaveBeenCalledOnce();
+    } finally { await receiver.stop(); }
   });
   it('drena la entrada física de la sesión anterior y conserva sólo vista mientras siga pendiente', async () => {
     const { menu, audit } = setup(async () => {});

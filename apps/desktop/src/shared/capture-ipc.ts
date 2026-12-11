@@ -105,6 +105,7 @@ export const inputProtectionSchema = z.object({
   type: z.literal('input.protection'),
   paused: z.boolean(),
 }).strict();
+export const inputRevokedSchema = z.object({ type: z.literal('input.revoked') }).strict();
 
 const captureDeadlineSchema = z.object({
   wall: z.number().int().positive(),
@@ -116,6 +117,7 @@ const fileFrameSchema = z.object({ type: z.literal('file.frame'), raw: z.custom<
 
 export const toCaptureSchema = z.discriminatedUnion('type', [
   inputProtectionSchema,
+  inputRevokedSchema,
   fileFrameSchema,
   z.object({ type: z.literal('authorization'), sessionId: z.string().min(1).max(128), deadline: captureDeadlineSchema }).strict(),
   z.object({

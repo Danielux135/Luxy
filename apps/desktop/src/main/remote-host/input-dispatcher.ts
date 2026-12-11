@@ -26,6 +26,8 @@ import {
 /** lo minimo que tiene que saber hacer la capa nativa */
 export class InputAuthorizationExpired extends Error {}
 export interface InputBackend {
+  /** Cuenta los DOWN realmente entregados y permite soltar sólo esos, también tras el fin de sesión. */
+  readonly ownedInput?: { count(): number; releaseAll(): void };
   moveTo(point: AbsolutePoint, authorized?: () => boolean): void;
   /**
    * point es NULL cuando se suelta a ciegas (releaseAll): ahi no se sabe donde
@@ -84,7 +86,7 @@ export class InputDispatcher {
 
   /** cuantas teclas y botones quedan pulsados; util para el diagnostico */
   pressedCount(): number {
-    return this.botonesPulsados.size + this.teclasPulsadas.size;
+    return this.backend.ownedInput?.count() ?? (this.botonesPulsados.size + this.teclasPulsadas.size);
   }
 
   /** Sólo una sesión puede tener control. La siguiente debe drenar primero estas liberaciones. */
@@ -102,12 +104,13 @@ export class InputDispatcher {
    */
   dispatch(message: ControlMessage, authorized?: () => boolean): DispatchResult {
     try {
+      if (authorized && !authorized()) throw new InputAuthorizationExpired();
       if (this.releaseBeforeInput && (message.type.startsWith('mouse.') || message.type.startsWith('key.'))) {
         const release = this.releasePending();
         if (!release.ok) return release;
         this.releaseBeforeInput = false;
+        if (authorized && !authorized()) throw new InputAuthorizationExpired();
       }
-      if (authorized && !authorized()) throw new InputAuthorizationExpired();
       return this.ejecutar(message, authorized);
     } catch (error) {
       if (error instanceof WindowsInputPaused || this.pressedCount() > 0) this.releaseBeforeInput = true;
@@ -196,6 +199,7 @@ export class InputDispatcher {
   }
 
   private press<T>(pressed: Set<T>, key: T, send: () => void): void {
+    if (this.backend.ownedInput) return send();
     try {
       send();
       pressed.add(key);
@@ -222,6 +226,28 @@ export class InputDispatcher {
 
   private releasePending(): DispatchResult {
     let protectedInput = false;
+    if (this.backend.ownedInput) {
+      try { this.backend.ownedInput.releaseAll(); }
+      catch (error) { protectedInput = error instanceof WindowsInputPaused; }
+    } else {
+      protectedInput = this.releaseTrackedInputs();
+    }
+    this.scheduleRelease();
+    if (this.pressedCount() === 0) {
+      this.releaseBeforeInput = false;
+      const notify = this.releaseObserver;
+      this.releaseObserver = undefined;
+      notify?.();
+      return { ok: true };
+    }
+    this.releaseBeforeInput = true;
+    return { ok: false, reason: 'Windows no confirmó la liberación de toda la entrada.',
+      ...(protectedInput ? { protectedInput: true } : {}) };
+  }
+
+  /** Los backends sin registro de entregas conservan el seguimiento del despachador. */
+  private releaseTrackedInputs(): boolean {
+    let protectedInput = false;
     for (const boton of this.botonesPulsados) {
       try {
         // null, no {dx:0,dy:0}: soltar a ciegas no debe mover el cursor
@@ -242,16 +268,7 @@ export class InputDispatcher {
       }
       this.teclasPulsadas.delete(tecla);
     }
-    this.scheduleRelease();
-    if (this.pressedCount() === 0) {
-      const notify = this.releaseObserver;
-      this.releaseObserver = undefined;
-      notify?.();
-      return { ok: true };
-    }
-    this.releaseBeforeInput = true;
-    return { ok: false, reason: 'Windows no confirmó la liberación de toda la entrada.',
-      ...(protectedInput ? { protectedInput: true } : {}) };
+    return protectedInput;
   }
 
   // Seguir intentando sólo las liberaciones sin confirmar, también tras cerrar la sesión.

@@ -34,6 +34,7 @@ import {
   channelForMessage,
   DATA_CHANNEL_LABEL,
   inputProtectionSchema,
+  inputRevokedSchema,
   MAX_CONTROL_BYTES,
   type DataChannelKind,
 } from '../../shared/capture-ipc.js';
@@ -77,7 +78,7 @@ const monitorSchema = z
       m.monitors.some((item) => item.id === m.selectedId),
   );
 export type Monitors = z.infer<typeof monitorSchema>;
-const hostNoticeSchema = z.union([monitorSchema, inputProtectionSchema, qualityStateSchema, audioStateSchema]);
+const hostNoticeSchema = z.union([monitorSchema, inputProtectionSchema, inputRevokedSchema, qualityStateSchema, audioStateSchema]);
 export type ViewerAudioMode = 'off' | 'viewer-only' | 'both';
 
 export function readHostNotice(raw: unknown): z.infer<typeof hostNoticeSchema> | null {
@@ -121,6 +122,7 @@ interface ViewerHooks {
   monitors: (monitors: Monitors) => void;
   textAvailable?: (available: boolean) => void;
   inputProtection?: (paused: boolean) => void;
+  inputRevoked?: () => void;
   accessChallenge?: (challenge: RemoteAccessChallenge) => void;
   enrolled?: (factor: RemoteAccessFactor) => void;
   qualityReady?: () => void;
@@ -500,12 +502,19 @@ export class ViewerSession {
               clearTimeout(this.audioTimer);
               this.hooks.audioStatus?.(notice.status);
             }
+          } else if (notice.type === 'input.revoked') {
+            if (!this.granted.includes('control')) return;
+            this.granted = this.granted.filter(cap => cap !== 'control');
+            this.inputPaused = true;
+            this.hooks.inputRevoked?.();
+            this.notifyTextAvailability();
+            this.hooks.status('El anfitrión ha retirado el ratón y el teclado. Puedes seguir viendo la pantalla.');
           } else if (this.granted.includes('control') && this.inputPaused !== notice.paused) {
             this.inputPaused = notice.paused;
             this.hooks.inputProtection?.(notice.paused);
             this.notifyTextAvailability();
             this.hooks.status(notice.paused
-              ? 'Windows ha pausado el ratón y el teclado. Comprueba que Luxy y la ventana remota se ejecutan sin privilegios de administrador.'
+              ? 'Ratón y teclado en pausa. Vuelve a una ventana del escritorio autorizado en el otro PC.'
               : 'El control remoto del ratón y el teclado se ha reanudado.');
           }
         };

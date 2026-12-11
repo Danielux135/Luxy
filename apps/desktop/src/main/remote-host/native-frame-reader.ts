@@ -47,11 +47,12 @@ export class NativeFrameReader implements NativeFrameSource {
     child.stdout.once('end', () => this.close());
   }
 
-  static open(executable: string, rect: PhysicalRect): NativeFrameSource {
+  static open(executable: string, rect: PhysicalRect, mode: 'standard' | 'borderless' = 'borderless'): NativeFrameSource {
     const coordinates = [rect.x, rect.y, rect.width, rect.height];
     if (!coordinates.every(Number.isSafeInteger) || rect.width < 1 || rect.height < 1)
       throw new Error('Geometría de monitor no válida.');
-    const child = spawn(executable, ['--monitor', ...coordinates.map(String)], {
+    const option = mode === 'standard' ? '--monitor-standard' : '--monitor';
+    const child = spawn(executable, [option, ...coordinates.map(String)], {
       shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'],
     });
     return new NativeFrameReader(child);

@@ -1,5 +1,9 @@
 # Luxy — resultados de comprobación
 
+### Luxy Remote · Habilita el control atendido en el escritorio interactivo
+
+Las pruebas del diálogo nativo y del despachador cubren el rechazo de la entrada no autorizada, la caducidad del permiso y la liberación de teclas y botones pendientes. Los ensayos de captura y entrada utilizan ventanas de prueba.
+
 ### Luxy Remote · Documenta los límites de entrada de Windows en el anfitrión
 
 El ensayo de protección de entrada verifica la denegación en un destino protegido y comprueba que el despachador libere las pulsaciones pendientes.

@@ -111,6 +111,24 @@ describe('aviso y corte local de la sesión remota', () => {
     windows.current?.destroy();
     expect(cut).toHaveBeenCalledOnce();
   });
+  it('ofrece retirar control sólo mientras está concedido y descarta el menú de una ventana anterior', () => {
+    const withdraw = vi.fn(), cut = vi.fn();
+    const indicator = new SessionIndicator(cut, undefined, withdraw);
+    indicator.show(state);
+    const old = action(indicator.menuItems(), 'Retirar ratón y teclado');
+    old();
+    expect(withdraw).toHaveBeenCalledOnce();
+    indicator.update({ ...state, controlling: false });
+    expect(indicator.menuItems().map(item => item.label)).not.toContain('Retirar ratón y teclado');
+    old();
+    indicator.hide();
+    indicator.show(state);
+    old();
+    expect(withdraw).toHaveBeenCalledOnce();
+    action(indicator.menuItems(), 'Retirar ratón y teclado')();
+    expect(withdraw).toHaveBeenCalledTimes(2);
+    expect(cut).not.toHaveBeenCalled();
+  });
   it('un cierre normal no vuelve a cortar y un fallo del renderer sí corta', () => {
     const cut = vi.fn();
     const indicator = new SessionIndicator(cut);

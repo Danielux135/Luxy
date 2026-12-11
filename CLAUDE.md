@@ -1,5 +1,7 @@
 # CLAUDE.md — contexto de trabajo en Luxy
 
+En Luxy Remote para Windows, el control con anfitrión elevado usa sólo el token que el programa ya posee. Requiere consentimiento local específico, par autenticado, sesión atendida vigente y escritorio ordinario de la misma cuenta. La decisión y sus límites están en `DECISIONS.md` (11/12/2026, Entrada en el escritorio de la cuenta actual).
+
 Instrucciones para agentes que trabajen en este repositorio. Es un complemento
 del `README.md`, no un resumen: aquí solo hay lo que hace falta para **cambiar
 código** sin romper el diseño.

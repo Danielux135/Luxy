@@ -256,6 +256,10 @@ export class RemoteSession {
   activeCapabilities(): readonly Capability[] {
     return this.estado === 'active' ? this.concedido : [];
   }
+
+  withdrawControl(): void {
+    if (this.estado === 'active') this.concedido = this.concedido.filter(cap => cap !== 'control');
+  }
 }
 
 export const sessionRequestPayloadSchema = z.object({

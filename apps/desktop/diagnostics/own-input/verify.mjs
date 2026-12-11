@@ -1,4 +1,4 @@
-// Windows: node apps/desktop/diagnostics/own-input/verify.mjs [--preflight | --expect-elevated-pause]
+// Windows: node apps/desktop/diagnostics/own-input/verify.mjs [--preflight | --expect-elevated-pause | --attended-elevated]
 // --preflight compiles and creates the private HWND without switching desktops.
 // In normal mode a standard Windows account must deliver the input; in negative
 // mode an elevated host must report protection and the form must receive no keys or clicks.
@@ -18,11 +18,13 @@ const directory = await mkdtemp(join(output, 'own-input-'));
 const executable = join(directory, 'OwnInputWindow.exe');
 const driver = join(directory, 'driver.cjs');
 const csc = join(process.env.SystemRoot, 'Microsoft.NET/Framework64/v4.0.30319/csc.exe');
+const attended = process.argv.includes('--attended-elevated');
+const runtime = attended ? process.env.LUXY_DIAGNOSTIC_ELECTRON || (await import('electron')).default : process.execPath;
 const prepared = spawnSync(
   csc,
   [
     '/nologo',
-    '/target:exe',
+    attended ? '/target:winexe' : '/target:exe',
     '/platform:x64',
     '/r:System.Windows.Forms.dll',
     '/r:System.Drawing.dll',
@@ -38,19 +40,22 @@ await build({
   platform: 'node',
   format: 'cjs',
   bundle: true,
-  external: ['koffi'],
+  external: ['electron', 'koffi'],
   alias: { '@luxy/remote-protocol': join(root, 'packages/remote-protocol/src/index.ts') },
 });
 const preflight = process.argv.includes('--preflight');
 const negative = process.argv.includes('--expect-elevated-pause');
 const guardian = spawn(
   executable,
-  preflight ? [] : [negative ? '--expect-elevated-pause' : '--run'],
-  { windowsHide: true, stdio: ['pipe', 'pipe', 'inherit'] },
+  preflight ? [] : [attended ? '--attended-elevated' : negative ? '--expect-elevated-pause' : '--run'],
+  { windowsHide: !attended, stdio: ['pipe', 'pipe', 'inherit'] },
 );
 const finished = new Promise((res, rej) => {
   guardian.once('error', rej);
   guardian.once('exit', res);
+});
+guardian.stdin.on('error', (error) => {
+  if (error.code !== 'EPIPE') console.error(error.message);
 });
 const lines = createInterface({ input: guardian.stdout });
 let driverPassed = false,
@@ -76,17 +81,24 @@ for await (const line of lines) {
   }
   const [name, window, ...geometry] = line.slice(6).split(' ');
   try {
+    const mode = attended ? ['--attended-elevated'] : [];
     const child = spawnSync(
-      process.execPath,
-      [driver, name, window, String(guardian.pid), ...geometry],
+      runtime,
+      [...(attended ? ['--user-data-dir=' + join(directory, 'profile')] : []),
+        driver, ...mode, name, window, String(guardian.pid), ...geometry],
       {
         windowsHide: true,
         stdio: 'inherit',
-        timeout: 6000,
+        timeout: attended ? 30_000 : 6000,
         env: { ...process.env, LUXY_TEST_EXPECT_ELEVATED: negative ? '1' : '0' },
       },
     );
     driverPassed = child.status === 0;
+    if (!driverPassed) {
+      console.error(JSON.stringify({
+        driverStatus: child.status, driverSignal: child.signal, driverError: child.error?.code,
+      }));
+    }
   } finally {
     guardian.stdin.end('done\n');
   }

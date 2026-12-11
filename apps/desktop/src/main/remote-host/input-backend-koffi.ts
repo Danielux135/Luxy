@@ -4,11 +4,16 @@
 // lote. Windows conserva las barreras de escritorio y de integridad al entregarlo.
 import type { Modifier, MouseButton, SpecialKey } from '@luxy/remote-protocol';
 import { InputAuthorizationExpired, type InputBackend } from './input-dispatcher.js';
-import { canSendWindowsInput, hostRunsElevated, WindowsInputPaused, type InputDesktopApi } from './windows-input-guard.js';
-import type { AbsolutePoint } from './monitors.js';
+import {
+  authorizeWindowsInput, canReleaseWindowsInput, canSendWindowsInput, hostRunsElevated,
+  WindowsInputPaused, type InputDesktopApi, type WindowsInputScope, type WindowsInputTarget,
+} from './windows-input-guard.js';
+import { SENDINPUT_MAX, type AbsolutePoint } from './monitors.js';
 import {
   INPUT_KEYBOARD,
   INPUT_MOUSE,
+  KEYEVENTF,
+  MOUSEEVENTF,
   planButton,
   planKey,
   planMove,
@@ -24,6 +29,8 @@ interface KoffiLike {
   pointer(type: unknown): unknown;
   out(type: unknown): unknown;
   sizeof(type: unknown): number;
+  address(value: unknown): bigint;
+  decode(value: unknown, type: unknown): unknown;
   load(library: string): { func(...args: unknown[]): (...args: unknown[]) => unknown };
 }
 
@@ -48,6 +55,7 @@ async function cargar(): Promise<{ user32: Union32; inputSize: number }> {
   try {
     const modulo = (await import('koffi')) as unknown as { default: KoffiLike };
     const koffi = modulo.default;
+    const { screen } = await import('electron');
 
     // LA DISPOSICION EN MEMORIA IMPORTA. En x64 INPUT mide 40 bytes: 4 de tipo,
     // 4 de relleno por alineacion a 8, y 32 de union. koffi calcula el relleno
@@ -86,6 +94,44 @@ async function cargar(): Promise<{ user32: Union32; inputSize: number }> {
     const lib = koffi.load('user32.dll');
     const kernel = koffi.load('kernel32.dll');
     const advapi = koffi.load('advapi32.dll');
+    const objectInfo = lib.func('GetUserObjectInformationW', 'int', [
+      'void *', 'int', 'void *', 'uint32', 'uint32 *',
+    ]);
+    const tokenInfo = advapi.func('GetTokenInformation', 'int', [
+      'void *', 'int', 'void *', 'uint32', 'uint32 *',
+    ]);
+    const POINT = koffi.struct('LUXY_INPUT_POINT', { x: 'int32', y: 'int32' });
+    const RECT = koffi.struct('LUXY_INPUT_RECT', { left: 'int32', top: 'int32', right: 'int32', bottom: 'int32' });
+    const GUITHREADINFO = koffi.struct('LUXY_INPUT_GUITHREADINFO', {
+      cbSize: 'uint32', flags: 'uint32', active: 'void *', focus: 'void *', capture: 'void *',
+      menuOwner: 'void *', moveSize: 'void *', caret: 'void *', caretRect: RECT,
+    });
+    const getGuiThreadInfo = lib.func('GetGUIThreadInfo', 'int', ['uint32', 'void *']);
+    const physicalCursor = lib.func('GetPhysicalCursorPos', 'int', ['void *']);
+    const windowAt = lib.func('WindowFromPhysicalPoint', 'void *', [POINT]);
+
+    function pointerWindows(point: AbsolutePoint | null): readonly unknown[] | undefined {
+      if (point === null) {
+        const cursor = new Int32Array(2);
+        if (!physicalCursor(cursor)) return undefined;
+        const window = windowAt({ x: cursor[0], y: cursor[1] });
+        return window ? [window] : undefined;
+      }
+      const displays = screen.getAllDisplays().map(display => screen.dipToScreenRect(null, display.bounds));
+      if (!displays.length || displays.some(display => display.width <= 0 || display.height <= 0)) return undefined;
+      const left = Math.min(...displays.map(display => display.x));
+      const top = Math.min(...displays.map(display => display.y));
+      const width = Math.max(...displays.map(display => display.x + display.width)) - left;
+      const height = Math.max(...displays.map(display => display.y + display.height)) - top;
+      // Incluye el píxel contiguo si el redondeo de coordenadas absolutas no coincide.
+      const pixels = (value: number, origin: number, extent: number) => new Set([
+        origin + Math.round((value * (extent - 1)) / SENDINPUT_MAX),
+        origin + Math.floor((value * extent) / (SENDINPUT_MAX + 1)),
+      ]);
+      const candidates = [...pixels(point.dx, left, width)].flatMap(x =>
+        [...pixels(point.dy, top, height)].map(y => windowAt({ x, y })));
+      return candidates.every(Boolean) ? candidates : undefined;
+    }
 
     const user32 = {
       SendInput: lib.func('SendInput', 'uint32', [
@@ -96,9 +142,7 @@ async function cargar(): Promise<{ user32: Union32; inputSize: number }> {
       GetForegroundWindow: lib.func('GetForegroundWindow', 'void *', []) as never,
       GetCurrentThreadId: kernel.func('GetCurrentThreadId', 'uint32', []),
       GetThreadDesktop: lib.func('GetThreadDesktop', 'void *', ['uint32']),
-      GetUserObjectInformationW: lib.func('GetUserObjectInformationW', 'int', [
-        'void *', 'int', 'void *', 'uint32', 'uint32 *',
-      ]),
+      GetUserObjectInformationW: objectInfo,
       GetWindowThreadProcessId: lib.func('GetWindowThreadProcessId', 'uint32', [
         'void *', 'uint32 *',
       ]),
@@ -107,9 +151,44 @@ async function cargar(): Promise<{ user32: Union32; inputSize: number }> {
       OpenProcessToken: advapi.func('OpenProcessToken', 'int', [
         'void *', 'uint32', koffi.out(koffi.pointer('void *')),
       ]),
-      GetTokenInformation: advapi.func('GetTokenInformation', 'int', [
-        'void *', 'int', 'void *', 'uint32', 'uint32 *',
-      ]),
+      GetTokenInformation: tokenInfo,
+      desktopName(desktop: unknown) {
+        const value = Buffer.alloc(128);
+        const used = new Uint32Array(1);
+        if (!objectInfo(desktop, 2, value, value.length, used) ||
+          used[0]! < 2 || used[0]! > value.length || used[0]! % 2 !== 0 || value.readUInt16LE(used[0]! - 2) !== 0)
+          return undefined;
+        return value.toString('utf16le', 0, used[0]! - 2).toLowerCase();
+      },
+      tokenSid(token: unknown, kind: number) {
+        // TOKEN_USER y TOKEN_MANDATORY_LABEL comienzan por un puntero al SID.
+        // Windows guarda ese SID dentro del mismo búfer de GetTokenInformation.
+        const value = Buffer.alloc(96);
+        const used = new Uint32Array(1);
+        if (!tokenInfo(token, kind, value, value.length, used) || used[0]! < 16 || used[0]! > value.length)
+          return undefined;
+        const pointer = koffi.decode(value, 'void *');
+        if (typeof pointer !== 'bigint') return undefined;
+        const offset = Number(pointer - koffi.address(value));
+        if (!Number.isSafeInteger(offset) || offset < koffi.sizeof('void *') * 2 || offset + 8 > used[0]!)
+          return undefined;
+        const length = 8 + value[offset + 1]! * 4;
+        return value[offset] === 1 && length <= 68 && offset + length <= used[0]!
+          ? value.subarray(offset, offset + length) : undefined;
+      },
+      inputWindows(foreground: unknown, target: WindowsInputTarget) {
+        const value = Buffer.alloc(koffi.sizeof(GUITHREADINFO));
+        value.writeUInt32LE(value.length);
+        if (!getGuiThreadInfo(0, value)) return undefined;
+        const info = koffi.decode(value, GUITHREADINFO) as {
+          active: unknown; focus: unknown; capture: unknown; menuOwner: unknown; moveSize: unknown;
+        };
+        if (info.active !== foreground) return undefined;
+        if (target === 'keyboard') return [info.focus, info.menuOwner, info.moveSize].filter(Boolean);
+        if (target === 'mouse-release') return info.capture ? [info.capture] : pointerWindows(null);
+        const destinations = pointerWindows(target.pointer);
+        return destinations && [...destinations, ...[info.capture, info.menuOwner, info.moveSize].filter(Boolean)];
+      },
       CloseHandle: kernel.func('CloseHandle', 'int', ['void *']) as never,
     } as unknown as Union32;
 
@@ -149,6 +228,32 @@ function aEstructura(plan: InputPlan): Record<string, unknown> {
   };
 }
 
+const MOUSE_UP_BY_DOWN = new Map<number, number>([
+  [MOUSEEVENTF.LEFTDOWN, MOUSEEVENTF.LEFTUP],
+  [MOUSEEVENTF.RIGHTDOWN, MOUSEEVENTF.RIGHTUP],
+  [MOUSEEVENTF.MIDDLEDOWN, MOUSEEVENTF.MIDDLEUP],
+]);
+const MOUSE_UP_FLAGS = new Set(MOUSE_UP_BY_DOWN.values());
+
+function trackedRelease(input: InputPlan): { id: string; down: boolean; release: InputPlan } | undefined {
+  if (input.kind === 'key') {
+    const flags = input.flags | KEYEVENTF.KEYUP;
+    return {
+      id: 'key/' + input.wVk + '/' + input.wScan + '/' + flags,
+      down: flags !== input.flags,
+      release: { ...input, flags },
+    };
+  }
+  const up = MOUSE_UP_BY_DOWN.get(input.flags);
+  const flags = up ?? input.flags;
+  if (!MOUSE_UP_FLAGS.has(flags)) return undefined;
+  return {
+    id: 'mouse/' + flags,
+    down: up !== undefined,
+    release: { kind: 'mouse', flags, dx: 0, dy: 0, mouseData: 0 },
+  };
+}
+
 /**
  * backend real. Se construye con create(), que ya ha cargado koffi.
  *
@@ -157,18 +262,39 @@ function aEstructura(plan: InputPlan): Record<string, unknown> {
  * donde se decidio que se maneja el fallo.
  */
 class KoffiInputBackend implements InputBackend {
+  private readonly pressed = new Map<string, { release: InputPlan; scope: WindowsInputScope }>();
+  readonly ownedInput = {
+    count: () => this.pressed.size,
+    releaseAll: () => this.releaseOwnedInput(),
+  };
+
   constructor(
     private readonly user32: Union32,
     private readonly inputSize: number,
+    private readonly isElevatedControlAllowed?: () => boolean,
   ) {}
 
-  private enviar(plan: InputPlan[], authorized?: () => boolean): void {
+  private enviar(plan: InputPlan[], target: WindowsInputTarget, authorized?: () => boolean): void {
     if (plan.length === 0) return;
 
-    if (!this.inputAvailable()) throw new WindowsInputPaused();
     const estructuras = plan.map(aEstructura);
+    const scope = authorizeWindowsInput(this.user32, this.isElevatedControlAllowed, target);
+    if (!scope) throw new WindowsInputPaused();
     if (authorized && !authorized()) throw new InputAuthorizationExpired();
     const aceptados = this.user32.SendInput(estructuras.length, estructuras, this.inputSize);
+
+    // SendInput inserta los eventos en orden. Si aceptó sólo un prefijo,
+    // las pulsaciones de ese prefijo siguen perteneciendo a este backend.
+    const confirmed = aceptados >= 0 && aceptados <= plan.length ? aceptados : 0;
+    for (const event of plan.slice(0, confirmed)) {
+      const tracked = trackedRelease(event);
+      if (!tracked) continue;
+      if (tracked.down) {
+        if (!this.pressed.has(tracked.id)) this.pressed.set(tracked.id, { release: tracked.release, scope });
+      } else {
+        this.pressed.delete(tracked.id);
+      }
+    }
 
     // UIPI continúa aplicándose si el foco cambia después de la comprobación.
     if (aceptados !== estructuras.length) {
@@ -179,34 +305,51 @@ class KoffiInputBackend implements InputBackend {
     }
   }
 
+  private releaseOwnedInput(): void {
+    let failure: unknown;
+    for (const [id, { release, scope }] of [...this.pressed].reverse()) {
+      try {
+        const structures = [aEstructura(release)];
+        const target = release.kind === 'key' ? 'keyboard' : 'mouse-release';
+        if (!canReleaseWindowsInput(this.user32, scope, target)) throw new WindowsInputPaused();
+        if (this.user32.SendInput(1, structures, this.inputSize) !== 1)
+          throw new Error('Windows rechazó la liberación de una pulsación de Luxy.');
+        this.pressed.delete(id);
+      } catch (error) {
+        failure ??= error;
+      }
+    }
+    if (failure !== undefined) throw failure;
+  }
+
   moveTo(point: AbsolutePoint, authorized?: () => boolean): void {
-    this.enviar(planMove(point), authorized);
+    this.enviar(planMove(point), { pointer: point }, authorized);
   }
 
   mouseButton(button: MouseButton, action: 'down' | 'up', point: AbsolutePoint | null, authorized?: () => boolean): void {
-    this.enviar(planButton(button, action, point), authorized);
+    this.enviar(planButton(button, action, point), { pointer: point }, authorized);
   }
 
   scroll(point: AbsolutePoint, dx: number, dy: number, authorized?: () => boolean): void {
-    this.enviar(planScroll(point, dx, dy), authorized);
+    this.enviar(planScroll(point, dx, dy), { pointer: point }, authorized);
   }
 
   keyDown(key: SpecialKey | Modifier, authorized?: () => boolean): void {
-    this.enviar(planKey(key, 'down'), authorized);
+    this.enviar(planKey(key, 'down'), 'keyboard', authorized);
   }
 
   keyUp(key: SpecialKey | Modifier, authorized?: () => boolean): void {
-    this.enviar(planKey(key, 'up'), authorized);
+    this.enviar(planKey(key, 'up'), 'keyboard', authorized);
   }
 
   typeText(text: string, authorized?: () => boolean): void {
     // por lotes: SendInput es atomica y un texto largo en una sola llamada
     // bloquea la cola de entrada del sistema mientras dura
-    for (const lote of planText(text)) this.enviar(lote, authorized);
+    for (const lote of planText(text)) this.enviar(lote, 'keyboard', authorized);
   }
 
   inputAvailable(): boolean {
-    return canSendWindowsInput(this.user32);
+    return canSendWindowsInput(this.user32, this.isElevatedControlAllowed);
   }
 }
 
@@ -217,7 +360,7 @@ class KoffiInputBackend implements InputBackend {
  * sesion de SOLO VISUALIZACION: ver la pantalla sin poder tocarla sigue siendo
  * util, y es mejor que no poder conectar.
  */
-export async function createKoffiInputBackend(): Promise<
+export async function createKoffiInputBackend(isElevatedControlAllowed?: () => boolean): Promise<
   { ok: true; hostElevated: boolean; backend: InputBackend & { inputAvailable(): boolean } } | { ok: false; reason: string }
 > {
   if (process.platform !== 'win32') {
@@ -226,7 +369,7 @@ export async function createKoffiInputBackend(): Promise<
 
   try {
     const { user32, inputSize } = await cargar();
-    return { ok: true, hostElevated: hostRunsElevated(user32), backend: new KoffiInputBackend(user32, inputSize) };
+    return { ok: true, hostElevated: hostRunsElevated(user32), backend: new KoffiInputBackend(user32, inputSize, isElevatedControlAllowed) };
   } catch (error) {
     return { ok: false, reason: error instanceof Error ? error.message : String(error) };
   }

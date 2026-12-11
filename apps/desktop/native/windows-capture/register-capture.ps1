@@ -9,6 +9,19 @@ function Get-MatchingCapture {
     $installed = Get-AppxPackage -Name $packageName | Where-Object IsFramework -eq $false | Select-Object -First 1
     if ($null -eq $installed) { return $null }
     if ($installed.Publisher -ne 'CN=Luxy, OID.2.25.311729368913984317654407730594956997722=1') { return $null }
+    $actual = Join-Path $installed.InstallLocation 'windows-capture.exe'
+    if (![IO.File]::Exists($actual)) { return $null }
+    $actualHash = (Get-FileHash -LiteralPath $actual).Hash
+    # The previous release speaks the same --monitor protocol. Pin its manifest
+    # (including the alias target) and payload when reusing an existing grant.
+    # Explicit Install still requires the current build.
+    if ($Mode -eq 'Inspect' -and $installed.PackageFamilyName -ceq 'Luxy.RemoteCapture.Test_1sc0fn5jc2dfc' -and
+        [version]$installed.Version -eq [version]'1.2529.696.22006' -and
+        $actualHash -eq '1399F6A3499485AC673B11F59FE91C3B125FD94840E3363D7AA986C9E9E3CB24') {
+        $previousManifest = Join-Path $installed.InstallLocation 'AppxManifest.xml'
+        if ((Get-FileHash -LiteralPath $previousManifest).Hash -eq
+            '1FFA333255377BE8D2B14577A7E409E9A9A35C191BC3E30F9A5358711BF80EA3') { return $installed }
+    }
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zip = [IO.Compression.ZipFile]::OpenRead($packageFile)
     try {
@@ -20,9 +33,7 @@ function Get-MatchingCapture {
         } finally { $manifestStream.Dispose() }
     } finally { $zip.Dispose() }
     if ([version]$installed.Version -ne [version]$manifest.Package.Identity.Version) { return $null }
-    $actual = Join-Path $installed.InstallLocation 'windows-capture.exe'
-    if (![IO.File]::Exists($actual)) { return $null }
-    if ((Get-FileHash -LiteralPath $actual).Hash -ne (Get-FileHash -LiteralPath $helper).Hash) { return $null }
+    if ($actualHash -ne (Get-FileHash -LiteralPath $helper).Hash) { return $null }
     return $installed
 }
 

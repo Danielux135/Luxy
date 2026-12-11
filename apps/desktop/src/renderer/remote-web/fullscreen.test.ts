@@ -120,7 +120,7 @@ it('distingue la solicitud, la decisión del anfitrión y la protección de Wind
   ui.panel.setState({ ...connected, inputActive: true });
   expect(ui.button('control-status').textContent).toContain('Pulsa F6');
   ui.panel.setState({ ...connected, inputActive: true, inputProtected: true });
-  expect(ui.button('control-status').textContent).toContain('Si Luxy se ejecuta como administrador');
+  expect(ui.button('control-status').textContent).toContain('escritorio autorizado');
   ui.nativeChange(true);
   expect(ui.button('control-status').textContent).toContain('Esc sale de pantalla completa');
 });

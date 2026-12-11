@@ -59,6 +59,7 @@ win:
       to: native
       filter:
         - 'windows-capture.exe'
+        - 'luxy-confirm-control.exe'
         - 'Luxy.RemoteCapture.msix'
         - 'register-capture.ps1'
   icon: build/icon.ico

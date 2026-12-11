@@ -205,6 +205,9 @@ describe('ordenes del main al renderer', () => {
       expect(toCaptureSchema.safeParse({ ...notice, reason: 'ventana' }).success).toBe(false);
     }
     expect(toCaptureSchema.safeParse({ type: 'input.protection', paused: 'true' }).success).toBe(false);
+    expect(toCaptureSchema.safeParse({ type: 'input.revoked' }).success).toBe(true);
+    expect(parseFromCapture({ type: 'input.revoked' }).ok).toBe(false);
+    expect(toCaptureSchema.safeParse({ type: 'input.revoked', details: 'extra' }).success).toBe(false);
   });
 
   it('start exige una fuente concreta: no hay "captura lo que quieras"', () => {

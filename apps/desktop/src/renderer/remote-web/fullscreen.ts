@@ -1,4 +1,4 @@
-export type ControlAccess = 'view-only' | 'requested' | 'declined' | 'connecting' | 'available';
+export type ControlAccess = 'view-only' | 'requested' | 'declined' | 'withdrawn' | 'connecting' | 'available';
 
 export interface FullscreenControlsState {
   sessionActive: boolean;
@@ -23,9 +23,10 @@ function controlMessage(state: FullscreenControlsState) {
     case 'view-only': return 'Solo ver. Para controlar, desconecta, marca «Solicitar ratón y teclado» y solicita otra sesión.';
     case 'requested': return 'Ratón y teclado solicitados. Esperando la respuesta del otro equipo.';
     case 'declined': return 'El otro equipo no concedió ratón y teclado. Puedes desconectar y pedir otra sesión.';
+    case 'withdrawn': return 'El anfitrión ha retirado el control. Puedes seguir viendo la pantalla.';
     case 'connecting': return 'Ratón y teclado autorizados. Conectando el control…';
     case 'available':
-      if (state.inputProtected) return 'Windows ha pausado la entrada. En el otro PC, abre una ventana normal. Si Luxy se ejecuta como administrador, sal de Luxy desde la bandeja y ábrelo desde Inicio sin privilegios de administrador.';
+      if (state.inputProtected) return 'Control en pausa. En el otro PC, vuelve a una ventana del escritorio autorizado. Si el anfitrión necesita autorizar el control de su cuenta, solicita una sesión atendida.';
       if (!state.videoReady) return 'Ratón y teclado autorizados. Esperando la imagen…';
       return state.inputActive
         ? 'Ratón y teclado en el otro PC. Pulsa F6 para volver a la barra.'

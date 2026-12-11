@@ -43,10 +43,11 @@ namespace Luxy.WindowsCapture
                 }
 #endif
                 int x, y, w, h;
-                if (args.Length != 5 || args[0] != "--monitor" || !Parse(args[1], out x) || !Parse(args[2], out y) ||
+                if (args.Length != 5 || (args[0] != "--monitor" && args[0] != "--monitor-standard") || !Parse(args[1], out x) || !Parse(args[2], out y) ||
                     !Parse(args[3], out w) || !Parse(args[4], out h) || w < 1 || h < 1 || w > 16384 || h > 16384) return 2;
                 if (!MonitorBinding.SetProcessDpiAwarenessContext(new IntPtr(-4))) return 5;
-                var worker = new Thread(delegate() { Produce(x, y, w, h); });
+                bool systemBorder = args[0] == "--monitor-standard";
+                var worker = new Thread(delegate() { Produce(x, y, w, h, systemBorder); });
                 worker.IsBackground = true;
                 worker.SetApartmentState(ApartmentState.MTA);
                 worker.Start();
@@ -90,7 +91,7 @@ namespace Luxy.WindowsCapture
             catch { Environment.Exit(4); }
         }
 
-        private static void Produce(int x, int y, int w, int h)
+        private static void Produce(int x, int y, int w, int h, bool systemBorder)
         {
             try
             {
@@ -119,7 +120,7 @@ namespace Luxy.WindowsCapture
 #endif
                             {
                                 var monitor = MonitorBinding.Resolve(x, y, w, h);
-                                source = FrameSource.ForMonitor(monitor.Handle);
+                                source = FrameSource.ForMonitor(monitor.Handle, systemBorder);
                                 validate = monitor.Validate;
                             }
                         }

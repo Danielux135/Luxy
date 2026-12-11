@@ -52,6 +52,14 @@ it('el renderer envía la pausa pendiente y la reanudación por el canal fiable,
   const notices = () => control.send.mock.calls.map(([raw]) => JSON.parse(raw))
     .filter(notice => notice.type === 'input.protection');
   expect(notices()).toEqual([paused, resumed]);
+  const revoked = { type: 'input.revoked' } as const;
+  control.readyState = 'connecting';
+  command(revoked);
+  command(resumed);
+  control.readyState = 'open';
+  control.onopen?.();
+  const delivery = control.send.mock.calls.map(([raw]) => JSON.parse(raw)).filter(notice => notice.type.startsWith('input.'));
+  expect(delivery).toEqual([paused, resumed, paused, revoked]);
   expect(input.send).not.toHaveBeenCalled();
   command({ type: 'stop', reason: 'fixture' });
   expect(track.stop).toHaveBeenCalledOnce();
@@ -63,5 +71,6 @@ it('el renderer envía la pausa pendiente y la reanudación por el canal fiable,
   control.readyState = 'open';
   control.onopen?.();
   expect(notices()).toEqual([]);
+  expect(control.send.mock.calls.map(([raw]) => JSON.parse(raw))).not.toContainEqual(revoked);
   command({ type: 'stop', reason: 'fixture' });
 });

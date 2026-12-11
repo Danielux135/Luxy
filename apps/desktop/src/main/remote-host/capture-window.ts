@@ -281,9 +281,11 @@ export class CaptureHost {
         if (this.options.openFrameSource) this.source = this.options.openFrameSource(rect);
         else {
           if (process.platform !== 'win32') return null;
-          const executable = this.options.captureExecutable?.();
-          if (!executable) return null;
-          this.source = NativeFrameReader.open(executable, rect);
+          const alias = this.options.captureExecutable?.();
+          const executable = alias ?? (app.isPackaged
+            ? join(process.resourcesPath, 'native', 'windows-capture.exe')
+            : outDir('native', 'windows-capture.exe'));
+          this.source = NativeFrameReader.open(executable, rect, alias ? 'borderless' : 'standard');
         }
         this.sourceRect = rect;
       }

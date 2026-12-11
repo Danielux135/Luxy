@@ -40,6 +40,8 @@ try {
   // All ordinary CLI cases below end before a frame request can reach WGC.
   for (const [args, input, expected] of [
     [['--monitor', '0', '0', '1', '1'], Buffer.alloc(0), 0],
+    [['--monitor-standard', '0', '0', '1', '1'], Buffer.alloc(0), 0],
+    [['--monitor-standard', '0', '0', '1', '1'], Buffer.from([127]), 2],
     [['--monitor', '0', '0', '1', '1'], Buffer.from([127]), 2],
     [['--wire-self-test'], Buffer.alloc(0), 2],
     [['--wire-motion-test'], Buffer.alloc(0), 2],

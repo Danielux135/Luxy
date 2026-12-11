@@ -72,6 +72,8 @@ const isDev = !app.isPackaged;
 const rendererUrl = process.env['ELECTRON_RENDERER_URL'];
 /** el autoarranque con Windows pasa este argumento: solo bandeja, sin ventana */
 const startHidden = process.argv.includes('--hidden');
+const openPortableViewer = process.platform === 'win32' && app.isPackaged &&
+  !!process.env['PORTABLE_EXECUTABLE_FILE'] && !startHidden;
 
 let mainWindow: BrowserWindow | null = null;
 let island: IslandHost | null = null;
@@ -115,10 +117,14 @@ const onDisplaysChanged = (): void => {
 
 // una sola instancia: dos agentes de la misma maquina se pisarian los worktrees
 // y competirian por los mismos trabajos
-if (!app.requestSingleInstanceLock()) {
+if (!app.requestSingleInstanceLock({ openPortableViewer })) {
   app.quit();
 } else {
-  app.on('second-instance', () => revealWindow(mainWindow));
+  app.on('second-instance', (_event, _args, _cwd, data) => {
+    if (data && typeof data === 'object' && 'openPortableViewer' in data &&
+        data.openPortableViewer === true && remoteViewer && configStore?.exists()) openViewerFromDesktop();
+    else revealWindow(mainWindow);
+  });
   void bootstrap();
 }
 
@@ -510,7 +516,8 @@ async function bootstrap(): Promise<void> {
   powerMonitor.on('resume', onRemoteResume);
   tray = new LuxyTray({
     islandMenuItems: () => process.platform === 'win32' && island ? [island.trayItem(), island.settingsTrayItem()] : [],
-    remoteMenuItems: () => [...(remoteReceiver?.menuItems() ?? []), directAccess.menuItem(reportRemote),
+    remoteMenuItems: () => [{ label: 'Conectar con otro PC…', click: openViewerFromDesktop },
+      ...(remoteReceiver?.menuItems() ?? []), directAccess.menuItem(reportRemote),
       motionPatternMenu(reportRemote)],
     onOpen: () => {
       if (mainWindow === null || mainWindow.isDestroyed()) openMainWindow();
@@ -525,7 +532,9 @@ async function bootstrap(): Promise<void> {
   tray.create();
   remoteReceiver.startRemembered();
 
-  openMainWindow();
+  const startWithViewer = openPortableViewer && configStore.exists();
+  openMainWindow(startHidden || startWithViewer);
+  if (startWithViewer) openViewerFromDesktop();
   if (process.platform === 'win32') island.start();
 
   // la configuracion se carga despues de abrir la ventana para que el arranque
@@ -555,11 +564,18 @@ async function runTrayAction(action: () => Promise<AgentHostStatus> | undefined)
   }
 }
 
-function openMainWindow(): void {
+function openViewerFromDesktop(): void {
+  void remoteViewer?.open('window').catch((error: unknown) => {
+    revealWindow(mainWindow);
+    notify('Luxy Remote', error instanceof Error ? error.message : 'No se pudo abrir el visor.');
+  });
+}
+
+function openMainWindow(hidden = startHidden): void {
   mainWindow = createMainWindow({
     isDev,
     rendererUrl,
-    startHidden,
+    startHidden: hidden,
     // cerrar solo oculta, salvo que se este saliendo de verdad. Pero la boveda
     // SI se cierra: quien pulsa la X cree que ha cerrado, y desde la bandeja
     // cualquiera volveria a ver el contenido

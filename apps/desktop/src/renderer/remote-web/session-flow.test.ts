@@ -80,6 +80,7 @@ const qualityReady = vi.fn();
 const qualityState = vi.fn();
 const textAvailable = vi.fn();
 const inputProtection = vi.fn();
+const inputRevoked = vi.fn();
 const status = vi.fn();
 const diagnostic = vi.fn<(report: string) => void>();
 const observeAddress = vi.fn<typeof fetch>();
@@ -125,6 +126,7 @@ async function start(control: boolean, audioMode: ViewerAudioMode = 'off') {
     qualityState,
     textAvailable,
     inputProtection,
+    inputRevoked,
     ended,
   }, undefined, 'auto', audioMode);
   await session.start();
@@ -478,11 +480,25 @@ describe('negociación atendida del visor', () => {
     notify(false);
     notify(false);
     expect(status.mock.calls).toEqual(control ? [
-      ['Windows ha pausado el ratón y el teclado. Comprueba que Luxy y la ventana remota se ejecutan sin privilegios de administrador.'],
+      ['Ratón y teclado en pausa. Vuelve a una ventana del escritorio autorizado en el otro PC.'],
       ['El control remoto del ratón y el teclado se ha reanudado.'],
     ] : []);
     expect(inputProtection.mock.calls).toEqual(control ? [[true], [false]] : []);
     expect(textAvailable).toHaveBeenLastCalledWith(control);
+    status.mockClear();
+    notify(true);
+    reliable.onmessage?.({ data: JSON.stringify({ type: 'input.revoked', details: true }) });
+    expect(inputRevoked).not.toHaveBeenCalled();
+    reliable.onmessage?.({ data: JSON.stringify({ type: 'input.revoked' }) });
+    reliable.onmessage?.({ data: JSON.stringify({ type: 'input.revoked' }) });
+    notify(false);
+    expect(inputRevoked).toHaveBeenCalledTimes(control ? 1 : 0);
+    if (control) expect(status).toHaveBeenLastCalledWith('El anfitrión ha retirado el ratón y el teclado. Puedes seguir viendo la pantalla.');
+    expect(textAvailable).toHaveBeenLastCalledWith(false);
+    expect(session.send({ type: 'key.text', text: 'después' })).toBe(false);
+    expect(session.send({ type: 'mouse.move', x: 0.5, y: 0.5 })).toBe(false);
+    expect(session.setVideoQuality({ preset: 'saver' })).toBeDefined();
+    expect(ended).not.toHaveBeenCalled();
     session.close('Fin de prueba');
     expect(textAvailable).toHaveBeenLastCalledWith(false);
     status.mockClear();

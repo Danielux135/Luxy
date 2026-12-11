@@ -11,6 +11,10 @@ export function registerFileInputGuard(release: () => boolean): () => void {
 }
 export async function withLocalFileConsent<T>(fallback: T, show: () => Promise<T>): Promise<T> {
   if (prompts) return fallback;
+  return withLocalInputPaused(fallback, show);
+}
+/** Una revocación local puede coincidir con otra gestión. Ambas mantienen pausada la entrada. */
+export async function withLocalInputPaused<T>(fallback: T, show: () => Promise<T>): Promise<T> {
   prompts++;
   try {
     for (const release of releaseInput) if (!release()) return fallback;

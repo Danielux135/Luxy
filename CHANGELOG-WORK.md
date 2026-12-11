@@ -1,5 +1,9 @@
 # Luxy — registro de trabajo de IA
 
+### Luxy Remote · Habilita el control atendido en el escritorio interactivo
+
+El anfitrión puede conceder control atendido en el escritorio interactivo con el nivel de integridad del proceso. El permiso requiere una confirmación local específica y termina con la sesión. La desconexión también libera las pulsaciones pendientes.
+
 ### Luxy Remote · Documenta los límites de entrada de Windows en el anfitrión
 
 La documentación distingue la identidad del visor, el permiso de la sesión y la integridad del proceso que recibe la entrada.

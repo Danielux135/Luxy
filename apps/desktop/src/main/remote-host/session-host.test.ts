@@ -464,6 +464,41 @@ describe('historial del host atendido', () => {
     });
   }
 
+  it.each(['caducidad', 'revocación', 'corte local'] as const)('libera un arrastre después de invalidar la sesión por %s', async cause => {
+    let remaining = 45_000, down = false;
+    const release = vi.fn(() => {
+      expect(h.host.hasLiveControl()).toBe(false);
+      down = false;
+    });
+    const button = vi.fn(() => {
+      if (!h.host.hasLiveControl()) throw new Error('El lote necesita la autorización en vigor');
+      down = true;
+    });
+    const dispatcher = new InputDispatcher({
+      ownedInput: { count: () => Number(down), releaseAll: release },
+      mouseButton: button, moveTo: vi.fn(), scroll: vi.fn(), keyDown: vi.fn(), keyUp: vi.fn(), typeText: vi.fn(),
+    }, []);
+    const audit = vi.fn();
+    const h: Harness = await harness(['view', 'control'], { dispatcher, onAudit: audit });
+    await lease(h, () => remaining);
+    await activate(h);
+    const raw = controlRaw({ type: 'mouse.button', action: 'down', button: 'left', x: 0.25, y: 0.5 }, { seq: 0 }, h.now.value);
+    await h.host.handleCaptureMessage({ type: 'control', channel: 'control', raw });
+    expect(down).toBe(true);
+    if (cause === 'corte local') await h.host.cutFromIndicator();
+    else {
+      if (cause === 'caducidad') remaining = 0;
+      else h.active.value = false;
+      await h.host.checkNow();
+    }
+    expect(h.host.snapshot()?.state).toBe('ended');
+    expect(dispatcher.pressedCount()).toBe(0);
+    expect(release.mock.calls).toEqual([[]]);
+    expect(audit).toHaveBeenCalledWith(MOBILE_ID, SESSION_ID, expect.objectContaining({ kind: 'cleanup', input: 'clear' }));
+    await h.host.handleCaptureMessage({ type: 'control', channel: 'control', raw });
+    expect(button).toHaveBeenCalledOnce();
+  });
+
   it('rechaza la primera entrada al reanudar en el límite, sin esperar al temporizador ni a la red', async () => {
     const h = await harness();
     const expires = h.now.value + 45000;
@@ -1291,6 +1326,33 @@ describe('SessionHost', () => {
     await send('input', move);
     expect(notices()).toEqual([true, false]);
     expect(JSON.stringify(onLog.mock.calls)).not.toContain(failure.reason);
+  });
+
+  it.each([false, true])('retirar entrada se aplica antes de otro lote y conserva el vídeo aunque falle una liberación (%s)', async fail => {
+    const h = await harness();
+    await activate(h);
+    const release = vi.spyOn(h.dispatcher, 'releaseAll').mockImplementation(() => {
+      expect(h.host.hasLiveControl()).toBe(true);
+      if (fail) throw new Error('liberación pendiente');
+    });
+    h.host.withdrawControl();
+    h.host.withdrawControl();
+    expect(release).toHaveBeenCalledOnce();
+    expect(h.host.hasLiveControl()).toBe(false);
+    expect(h.host.snapshot()).toMatchObject({ state: 'active', granted: ['view'] });
+    expect(h.indicator.update).toHaveBeenCalledWith(expect.objectContaining({ controlling: false }));
+    expect(h.capture.sent).toContainEqual({ type: 'input.revoked' });
+    const counters = { input: { seq: 0 }, control: { seq: 0 } };
+    const send = (channel: 'input' | 'control', message: ControlMessage) => h.host.handleCaptureMessage({
+      type: 'control', channel, raw: controlRaw(message, counters[channel], h.now.value),
+    });
+    await send('input', { type: 'mouse.move', x: 0.5, y: 0.5 });
+    await send('control', { type: 'key.text', text: 'a' });
+    expect(h.dispatcher.dispatched).toEqual([]);
+    await send('control', { type: 'quality.set', preset: 'saver' });
+    expect(h.capture.sent).toContainEqual(expect.objectContaining({ type: 'quality', quality: { preset: 'saver' } }));
+    expect(h.capture.calls).not.toContain('dispose');
+    expect(h.host.isViewing()).toBe(true);
   });
 
   it('una sesion de solo visualizacion no mueve el raton', async () => {

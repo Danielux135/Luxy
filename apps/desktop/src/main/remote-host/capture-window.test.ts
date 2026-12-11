@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { NativeCaptureFrame, ToCapture } from '../../shared/capture-ipc.js';
 import { CAPTURE_CHANNEL } from '../../shared/channels.js';
 import { setTimeout as wait } from 'node:timers/promises';
+import { join } from 'node:path';
+import { NativeFrameReader } from './native-frame-reader.js';
 
 vi.mock('node:timers/promises', async (loadActual) => {
   const actual = await loadActual<{ setTimeout: typeof wait }>();
@@ -38,13 +40,14 @@ import { DIRECT_UDP_PORT } from './direct-candidate.js';
 
 const frame = { width: 1, height: 1, rgba: new Uint8Array([33, 44, 55, 255]) };
 const sources = [1, 2].map(id => ({ id: 'screen:'+id+':0', name: 'Monitor '+id, display_id: String(id) }));
-async function setup(authorized = () => true, started = true) {
+async function setup(authorized = () => true, started = true, captureExecutable?: () => string | null) {
   vi.clearAllMocks();
   api.sources.mockResolvedValue(sources);
   const read = vi.fn<() => Promise<NativeCaptureFrame | null>>().mockResolvedValue(frame);
   const close = vi.fn();
   const openFrameSource = vi.fn(() => ({ read, close }));
-  const host = new CaptureHost({ onLog: vi.fn(), onMessage: vi.fn(), rendererUrl: 'http://localhost', openFrameSource });
+  const host = new CaptureHost({ onLog: vi.fn(), onMessage: vi.fn(), rendererUrl: 'http://localhost',
+    ...(captureExecutable ? { captureExecutable } : { openFrameSource }) });
   await host.refreshDisplays();
   await host.ensureWindow();
   let selected = '1';
@@ -134,6 +137,21 @@ describe('permiso de la ventana de captura', () => {
     expect(await request(event)).toBe(frame);
     expect(openFrameSource).toHaveBeenCalledWith({ x: 0, y: 0, width: 800, height: 600 });
   });
+
+  it.runIf(process.platform === 'win32').each([null, 'alias-de-paquete.exe'])(
+    'usa el auxiliar incluido con borde o el alias ya autorizado (%s)', async alias => {
+      const { request, event } = await setup(() => true, true, () => alias);
+      const open = vi.spyOn(NativeFrameReader, 'open').mockReturnValue({
+        read: async () => frame, close: vi.fn(),
+      });
+      try {
+        expect(await request({ ...event, senderFrame: {} })).toBeNull();
+        expect(open).not.toHaveBeenCalled();
+        expect(await request(event)).toBe(frame);
+        expect(open).toHaveBeenCalledWith(alias ?? join('out', 'native', 'windows-capture.exe'),
+          { x: 0, y: 0, width: 800, height: 600 }, alias ? 'borderless' : 'standard');
+      } finally { open.mockRestore(); }
+    });
 
   it.each(['sin empezar', 'permiso vencido'] as const)('no abre la fuente cuando está %s', async reason => {
     const { request, event, openFrameSource } = await setup(() => reason !== 'permiso vencido', reason !== 'sin empezar');

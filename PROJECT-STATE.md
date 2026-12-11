@@ -1,6 +1,6 @@
 # Luxy — estado canónico del proyecto
 
-**Luxy Remote.** La autorización del visor y las protecciones de entrada de Windows se comprueban por separado.
+**Luxy Remote.** El anfitrión elevado puede conceder entrada en una sesión atendida con confirmación local. El permiso termina al cortar la sesión. La captura y el control respetan el escritorio interactivo y la identidad de la cuenta.
 
 **10/12/2026 · Perfiles de vídeo de Luxy Remote.** Cada visor recuerda los ajustes por equipo emparejado. El anfitrión confirma los cambios en el canal de la sesión y el visor lee el códec del vídeo recibido. La preferencia de códec se negocia al conectar.
 

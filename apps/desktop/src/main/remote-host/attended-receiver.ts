@@ -27,6 +27,8 @@ import { SessionHost, type SessionHostSlot, type CaptureHostPort } from './sessi
 import type { HostStartupDiagnostics } from './startup-diagnostics.js';
 import { chooseFilePermissions } from './file-permissions.js';
 import { showConsentDialog } from './consent-dialog.js';
+import { fileConsentVisible, withLocalFileConsent, withLocalInputPaused } from './file-consent.js';
+import { chooseLocalControl } from './local-control-confirmation.js';
 import { nativeFileEndpoint } from './native-file-endpoint.js';
 import { FILE_PERMISSIONS, type FileProgress } from '../../shared/remote-file-wire.js';
 import { SessionIndicator } from './session-indicator.js';
@@ -71,6 +73,7 @@ export class AttendedReceiver {
   private auditProblem = false;
   private dispatcher: InputDispatcher | null = null;
   private hostElevated = false;
+  private elevatedControlAllowed: (() => boolean) | null = null;
   private readonly cutCredentials: AdminCutMenu;
   private readonly cutStore: AdminCutStore;
   private readonly adminRequests: AdminRequestMenu;
@@ -118,7 +121,7 @@ export class AttendedReceiver {
       const receiving = this.inbox && this.listeningDeviceId ? labels.get(this.listeningDeviceId) : undefined;
       const rememberedState = this.rememberedListening.status();
       const receivingStatus = receiving ? 'Recibiendo solicitudes de ' + receiving
-        : rememberedState?.state === 'choosing' ? 'Hay varios permisos recordados. Elige un aparato.'
+        : rememberedState?.state === 'choosing' ? 'Hay varios aparatos emparejados. Elige de cuál recibir solicitudes.'
           : rememberedState ? (rememberedState.state === 'retrying' ? 'Reintentando con ' : 'Preparando recepción de ') +
             (labels.get(rememberedState.peerId) ?? 'el aparato recordado') : undefined;
       const self = client.currentHostDeviceId();
@@ -160,7 +163,7 @@ export class AttendedReceiver {
         {
           label: 'Emparejar un aparato…',
           enabled: !this.pairing,
-          click: () => this.run(() => this.pair(client)),
+          click: () => this.runLocalManagement(() => this.pair(client)),
         },
         {
           label: 'Recibir solicitudes de',
@@ -173,7 +176,7 @@ export class AttendedReceiver {
         ...(this.slot.canOfferFile() ? [{ label: 'Enviar un archivo al visor…', click: () => this.slot.offerFile() }] : []),
         ...(this.fileProgress ? [{
           label: this.fileProgress.busy ? 'Archivo en curso…' : 'Última transferencia…',
-          click: () => this.run(async () => {
+          click: () => this.runLocalManagement(async () => {
             const info = this.fileProgress;
             const transfer = this.slot.fileInProgress();
             if (!info) return;
@@ -191,7 +194,7 @@ export class AttendedReceiver {
             const grant = this.identity.rememberedAccess(peer.id);
             const permissions = grant?.permissions.map(p => ({ view: 'ver', control: 'controlar', audio: 'escuchar' })[p]);
             return { label: (labels.get(peer.id) ?? peer.name) + ' · ' + (permissions?.join(', ') ?? 'preguntar siempre'),
-              click: () => this.run(async () => {
+              click: () => this.runLocalManagement(async () => {
                 if (!this.currentPeer(client, self, peer)) return;
                 if (!grant) {
                   this.report('Para recordar el acceso de este aparato, marca «Recordar este permiso» cuando aceptes su solicitud sin archivos.');
@@ -220,7 +223,7 @@ export class AttendedReceiver {
             label:
               (labels.get(peer.id) ?? peer.name) +
               (peer.revokedAt !== null || this.denied.has(this.denyKey(peer.id)) ? ' (reintentar)' : ''),
-            click: () => this.run(() => this.revoke(client, peer)),
+            click: () => this.runLocalManagement(() => this.revoke(client, peer)),
           })),
         },
         ...localItems,
@@ -231,14 +234,14 @@ export class AttendedReceiver {
         this.cutCredentials.item(
           enrollmentPeers,
           () => this.identity.privateKey(),
-          (action) => this.run(action),
+          (action) => this.runLocalManagement(action),
           client,
         ),
         this.adminRequests.item(
           enrollmentPeers,
           () => this.identity.privateKey(),
           client,
-          (action) => this.run(action),
+          (action) => this.runLocalManagement(action),
         ),
       ];
     } catch (error) {
@@ -378,6 +381,13 @@ export class AttendedReceiver {
     );
   }
 
+  private runLocalManagement(action: () => Promise<void>): void {
+    this.run(async () => {
+      const completed = await withLocalInputPaused(false, async () => { await action(); return true; });
+      if (!completed) this.report('Windows tiene entrada remota pendiente de liberar. Usa «Cortar y dejar de recibir» antes de cambiar los permisos.');
+    });
+  }
+
   private denyKey(deviceId: string): string {
     return this.context?.origin + '/' + deviceId;
   }
@@ -459,8 +469,12 @@ export class AttendedReceiver {
       if (!this.context && !existsSync(remoteIdentityPath(this.dataDir, origin))) return [];
       const client = this.client();
       const self = client.currentHostDeviceId();
-      return this.identity.activeDevices().filter(peer => this.currentPeer(client, self, peer) &&
-        !this.denied.has(this.denyKey(peer.id)) && !!this.identity.rememberedAccess(peer.id)).map(peer => peer.id);
+      const paired = this.identity.activeDevices().filter(peer => this.currentPeer(client, self, peer) &&
+        !this.denied.has(this.denyKey(peer.id)) && peer.permissions.includes('view'));
+      const remembered = paired.filter(peer => this.identity.rememberedAccess(peer.id));
+      // Opening the inbox accepts requests only. request() still verifies the
+      // pinned identity and requires attended consent unless a saved grant exists.
+      return (remembered.length ? remembered : paired).map(peer => peer.id);
     } catch { return []; }
   }
 
@@ -479,6 +493,10 @@ export class AttendedReceiver {
     if (!ceiling.includes('view')) return false;
     this.listeningDeviceId = peerId;
     try {
+      if (this.prepareCapture) {
+        await this.prepareCapture();
+        if (!eligible() || this.inbox) return false;
+      }
       const transport = new GatewaySignalingTransport({
         gatewayUrl, self, peerDeviceId: peerId,
         issueTicket: sid => client.signalingTicket(peerId, sid),
@@ -546,7 +564,7 @@ export class AttendedReceiver {
         const progress = await pairing.poll();
         if (!current()) return;
         if (progress.device) {
-          this.report('Aparato emparejado. Elige «Recibir solicitudes de» en Luxy Remote.');
+          this.pairingCompleted();
           return;
         }
         if (progress.state === 'expired' || progress.state === 'rejected') break;
@@ -563,7 +581,7 @@ export class AttendedReceiver {
           const result = await pairing.confirm(answer.response === 1);
           if (answer.response !== 1) return;
           if (result.paired) {
-            this.report('Aparato emparejado. Elige «Recibir solicitudes de» en Luxy Remote.');
+            this.pairingCompleted();
             return;
           }
           confirmedLocally = true;
@@ -578,6 +596,11 @@ export class AttendedReceiver {
       pairing.cancel();
       if (this.pairing === pairing) this.pairing = null;
     }
+  }
+
+  private pairingCompleted(): void {
+    this.startRemembered();
+    this.report('Aparato emparejado. Puedes consultar la recepción o elegir un aparato desde Luxy Remote.');
   }
 
   private async listen(client: RemoteClient, peer: PairedDevice): Promise<void> {
@@ -685,23 +708,36 @@ export class AttendedReceiver {
       ));
       if (!active()) return;
       if (!this.dispatcher) {
-        const input = await createKoffiInputBackend();
+        const input = await createKoffiInputBackend(() => !fileConsentVisible() && this.elevatedControlAllowed?.() === true);
         if (!input.ok) throw new Error(input.reason);
         if (!active()) return;
         this.dispatcher = new InputDispatcher(input.backend, []);
         this.hostElevated = input.hostElevated;
       }
       const dispatcher = this.dispatcher;
-      const indicator = new SessionIndicator(() => this.run(() => host.cutFromIndicator()), (active) => {
-        if (active) this.activeIndicator = indicator;
-        else if (this.activeIndicator === indicator) this.activeIndicator = null;
-        else return;
-        this.onRemoteActiveChange?.(active);
+      let confirmedLocalControl = false;
+      const indicator = new SessionIndicator(() => this.run(() => host.cutFromIndicator()), (visible) => {
+        if (visible) {
+          this.activeIndicator = indicator;
+          this.elevatedControlAllowed = confirmedLocalControl ? () =>
+            this.activeIndicator === indicator && this.sessionId === request.sessionId &&
+            this.slot.activeIdFor(peer.id) === request.sessionId && host.hasLiveControl() : null;
+        } else if (this.activeIndicator === indicator) {
+          this.activeIndicator = null;
+          this.elevatedControlAllowed = null;
+        } else return;
+        this.onRemoteActiveChange?.(visible);
+      }, remembered ? undefined : () => {
+        if (this.activeIndicator === indicator && this.sessionId === request.sessionId &&
+            this.slot.activeIdFor(peer.id) === request.sessionId) host.withdrawControl();
       });
+      const devicePermissions = remembered && saved
+        ? ceiling.filter(cap => saved.permissions.some(p => p === cap) && !(cap === 'control' && this.hostElevated))
+        : ceiling;
       const host: SessionHost = new SessionHost({
         hostDeviceId: self,
         deviceName: peer.name,
-        policy: { deviceActive: true, devicePermissions: remembered && saved ? ceiling.filter(p => saved.permissions.some(cap => cap === p)) : ceiling, unattended: remembered && remoteAllows },
+        policy: { deviceActive: true, devicePermissions, unattended: remembered && remoteAllows },
         privateKey: this.identity.privateKey(),
         pinnedPublicKey: fromBase64Url(peer.publicKey),
         signaling,
@@ -747,6 +783,17 @@ export class AttendedReceiver {
           // Las liberaciones pendientes pertenecen al teclado físico, incluso entre sesiones.
           if (available.includes('control')) dispatcher.releaseAll();
           const releasePending = available.includes('control') && dispatcher.pressedCount() > 0;
+          const current = () => !signal.aborted && active() && this.currentPeer(client, self, peer) &&
+            this.slot.activeIdFor(peer.id) === request.sessionId;
+          const confirmControl = () => withLocalFileConsent('reject', () => chooseLocalControl({ peerName: peer.name, signal }))
+            .catch(() => 'reject' as const);
+          if (this.hostElevated && available.includes('control') && !releasePending &&
+              !request.rememberable && request.requested.every(cap => cap === 'view' || cap === 'control')) {
+            const choice = await confirmControl();
+            if (!current() || (choice !== 'view' && choice !== 'control')) return { accepted: false, granted: [] };
+            confirmedLocalControl = choice === 'control';
+            return { accepted: true, granted: confirmedLocalControl ? ['view', 'control'] : ['view'] };
+          }
           const choices = sessionChoices(releasePending ? available.filter(cap => cap !== 'control') : available);
           const filesRequested = available.some(p => p === 'file_send' || p === 'file_receive');
           const canEnroll = request.rememberable === true && !filesRequested && !this.identity.rememberedAccess(peer.id);
@@ -759,8 +806,10 @@ export class AttendedReceiver {
           details.push(canEnroll ? 'Puedes guardar el permiso que elijas para este aparato. Cada nueva conexión pedirá su PIN o biometría en el visor mientras este PC esté desbloqueado.' : 'El permiso se aplica sólo a esta sesión.');
           if (available.includes('audio'))
             details.push('Si autorizas el sonido, el visor puede silenciar temporalmente la salida de este PC.');
-          if (this.hostElevated && available.includes('control'))
-            details.push('Luxy se ejecuta como administrador. Para usar el teclado y el ratón, abre Luxy con una cuenta de Windows sin elevar.');
+          if (this.hostElevated && available.includes('control') && !releasePending) {
+            details.push('Luxy se ejecuta como administrador. Para controlar las aplicaciones del escritorio abierto con los permisos de tu cuenta, tendrás que confirmar en este PC. El permiso termina al cortar esta sesión.');
+            if (canEnroll || filesRequested) details.push('El control administrativo sólo está disponible en una sesión atendida sin guardar el permiso ni autorizar archivos.');
+          }
           const pick = await showConsentDialog({
             title: 'Solicitud de Luxy Remote',
             message: peer.name + ' solicita acceso a este PC.',
@@ -774,8 +823,20 @@ export class AttendedReceiver {
           const selected = await chooseFilePermissions(
             choices[pick.response]?.granted ?? [], available, filesRequested && pick.checkboxChecked === true, signal,
           );
-          const granted = !signal.aborted && active() && this.currentPeer(client, self, peer) ? selected : [];
-          return { accepted: granted.length > 0, granted, enroll: canEnroll && pick.checkboxChecked === true };
+          const enroll = canEnroll && pick.checkboxChecked === true;
+          let granted = selected;
+          if (current() && this.hostElevated && selected.includes('control')) {
+            if (enroll || selected.some(cap => cap === 'file_send' || cap === 'file_receive')) {
+              granted = selected.filter(cap => cap !== 'control');
+            } else {
+              const choice = await confirmControl();
+              if (choice !== 'view' && choice !== 'control') return { accepted: false, granted: [] };
+              confirmedLocalControl = choice === 'control';
+              if (!confirmedLocalControl) granted = ['view'];
+            }
+          }
+          if (!current()) return { accepted: false, granted: [] };
+          return { accepted: granted.length > 0, granted, enroll };
         },
       });
       if (!this.slot.adopt(host)) return;
@@ -1013,6 +1074,7 @@ export class AttendedReceiver {
     else this.rememberedListening.suspend();
     this.stoppingReception++;
     this.generation++;
+    this.elevatedControlAllowed = null;
     this.cutCredentials.ceremony.cancel();
     this.orders?.cancel();
     this.pairing?.cancel();
