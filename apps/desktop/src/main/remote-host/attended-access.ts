@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ATTENDED_PERMISSIONS } from '../../shared/remote-file-wire.js';
+import { ATTENDED_PERMISSIONS, type AttendedPermission } from '../../shared/remote-file-wire.js';
 import type { Capability, SignalingMessage } from '@luxy/remote-protocol';
 
 const directoryPeer = z.object({ id: z.string().uuid(), publicKey: z.string(), revoked: z.boolean() });
@@ -69,4 +69,27 @@ export function sessionChoices(available: readonly Capability[]): Array<{
       choices.push({ label: 'Ver, escuchar y controlar', granted: ['view', 'control', 'audio'] });
   }
   return choices;
+}
+
+const permissionDescriptions: Record<AttendedPermission, string> = {
+  view: 'ver la pantalla',
+  control: 'usar el ratón y el teclado',
+  audio: 'escuchar el sonido de este PC',
+  file_send: 'enviar archivos desde este PC',
+  file_receive: 'recibir archivos en este PC',
+};
+const permissionList = new Intl.ListFormat('es', { type: 'conjunction' });
+
+export function describeAttendedPermissions(permissions: readonly Capability[]): string {
+  return permissionList.format(ATTENDED_PERMISSIONS.filter(cap => permissions.includes(cap))
+    .map(cap => permissionDescriptions[cap]));
+}
+
+export function describeControlLimit(requested: readonly Capability[], ceiling: readonly Capability[], releasePending: boolean): string | undefined {
+  if (requested.includes('control') && !ceiling.includes('control'))
+    return 'Para ofrecer control, cambia el permiso máximo en «Recibir solicitudes de» y pide al visor que vuelva a solicitarlo.';
+  if (requested.includes('control') && releasePending)
+    return 'Windows aún tiene pendiente liberar una tecla o un botón de la sesión anterior. Podrás ofrecer control en una nueva solicitud cuando se libere.';
+  if (!requested.includes('control') && ceiling.includes('control'))
+    return 'Para controlar este PC, marca «Solicitar ratón y teclado» en el visor antes de enviar una nueva solicitud.';
 }

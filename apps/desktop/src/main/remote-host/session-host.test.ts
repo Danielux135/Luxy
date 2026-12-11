@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   InMemorySignaling,
   SESSION_END_CAUSES,
+  USER_PROMPT_TIMEOUT_MS,
   nextEnvelope,
   signalingMessage,
   type Capability,
@@ -21,6 +22,7 @@ import {
   SessionHostSlot,
   type CaptureHostPort,
   type InputDispatcherPort,
+  type SessionDecision,
   type SessionHostOptions,
   type SessionIndicatorPort,
   type SessionScheduler,
@@ -219,6 +221,38 @@ async function start(h: Harness, requested: readonly Capability[] = ['view', 'co
   });
   expect(result.ok).toBe(true);
 }
+
+describe('ciclo de la solicitud atendida', () => {
+  it('cancela el diálogo al caducar, descarta su respuesta tardía y permite otro intento', async () => {
+    let reply: ((decision: SessionDecision) => void) | undefined;
+    const askUser = vi.fn<SessionHostOptions['askUser']>()
+      .mockImplementationOnce(() => new Promise<SessionDecision>(resolve => { reply = resolve; }))
+      .mockResolvedValueOnce({ accepted: false, granted: [] });
+    const request = { sessionId: SESSION_ID, deviceId: MOBILE_ID, requested: ['view'] };
+    const h = await harness(['view'], { askUser });
+    const waiting = h.host.start(request);
+    await vi.waitFor(() => expect(askUser).toHaveBeenCalledOnce());
+    const signal = askUser.mock.calls[0]![2];
+
+    h.now.value += USER_PROMPT_TIMEOUT_MS - 1;
+    await h.host.checkNow();
+    expect(signal.aborted).toBe(false);
+    h.now.value += 1;
+    await h.host.checkNow();
+    expect(signal.aborted).toBe(true);
+
+    reply?.({ accepted: true, granted: ['view'] });
+    expect((await waiting).ok).toBe(false);
+    expect(h.capture.sent).toEqual([]);
+    expect(h.indicator.show).not.toHaveBeenCalled();
+
+    const next = await harness(['view'], { askUser });
+    expect((await next.host.start(request)).ok).toBe(false);
+    const nextSignal = askUser.mock.calls[1]![2];
+    expect(nextSignal).not.toBe(signal);
+    expect(nextSignal.aborted).toBe(false);
+  });
+});
 
 describe('permiso recordado antes de la captura', () => {
   const request = { sessionId: SESSION_ID, deviceId: MOBILE_ID, requested: ['view'], mode: 'unattended' };
@@ -494,7 +528,7 @@ describe('historial del host atendido', () => {
     const result = await h.host.start({ sessionId: SESSION_ID, deviceId: MOBILE_ID, requested: ['view'] });
     expect(result.ok).toBe(false);
     expect(onAudit.mock.calls.map(call => call[2])).toEqual([
-      { kind: 'requested' }, { kind: 'ended', cause: 'user_rejected' },
+      { kind: 'requested', control: { requested: false, permittedByPolicy: false } }, { kind: 'ended', cause: 'user_rejected' },
     ]);
     expect(h.capture.sent.some(order => order.type === 'start')).toBe(false);
   });
@@ -508,10 +542,20 @@ describe('historial del host atendido', () => {
     await activate(h);
     await Promise.all([h.host.end('user_ended_local', 'system_lock'), h.host.end('user_ended_local')]);
     expect(onAudit.mock.calls).toEqual([
-      [MOBILE_ID, SESSION_ID, { kind: 'requested' }], [MOBILE_ID, SESSION_ID, { kind: 'allowed', permission: 'view' }],
+      [MOBILE_ID, SESSION_ID, { kind: 'requested', control: { requested: true, permittedByPolicy: true } }],
+      [MOBILE_ID, SESSION_ID, { kind: 'allowed', permission: 'view' }],
       [MOBILE_ID, SESSION_ID, { kind: 'connected' }], [MOBILE_ID, SESSION_ID, { kind: 'ended', cause: 'system_lock', cleanup: 'pending' }],
       [MOBILE_ID, SESSION_ID, { kind: 'cleanup', input: 'no_control', capture: 'closed' }],
     ]);
+  });
+  it.each([[true, false], [false, true]])('distingue en el historial el control pedido (%s) del permitido por la configuración (%s)', async (requested, permittedByPolicy) => {
+    const onAudit = vi.fn();
+    const h = await harness(permittedByPolicy ? ['view', 'control'] : ['view'], { onAudit });
+    try {
+      await start(h, requested ? ['view', 'control'] : ['view']);
+      expect(onAudit.mock.calls[0]).toEqual([MOBILE_ID, SESSION_ID, { kind: 'requested', control: { requested, permittedByPolicy } }]);
+      expect(onAudit).toHaveBeenCalledWith(MOBILE_ID, SESSION_ID, { kind: 'allowed', permission: 'view' });
+    } finally { await h.host.end('user_ended_local'); }
   });
   it('deja constancia inmediata del veto si la ventana tarda en responder al cierre', async () => {
     const onAudit = vi.fn();
@@ -580,7 +624,9 @@ describe('historial del host atendido', () => {
     const h = await harness(['view'], { onAudit, policy: { deviceActive: true, devicePermissions: ['view'], unattended: false },
       askUser: async () => ({ accepted: false, granted: [] }) });
     expect((await h.host.start({ sessionId: SESSION_ID, deviceId: MOBILE_ID, requested: ['view'] })).ok).toBe(false);
-    expect(onAudit.mock.calls.map(call => call[2])).toEqual([{ kind: 'requested' }, { kind: 'ended', cause: 'user_rejected' }]);
+    expect(onAudit.mock.calls.map(call => call[2])).toEqual([
+      { kind: 'requested', control: { requested: false, permittedByPolicy: false } }, { kind: 'ended', cause: 'user_rejected' },
+    ]);
     expect(h.capture.sent).toEqual([]);
   });
   it.each(['requested', 'allowed'] as const)('no concede acceso si falla la escritura de %s', async (failure) => {

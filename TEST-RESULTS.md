@@ -1,5 +1,9 @@
 # Luxy — resultados de comprobación
 
+### Luxy Remote · Aclara la solicitud de control y cierra los avisos de acceso caducados
+
+Las pruebas contrastan el mensaje del visor y la decisión del anfitrión con el permiso de entrada marcado o desmarcado. También comprueban el cierre de un diálogo de una solicitud caducada.
+
 ### Luxy Remote · Documenta el alta y la autenticación del acceso recordado
 
 La cobertura del acceso recordado incluye un alta expresa, una reconexión con prueba fresca, la denegación de una prueba de otro intento y la retirada del permiso sin borrar el emparejamiento.

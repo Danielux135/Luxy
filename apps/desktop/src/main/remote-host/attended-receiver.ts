@@ -26,10 +26,11 @@ import { createKoffiInputBackend } from './input-backend-koffi.js';
 import { SessionHost, type SessionHostSlot, type CaptureHostPort } from './session-host.js';
 import type { HostStartupDiagnostics } from './startup-diagnostics.js';
 import { chooseFilePermissions } from './file-permissions.js';
+import { showConsentDialog } from './consent-dialog.js';
 import { nativeFileEndpoint } from './native-file-endpoint.js';
 import { FILE_PERMISSIONS, type FileProgress } from '../../shared/remote-file-wire.js';
 import { SessionIndicator } from './session-indicator.js';
-import { attendedRequest, confirmsRememberedAccess, sessionChoices } from './attended-access.js';
+import { attendedRequest, confirmsRememberedAccess, describeAttendedPermissions, describeControlLimit, sessionChoices } from './attended-access.js';
 import { RememberedListening } from './remembered-listening.js';
 import {
   SessionAudit,
@@ -601,7 +602,7 @@ export class AttendedReceiver {
       const cap = await dialog.showMessageBox({
         title: 'Permitir solicitudes',
         message: 'Permiso máximo para ' + label,
-        detail: 'Windows puede tardar unos segundos en preparar la captura. Las solicitudes atendidas requieren tu aceptación.',
+        detail: 'Este límite se aplica a las siguientes solicitudes del aparato. Elige «Ver y controlar» o «Ver, escuchar y controlar» para poder autorizar el ratón y el teclado. Si reduces el límite, también se recortan los permisos que el aparato tenga recordados.\n\nCada solicitud atendida requiere tu aceptación. Windows puede tardar unos segundos en preparar la captura.',
         buttons: choices.map((choice, index) => index === 0 ? 'Cancelar' : choice.label),
         checkboxLabel: 'Configurar también permisos de archivos', checkboxChecked: false,
         defaultId: 0,
@@ -642,7 +643,7 @@ export class AttendedReceiver {
       const explanation = this.identity.rememberedAccess(peer.id)
         ? 'Las solicitudes atendidas te pedirán confirmación. El acceso recordado se verifica en el visor.'
         : 'Cada sesión requiere tu aceptación.';
-      this.report('Esperando solicitudes de ' + label + '. ' + explanation);
+      this.report('Esperando solicitudes de ' + label + '. El permiso máximo permite ' + describeAttendedPermissions(ceiling) + '. ' + explanation);
     } finally {
       if (this.listenEpoch === attempt) this.listenEpoch = null;
       if (this.generation === generation && this.listeningDeviceId === peer.id && !this.inbox)
@@ -742,33 +743,38 @@ export class AttendedReceiver {
             }
           },
         },
-        askUser: async (_, available) => {
+        askUser: async (_, available, signal) => {
           // Las liberaciones pendientes pertenecen al teclado físico, incluso entre sesiones.
           if (available.includes('control')) dispatcher.releaseAll();
-          const choices = sessionChoices(
-            dispatcher.pressedCount()
-              ? available.filter((capability) => capability !== 'control')
-              : available,
-          );
+          const releasePending = available.includes('control') && dispatcher.pressedCount() > 0;
+          const choices = sessionChoices(releasePending ? available.filter(cap => cap !== 'control') : available);
           const filesRequested = available.some(p => p === 'file_send' || p === 'file_receive');
           const canEnroll = request.rememberable === true && !filesRequested && !this.identity.rememberedAccess(peer.id);
-          const details = [canEnroll ? 'Puedes guardar el permiso que elijas para este aparato. Cada nueva conexión pedirá su PIN o biometría en el visor mientras este PC esté desbloqueado.' : 'El permiso se aplica sólo a esta sesión.'];
+          const details = [
+            'El visor solicita ' + describeAttendedPermissions(request.requested) + '.',
+            'El permiso máximo de este aparato permite ' + describeAttendedPermissions(ceiling) + '.',
+          ];
+          const controlLimit = describeControlLimit(request.requested, ceiling, releasePending);
+          if (controlLimit) details.push(controlLimit);
+          details.push(canEnroll ? 'Puedes guardar el permiso que elijas para este aparato. Cada nueva conexión pedirá su PIN o biometría en el visor mientras este PC esté desbloqueado.' : 'El permiso se aplica sólo a esta sesión.');
           if (available.includes('audio'))
             details.push('Si autorizas el sonido, el visor puede silenciar temporalmente la salida de este PC.');
           if (this.hostElevated && available.includes('control'))
             details.push('Luxy se ejecuta como administrador. Para usar el teclado y el ratón, abre Luxy con una cuenta de Windows sin elevar.');
-          const pick = await dialog.showMessageBox({
+          const pick = await showConsentDialog({
             title: 'Solicitud de Luxy Remote',
             message: peer.name + ' solicita acceso a este PC.',
-            detail: details.join(' '),
+            detail: details.join('\n\n'),
             ...(filesRequested ? { checkboxLabel: 'Permitir archivos en esta sesión', checkboxChecked: false } :
                 canEnroll ? { checkboxLabel: 'Recordar este permiso', checkboxChecked: false } : {}),
             buttons: choices.map((c) => c.label),
             defaultId: 0,
             cancelId: 0,
-          });
-          const selected = await chooseFilePermissions(choices[pick.response]?.granted ?? [], available, filesRequested && pick.checkboxChecked === true);
-          const granted = active() && this.currentPeer(client, self, peer) ? selected : [];
+          }, signal);
+          const selected = await chooseFilePermissions(
+            choices[pick.response]?.granted ?? [], available, filesRequested && pick.checkboxChecked === true, signal,
+          );
+          const granted = !signal.aborted && active() && this.currentPeer(client, self, peer) ? selected : [];
           return { accepted: granted.length > 0, granted, enroll: canEnroll && pick.checkboxChecked === true };
         },
       });

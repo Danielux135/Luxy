@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { attendedRequest, confirmsRememberedAccess, sessionChoices } from './attended-access.js';
+import { attendedRequest, confirmsRememberedAccess, describeAttendedPermissions, sessionChoices } from './attended-access.js';
 import type { SignalingMessage } from '@luxy/remote-protocol';
 
 const peer = '00000000-0000-4000-8000-000000000001';
@@ -44,6 +44,11 @@ describe('solicitud en el buzon del host', () => {
   it('el dialogo local solo ofrece los permisos disponibles', () => {
     expect(sessionChoices(['view']).map((c) => c.granted)).toEqual([[], ['view']]);
     expect(sessionChoices(['control'])).toEqual([{ label: 'Rechazar', granted: [] }]);
+  });
+  it('describe las capacidades una sola vez y las transferencias desde la perspectiva del anfitrión', () => {
+    expect(describeAttendedPermissions(['view', 'file_receive', 'audio', 'file_send', 'view'])).toBe(
+      'ver la pantalla, escuchar el sonido de este PC, enviar archivos desde este PC y recibir archivos en este PC',
+    );
   });
   it('permite escuchar con o sin control y conserva la opción de solo ver', () => {
     expect(sessionChoices(['view', 'audio']).map(c => c.granted)).toEqual([[], ['view'], ['view', 'audio']]);

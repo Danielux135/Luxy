@@ -1,5 +1,9 @@
 # Luxy — registro de trabajo de IA
 
+### Luxy Remote · Aclara la solicitud de control y cierra los avisos de acceso caducados
+
+El visor indica si solicitó teclado y ratón. El anfitrión distingue lo solicitado del máximo permitido y cierra el aviso al caducar la solicitud.
+
 ### Luxy Remote · Documenta el alta y la autenticación del acceso recordado
 
 El alta reutiliza el emparejamiento existente y requiere que el anfitrión elija guardar los permisos. Cada reconexión comprueba la identidad del aparato, la autorización vigente y un reto nuevo del autenticador.

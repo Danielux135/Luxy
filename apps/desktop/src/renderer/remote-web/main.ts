@@ -397,7 +397,10 @@ async function run() {
     sound.begin(audioMode);
     expectReceiptFor(current.sid);
     controls(true);
-    status.textContent = mode === 'remembered' ? 'Esperando el reto de Windows Hello del otro equipo…' : 'Esperando que el host acepte la solicitud…';
+    const inputRequest = requestControl ? 'Solicitud con ratón y teclado.' : 'Solicitud sin ratón ni teclado.';
+    status.textContent = inputRequest + (mode === 'remembered'
+      ? ' Esperando la verificación con Windows Hello…'
+      : ' Esperando la respuesta del otro equipo…');
     void current.start().catch(() => current.close('No se pudo solicitar la sesión al host.', true, 'requestFailed'));
   }
   connect.onclick = () => startSession(savedFactor() ? 'remembered' : 'attended');

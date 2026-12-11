@@ -135,6 +135,7 @@ export interface SessionHostOptions {
   askUser: (
     request: SessionHostRequest,
     available: readonly Capability[],
+    signal: AbortSignal,
   ) => Promise<SessionDecision>;
   remembered?: {
     verifier: (request: SessionHostRequest, granted: readonly Capability[], enrolling: boolean) => Pick<RemoteAccessVerifier, 'issue' | 'check' | 'cancel'>;
@@ -182,6 +183,7 @@ export class SessionHost {
   private ticker: unknown = null;
   private expiryTimer: ReturnType<typeof setTimeout> | undefined;
   private ending: Promise<void> | null = null;
+  private pendingConsent: AbortController | null = null;
   private factorResponse: ((proof: unknown) => void) | null = null;
   private released = false;
 
@@ -225,7 +227,13 @@ export class SessionHost {
     const request = parsed.data;
 
     this.session = new RemoteSession(request.sessionId, request.deviceId, this.options.policy);
-    if (!this.audit({ kind: 'requested' })) {
+    if (!this.audit({
+      kind: 'requested',
+      control: {
+        requested: request.requested.includes('control'),
+        permittedByPolicy: this.options.policy.devicePermissions.includes('control'),
+      },
+    })) {
       await this.end('protocol_error');
       return { ok: false, reason: 'No se pudo guardar la solicitud en el historial local.' };
     }
@@ -265,7 +273,13 @@ export class SessionHost {
         const accepted = this.options.policy.unattended && await this.checkFactor(request, requested.granted, false);
         decision = { accepted, granted: accepted ? requested.granted : [] };
       } else {
-        decision = await this.options.askUser(request, requested.granted);
+        const consent = new AbortController();
+        this.pendingConsent = consent;
+        try {
+          decision = await this.options.askUser(request, requested.granted, consent.signal);
+        } finally {
+          this.pendingConsent = null;
+        }
         if (decision.accepted && decision.enroll) {
           if (!request.rememberable) throw new Error('El visor no ha solicitado guardar el permiso.');
           if (!await this.checkFactor(request, decision.granted, true)) decision = { accepted: false, granted: [] };
@@ -521,6 +535,7 @@ export class SessionHost {
   private async finish(cause: SessionEndCause, auditCause: AuditEndCause, fromIndicator: boolean): Promise<void> {
     if (this.ending !== null) return this.ending;
     this.session?.end(cause, this.now());
+    this.pendingConsent?.abort();
     this.fileChannelOpen = false;
     this.files?.close();
     this.unregisterFileGuard?.();

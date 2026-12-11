@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -94,6 +94,46 @@ describe('historial local de sesiones', () => {
     expect(
       describeAuditEntry({ at: 0, event: { ...event, kind: 'ended', cause: 'system_lock' } }),
     ).toContain('bloqueo de Windows');
+  });
+  it('conserva solicitudes antiguas sin atribuirles permisos y distingue solicitud y configuración en las nuevas', () => {
+    writeFileSync(file, JSON.stringify([{ at: 0, event }]));
+    store.record({ ...event, control: { requested: true, permittedByPolicy: false } }, 1);
+    expect(describeAuditEntry(store.read()[1]!)).toContain('el visor pidió ratón y teclado · la configuración del anfitrión excluía el control');
+    store.record({ ...event, control: { requested: false, permittedByPolicy: true } }, 2);
+    const connected = { ...event, kind: 'connected' } as const;
+    store.record(connected, 3);
+    const [old, requested, permitted] = new SessionAudit(directory).read();
+    expect(old?.event).toEqual(event);
+    expect(describeAuditEntry(old!)).toContain('Solicitud recibida · aparato');
+    expect(requested?.event).toEqual(event);
+    expect(describeAuditEntry(permitted!)).toContain('el visor no pidió ratón y teclado · la configuración del anfitrión incluía control');
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual([
+      { at: 0, event }, { at: 1, event }, { at: 2, event }, { at: 3, event: connected },
+    ]);
+  });
+  it('ignora diagnósticos ausentes, inválidos, excesivos o de otra solicitud', () => {
+    const path = join(directory, 'remote-last-request-control.json');
+    store.record(event, 10);
+    const plain = [{ at: 10, event }];
+    expect(store.read()).toEqual(plain);
+    const info = { at: 10, deviceId, sessionId, control: { requested: true, permittedByPolicy: false } };
+    for (const raw of ['{', ' '.repeat(1025), JSON.stringify({ ...info, at: 11 }),
+      JSON.stringify({ ...info, sessionId: deviceId }), JSON.stringify({ ...info, deviceId: sessionId }),
+      JSON.stringify({ ...info, control: { requested: false } }), JSON.stringify({ ...info, unexpected: true })]) {
+      writeFileSync(path, raw);
+      expect(store.read()).toEqual(plain);
+    }
+    // Un lector anterior puede haber agregado después una solicitud con la misma marca temporal.
+    writeFileSync(path, JSON.stringify(info));
+    writeFileSync(file, JSON.stringify([...plain, ...plain]));
+    expect(store.read()).toEqual([...plain, ...plain]);
+  });
+  it('conserva el diario al fallar la escritura del complemento y lo mantiene estricto al leer', () => {
+    mkdirSync(join(directory, 'remote-last-request-control.json'));
+    store.record({ ...event, control: { requested: true, permittedByPolicy: true } }, 1);
+    expect(store.read()).toEqual([{ at: 1, event }]);
+    writeFileSync(file, JSON.stringify([{ at: 1, event: { ...event, control: { requested: true, permittedByPolicy: true } } }]));
+    expect(() => store.record(event, 2)).toThrow();
   });
   it('conserva los eventos históricos y muestra la limpieza únicamente cuando se ha observado', () => {
     const old = [

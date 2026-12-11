@@ -16,7 +16,7 @@ Windows necesita que Luxy y la aplicación que vas a controlar se ejecuten como 
 ### Recordar el permiso de un equipo
 
 1. En el equipo compartido, elige el aparato en **Luxy Remote → Recibir solicitudes de** y selecciona el permiso máximo. Esta selección usa el emparejamiento existente.
-2. Desde el visor integrado, marca **Ratón y teclado** si quieres controlar el equipo. Selecciona el sonido si lo necesitas y deja desmarcados los archivos. Pulsa **Conectar y recordar este aparato**.
+2. Desde el visor integrado, marca **Solicitar ratón y teclado** si quieres controlar el equipo. La casilla empieza desmarcada al abrir el visor. Selecciona el sonido si lo necesitas y deja desmarcados los archivos. Pulsa **Conectar y recordar este aparato**.
 3. En el equipo compartido, marca **Recordar este permiso** y elige qué conceder. En el visor, completa el alta con Windows Hello. Para las siguientes conexiones basta con abrir Luxy en ambos PCs, pulsar **Conectar** y verificar tu identidad en el visor. El anfitrión debe tener la sesión de Windows desbloqueada.
 4. **Luxy Remote → Acceso recordado** muestra los permisos por aparato y permite retirarlos conservando el emparejamiento. **Cortar sesión** interrumpe la conexión en curso. **Revocar un aparato o reintentar** retira el emparejamiento. Las transferencias de archivos siguen el flujo atendido.
 

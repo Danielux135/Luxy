@@ -1,6 +1,6 @@
 # Luxy — estado canónico del proyecto
 
-**Luxy Remote.** El anfitrión guarda el permiso por aparato. La reconexión requiere el mismo par y una verificación del autenticador del visor para esa sesión.
+**Luxy Remote.** El diálogo atendido detalla los permisos solicitados y el máximo del par. La decisión local se vincula al intento vigente.
 
 **10/12/2026 · Perfiles de vídeo de Luxy Remote.** Cada visor recuerda los ajustes por equipo emparejado. El anfitrión confirma los cambios en el canal de la sesión y el visor lee el códec del vídeo recibido. La preferencia de códec se negocia al conectar.
 

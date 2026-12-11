@@ -1,6 +1,6 @@
 # Luxy — tarea activa
 
-**Luxy Remote.** La retirada del permiso recordado conserva el emparejamiento para solicitar asistencia. Revocar un aparato retira su identidad autorizada. Identifica el aparato por el par seleccionado antes de aplicar cualquiera de estas acciones.
+**Luxy Remote.** Verificar por separado el permiso solicitado por el visor, el máximo del anfitrión y la concesión efectiva de la sesión.
 
 ## Luxy Remote · perfiles de vídeo por equipo · 10/12/2026
 

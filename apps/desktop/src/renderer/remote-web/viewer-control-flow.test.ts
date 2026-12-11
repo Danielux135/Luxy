@@ -29,10 +29,15 @@ it.each([false, true])('los botones sólo cambian el modo que elige la persona (
   expect(get('connect-attended').hidden).toBe(!saved);
   expect(get('connect').textContent).toBe(saved ? 'Conectar' : 'Solicitar sesión atendida');
   await get('connect').onclick();
+  expect(args[3]).toBeFalsy();
+  expect(get('status').textContent).toContain('Solicitud sin ratón ni teclado.');
   expect(args[8]).toEqual(saved ? factor : undefined);
   expect(args[9]).toBe(false);
   args[4].ended('Fin de prueba');
+  Object.assign(get('control'), { checked: true });
   await get(saved ? 'connect-attended' : 'connect-remember').onclick();
+  expect(args[3]).toBe(true);
+  expect(get('status').textContent).toContain('Solicitud con ratón y teclado.');
   expect(args[8]).toBeUndefined();
   expect(args[9]).toBe(!saved);
 });

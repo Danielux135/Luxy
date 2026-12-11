@@ -173,7 +173,8 @@ describe('primer clic para recibir solicitudes', () => {
     try {
       clickMenu(menu, 'Recibir solicitudes de', 0);
       await vi.waitFor(() => expect(mock.ask).toHaveBeenCalledWith(
-        expect.objectContaining({ title: 'Permitir solicitudes' }),
+        expect.objectContaining({ title: 'Permitir solicitudes', defaultId: 0, cancelId: 0,
+          detail: expect.stringContaining('para poder autorizar el ratón y el teclado') }),
       ));
       expect(prepare).not.toHaveBeenCalled();
       choose({ response: 1 });
@@ -183,7 +184,7 @@ describe('primer clic para recibir solicitudes', () => {
       expect(mock.access).not.toHaveBeenCalled();
       expect(report).not.toHaveBeenCalledWith(expect.stringContaining('Esperando solicitudes'));
       finish();
-      await vi.waitFor(() => expect(report).toHaveBeenCalledWith(expect.stringContaining('Esperando solicitudes')));
+      await vi.waitFor(() => expect(report).toHaveBeenCalledWith(expect.stringContaining('El permiso máximo permite ver la pantalla.')));
       expect(mock.listen).toHaveBeenCalledOnce();
       expect(mock.access).toHaveBeenCalledWith(peers[0]!.id, { permissions: ['view'] });
     } finally { finish(); choose?.({ response: 0 }); }
@@ -303,6 +304,40 @@ describe('acceso local al diagnóstico', () => {
     expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ kind: 'allowed', files: ['file_receive'] }));
   });
 
+  it('cierra sólo la ventana de permisos pendiente al bloquear Windows', async () => {
+    const { receiver, menu, audit, slot } = setup(async () => {});
+    vi.mocked(slot.end).mockRestore();
+    mock.ask.mockResolvedValueOnce({ response: 1, checkboxChecked: true })
+      .mockResolvedValueOnce({ response: 3 })
+      .mockResolvedValueOnce({ response: 1, checkboxChecked: true })
+      .mockImplementationOnce(({ signal }: { signal: AbortSignal }) => new Promise(resolve => {
+        signal.addEventListener('abort', () => resolve({ response: 1 }), { once: true });
+      }));
+    mock.listen.mockResolvedValue({ close: vi.fn() });
+    mock.backend.mockResolvedValue({ ok: true, backend: {} });
+    const send = vi.fn(async () => {});
+    mock.open.mockResolvedValue({ closed: false, authorizationRemainingMs: () => Infinity,
+      subscribe: () => () => {}, send, close: async () => {} });
+    clickMenu(menu, 'Recibir solicitudes de', 0);
+    await vi.waitFor(() => expect(mock.listen).toHaveBeenCalledOnce());
+
+    const peer = peers[0]!.id, sessionId = crypto.randomUUID();
+    mock.listen.mock.calls[0]![0]({ kind: 'session.request', from: peer, ts: Date.now(), sessionId,
+      payload: { type: 'session.request', mode: 'attended', deviceId: peer, requested: ['view', 'file_receive'] } });
+    await vi.waitFor(() => expect(mock.ask).toHaveBeenCalledTimes(4));
+    const consentSignal: AbortSignal = mock.ask.mock.calls[2]![0].signal;
+    const filesSignal: AbortSignal = mock.ask.mock.calls[3]![0].signal;
+    expect(filesSignal.aborted).toBe(false);
+
+    receiver.lock();
+    await vi.waitFor(() => expect(filesSignal.aborted).toBe(true));
+    expect(consentSignal.aborted).toBe(false);
+    await vi.waitFor(() => expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'ended', cause: 'system_lock' }),
+    ));
+    expect(send).not.toHaveBeenCalledWith(expect.objectContaining({ kind: 'session.accept' }));
+  });
+
   it.each([true, false])('el botón consulta el informe sin abrir una sesión (configurada: %s)', async (configured) => {
     const diagnostics = {
       describe: vi.fn(async () => 'Primer fallo · accept_send_failed'),
@@ -390,6 +425,32 @@ describe('acceso local al diagnóstico', () => {
 });
 
 describe('cortes y consentimiento del receptor atendido', () => {
+  it.each([
+    { max: 1, requested: ['view', 'control'], requestText: 'ver la pantalla y usar el ratón y el teclado',
+      maxText: 'ver la pantalla', nextStep: 'cambia el permiso máximo' },
+    { max: 2, requested: ['view'], requestText: 'ver la pantalla',
+      maxText: 'ver la pantalla y usar el ratón y el teclado', nextStep: 'marca «Solicitar ratón y teclado» en el visor' },
+  ])('explica por qué sólo se ofrece ver con máximo $max y solicitud $requested', async ({ max, requested, requestText, maxText, nextStep }) => {
+    const { menu } = setup(async () => {});
+    mock.ask.mockResolvedValueOnce({ response: max }).mockResolvedValue({ response: 0 });
+    mock.listen.mockResolvedValue({ close: vi.fn() });
+    mock.backend.mockResolvedValue({ ok: true, backend: {} });
+    mock.open.mockResolvedValue({ closed: false, authorizationRemainingMs: () => Infinity,
+      subscribe: () => () => {}, send: async () => {}, close: async () => {} });
+    clickMenu(menu, 'Recibir solicitudes de', 0);
+    await vi.waitFor(() => expect(mock.listen).toHaveBeenCalledOnce());
+    const peer = peers[0]!;
+    mock.listen.mock.calls[0]![0]({ kind: 'session.request', from: peer.id, sessionId: crypto.randomUUID(), ts: Date.now(),
+      payload: { type: 'session.request', deviceId: peer.id, mode: 'attended', requested } });
+    await vi.waitFor(() => expect(mock.ask).toHaveBeenCalledWith(expect.objectContaining({
+      title: 'Solicitud de Luxy Remote', buttons: ['Rechazar', 'Solo ver'], defaultId: 0, cancelId: 0,
+    })));
+    const { detail } = mock.ask.mock.calls.find(([value]) => value.title === 'Solicitud de Luxy Remote')![0];
+    expect(detail).toContain('El visor solicita ' + requestText + '.');
+    expect(detail).toContain('El permiso máximo de este aparato permite ' + maxText + '.');
+    expect(detail).toContain(nextStep);
+    expect(detail).not.toContain('pendiente liberar');
+  });
   it.each([true, false])('explica el bloqueo en el consentimiento si Luxy está elevado (%s)', async hostElevated => {
     const { menu } = setup(async () => {});
     mock.ask.mockResolvedValueOnce({ response: 2 }).mockResolvedValue({ response: 0 });
@@ -411,9 +472,11 @@ describe('cortes y consentimiento del receptor atendido', () => {
     const { menu, audit } = setup(async () => {});
     const peer = peers[0]!;
     const choices: string[][] = [];
-    mock.ask.mockImplementation(async (options: { title: string; buttons: string[] }) => {
+    const details: string[] = [];
+    mock.ask.mockImplementation(async (options: { title: string; buttons: string[]; detail: string }) => {
       if (options.title === 'Permitir solicitudes') return { response: 2 };
       choices.push(options.buttons);
+      details.push(options.detail);
       return { response: choices.length === 2 ? 1 : 0 };
     });
     mock.listen.mockResolvedValue({ close: vi.fn() });
@@ -471,6 +534,9 @@ describe('cortes y consentimiento del receptor atendido', () => {
         ['Rechazar', 'Solo ver'],
         ['Rechazar', 'Solo ver', 'Ver y controlar'],
       ]);
+      expect(details.map(detail => detail.includes('pendiente liberar una tecla o un botón'))).toEqual([false, true, false]);
+      expect(details[1]).toContain('El visor solicita ver la pantalla y usar el ratón y el teclado.');
+      expect(details[1]).toContain('El permiso máximo de este aparato permite ver la pantalla y usar el ratón y el teclado.');
       expect(audit.record).toHaveBeenCalledWith(
         expect.objectContaining({ kind: 'allowed', permission: 'view' }),
       );
