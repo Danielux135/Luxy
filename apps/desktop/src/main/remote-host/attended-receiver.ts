@@ -465,12 +465,12 @@ export class AttendedReceiver {
       if (generation !== this.generation || !this.currentPeer(client, self, peer)) return;
     }
     this.listeningDeviceId = peer.id;
-    const choices = sessionChoices(['view', 'control']);
+    const choices = sessionChoices(['view', 'control', 'audio']);
     const cap = await dialog.showMessageBox({
       title: 'Permitir solicitudes',
       message: 'Permiso máximo para ' + peer.name,
       detail: 'Se te pedirá confirmación también al comenzar cada sesión.',
-      buttons: ['Cancelar', 'Solo ver', 'Ver y controlar'],
+      buttons: choices.map((choice, index) => index === 0 ? 'Cancelar' : choice.label),
       checkboxLabel: 'Configurar también permisos de archivos', checkboxChecked: false,
       defaultId: 0,
       cancelId: 0,
@@ -571,7 +571,9 @@ export class AttendedReceiver {
           const pick = await dialog.showMessageBox({
             title: 'Solicitud de Luxy Remote',
             message: peer.name + ' solicita acceso a este PC.',
-            detail: 'El permiso se aplica sólo a esta sesión.',
+            detail: available.includes('audio')
+              ? 'Si autorizas el sonido, el visor puede silenciar temporalmente la salida de este PC. El permiso dura esta sesión.'
+              : 'El permiso se aplica sólo a esta sesión.',
             ...(available.some(p => p === 'file_send' || p === 'file_receive') ? { checkboxLabel: 'Permitir archivos en esta sesión', checkboxChecked: false } : {}),
             buttons: choices.map((c) => c.label),
             defaultId: 0,

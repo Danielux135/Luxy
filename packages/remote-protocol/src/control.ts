@@ -124,6 +124,11 @@ export const qualityOptionsSchema = z.object({
 });
 export type QualityOptions = z.infer<typeof qualityOptionsSchema>;
 export const qualitySetSchema = qualityOptionsSchema.extend({ type: z.literal('quality.set') });
+export const audioStartSchema = z.object({ type: z.literal('audio.start'), muteHost: z.boolean() }).strict();
+export const audioStateSchema = z.object({
+  type: z.literal('audio.state'), status: z.enum(['active', 'unavailable']),
+}).strict();
+export type AudioStatus = z.infer<typeof audioStateSchema>['status'];
 
 /** Aviso fiable host → visor. El seq opcional corresponde a la solicitud original. */
 export const effectiveQualitySchema = qualityOptionsSchema.extend({
@@ -149,6 +154,7 @@ export const controlMessageSchema = z.discriminatedUnion('type', [
   releaseAllSchema,
   monitorSelectSchema,
   qualitySetSchema,
+  audioStartSchema,
 ]);
 
 export type ControlMessage = z.infer<typeof controlMessageSchema>;
@@ -160,8 +166,10 @@ export type ControlMessage = z.infer<typeof controlMessageSchema>;
  * raton. El host la consulta en cada mensaje, no al abrir la sesion: si los
  * permisos cambian a mitad, el siguiente mensaje ya se rechaza.
  */
-export function requiredCapability(message: ControlMessage): 'control' | 'view' {
+export function requiredCapability(message: ControlMessage): 'control' | 'view' | 'audio' {
   switch (message.type) {
+    case 'audio.start':
+      return 'audio';
     case 'mouse.move':
     case 'mouse.button':
     case 'mouse.scroll':

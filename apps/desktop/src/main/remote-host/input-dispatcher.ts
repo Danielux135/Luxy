@@ -165,6 +165,7 @@ export class InputDispatcher {
       }
 
       case 'quality.set':
+      case 'audio.start':
         // no toca la entrada; lo aplica el renderer de captura
         return { ok: true };
     }

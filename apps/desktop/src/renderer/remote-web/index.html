@@ -46,6 +46,12 @@
             <legend>Permisos de esta sesión</legend>
             <p>La sesión permite ver la pantalla. Puedes pedir estos permisos adicionales al otro equipo.</p>
             <label class="check"><input id="control" type="checkbox" /> Ratón y teclado</label>
+            <label for="ask-audio">Sonido del equipo remoto</label>
+            <select id="ask-audio">
+              <option value="off">Sin sonido</option>
+              <option value="viewer-only">Sólo en este equipo (silenciar el remoto)</option>
+              <option value="both">En ambos equipos</option>
+            </select>
             <label class="check" id="ask-file-tools" hidden><input id="ask-files" type="checkbox" /> Transferencia de archivos</label>
           </fieldset>
           <details id="quality-panel" class="quality-panel" hidden>

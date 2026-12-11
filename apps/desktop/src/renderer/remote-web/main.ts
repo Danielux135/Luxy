@@ -8,11 +8,13 @@ import { bindInput } from './input.js';
 import { bindReceiptCheck } from './receipt.js';
 import { bindTextComposer } from './text-composer.js';
 import { measureVideoRate } from './video-rate.js';
+import { mountFullscreen } from './fullscreen.js';
+import { bindRemoteSound } from './remote-sound.js';
 import { bindViewerQuality } from './viewer-quality.js';
 import { receivedVideoCodec } from './receive-codec.js';
 import { ViewerFiles } from './viewer-files.js';
 import type { ViewerFileBridge } from '../../shared/remote-file-wire.js';
-import { ViewerSession, type Monitors } from './session.js';
+import { ViewerSession, type Monitors, type ViewerAudioMode } from './session.js';
 import { forgetPairing, loadPairing, savePairing, viewerIdentity, type Pairing } from './store.js';
 
 function element<T extends HTMLElement>(id: string): T {
@@ -27,6 +29,7 @@ const empty = element('empty');
 const form = element<HTMLFormElement>('claim');
 const comparison = element('comparison');
 const control = element<HTMLInputElement>('control');
+const askAudio = element<HTMLSelectElement>('ask-audio');
 const connect = element<HTMLButtonElement>('connect');
 const disconnect = element<HTMLButtonElement>('disconnect');
 const forget = element<HTMLButtonElement>('forget');
@@ -83,6 +86,42 @@ async function run() {
     message => { status.textContent = message; },
   );
 
+  let grantedControl = false;
+  let channelReady = false;
+  let inputOn = false;
+  let textReady = false;
+  let videoReady = false;
+  const input = bindInput(video, message => session?.send(message) ?? false, () => {
+    releaseInput();
+    if (document.fullscreenElement) toolbar.focusLocal();
+    else (session ? disconnect : pair ? connect : element<HTMLInputElement>('name')).focus();
+  });
+  input.setEnabled(false);
+  const sound = bindRemoteSound(video, refreshToolbar);
+  const toolbar = mountFullscreen(element('remote-screen'), {
+    toggleMuted: () => sound.toggle(),
+    toggleControl: () => {
+      if (!channelReady || !grantedControl) return;
+      inputOn = !inputOn;
+      input.setEnabled(inputOn);
+      textComposer(inputOn && textReady);
+      if (inputOn) video.focus();
+      refreshToolbar();
+    },
+    disconnect: () => session?.close('Has desconectado la sesión.'),
+    releaseInput,
+  });
+  function releaseInput() {
+    inputOn = false;
+    input.setEnabled(false);
+    textComposer(false);
+    refreshToolbar();
+  }
+  function refreshToolbar() {
+    toolbar.setState({ sessionActive: !!session, videoReady, controlAllowed: channelReady && grantedControl, inputActive: inputOn, ...sound.state });
+  }
+  refreshToolbar();
+
   bindAdminEnrollment(element, gateway, identity, () => pair);
   const clearMailbox = bindEnrollmentMailbox(element, gateway, identity, () => pair);
   const forgetAdminRequest = bindAdminRequest(element, gateway, identity, () => pair);
@@ -102,6 +141,7 @@ async function run() {
     connect.hidden = active;
     disconnect.hidden = !active;
     control.disabled = active;
+    askAudio.disabled = active;
     askFiles.disabled = active;
     forget.disabled = active;
   }
@@ -185,6 +225,8 @@ async function run() {
   connect.onclick = () => {
     if (!pair || session || busy) return;
     rate.hidden = true;
+    const audioMode: ViewerAudioMode = askAudio.value === 'viewer-only' || askAudio.value === 'both'
+      ? askAudio.value : 'off';
     const current = new ViewerSession(pair, identity, gateway, control.checked, {
       diagnostic: (report) => {
         if (session !== current) return;
@@ -195,22 +237,42 @@ async function run() {
         status.textContent = message;
       },
       monitors: showMonitors,
-      qualityReady: () => { if (session === current) quality.ready(); },
+      permissions: granted => {
+        if (session !== current) return;
+        grantedControl = granted.includes('control');
+        sound.authorize(granted.includes('audio'));
+      },
+      audio: track => { if (session === current) sound.setAudio(track); },
+      audioStatus: value => { if (session === current) sound.setStatus(value); },
+      qualityReady: () => {
+        if (session !== current) return;
+        channelReady = true;
+        inputOn = grantedControl;
+        input.setEnabled(inputOn);
+        textComposer(inputOn && textReady);
+        refreshToolbar();
+        quality.ready();
+      },
       qualityState: state => { if (session === current) quality.acknowledge(state); },
       textAvailable: available => {
-        if (session === current) textComposer(available);
+        if (session !== current) return;
+        textReady = available;
+        textComposer(inputOn && textReady);
       },
       media: (stream, firstFrame, receiver) => {
+        if (session !== current) return;
         stopPattern();
         videoReceiver = receiver;
         stopRate?.();
         stopRate = undefined;
         rate.hidden = true;
-        video.srcObject = stream;
+        sound.setVideo(stream);
         if (frames) video.cancelVideoFrameCallback(frames);
         frames = video.requestVideoFrameCallback(() => {
           if (session !== current) return;
           firstFrame();
+          videoReady = true;
+          refreshToolbar();
           empty.hidden = true;
           let codec: string | undefined;
           let readingCodec = false;
@@ -229,20 +291,23 @@ async function run() {
         stopPattern();
         videoReceiver = undefined;
         session = null;
+        channelReady = grantedControl = inputOn = textReady = videoReady = false;
+        input.setEnabled(false);
+        sound.end();
         quality.end();
         textComposer(false);
         if (frames) video.cancelVideoFrameCallback(frames);
         frames = 0;
         stopRate?.();
         stopRate = undefined;
-        video.srcObject = null;
         empty.hidden = false;
         element('monitor-tools').hidden = true;
         controls(false);
         status.textContent = message;
       },
-    }, askFiles.checked ? files : undefined, quality.start());
+    }, askFiles.checked ? files : undefined, quality.start(), audioMode);
     session = current;
+    sound.begin(audioMode);
     expectReceiptFor(current.sid);
     controls(true);
     status.textContent = 'Esperando que el host acepte la solicitud…';
@@ -255,10 +320,6 @@ async function run() {
     monitor.value = activeMonitor;
     session?.send({ type: 'monitor.select', monitorId: requested });
   };
-  bindInput(video, (message) => session?.send(message) ?? false, () => {
-    const local = session ? disconnect : pair ? connect : element<HTMLInputElement>('name');
-    local.focus();
-  });
   window.addEventListener('pagehide', () => session?.close('Visor cerrado.'));
   render(pair);
 }

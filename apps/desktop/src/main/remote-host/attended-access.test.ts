@@ -36,4 +36,8 @@ describe('solicitud en el buzon del host', () => {
     expect(sessionChoices(['view']).map((c) => c.granted)).toEqual([[], ['view']]);
     expect(sessionChoices(['control'])).toEqual([{ label: 'Rechazar', granted: [] }]);
   });
+  it('permite escuchar con o sin control y conserva la opción de solo ver', () => {
+    expect(sessionChoices(['view', 'audio']).map(c => c.granted)).toEqual([[], ['view'], ['view', 'audio']]);
+    expect(sessionChoices(['view', 'control', 'audio']).at(-1)?.granted).toEqual(['view', 'control', 'audio']);
+  });
 });

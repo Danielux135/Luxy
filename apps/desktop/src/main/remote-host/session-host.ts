@@ -139,7 +139,6 @@ export interface SessionHostOptions {
   iceServers?: Extract<ToCapture, { type: 'start' }>['iceServers'];
   getDirectAddress?: (() => Promise<string | null>) | undefined;
   useFixedPort?: boolean;
-  audio?: boolean;
   onLog?: (message: string, fields?: Record<string, unknown>) => void;
   diagnostic?: HostStartupTrace;
   onAudit?: (deviceId: string, sessionId: string, event: SessionAuditEvent) => void;
@@ -180,6 +179,7 @@ export class SessionHost {
   isReleased(): boolean { return this.released; }
   isViewing(): boolean { return !this.released && this.session?.snapshot().state === 'active'; }
   private captureStarted = false;
+  private audioStarted = false;
   private directHints: DirectCandidateHints | null = null;
   private addressReady: Promise<void> | undefined;
   private localIceQueue: Promise<void> = Promise.resolve();
@@ -274,7 +274,7 @@ export class SessionHost {
 
     const granted = this.session.snapshot().granted;
     const files = granted.filter((cap): cap is 'file_receive' | 'file_send' => cap === 'file_receive' || cap === 'file_send');
-    if (!this.audit({ kind: 'allowed', permission: granted.includes('control') ? 'control' : 'view', ...(files.length ? { files } : {}) })) {
+    if (!this.audit({ kind: 'allowed', permission: granted.includes('control') ? 'control' : 'view', ...(granted.includes('audio') ? { audio: true } : {}), ...(files.length ? { files } : {}) })) {
       await this.end('protocol_error');
       return { ok: false, reason: 'No se pudo guardar la autorización en el historial local.' };
     }
@@ -572,7 +572,7 @@ export class SessionHost {
         sourceHeight: toPhysical(source).height,
         quality: this.options.quality ?? { preset: 'auto' },
         iceServers: this.options.iceServers ?? [],
-        audio: this.options.audio ?? false,
+        audio: this.session?.snapshot().granted.includes('audio') === true,
       });
       this.captureStarted = true;
     } catch (error) {
@@ -680,6 +680,13 @@ export class SessionHost {
     }
 
     if (!this.authorized() || fileConsentVisible()) return;
+    if (guarded.message.type === 'audio.start') {
+      if (!this.audioStarted && this.captureStarted) {
+        this.audioStarted = true;
+        this.options.captureHost.send(guarded.message);
+      }
+      return;
+    }
     const dispatched = this.options.dispatcher.dispatch(guarded.message, () => this.authorized() && session.snapshot().state === 'active');
     if (!this.authorized()) return;
     const { type } = guarded.message;

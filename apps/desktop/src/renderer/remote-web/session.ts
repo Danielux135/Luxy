@@ -9,6 +9,8 @@ import {
   GatewaySignalingTransport,
   nextEnvelope,
   qualityStateSchema,
+  audioStateSchema,
+  type AudioStatus,
   realtimeTicketSchema,
   requiredCapability,
   signalingMessage,
@@ -19,7 +21,7 @@ import {
   type SignalingMessage,
 } from '@luxy/remote-protocol';
 import { z } from 'zod';
-import { ATTENDED_PERMISSIONS, FILE_LABEL, FILE_PERMISSIONS } from '../../shared/remote-file-wire.js';
+import { ATTENDED_PERMISSIONS, FILE_LABEL, FILE_PERMISSIONS, type AttendedPermission } from '../../shared/remote-file-wire.js';
 import type { ViewerFiles } from './viewer-files.js';
 import {
   channelForMessage,
@@ -50,7 +52,7 @@ const grantSchema = z.object({
   granted: z
     .array(z.enum(ATTENDED_PERMISSIONS))
     .min(1)
-    .max(4),
+    .max(ATTENDED_PERMISSIONS.length),
 });
 const monitorSchema = z
   .object({
@@ -67,7 +69,8 @@ const monitorSchema = z
       m.monitors.some((item) => item.id === m.selectedId),
   );
 export type Monitors = z.infer<typeof monitorSchema>;
-const hostNoticeSchema = z.union([monitorSchema, inputProtectionSchema, qualityStateSchema]);
+const hostNoticeSchema = z.union([monitorSchema, inputProtectionSchema, qualityStateSchema, audioStateSchema]);
+export type ViewerAudioMode = 'off' | 'viewer-only' | 'both';
 
 export function readHostNotice(raw: unknown): z.infer<typeof hostNoticeSchema> | null {
   if (typeof raw !== 'string' || raw.length > 16384) return null;
@@ -103,6 +106,9 @@ export function trustedOffer(
 interface ViewerHooks {
   status: (status: string) => void;
   media: (stream: MediaStream, firstFrame: () => void, receiver: RTCRtpReceiver) => void;
+  audio?: (track: MediaStreamTrack) => void;
+  audioStatus?: (status: AudioStatus) => void;
+  permissions?: (granted: readonly AttendedPermission[]) => void;
   diagnostic?: (report: string) => void;
   monitors: (monitors: Monitors) => void;
   textAvailable?: (available: boolean) => void;
@@ -124,11 +130,13 @@ export class ViewerSession {
   private directHints?: DirectCandidateHints;
   private directAddressReady?: Promise<void>;
   private fingerprints: string[] = [];
-  private granted: ('view' | 'control' | 'file_send' | 'file_receive')[] = [];
+  private granted: AttendedPermission[] = [];
   private answerSent = false;
   private inputPaused = false;
   private closed = false;
   private qualityReady = false;
+  private audioTimer: ReturnType<typeof setTimeout> | undefined;
+  private audioAcknowledged = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
@@ -139,6 +147,7 @@ export class ViewerSession {
     private readonly hooks: ViewerHooks,
     private readonly files?: ViewerFiles,
     private readonly receiveCodec: VideoCodec = 'auto',
+    private readonly audioMode: ViewerAudioMode = 'off',
   ) {
     this.trace = new ViewerConnectionTrace(hooks.diagnostic);
     this.credentials = new GatewaySignalingTransport({
@@ -188,7 +197,7 @@ export class ViewerSession {
       signalingMessage('session.request', this.sid, this.pair.deviceId, {
         type: 'session.request',
         deviceId: this.pair.deviceId,
-        requested: ['view', ...(this.control ? ['control'] : []), ...(this.files ? FILE_PERMISSIONS : [])],
+        requested: ['view', ...(this.control ? ['control'] : []), ...(this.audioMode !== 'off' ? ['audio'] : []), ...(this.files ? FILE_PERMISSIONS : [])],
         mode: 'attended',
       }),
     );
@@ -215,10 +224,12 @@ export class ViewerSession {
           this.granted.length ||
           !granted.includes('view') ||
           (!this.control && granted.includes('control')) ||
+          (this.audioMode === 'off' && granted.includes('audio')) ||
           (!this.files && granted.some(cap => cap === 'file_send' || cap === 'file_receive'))
         )
           throw new Error();
         this.granted = granted;
+        this.hooks.permissions?.(granted);
         this.trace.mark('accepted');
         this.hooks.status('Autorización recibida. Esperando la oferta del host…');
         return;
@@ -331,7 +342,13 @@ export class ViewerSession {
       else this.close('Demasiados candidatos ICE.');
     };
     peer.ontrack = ({ track, receiver }) => {
-      if (this.closed || track.kind !== 'video') return;
+      if (this.closed) return;
+      if (track.kind === 'audio') {
+        if (this.granted.includes('audio')) this.hooks.audio?.(track);
+        else track.stop();
+        return;
+      }
+      if (track.kind !== 'video') return;
       this.trace.mark('videoTrack');
       this.hooks.media(new MediaStream([track]), () => {
         this.trace.mark('firstFrame');
@@ -412,11 +429,17 @@ export class ViewerSession {
             this.hooks.monitors(notice);
           } else if (notice.type === 'quality.state') {
             this.hooks.qualityState?.(notice);
+          } else if (notice.type === 'audio.state') {
+            if (this.granted.includes('audio')) {
+              this.audioAcknowledged = true;
+              clearTimeout(this.audioTimer);
+              this.hooks.audioStatus?.(notice.status);
+            }
           } else if (this.granted.includes('control') && this.inputPaused !== notice.paused) {
             this.inputPaused = notice.paused;
             this.notifyTextAvailability();
             this.hooks.status(notice.paused
-              ? 'Windows ha pausado el control remoto del ratón y el teclado en el host.'
+              ? 'Windows ha pausado el ratón y el teclado. Comprueba que Luxy y la ventana remota se ejecutan sin privilegios de administrador.'
               : 'El control remoto del ratón y el teclado se ha reanudado.');
           }
         };
@@ -428,7 +451,19 @@ export class ViewerSession {
     if (this.closed || this.qualityReady || this.peer?.connectionState !== 'connected' ||
         this.channels.get('control')?.readyState !== 'open' || !this.granted.includes('view')) return;
     this.qualityReady = true;
+    if (this.granted.includes('audio')) this.startAudio(0);
     this.hooks.qualityReady?.();
+  }
+
+  private startAudio(attempt: number): void {
+    if (this.closed || this.audioAcknowledged) return;
+    if (attempt === 10) {
+      this.hooks.audioStatus?.('unavailable');
+      return;
+    }
+    // El canal fiable puede abrirse antes de que el host marque la sesión como activa.
+    this.send({ type: 'audio.start', muteHost: this.audioMode === 'viewer-only' });
+    if (!this.closed) this.audioTimer = setTimeout(() => this.startAudio(attempt + 1), 1500);
   }
 
   setVideoQuality(options: QualityOptions): number | undefined {
@@ -474,6 +509,7 @@ export class ViewerSession {
     if (this.closed) return;
     this.trace.finish(cause);
     this.closed = true;
+    clearTimeout(this.audioTimer);
     this.directHints = undefined;
     this.directAddressReady = undefined;
     this.notifyTextAvailability();

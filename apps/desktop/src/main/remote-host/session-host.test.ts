@@ -219,8 +219,8 @@ async function start(h: Harness, requested: readonly Capability[] = ['view', 'co
   expect(result.ok).toBe(true);
 }
 
-async function activate(h: Harness): Promise<void> {
-  await start(h);
+async function activate(h: Harness, requested?: readonly Capability[]): Promise<void> {
+  await start(h, requested);
   await h.host.handleCaptureMessage({ type: 'offer', sdp: SDP });
   const answer = signSdp(h.mobileIdentity.privateKey, 'answer', SESSION_ID, SDP);
   await h.mobileChannel.send(signalingMessage('sdp.answer', SESSION_ID, MOBILE_ID, answer));
@@ -242,6 +242,34 @@ async function settle(): Promise<void> {
   await Promise.resolve();
   await Promise.resolve();
 }
+
+describe('destino del sonido autorizado', () => {
+  it.each([true, false])('aplica una única elección al canal de audio, muteHost=%s', async muteHost => {
+    const h = await harness(['view', 'audio']);
+    try {
+      await activate(h, ['view', 'audio']);
+      expect(h.capture.sent.find(m => m.type === 'start')).toMatchObject({ audio: true });
+      const counter = { seq: 0 };
+      for (const [channel, choice] of [['input', !muteHost], ['control', muteHost], ['control', !muteHost]] as const) {
+        await h.host.handleCaptureMessage({ type: 'control', channel,
+          raw: controlRaw({ type: 'audio.start', muteHost: choice }, counter, h.now.value) });
+      }
+      expect(h.capture.sent.filter(m => m.type === 'audio.start')).toEqual([{ type: 'audio.start', muteHost }]);
+    } finally { await h.host.end('user_ended_local'); }
+  });
+  it('solo ver conserva vídeo y bloquea tanto la captura de sonido como el silencio local', async () => {
+    const h = await harness(['view', 'audio'], {
+      askUser: async () => ({ accepted: true, granted: ['view'] }),
+    });
+    try {
+      await activate(h, ['view', 'audio']);
+      expect(h.capture.sent.find(m => m.type === 'start')).toMatchObject({ audio: false });
+      await h.host.handleCaptureMessage({ type: 'control', channel: 'control',
+        raw: controlRaw({ type: 'audio.start', muteHost: true }, { seq: 0 }, h.now.value) });
+      expect(h.capture.sent.some(m => m.type === 'audio.start')).toBe(false);
+    } finally { await h.host.end('user_ended_local'); }
+  });
+});
 
 describe('consentimiento local de archivos', () => {
   it('el ratón y Enter remotos no pueden confirmar el diálogo local de archivos', async () => {

@@ -12,7 +12,7 @@ import {
   type SignalingListener,
   type SignalingMessage,
 } from '@luxy/remote-protocol';
-import { ViewerSession } from './session.js';
+import { ViewerSession, type ViewerAudioMode } from './session.js';
 import { ViewerConnectionTrace } from './connection-trace.js';
 import type { ViewerIdentity } from './store.js';
 
@@ -74,6 +74,8 @@ class TestPeer {
 }
 let identity: ViewerIdentity;
 const ended = vi.fn();
+const audio = vi.fn();
+const audioStatus = vi.fn();
 const qualityReady = vi.fn();
 const qualityState = vi.fn();
 const textAvailable = vi.fn();
@@ -109,10 +111,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function start(control: boolean) {
+async function start(control: boolean, audioMode: ViewerAudioMode = 'off') {
   const pair = { deviceId, hostId, hostKey, name: 'Casa' };
   session = new ViewerSession(pair, identity, gateway, control, {
     status,
+    audio,
+    audioStatus,
     media,
     diagnostic,
     monitors: vi.fn(),
@@ -120,7 +124,7 @@ async function start(control: boolean) {
     qualityState,
     textAvailable,
     ended,
-  });
+  }, undefined, 'auto', audioMode);
   await session.start();
   const request = wire.request.mock.calls[0]?.[0];
   if (!request) throw new Error('Falta la solicitud');
@@ -141,6 +145,43 @@ function selectedRouteStats() {
       address: '198.51.100.1', port: 49352 }],
   ]);
 }
+
+describe('sonido de una sesión atendida', () => {
+  it.each(['both', 'viewer-only'] as const)('pide audio y comunica su destino (%s) sólo por el canal fiable', async mode => {
+    const sid = await start(false, mode);
+    expect(wire.request.mock.lastCall?.[0].payload).toMatchObject({ requested: ['view', 'audio'] });
+    deliver(sid, 'session.accept', { granted: ['view', 'audio'] });
+    deliver(sid, 'sdp.offer', offer(sid));
+    await vi.waitFor(() => expect(wire.publish).toHaveBeenCalled());
+    const send = vi.fn();
+    const channel = { label: 'luxy-control', ordered: true, readyState: 'open', bufferedAmount: 0,
+      maxRetransmits: null, maxPacketLifeTime: null, send, onmessage: undefined as ((e: {data: string}) => void) | undefined };
+    TestPeer.current?.ondatachannel?.({ channel });
+    expect(JSON.parse(send.mock.calls[0]![0]).msg).toEqual({ type: 'audio.start', muteHost: mode === 'viewer-only' });
+    channel.onmessage?.({ data: JSON.stringify({ type: 'audio.state', status: 'active' }) });
+    expect(audioStatus).toHaveBeenCalledWith('active');
+    const track = { kind: 'audio', stop: vi.fn() };
+    TestPeer.current?.ontrack?.({ track });
+    expect(audio).toHaveBeenCalledWith(track);
+    expect(track.stop).not.toHaveBeenCalled();
+  });
+  it('detiene las pistas sin concesión de audio', async () => {
+    const sid = await start(false, 'viewer-only');
+    deliver(sid, 'session.accept', { granted: ['view'] });
+    deliver(sid, 'sdp.offer', offer(sid));
+    await vi.waitFor(() => expect(wire.publish).toHaveBeenCalled());
+    const track = { kind: 'audio', stop: vi.fn() };
+    TestPeer.current?.ontrack?.({ track });
+    expect(track.stop).toHaveBeenCalledOnce();
+    expect(audio).not.toHaveBeenCalled();
+  });
+  it('rechaza una concesión de audio no solicitada', async () => {
+    const sid = await start(false);
+    deliver(sid, 'session.accept', { granted: ['view', 'audio'] });
+    await vi.waitFor(() => expect(ended).toHaveBeenCalledOnce());
+    expect(TestPeer.current).toBeNull();
+  });
+});
 
 describe('ruta seleccionada en el diagnóstico del visor', () => {
   it.each([
@@ -418,7 +459,7 @@ describe('negociación atendida del visor', () => {
     notify(false);
     notify(false);
     expect(status.mock.calls).toEqual(control ? [
-      ['Windows ha pausado el control remoto del ratón y el teclado en el host.'],
+      ['Windows ha pausado el ratón y el teclado. Comprueba que Luxy y la ventana remota se ejecutan sin privilegios de administrador.'],
       ['El control remoto del ratón y el teclado se ha reanudado.'],
     ] : []);
     expect(textAvailable).toHaveBeenLastCalledWith(control);

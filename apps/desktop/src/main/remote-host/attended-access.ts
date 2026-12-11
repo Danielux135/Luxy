@@ -8,7 +8,7 @@ const requestSchema = z.object({
   requested: z
     .array(z.enum(ATTENDED_PERMISSIONS))
     .min(1)
-    .max(4),
+    .max(ATTENDED_PERMISSIONS.length),
   mode: z.literal('attended'),
 });
 
@@ -41,5 +41,10 @@ export function sessionChoices(available: readonly Capability[]): Array<{
   choices.push({ label: 'Solo ver', granted: ['view'] });
   if (available.includes('control'))
     choices.push({ label: 'Ver y controlar', granted: ['view', 'control'] });
+  if (available.includes('audio')) {
+    choices.push({ label: 'Ver y escuchar', granted: ['view', 'audio'] });
+    if (available.includes('control'))
+      choices.push({ label: 'Ver, escuchar y controlar', granted: ['view', 'control', 'audio'] });
+  }
   return choices;
 }

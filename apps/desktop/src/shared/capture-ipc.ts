@@ -138,6 +138,7 @@ export const toCaptureSchema = z.discriminatedUnion('type', [
     audio: z.boolean().default(false),
   }),
   z.object({ type: z.literal('stop'), reason: z.string().max(120).default('') }),
+  z.object({ type: z.literal('audio.start'), muteHost: z.boolean() }).strict(),
   z.object({
     type: z.literal('switch-monitor'),
     monitors: monitorListSchema.optional(),
