@@ -191,7 +191,18 @@
           <pre id="connection-report"></pre>
         </details>
       </aside>
-      <section class="screen" aria-label="Pantalla remota">
+      <section id="remote-screen" class="screen" aria-label="Pantalla remota">
+        <div id="viewer-toolbar" class="viewer-toolbar" role="group" aria-label="Controles del visor" hidden>
+          <button id="viewer-fullscreen" type="button" class="secondary">Pantalla completa</button>
+          <button id="viewer-mute" type="button" class="secondary" aria-describedby="viewer-audio-status">Activar audio</button>
+          <button id="viewer-control" type="button" class="secondary" aria-describedby="viewer-control-status" hidden>
+            Tomar control
+          </button>
+          <button id="viewer-disconnect" type="button" class="secondary">Desconectar</button>
+          <p id="viewer-audio-status" class="viewer-state" role="status">Sin audio remoto</p>
+          <p id="viewer-control-status" class="viewer-state" role="status">Solo ver</p>
+          <p id="viewer-fullscreen-status" class="viewer-state" role="status"></p>
+        </div>
         <div class="stage">
           <p id="empty">Esperando imagen del host</p>
           <video
@@ -205,8 +216,8 @@
           ></video>
         </div>
         <p id="input-help">
-          Con el control autorizado, haz clic en la imagen para dirigir el ratón y el teclado al
-          host. F6 libera el foco.
+          Con el control autorizado, haz clic en la imagen para usar el ratón y el teclado en el
+          otro equipo. F6 devuelve el control a este equipo. Esc sale de la pantalla completa.
         </p>
       </section>
     </main>

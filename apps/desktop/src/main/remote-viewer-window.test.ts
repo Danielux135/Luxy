@@ -14,6 +14,7 @@ const fx = vi.hoisted(() => ({
 class FakeWindow extends EventEmitter {
   webContents = Object.assign(new EventEmitter(), {
     setWindowOpenHandler: vi.fn(), setIgnoreMenuShortcuts: vi.fn(),
+    getURL: vi.fn(() => address + '/'),
   });
   setMenu = vi.fn();
   loadURL = fx.load;
@@ -107,4 +108,36 @@ it('restringe navegación, nuevas ventanas, marcos, capturas, descargas y permis
   const download = { preventDefault: vi.fn() };
   fx.profile.on.mock.calls.find(([name]) => name === 'will-download')![1](download);
   expect(download.preventDefault).toHaveBeenCalledOnce();
+});
+
+it('permite sólo el fullscreen por gesto del documento principal en el visor vigente', async () => {
+  const viewer = new RemoteViewerWindow();
+  await viewer.open(address);
+  const contents = fx.windows[0]!.webContents;
+  const check = fx.profile.setPermissionCheckHandler.mock.calls[0]![0];
+  const request = fx.profile.setPermissionRequestHandler.mock.calls[0]![0];
+  const details = { isMainFrame: true, requestingUrl: address + '/' };
+  const respond = vi.fn();
+  expect(check(contents, 'fullscreen', address, details)).toBe(true);
+  request(contents, 'fullscreen', respond, details);
+  expect(respond).toHaveBeenLastCalledWith(true);
+  expect(check(contents, 'fullscreen', 'https://outside.invalid', details)).toBe(false);
+  for (const [source, permission, frame] of [
+    [null, 'fullscreen', details],
+    [contents, 'automatic-fullscreen', details],
+    [contents, 'display-capture', details],
+    [contents, 'fullscreen', { ...details, isMainFrame: false }],
+    [contents, 'fullscreen', { ...details, requestingUrl: address + '/otro' }],
+  ] as const) {
+    expect(check(source, permission, address, frame)).toBe(false);
+    request(source, permission, respond, frame);
+    expect(respond).toHaveBeenLastCalledWith(false);
+  }
+  contents.getURL.mockReturnValueOnce(address + '/otro');
+  expect(check(contents, 'fullscreen', address, details)).toBe(false);
+  viewer.close();
+  expect(check(contents, 'fullscreen', address, details)).toBe(false);
+  await viewer.open(address);
+  expect(check(contents, 'fullscreen', address, details)).toBe(false);
+  expect(check(fx.windows[1]!.webContents, 'fullscreen', address, details)).toBe(true);
 });

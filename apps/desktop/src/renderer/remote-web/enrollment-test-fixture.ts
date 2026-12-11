@@ -8,7 +8,7 @@ import {
 } from '@luxy/remote-crypto';
 import { expect, vi } from 'vitest';
 import { bindAdminEnrollment } from './admin-enrollment.js';
-import { attachQualityForm } from './viewer-form-fixture.js';
+import { attachFullscreenControls, attachQualityForm } from './viewer-form-fixture.js';
 
 type Click = () => Promise<void> | void;
 function node() {
@@ -154,6 +154,7 @@ export async function openViewer(
   const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
   const ids = new Set([...html.matchAll(/ id="([^"]+)"/g)].map((match) => match[1]));
   attachQualityForm(id => ids.has(id) ? f.element(id) : undefined);
+  attachFullscreenControls(id => ids.has(id) ? f.element(id) : undefined);
   vi.stubGlobal('document', {
     getElementById: (id: string) => (ids.has(id) ? f.element(id) : null),
     querySelector: () => ({ content: f.pins.gatewayOrigin }),

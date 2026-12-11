@@ -14,3 +14,17 @@ export function attachQualityForm(get: (id: string) => object | undefined) {
     },
   });
 }
+
+export function attachFullscreenControls(get: (id: string) => object | undefined) {
+  const root = get('remote-screen');
+  if (!root) throw new Error('Falta la pantalla remota en el HTML del visor.');
+  Object.assign(root, {
+    ownerDocument: { fullscreenEnabled: false, fullscreenElement: null, addEventListener() {} },
+    querySelector(selector: string) {
+      const field = get(selector.slice(1));
+      return field ? Object.assign(field, {
+        classList: { toggle() {} }, setAttribute() {}, removeAttribute() {},
+      }) : null;
+    },
+  });
+}
