@@ -178,16 +178,7 @@ aside summary { cursor: pointer; }
   overflow-wrap: anywhere;
 }
 .viewer-state:empty { display: none; }
-.viewer-sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
+#viewer-control-status { flex-basis: 100%; }
 .screen:fullscreen {
   display: flex;
   flex-direction: column;
@@ -200,7 +191,6 @@ aside summary { cursor: pointer; }
   border: 0;
   border-radius: 0;
 }
-.screen:fullscreen #input-help { display: none; }
 @media (pointer: coarse) {
   .viewer-toolbar button { min-height: 44px; }
 }
@@ -250,7 +240,6 @@ video {
   touch-action: none;
   border-radius: inherit;
 }
-#input-help,
 #status {
   font-size: 0.91rem;
   color: #c0ced3;

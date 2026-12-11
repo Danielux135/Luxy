@@ -112,6 +112,7 @@ interface ViewerHooks {
   diagnostic?: (report: string) => void;
   monitors: (monitors: Monitors) => void;
   textAvailable?: (available: boolean) => void;
+  inputProtection?: (paused: boolean) => void;
   qualityReady?: () => void;
   qualityState?: (state: QualityState) => void;
   ended: (reason: string) => void;
@@ -437,6 +438,7 @@ export class ViewerSession {
             }
           } else if (this.granted.includes('control') && this.inputPaused !== notice.paused) {
             this.inputPaused = notice.paused;
+            this.hooks.inputProtection?.(notice.paused);
             this.notifyTextAvailability();
             this.hooks.status(notice.paused
               ? 'Windows ha pausado el ratón y el teclado. Comprueba que Luxy y la ventana remota se ejecutan sin privilegios de administrador.'

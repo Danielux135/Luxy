@@ -79,6 +79,7 @@ const audioStatus = vi.fn();
 const qualityReady = vi.fn();
 const qualityState = vi.fn();
 const textAvailable = vi.fn();
+const inputProtection = vi.fn();
 const status = vi.fn();
 const diagnostic = vi.fn<(report: string) => void>();
 const observeAddress = vi.fn<typeof fetch>();
@@ -123,6 +124,7 @@ async function start(control: boolean, audioMode: ViewerAudioMode = 'off') {
     qualityReady,
     qualityState,
     textAvailable,
+    inputProtection,
     ended,
   }, undefined, 'auto', audioMode);
   await session.start();
@@ -479,6 +481,7 @@ describe('negociación atendida del visor', () => {
       ['Windows ha pausado el ratón y el teclado. Comprueba que Luxy y la ventana remota se ejecutan sin privilegios de administrador.'],
       ['El control remoto del ratón y el teclado se ha reanudado.'],
     ] : []);
+    expect(inputProtection.mock.calls).toEqual(control ? [[true], [false]] : []);
     expect(textAvailable).toHaveBeenLastCalledWith(control);
     session.close('Fin de prueba');
     expect(textAvailable).toHaveBeenLastCalledWith(false);

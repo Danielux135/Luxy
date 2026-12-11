@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ControlMessage } from '@luxy/remote-protocol';
 import { bindInput } from './input.js';
 
-function fixture() {
+function fixture(resumeFromPicture?: () => boolean) {
   const document = Object.assign(new EventTarget(), { activeElement: null as EventTarget | null, fullscreenElement: null as EventTarget | null });
   const window = new EventTarget();
   vi.stubGlobal('document', document);
@@ -21,7 +21,7 @@ function fixture() {
     document.activeElement = null;
     video.dispatchEvent(new Event('blur'));
   });
-  const input = bindInput(video as unknown as HTMLVideoElement, message => { messages.push(message); return true; }, focusLocal);
+  const input = bindInput(video as unknown as HTMLVideoElement, message => { messages.push(message); return true; }, focusLocal, resumeFromPicture);
   const event = (type: string, options: Record<string, unknown> = {}) => {
     const e = Object.assign(new Event(type, { cancelable: true }), { button: 0, isPrimary: true,
       pointerId: 7, clientX: 100, clientY: 100, ...options });
@@ -33,6 +33,23 @@ function fixture() {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('control local del vídeo', () => {
+  it('tras la pausa, un clic primario en la imagen sólo recupera el foco autorizado', () => {
+    const resume = vi.fn(() => false);
+    const { input, video, event, messages } = fixture(resume);
+    input.setEnabled(false);
+    messages.length = 0;
+    event('pointerdown', { clientY: 20 });
+    event('pointerdown', { button: 2 });
+    event('pointerdown', { isPrimary: false });
+    expect(resume).not.toHaveBeenCalled();
+    expect(event('pointerdown').defaultPrevented).toBe(false);
+    resume.mockImplementation(() => { input.setEnabled(true); video.focus(); return true; });
+    expect(event('pointerdown').defaultPrevented).toBe(true);
+    event('pointerup');
+    expect(messages).toEqual([]);
+    event('pointerdown'); event('pointerup');
+    expect(messages).toMatchObject([{ type: 'mouse.button', action: 'down' }, { type: 'mouse.button', action: 'up' }]);
+  });
   it('suelta un arrastre antes de pausar y descarta el final del gesto después de reactivar', () => {
     const { input, messages, captured, event } = fixture();
     event('pointerdown');input.setEnabled(false);input.setEnabled(false);

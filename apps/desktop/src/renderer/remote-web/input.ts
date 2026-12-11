@@ -64,6 +64,7 @@ export function bindInput(
   video: HTMLVideoElement,
   send: (message: ControlMessage) => boolean,
   focusLocal: () => void = () => video.blur(),
+  resumeFromPicture?: () => boolean,
 ) {
   let enabled = true;
   let released = false;
@@ -89,10 +90,15 @@ export function bindInput(
       video.releasePointerCapture(captured);
   };
   video.addEventListener('pointerdown', (event) => {
-    if (!enabled || !event.isPrimary) return;
+    if (!event.isPrimary) return;
     const coords = point(event);
     const button = buttons[event.button];
     if (!coords || !button) return;
+    if (!enabled) {
+      // Tras F6 el primer clic sólo devuelve el foco. El siguiente ya puede accionar el escritorio.
+      if (button === 'left' && resumeFromPicture?.()) event.preventDefault();
+      return;
+    }
     if (forward({ type: 'mouse.button', action: 'down', button, ...coords })) {
       event.preventDefault();
       video.focus();

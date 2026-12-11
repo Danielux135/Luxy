@@ -1,9 +1,12 @@
+export type ControlAccess = 'view-only' | 'requested' | 'declined' | 'connecting' | 'available';
+
 export interface FullscreenControlsState {
   sessionActive: boolean;
   videoReady: boolean;
   audioAvailable: boolean;
   muted: boolean;
-  controlAllowed: boolean;
+  controlAccess: ControlAccess;
+  inputProtected: boolean;
   inputActive: boolean;
   audioStatus?: string;
 }
@@ -13,6 +16,21 @@ interface FullscreenActions {
   toggleControl(): void;
   disconnect(): void;
   releaseInput(): void;
+}
+
+function controlMessage(state: FullscreenControlsState) {
+  switch (state.controlAccess) {
+    case 'view-only': return 'Solo ver. Para controlar, desconecta, marca «Solicitar ratón y teclado» y solicita otra sesión.';
+    case 'requested': return 'Ratón y teclado solicitados. Esperando la respuesta del otro equipo.';
+    case 'declined': return 'El otro equipo no concedió ratón y teclado. Puedes desconectar y pedir otra sesión.';
+    case 'connecting': return 'Ratón y teclado autorizados. Conectando el control…';
+    case 'available':
+      if (state.inputProtected) return 'Windows ha pausado la entrada. En el otro PC, abre una ventana normal. Si Luxy se ejecuta como administrador, sal de Luxy desde la bandeja y ábrelo desde Inicio sin privilegios de administrador.';
+      if (!state.videoReady) return 'Ratón y teclado autorizados. Esperando la imagen…';
+      return state.inputActive
+        ? 'Ratón y teclado en el otro PC. Pulsa F6 para volver a la barra.'
+        : 'Control autorizado. Haz clic en la imagen o pulsa «Activar ratón y teclado» para dirigir la entrada al otro PC.';
+  }
 }
 
 export function mountFullscreen(root: HTMLElement, actions: FullscreenActions) {
@@ -35,7 +53,8 @@ export function mountFullscreen(root: HTMLElement, actions: FullscreenActions) {
   const supported = document.fullscreenEnabled && typeof root.requestFullscreen === 'function' &&
     typeof document.exitFullscreen === 'function';
   let state: FullscreenControlsState = {
-    sessionActive: false, videoReady: false, audioAvailable: false, muted: true, controlAllowed: false, inputActive: false,
+    sessionActive: false, videoReady: false, audioAvailable: false, muted: true,
+    controlAccess: 'view-only', inputProtected: false, inputActive: false,
   };
   let wasFullscreen = isFullscreen();
   let pending: object | undefined;
@@ -55,18 +74,18 @@ export function mountFullscreen(root: HTMLElement, actions: FullscreenActions) {
     setText(mute, state.muted ? 'Activar audio' : 'Silenciar audio');
     setText(audioStatus, state.audioStatus ??
       (!state.audioAvailable ? 'Sin audio remoto' : state.muted ? 'Audio silenciado' : 'Audio activo'));
-    control.hidden = !state.sessionActive || !state.controlAllowed;
-    setText(control, state.inputActive ? 'Volver al control local' : 'Tomar control remoto');
-    controlStatus.classList.toggle('viewer-sr-only', !control.hidden);
-    setText(controlStatus, control.hidden ? 'Solo ver'
-      : state.inputActive ? 'Ratón y teclado en el equipo remoto.' : 'Ratón y teclado en este equipo.');
+    control.hidden = !state.sessionActive || state.controlAccess !== 'available';
+    control.disabled = !state.videoReady;
+    setText(control, state.inputActive ? 'Volver al control local' : 'Activar ratón y teclado');
+    setText(controlStatus, state.sessionActive
+      ? controlMessage(state) + (full ? ' Esc sale de pantalla completa.' : '') : '');
     disconnect.disabled = !state.sessionActive;
     if (!supported && state.sessionActive) setText(fullscreenStatus, 'Pantalla completa no disponible en este visor.');
   }
 
   function focusLocal() {
     if (!toolbar.hidden)
-      [fullscreen, control, mute, disconnect].find(button => !button.hidden && !button.disabled)
+      [control, fullscreen, mute, disconnect].find(button => !button.hidden && !button.disabled)
         ?.focus({ preventScroll: true });
   }
 
@@ -101,7 +120,7 @@ export function mountFullscreen(root: HTMLElement, actions: FullscreenActions) {
     if (state.inputActive && event.button === 0) event.preventDefault();
   };
   control.onclick = () => {
-    if (control.hidden) return;
+    if (control.hidden || control.disabled) return;
     if (state.inputActive) {
       actions.releaseInput();
       focusLocal();

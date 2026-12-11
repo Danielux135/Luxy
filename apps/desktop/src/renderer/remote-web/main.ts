@@ -8,7 +8,7 @@ import { bindInput } from './input.js';
 import { bindReceiptCheck } from './receipt.js';
 import { bindTextComposer } from './text-composer.js';
 import { measureVideoRate } from './video-rate.js';
-import { mountFullscreen } from './fullscreen.js';
+import { mountFullscreen, type ControlAccess } from './fullscreen.js';
 import { bindRemoteSound } from './remote-sound.js';
 import { bindViewerQuality } from './viewer-quality.js';
 import { receivedVideoCodec } from './receive-codec.js';
@@ -86,31 +86,33 @@ async function run() {
     message => { status.textContent = message; },
   );
 
-  let grantedControl = false;
-  let channelReady = false;
+  let controlAccess: ControlAccess = 'view-only';
+  let inputProtected = false;
   let inputOn = false;
   let textReady = false;
   let videoReady = false;
   const input = bindInput(video, message => session?.send(message) ?? false, () => {
     releaseInput();
-    if (document.fullscreenElement) toolbar.focusLocal();
-    else (session ? disconnect : pair ? connect : element<HTMLInputElement>('name')).focus();
-  });
+    if (session) toolbar.focusLocal();
+    else (pair ? connect : element<HTMLInputElement>('name')).focus();
+  }, takeControl);
   const sound = bindRemoteSound(video, refreshToolbar);
   const toolbar = mountFullscreen(element('remote-screen'), {
     toggleMuted: () => sound.toggle(),
-    toggleControl: () => {
-      if (!channelReady || !grantedControl) return;
-      inputOn = !inputOn;
-      input.setEnabled(inputOn);
-      textComposer(inputOn && textReady);
-      if (inputOn) video.focus();
-      refreshToolbar();
-    },
+    toggleControl: takeControl,
     disconnect: () => session?.close('Has desconectado la sesión.'),
     releaseInput,
   });
   input.setEnabled(false);
+  function takeControl() {
+    if (controlAccess !== 'available' || !videoReady) return false;
+    inputOn = true;
+    input.setEnabled(true);
+    textComposer(textReady);
+    video.focus({ preventScroll: true });
+    refreshToolbar();
+    return true;
+  }
   function releaseInput() {
     inputOn = false;
     input.setEnabled(false);
@@ -118,8 +120,13 @@ async function run() {
     refreshToolbar();
   }
   function refreshToolbar() {
-    toolbar.setState({ sessionActive: !!session, videoReady, controlAllowed: channelReady && grantedControl, inputActive: inputOn, ...sound.state });
+    const inputActive = inputOn && document.activeElement === video && document.hasFocus();
+    toolbar.setState({ sessionActive: !!session, videoReady, controlAccess, inputProtected, inputActive, ...sound.state });
   }
+  video.addEventListener('focus', refreshToolbar);
+  video.addEventListener('blur', refreshToolbar);
+  window.addEventListener('focus', refreshToolbar);
+  window.addEventListener('blur', refreshToolbar);
   refreshToolbar();
 
   bindAdminEnrollment(element, gateway, identity, () => pair);
@@ -224,10 +231,12 @@ async function run() {
 
   connect.onclick = () => {
     if (!pair || session || busy) return;
+    const requestControl = control.checked;
+    controlAccess = requestControl ? 'requested' : 'view-only';
     rate.hidden = true;
     const audioMode: ViewerAudioMode = askAudio.value === 'viewer-only' || askAudio.value === 'both'
       ? askAudio.value : 'off';
-    const current = new ViewerSession(pair, identity, gateway, control.checked, {
+    const current = new ViewerSession(pair, identity, gateway, requestControl, {
       diagnostic: (report) => {
         if (session !== current) return;
         element('connection-diagnostic').hidden = false;
@@ -239,21 +248,27 @@ async function run() {
       monitors: showMonitors,
       permissions: granted => {
         if (session !== current) return;
-        grantedControl = granted.includes('control');
+        if (granted.includes('control')) controlAccess = 'connecting';
+        else if (requestControl) controlAccess = 'declined';
         sound.authorize(granted.includes('audio'));
       },
       audio: track => { if (session === current) sound.setAudio(track); },
       audioStatus: value => { if (session === current) sound.setStatus(value); },
       qualityReady: () => {
         if (session !== current) return;
-        channelReady = true;
-        inputOn = grantedControl;
+        if (controlAccess === 'connecting') controlAccess = 'available';
+        inputOn = controlAccess === 'available';
         input.setEnabled(inputOn);
         textComposer(inputOn && textReady);
         refreshToolbar();
         quality.ready();
       },
       qualityState: state => { if (session === current) quality.acknowledge(state); },
+      inputProtection: paused => {
+        if (session !== current) return;
+        inputProtected = paused;
+        refreshToolbar();
+      },
       textAvailable: available => {
         if (session !== current) return;
         textReady = available;
@@ -291,7 +306,8 @@ async function run() {
         stopPattern();
         videoReceiver = undefined;
         session = null;
-        channelReady = grantedControl = inputOn = textReady = videoReady = false;
+        controlAccess = 'view-only';
+        inputProtected = inputOn = textReady = videoReady = false;
         input.setEnabled(false);
         sound.end();
         quality.end();
