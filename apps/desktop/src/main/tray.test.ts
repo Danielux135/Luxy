@@ -9,6 +9,9 @@ const electron = vi.hoisted(() => ({
   createFromBuffer: vi.fn(),
   setContextMenu: vi.fn(),
   popUpContextMenu: vi.fn(),
+  balloon: vi.fn(),
+  toastSupported: vi.fn(),
+  showToast: vi.fn(),
   destroy: vi.fn(),
   build: vi.fn((items: MenuItemConstructorOptions[]) => ({ items, once: vi.fn() })),
 }));
@@ -21,7 +24,12 @@ vi.mock('electron', () => ({
     setToolTip = electron.setToolTip;
     setContextMenu = electron.setContextMenu;
     popUpContextMenu = electron.popUpContextMenu;
+    displayBalloon = electron.balloon;
     destroy = electron.destroy;
+  },
+  Notification: class {
+    static isSupported = electron.toastSupported;
+    show = electron.showToast;
   },
   Menu: { buildFromTemplate: electron.build },
   nativeImage: { createFromBuffer: electron.createFromBuffer },
@@ -44,6 +52,24 @@ beforeEach(() => {
 });
 
 describe('bandeja de Windows', () => {
+  it('el portable muestra el aviso en su icono sin inicializar el activador de notificaciones de Windows', () => {
+    const tray = new LuxyTray(actions(), true);
+    tray.create();
+    tray.notify('Luxy Remote', 'No se pudo abrir el visor.');
+    expect(electron.balloon).toHaveBeenCalledWith({ title: 'Luxy Remote', content: 'No se pudo abrir el visor.' });
+    expect(electron.toastSupported).not.toHaveBeenCalled();
+    expect(electron.showToast).not.toHaveBeenCalled();
+  });
+
+  it('la instalación habitual conserva las notificaciones de Windows cuando están disponibles', () => {
+    const tray = new LuxyTray(actions());
+    electron.toastSupported.mockReturnValueOnce(false).mockReturnValueOnce(true);
+    tray.notify('Luxy', 'Uno');
+    tray.notify('Luxy', 'Dos');
+    expect(electron.showToast).toHaveBeenCalledOnce();
+    expect(electron.balloon).not.toHaveBeenCalled();
+  });
+
   it('los cambios de estado sólo actualizan icono y tooltip, sin preparar el menú de Remote', () => {
     const a = actions();
     const tray = new LuxyTray(a);

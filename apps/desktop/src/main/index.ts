@@ -7,7 +7,6 @@ import {
   app,
   BrowserWindow,
   dialog,
-  Notification,
   ipcMain,
   powerMonitor,
   safeStorage,
@@ -57,7 +56,7 @@ import { applyContentSecurityPolicy, createMainWindow, revealWindow } from './wi
 import { IPC_EVENT } from '../shared/ipc.js';
 import { motionPatternMenu } from './remote-host/motion-pattern-window.js';
 import { RemoteViewerWindow } from './remote-viewer-window.js';
-import { RemoteViewerLauncher } from './remote-viewer-launcher.js';
+import { readPackagedViewerOrigin, RemoteViewerLauncher, requestedDesktopWindow } from './remote-viewer-launcher.js';
 import { HostStartupDiagnostics } from './remote-host/startup-diagnostics.js';
 import { createWindowsDesktopStatus } from './remote-host/windows-desktop-status.js';
 import { DirectAccess } from './remote-host/direct-access.js';
@@ -72,8 +71,10 @@ const isDev = !app.isPackaged;
 const rendererUrl = process.env['ELECTRON_RENDERER_URL'];
 /** el autoarranque con Windows pasa este argumento: solo bandeja, sin ventana */
 const startHidden = process.argv.includes('--hidden');
-const openPortableViewer = process.platform === 'win32' && app.isPackaged &&
-  !!process.env['PORTABLE_EXECUTABLE_FILE'] && !startHidden;
+const isWindowsPortable = process.platform === 'win32' && app.isPackaged && !!process.env['PORTABLE_EXECUTABLE_FILE'];
+const launchRequest = { openPortableViewer: isWindowsPortable && !startHidden, startHidden };
+const distributionOrigin = isWindowsPortable ? readPackagedViewerOrigin(process.resourcesPath) : null;
+let initialWindow = requestedDesktopWindow(process.argv, launchRequest);
 
 let mainWindow: BrowserWindow | null = null;
 let island: IslandHost | null = null;
@@ -117,12 +118,14 @@ const onDisplaysChanged = (): void => {
 
 // una sola instancia: dos agentes de la misma maquina se pisarian los worktrees
 // y competirian por los mismos trabajos
-if (!app.requestSingleInstanceLock({ openPortableViewer })) {
+if (!app.requestSingleInstanceLock(launchRequest)) {
   app.quit();
 } else {
-  app.on('second-instance', (_event, _args, _cwd, data) => {
-    if (data && typeof data === 'object' && 'openPortableViewer' in data &&
-        data.openPortableViewer === true && remoteViewer && configStore?.exists()) openViewerFromDesktop();
+  app.on('second-instance', (_event, args, _cwd, data) => {
+    const target = requestedDesktopWindow(args, data);
+    if (target === 'hidden') return;
+    if (mainWindow === null) initialWindow = target;
+    else if (target === 'viewer' && hasViewerConfiguration()) openViewerFromDesktop();
     else revealWindow(mainWindow);
   });
   void bootstrap();
@@ -254,9 +257,9 @@ function log(message: string, fields: Record<string, unknown> = {}): void {
   studioLogger.info(message, fields);
 }
 
-function notify(title: string, body: string): void {
-  if (!Notification.isSupported()) return;
+function notify(title: string, body: string, showWhenFocused = false): void {
   if (
+    !showWhenFocused &&
     mainWindow !== null &&
     !mainWindow.isDestroyed() &&
     !shouldShowDesktopNotification({
@@ -266,7 +269,7 @@ function notify(title: string, body: string): void {
   ) {
     return;
   }
-  new Notification({ title, body, silent: false }).show();
+  tray?.notify(title, body);
 }
 
 /** reenvia un evento al renderer, si hay ventana viva */
@@ -442,6 +445,7 @@ async function bootstrap(): Promise<void> {
 
   remoteViewer = new RemoteViewerLauncher({
     gatewayUrl: () => configStore?.load()?.gatewayUrl ?? null,
+    distributionOrigin,
     assetsRoot: join(app.getAppPath(), 'out', 'remote-web'),
     window: new RemoteViewerWindow(),
     openExternal: (url) => shell.openExternal(url),
@@ -528,12 +532,12 @@ async function bootstrap(): Promise<void> {
     onRestart: () => void runTrayAction(() => controller?.restart()),
     onOpenLogs: () => void shell.openPath(logsDirectory()),
     onQuit: () => void quitCompletely(),
-  });
+  }, isWindowsPortable);
   tray.create();
   remoteReceiver.startRemembered();
 
-  const startWithViewer = openPortableViewer && configStore.exists();
-  openMainWindow(startHidden || startWithViewer);
+  const startWithViewer = initialWindow === 'viewer' && hasViewerConfiguration();
+  openMainWindow(initialWindow === 'hidden' || startWithViewer);
   if (startWithViewer) openViewerFromDesktop();
   if (process.platform === 'win32') island.start();
 
@@ -564,10 +568,14 @@ async function runTrayAction(action: () => Promise<AgentHostStatus> | undefined)
   }
 }
 
+function hasViewerConfiguration(): boolean {
+  return !!configStore?.exists() || distributionOrigin !== null;
+}
+
 function openViewerFromDesktop(): void {
   void remoteViewer?.open('window').catch((error: unknown) => {
     revealWindow(mainWindow);
-    notify('Luxy Remote', error instanceof Error ? error.message : 'No se pudo abrir el visor.');
+    notify('Luxy Remote', error instanceof Error ? error.message : 'No se pudo abrir el visor.', isWindowsPortable);
   });
 }
 

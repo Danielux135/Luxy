@@ -1,7 +1,11 @@
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as viewerServer from '../../remote-web/serve.mjs';
-import { RemoteViewerLauncher } from './remote-viewer-launcher.js';
+import { ConfigStore } from './config-store.js';
+import { readPackagedViewerOrigin, RemoteViewerLauncher, requestedDesktopWindow } from './remote-viewer-launcher.js';
 
 vi.mock('../../remote-web/serve.mjs', async (loadOriginal) => ({
   ...(await loadOriginal<typeof viewerServer>()),
@@ -39,6 +43,66 @@ function fixture() {
 beforeEach(() => {
   start.mockReset().mockImplementation(async () => [createServer(), createServer()]);
   stop.mockReset().mockResolvedValue();
+});
+
+describe('visor de una distribución personal', () => {
+  it('sólo lee el campo de origen HTTPS del manifiesto incluido en el ASAR', () => {
+    const root = mkdtempSync(join(tmpdir(), 'luxy-viewer-manifest-'));
+    try {
+      mkdirSync(join(root, 'app.asar'));
+      const file = join(root, 'app.asar', 'package.json');
+      const origin = 'https://gateway.example:8443';
+      writeFileSync(join(root, 'package.json'), JSON.stringify({ luxyViewerGatewayOrigin: origin }));
+      expect(readPackagedViewerOrigin(root)).toBeNull();
+      for (const value of [undefined, {}, 1, 'http://example.test', origin + '/ruta',
+        origin + '?clave=valor', origin + '/ruta/..', 'https://nombre:clave@gateway.example']) {
+        writeFileSync(file, JSON.stringify({ luxyViewerGatewayOrigin: value }));
+        expect(readPackagedViewerOrigin(root)).toBeNull();
+      }
+      writeFileSync(file, JSON.stringify({ name: 'luxy-desktop', luxyViewerGatewayOrigin: origin + '/' }));
+      expect(readPackagedViewerOrigin(root)).toBe(origin);
+    } finally {
+      rmSync(root, { force: true, recursive: true });
+    }
+  });
+
+  it('abre sin registrar una máquina y conserva la autoridad local al configurarla o dañarse', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'luxy-viewer-profile-'));
+    const file = join(root, 'config.json');
+    const config = new ConfigStore(file);
+    const launcher = new RemoteViewerLauncher({
+      gatewayUrl: () => config.load()?.gatewayUrl ?? null,
+      distributionOrigin: 'https://distribution.example',
+      assetsRoot: 'assets',
+      window: { open: vi.fn(), close: vi.fn() },
+      openExternal: vi.fn(),
+    });
+    try {
+      await launcher.open();
+      expect(start.mock.calls).toEqual([['https://distribution.example', 'assets']]);
+      expect(existsSync(file)).toBe(false);
+      writeFileSync(file, JSON.stringify({ machineName: 'visor', gatewayUrl: 'https://local.example' }));
+      await launcher.open();
+      expect(start.mock.calls[1]).toEqual(['https://local.example', 'assets']);
+      for (const damaged of ['{', '{}', JSON.stringify({ machineName: 'visor', gatewayUrl: 'http://local.example' })]) {
+        writeFileSync(file, damaged);
+        await expect(launcher.open()).rejects.toThrow(/origen HTTPS/);
+      }
+      expect(start).toHaveBeenCalledTimes(2);
+      expect(stop).toHaveBeenCalledTimes(2);
+    } finally {
+      await launcher.dispose();
+      rmSync(root, { force: true, recursive: true });
+    }
+  });
+
+  it('un segundo arranque elige ventana sin aceptar una dirección propuesta', () => {
+    expect(requestedDesktopWindow([], { openPortableViewer: true })).toBe('viewer');
+    expect(requestedDesktopWindow([], { openPortableViewer: true, startHidden: true })).toBe('hidden');
+    expect(requestedDesktopWindow(['--hidden'], { openPortableViewer: true })).toBe('hidden');
+    expect(requestedDesktopWindow(['https://other.example'], { gateway: 'https://other.example' })).toBe('studio');
+    expect(requestedDesktopWindow([], null)).toBe('studio');
+  });
 });
 
 describe('lanzador local del visor', () => {

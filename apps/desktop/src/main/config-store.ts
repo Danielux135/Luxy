@@ -110,14 +110,13 @@ export class ConfigStore {
 
   /** null si la maquina todavia no esta configurada */
   load(): StoredAgentConfig | null {
-    if (!this.exists()) return null;
-
     let raw: unknown;
     try {
       raw = JSON.parse(readFileSync(this.file, 'utf8'));
-    } catch {
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
       throw new ConfigStoreError(
-        'el archivo de configuracion no es JSON valido',
+        'no se pudo leer el archivo de configuracion como JSON valido',
         `revisa o borra ${this.file} y vuelve a configurar Luxy.`,
       );
     }

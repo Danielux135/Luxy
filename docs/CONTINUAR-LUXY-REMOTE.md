@@ -5,7 +5,9 @@ El bloque de trabajo es `F8-REMOTE-001` en CURRENT-TASK.md.
 
 ## Ver, controlar y escuchar otro PC
 
-En un PC ya configurado, abre **Luxy-portable** para entrar directamente en el visor. En Luxy de Inicio también puedes elegir **Luxy Remote → Conectar con otro PC…** en la bandeja. Elige el equipo emparejado, marca **Solicitar ratón y teclado** y solicita una sesión atendida. Con un solo aparato emparejado el anfitrión abre su buzón automáticamente. Si hay varios, puedes elegir de cuál recibir solicitudes en su bandeja.
+Abre **Luxy-portable** para entrar en el visor. Si el PC ya tiene configuración de Luxy, el visor usa su gateway. En un PC nuevo, un portable preparado para tu gateway también abre el visor directamente. En ese primer inicio, usa la invitación para emparejar el equipo. El portable genérico en un PC nuevo abre Studio para configurar el gateway. En Luxy de Inicio también puedes elegir **Luxy Remote → Conectar con otro PC…** en la bandeja.
+
+Elige el equipo emparejado, marca **Solicitar ratón y teclado** y solicita una sesión atendida. Con un solo aparato emparejado el anfitrión abre su buzón automáticamente. Si hay varios, puedes elegir de cuál recibir solicitudes en su bandeja.
 
 Si Luxy ya se ejecuta como administrador en el anfitrión, la solicitud de pantalla y control muestra tres botones en ese PC. **Ver y controlar** concede teclado y ratón para las aplicaciones del escritorio abierto durante esa sesión. **Solo ver** concede la pantalla. **Rechazar** y Escape cancelan la solicitud. Para usar sólo el teclado local, ve al botón con Tab y pulsa Espacio. Desde la bandeja puedes cortar la sesión. El permiso de control elevado caduca al terminar. El modo recordado conserva su política de permisos y requiere una solicitud atendida para este control.
 
@@ -46,6 +48,12 @@ Al modificar una opción se selecciona **Personalizado**. Puedes elegir entre 1 
 El códec también se puede elegir en **Personalizado**. El menú ofrece los formatos que anuncia el visor. Al conectar, ambos equipos negocian el formato utilizado. Un cambio de preferencia de códec durante la sesión entra en vigor en la siguiente conexión. La lectura de FPS del visor indica el formato que está decodificando. **Por defecto** recupera la negociación automática y los límites originales.
 
 Para empaquetar el escritorio desde la raíz usa `npm run desktop:package`. El proceso principal importa módulos de `@luxy/agent/dist` y el subproceso del agente carga `resources/agent/host-entry.js`. Al comprobar un instalador, valida ambos en el paquete y abre la ventana principal desde Inicio.
+
+Para preparar un portable para un gateway, compila el escritorio. Desde `apps/desktop`, ejecuta el siguiente comando de PowerShell con `$origenPublico` igual al origen HTTPS canónico del gateway. Electron Builder añade ese valor a `app.asar/package.json`. En el nuevo PC, el usuario realiza su propio emparejamiento.
+
+```powershell
+& '..\..\node_modules\.bin\electron-builder.cmd' --config electron-builder.yml --win portable --x64 --publish never "-c.extraMetadata.luxyViewerGatewayOrigin=$origenPublico"
+```
 
 En Windows 11, el anfitrión de ensayo requiere una identidad de paquete y el consentimiento de captura sin borde. «Recibir solicitudes de» comprueba la versión, el editor y el ejecutable. El MSIX de ensayo se instala localmente mediante el cuadro de Windows. Luxy usa el alias privado del paquete. La sesión comienza con el aviso y «Cortar». Al minimizar el cuadro, la bandeja indica la sesión activa y permite mostrar el aviso o cortar. La prueba visual con Google Remote Desktop abierto corresponde a LA-094. Windows puede seguir mostrando un borde si otra aplicación lo requiere para el mismo monitor. [Permiso de captura sin borde](https://learn.microsoft.com/en-us/uwp/api/windows.graphics.capture.graphicscapturesession.isborderrequired)
 

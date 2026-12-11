@@ -1,5 +1,9 @@
 # Luxy — resultados de comprobación
 
+### Luxy Remote · Abre el visor portátil en un equipo nuevo sin registrar Studio
+
+Las pruebas de arranque distinguen un perfil nuevo, uno con configuración propia y una configuración inválida. El arranque del visor conserva los accesos de la aplicación instalada.
+
 ### Luxy Remote · Habilita el control atendido en el escritorio interactivo
 
 Las pruebas del diálogo nativo y del despachador cubren el rechazo de la entrada no autorizada, la caducidad del permiso y la liberación de teclas y botones pendientes. Los ensayos de captura y entrada utilizan ventanas de prueba.

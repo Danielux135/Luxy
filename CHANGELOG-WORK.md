@@ -1,5 +1,9 @@
 # Luxy — registro de trabajo de IA
 
+### Luxy Remote · Abre el visor portátil en un equipo nuevo sin registrar Studio
+
+El visor portátil puede usar el origen HTTPS configurado para la distribución. Si ya hay configuración local, respeta ese origen y muestra un error si no se puede leer.
+
 ### Luxy Remote · Habilita el control atendido en el escritorio interactivo
 
 El anfitrión puede conceder control atendido en el escritorio interactivo con el nivel de integridad del proceso. El permiso requiere una confirmación local específica y termina con la sesión. La desconexión también libera las pulsaciones pendientes.

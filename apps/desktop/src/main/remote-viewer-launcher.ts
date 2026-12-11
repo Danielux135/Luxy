@@ -1,5 +1,27 @@
+import { readFileSync } from 'node:fs';
 import type { Server } from 'node:http';
+import { join } from 'node:path';
 import { gatewayOrigin, startViewerServers, stopViewerServers } from '../../remote-web/serve.mjs';
+
+export function requestedDesktopWindow(args: readonly string[], data: unknown): 'hidden' | 'viewer' | 'studio' {
+  const request = data !== null && typeof data === 'object' ? data : {};
+  if (args.includes('--hidden') || ('startHidden' in request && request.startHidden === true)) return 'hidden';
+  return 'openPortableViewer' in request && request.openPortableViewer === true ? 'viewer' : 'studio';
+}
+
+/** Origen público opcional que el distribuidor incluyó en el ASAR de este portable. */
+export function readPackagedViewerOrigin(resourcesPath: string): string | null {
+  try {
+    const manifest: unknown = JSON.parse(readFileSync(join(resourcesPath, 'app.asar', 'package.json'), 'utf8'));
+    if (!manifest || typeof manifest !== 'object' || !('luxyViewerGatewayOrigin' in manifest)) return null;
+    const value = manifest.luxyViewerGatewayOrigin;
+    if (typeof value !== 'string') return null;
+    const origin = gatewayOrigin(value);
+    return value === origin || value === origin + '/' ? origin : null;
+  } catch {
+    return null;
+  }
+}
 
 const addresses = {
   window: 'http://localhost:47831',
@@ -10,7 +32,9 @@ type ViewerTarget = keyof typeof addresses;
 type ViewerAddress = (typeof addresses)[ViewerTarget];
 
 interface Options {
+  /** null sólo cuando aún no hay configuración local. Una configuración dañada lanza error. */
   gatewayUrl: () => string | null;
+  distributionOrigin?: string | null;
   assetsRoot: string;
   window: { open: (address: ViewerAddress) => Promise<void>; close: () => void };
   openExternal: (address: ViewerAddress) => Promise<unknown>;
@@ -103,7 +127,7 @@ export class RemoteViewerLauncher {
   private readGateway(): void {
     let gateway: string | null = null;
     try {
-      const value = this.options.gatewayUrl();
+      const value = this.options.gatewayUrl() ?? this.options.distributionOrigin;
       if (value) gateway = gatewayOrigin(value);
     } catch {
       // Si falta o se ha dañado la configuración, se invalida también el servidor anterior.

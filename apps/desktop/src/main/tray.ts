@@ -1,6 +1,7 @@
 // icono de bandeja: es la forma normal de tener Luxy funcionando todo el dia.
 import {
   Menu,
+  Notification,
   Tray,
   nativeImage,
   type MenuItemConstructorOptions,
@@ -73,7 +74,16 @@ export class LuxyTray {
   private status: AgentHostStatus = { runState: 'stopped', agent: null, lastError: null };
   private remoteActive = false;
 
-  constructor(private readonly actions: TrayActions) {}
+  constructor(private readonly actions: TrayActions, private readonly portable = false) {}
+
+  notify(title: string, body: string): void {
+    if (this.portable) {
+      // Even Notification.isSupported() registers the extracted executable for Windows toasts.
+      this.tray?.displayBalloon({ title, content: body });
+      return;
+    }
+    if (Notification.isSupported()) new Notification({ title, body, silent: false }).show();
+  }
 
   create(): void {
     // se guarda en la instancia: si el recolector se lleva el Tray, el icono

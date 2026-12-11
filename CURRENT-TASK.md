@@ -1,6 +1,6 @@
 # Luxy — tarea activa
 
-**Luxy Remote.** Verificar el consentimiento específico del anfitrión y la liberación de teclas o botones al cerrar una sesión con entrada activa.
+**Luxy Remote.** Verificar la elección del gateway y el primer arranque del visor con perfiles de ensayo.
 
 ## Luxy Remote · perfiles de vídeo por equipo · 10/12/2026
 
