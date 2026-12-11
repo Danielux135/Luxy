@@ -660,7 +660,7 @@ describe('cortes y consentimiento del receptor atendido', () => {
       mock.listGateway.mockResolvedValue({ self: { id: mock.hostId, publicKey: hostKey, revoked: false },
         devices: [{ ...peer, permissions, revoked: false, unattended: true, requireBiometrics: true }] });
     } else {
-      mock.ask.mockResolvedValueOnce({ response: 2, checkboxChecked: true });
+      mock.ask.mockResolvedValueOnce({ response: mode === 'guardar' ? 1 : 2, checkboxChecked: true });
       if (mode === 'archivos') mock.ask.mockResolvedValueOnce({ response: 1 });
     }
     clickMenu(menu, 'Recibir solicitudes de', 0);
@@ -680,6 +680,10 @@ describe('cortes y consentimiento del receptor atendido', () => {
         })));
       }
       expect(mock.chooseControl).not.toHaveBeenCalled();
+      if (mode === 'guardar') expect(mock.ask).toHaveBeenCalledWith(expect.objectContaining({
+        checkboxLabel: 'Recordar este permiso', buttons: ['Rechazar', 'Solo ver'],
+        detail: expect.stringContaining('solicita asistencia puntual'),
+      }));
       expect(mock.backend.mock.calls[0]![0]()).toBe(false);
     } finally { await receiver.stop(); }
   });

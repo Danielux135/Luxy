@@ -1,47 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { forgetPairing, loadPairing, loadVideoPreferences, setRememberedFactor, rememberedFactor, savePairing, saveVideoPreferences, viewerIdentity } from './store.js';
-
-function inMemoryIdb() {
-  const data = new Map<string, unknown>();
-  const db = {
-    close() {},
-    transaction() {
-      const tx = {
-        oncomplete: () => {},
-        onabort: () => {},
-        objectStore: () => ({
-          get: (key: string) => {
-            const read = { result: data.get(key), onsuccess: () => {} };
-            queueMicrotask(() => read.onsuccess());
-            return read;
-          },
-          put: (item: unknown, key: string) => {
-            data.set(key, structuredClone(item));
-            return { result: key };
-          },
-          add: (item: unknown, key: string) => {
-            if (data.has(key)) throw new Error('ConstraintError');
-            data.set(key, structuredClone(item));
-            return { result: key };
-          },
-          delete: (key: string) => {
-            data.delete(key);
-            return { result: undefined };
-          },
-        }),
-      };
-      setTimeout(() => tx.oncomplete(), 0);
-      return tx;
-    },
-  };
-  return {
-    open: () => {
-      const request = { result: db, onsuccess: () => {} };
-      queueMicrotask(() => request.onsuccess());
-      return request;
-    },
-  };
-}
+import { forgetPairing, loadCurrentRememberedFactor, loadPairing, loadVideoPreferences, setRememberedFactor, rememberedFactor, savePairing, saveVideoPreferences, viewerIdentity } from './store.js';
+import { inMemoryIdb } from './viewer-store-fixture.js';
 afterEach(() => vi.unstubAllGlobals());
 
 describe('identidad del visor', () => {
@@ -57,6 +16,7 @@ describe('identidad del visor', () => {
     expect(await setRememberedFactor(pair, gateway, origin, peer.publicKey, factor)).toBeDefined();
     const saved = (await loadPairing(gateway))!;
     expect(rememberedFactor(saved, gateway, origin, peer.publicKey)).toEqual(factor);
+    expect(await loadCurrentRememberedFactor(saved, gateway, origin, peer.publicKey)).toEqual(factor);
     expect(rememberedFactor(saved, gateway, 'otro-origen', peer.publicKey)).toBeUndefined();
     expect(rememberedFactor(saved, 'otro-gateway', origin, peer.publicKey)).toBeUndefined();
     expect(rememberedFactor(saved, gateway, origin, 'otro-visor')).toBeUndefined();
@@ -65,9 +25,11 @@ describe('identidad del visor', () => {
     }
     expect(await setRememberedFactor(pair, gateway, origin, peer.publicKey, null)).toBeUndefined();
     expect(await setRememberedFactor(saved, gateway, origin, peer.publicKey, null)).toEqual(pair);
+    expect(await loadCurrentRememberedFactor(saved, gateway, origin, peer.publicKey)).toBeUndefined();
     await forgetPairing(gateway);
     expect(await setRememberedFactor(pair, gateway, origin, peer.publicKey, factor)).toBeUndefined();
     expect(await loadPairing(gateway)).toBeNull();
+    expect(await loadCurrentRememberedFactor(saved, gateway, origin, peer.publicKey)).toBeUndefined();
   });
   it('mantiene el perfil por pareja y lo elimina con el equipo olvidado', async () => {
     vi.stubGlobal('indexedDB', inMemoryIdb());

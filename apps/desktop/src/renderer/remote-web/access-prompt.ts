@@ -52,7 +52,7 @@ export function bindAccessPrompt(element: <T extends HTMLElement>(id: string) =>
         !navigator.credentials?.get
       ) {
         stop(
-          'Windows Hello no está disponible en este visor. Puedes solicitar una sesión atendida.',
+          'Windows Hello no está disponible en este visor. Puedes solicitar asistencia puntual.',
         );
         return;
       }
@@ -80,7 +80,7 @@ export function bindAccessPrompt(element: <T extends HTMLElement>(id: string) =>
       details.textContent =
         challenge.mode === 'enroll'
           ? hostName +
-            ' autoriza este aparato para futuras conexiones con Windows Hello. Podrás conectar sin otra confirmación en el equipo remoto. Permisos: ' +
+            ' autoriza este aparato para futuras conexiones con Windows Hello mientras el anfitrión esté desbloqueado. Permisos: ' +
             rights +
             '.'
           : 'Verifica tu identidad para conectar con ' +
@@ -94,7 +94,7 @@ export function bindAccessPrompt(element: <T extends HTMLElement>(id: string) =>
       action.disabled = false;
       panel.hidden = false;
       cancel.onclick = () =>
-        end('Verificación cancelada. Puedes volver a conectar o solicitar una sesión atendida.');
+        end('Verificación cancelada. Puedes volver a intentar el acceso recordado o solicitar asistencia puntual.');
       action.onclick = async () => {
         if (!valid() || action.disabled) return;
         action.disabled = true;
@@ -162,7 +162,7 @@ export function bindAccessPrompt(element: <T extends HTMLElement>(id: string) =>
           if (attempt === operation) reset();
         } catch {
           end(
-            'No se completó la verificación con Windows Hello. Puedes volver a conectar o solicitar una sesión atendida.',
+            'No se completó la verificación con Windows Hello. Puedes volver a intentarlo o solicitar asistencia puntual.',
           );
         }
       };

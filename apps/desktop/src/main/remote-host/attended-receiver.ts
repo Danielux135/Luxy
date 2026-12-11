@@ -193,15 +193,17 @@ export class AttendedReceiver {
           submenu: peers.map(peer => {
             const grant = this.identity.rememberedAccess(peer.id);
             const permissions = grant?.permissions.map(p => ({ view: 'ver', control: 'controlar', audio: 'escuchar' })[p]);
-            return { label: (labels.get(peer.id) ?? peer.name) + ' · ' + (permissions?.join(', ') ?? 'preguntar siempre'),
+            return { label: (labels.get(peer.id) ?? peer.name) + ' · ' + (permissions ? 'guardado: ' + permissions.join(', ') : 'preguntar siempre'),
               click: () => this.runLocalManagement(async () => {
                 if (!this.currentPeer(client, self, peer)) return;
                 if (!grant) {
-                  this.report('Para recordar el acceso de este aparato, marca «Recordar este permiso» cuando aceptes su solicitud sin archivos.');
+                  this.report('En el visor, elige «Solicitar acceso recordado». Cuando llegue el alta a este PC, elige los permisos y marca «Recordar este permiso».');
                   return;
                 }
                 const pick = await dialog.showMessageBox({ title: 'Acceso recordado', message: labels.get(peer.id) ?? peer.name,
-                  detail: 'Permisos con PIN o biometría en el visor: ' + permissions!.join(', ') + '. Puedes volver a pedir confirmación en este PC y conservar el emparejamiento.',
+                  detail: 'Permisos guardados con PIN o biometría en el visor: ' + permissions!.join(', ') + '. ' +
+                    (grant.permissions.includes('control') ? 'Si Luxy se ejecuta como administrador, el teclado y el ratón requieren una asistencia puntual confirmada en este PC. ' : '') +
+                    'Retirar el permiso conserva el emparejamiento para solicitar asistencia puntual.',
                   buttons: ['Cerrar', 'Retirar permiso recordado'], defaultId: 0, cancelId: 0 });
                 if (pick.response !== 1 || !this.currentPeer(client, self, peer) ||
                     this.identity.rememberedAccess(peer.id)?.grantId !== grant.grantId) return;
@@ -798,9 +800,10 @@ export class AttendedReceiver {
             confirmedLocalControl = choice === 'control';
             return { accepted: true, granted: confirmedLocalControl ? ['view', 'control'] : ['view'] };
           }
-          const choices = sessionChoices(releasePending ? available.filter(cap => cap !== 'control') : available);
           const filesRequested = available.some(p => p === 'file_send' || p === 'file_receive');
           const canEnroll = request.rememberable === true && !filesRequested && !this.identity.rememberedAccess(peer.id);
+          const elevatedEnrollment = canEnroll && this.hostElevated;
+          const choices = sessionChoices(releasePending || elevatedEnrollment ? available.filter(cap => cap !== 'control') : available);
           const details = [
             'El visor solicita ' + describeAttendedPermissions(request.requested) + '.',
             'El permiso máximo de este aparato permite ' + describeAttendedPermissions(ceiling) + '.',
@@ -810,9 +813,11 @@ export class AttendedReceiver {
           details.push(canEnroll ? 'Puedes guardar el permiso que elijas para este aparato. Cada nueva conexión pedirá su PIN o biometría en el visor mientras este PC esté desbloqueado.' : 'El permiso se aplica sólo a esta sesión.');
           if (available.includes('audio'))
             details.push('Si autorizas el sonido, el visor puede silenciar temporalmente la salida de este PC.');
-          if (this.hostElevated && available.includes('control') && !releasePending) {
+          if (elevatedEnrollment && available.includes('control')) {
+            details.push('Luxy se ejecuta como administrador. Para usar el teclado y el ratón, solicita asistencia puntual desde el visor y confirma el control en este PC.');
+          } else if (this.hostElevated && available.includes('control') && !releasePending) {
             details.push('Luxy se ejecuta como administrador. Para controlar las aplicaciones del escritorio abierto con los permisos de tu cuenta, tendrás que confirmar en este PC. El permiso termina al cortar esta sesión.');
-            if (canEnroll || filesRequested) details.push('El control administrativo sólo está disponible en una sesión atendida sin guardar el permiso ni autorizar archivos.');
+            if (filesRequested) details.push('El control administrativo sólo está disponible en una sesión atendida sin guardar el permiso ni autorizar archivos.');
           }
           const pick = await showConsentDialog({
             title: 'Solicitud de Luxy Remote',

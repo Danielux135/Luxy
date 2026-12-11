@@ -1,6 +1,6 @@
 # Luxy — tarea activa
 
-**Luxy Remote.** Comprobar la persistencia de la retirada al volver a abrir el anfitrión y la separación de permisos entre aparatos.
+**Luxy Remote.** La asistencia puntual y el acceso recordado comparten un emparejamiento. El alta sigue siendo explícita. La reconexión usa sólo la autorización guardada y una prueba fresca. El control administrativo desatendido queda fuera de esta modalidad.
 
 ## Luxy Remote · perfiles de vídeo por equipo · 10/12/2026
 

@@ -7,7 +7,7 @@ El bloque de trabajo es `F8-REMOTE-001` en CURRENT-TASK.md.
 
 Abre **Luxy-portable** para entrar en el visor. Si el PC ya tiene configuración de Luxy, el visor usa su gateway. En un PC nuevo, un portable preparado para tu gateway también abre el visor directamente. En ese primer inicio, usa la invitación para emparejar el equipo. El portable genérico en un PC nuevo abre Studio para configurar el gateway. En Luxy de Inicio también puedes elegir **Luxy Remote → Conectar con otro PC…** en la bandeja.
 
-Elige el equipo emparejado, marca **Solicitar ratón y teclado** y solicita una sesión atendida. Con un solo aparato emparejado el anfitrión abre su buzón automáticamente. Si hay varios, puedes elegir de cuál recibir solicitudes en su bandeja.
+Elige el equipo emparejado, marca **Solicitar ratón y teclado** si lo necesitas y pulsa **Solicitar asistencia puntual**. Quien comparte el equipo acepta o rechaza esa solicitud, incluso si ya autorizó a ese visor en otra ocasión. Con un solo aparato emparejado el anfitrión abre su buzón automáticamente. Si hay varios, puedes elegir de cuál recibir solicitudes en su bandeja.
 
 Si Luxy ya se ejecuta como administrador en el anfitrión, la solicitud de pantalla y control muestra tres botones en ese PC. **Ver y controlar** concede teclado y ratón para las aplicaciones del escritorio abierto durante esa sesión. **Solo ver** concede la pantalla. **Rechazar** y Escape cancelan la solicitud. Para usar sólo el teclado local, ve al botón con Tab y pulsa Espacio. Desde la bandeja puedes cortar la sesión. El permiso de control elevado caduca al terminar. El modo recordado conserva su política de permisos y requiere una solicitud atendida para este control.
 
@@ -26,8 +26,8 @@ Windows limita la entrada al nivel de privilegios del anfitrión. Si el anfitri�
 ### Recordar el permiso de un equipo
 
 1. En el equipo compartido, elige el aparato en **Luxy Remote → Recibir solicitudes de** y selecciona el permiso máximo. Esta selección usa el emparejamiento existente.
-2. Desde el visor integrado, marca **Solicitar ratón y teclado** si quieres controlar el equipo. La casilla empieza desmarcada al abrir el visor. Selecciona el sonido si lo necesitas y deja desmarcados los archivos. Pulsa **Conectar y recordar este aparato**.
-3. En el equipo compartido, marca **Recordar este permiso** y elige qué conceder. En el visor, completa el alta con Windows Hello. Para las siguientes conexiones basta con abrir Luxy en ambos PCs, pulsar **Conectar** y verificar tu identidad en el visor. El anfitrión debe tener la sesión de Windows desbloqueada.
+2. Desde el visor integrado, marca **Solicitar ratón y teclado** si lo necesitas. Selecciona el sonido si lo quieres y deja desmarcados los archivos. Pulsa **Solicitar acceso recordado**.
+3. En el equipo compartido, marca **Recordar este permiso** y elige qué conceder. En el visor, completa el alta con Windows Hello. Para volver al mismo equipo, pulsa **Conectar con acceso recordado** y completa la verificación de esa conexión. El anfitrión debe tener la sesión de Windows desbloqueada. Si Luxy se ejecuta allí como administrador, el alta permite guardar pantalla y, si se solicita, sonido. Para conceder teclado y ratón en ese caso, usa **Solicitar asistencia puntual**.
 4. **Luxy Remote → Acceso recordado** muestra los permisos por aparato y permite retirarlos conservando el emparejamiento. **Cortar sesión** interrumpe la conexión en curso. **Revocar un aparato o reintentar** retira el emparejamiento. Las transferencias de archivos siguen el flujo atendido.
 
 Si hay un único aparato con acceso recordado, el anfitrión reanuda su escucha al abrir Luxy. Cuando hay varios, elige cuál escuchar en **Recibir solicitudes de**. La opción de sesión atendida sigue disponible para autorizar sólo esa conexión.

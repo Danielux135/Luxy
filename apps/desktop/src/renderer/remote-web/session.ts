@@ -130,6 +130,8 @@ interface ViewerHooks {
   ended: (reason: string) => void;
 }
 
+export type ViewerAccess = { mode: 'attended' | 'enroll' } | { mode: 'remembered'; factor: RemoteAccessFactor };
+
 export class ViewerSession {
   readonly sid = crypto.randomUUID();
   private readonly credentials: GatewaySignalingTransport;
@@ -163,8 +165,7 @@ export class ViewerSession {
     private readonly files?: ViewerFiles,
     private readonly receiveCodec: VideoCodec = 'auto',
     private readonly audioMode: ViewerAudioMode = 'off',
-    private readonly remembered?: RemoteAccessFactor,
-    private readonly requestEnrollment = false,
+    private readonly accessRequest: ViewerAccess = { mode: 'attended' },
   ) {
     this.requested = ['view', ...(control ? ['control'] as const : []), ...(audioMode !== 'off' ? ['audio'] as const : []),
       ...(files ? FILE_PERMISSIONS : [])];
@@ -184,8 +185,8 @@ export class ViewerSession {
   }
 
   async start(): Promise<void> {
-    if ((this.remembered || this.requestEnrollment) &&
-        (this.files || location.origin !== REMOTE_ACCESS_CONTROLLER_ORIGIN || (this.remembered && this.requestEnrollment)))
+    const { mode } = this.accessRequest;
+    if (mode !== 'attended' && (this.files || location.origin !== REMOTE_ACCESS_CONTROLLER_ORIGIN))
       throw new Error('El acceso recordado requiere el visor integrado.');
     this.trace.mark('opening');
     this.timer = setTimeout(
@@ -220,8 +221,8 @@ export class ViewerSession {
         type: 'session.request',
         deviceId: this.pair.deviceId,
         requested: this.requested,
-        mode: this.remembered ? 'unattended' : 'attended',
-        ...(this.requestEnrollment ? { rememberable: true } : {}),
+        mode: mode === 'remembered' ? 'unattended' : 'attended',
+        ...(mode === 'enroll' ? { rememberable: true } : {}),
       }),
     );
     this.trace.mark('requestAck');
@@ -234,26 +235,28 @@ export class ViewerSession {
 
   private async receive(message: SignalingMessage) {
     if (this.closed) return;
+    const access = this.accessRequest;
     switch (message.kind) {
       case 'session.deny':
-        this.close(this.remembered ? 'El otro PC no autorizó el acceso recordado. Puedes solicitar una sesión atendida.'
+        this.close(access.mode === 'remembered' ? 'El otro PC no autorizó el acceso recordado. Puedes solicitar asistencia puntual.'
           : 'El host ha rechazado la solicitud.', false, 'denied');
         return;
       case 'session.end':
         this.close('El host ha terminado la sesión.', false, 'endedByHost');
         return;
       case 'session.challenge': {
-        const checked = (this.remembered || this.requestEnrollment) &&
+        const checked = access.mode !== 'attended' &&
           location.origin === REMOTE_ACCESS_CONTROLLER_ORIGIN && this.hooks.accessChallenge &&
           verifyRemoteAccessChallenge(message.payload, {
             hostId: this.pair.hostId, peerId: this.pair.deviceId, hostKey: this.pair.hostKey, peerKey: this.identity.publicKey,
-            gatewayOrigin: this.gateway, sessionId: this.sid, mode: this.remembered ? 'connect' : 'enroll', requested: this.requested,
+            gatewayOrigin: this.gateway, sessionId: this.sid, mode: access.mode === 'remembered' ? 'connect' : 'enroll', requested: this.requested,
           });
         if (!checked || this.access || this.granted.length ||
             checked.ceiling.some(right => right !== 'view' && right !== 'control' && right !== 'audio') ||
-            (this.requestEnrollment && checked.ceiling.some(right => !(this.requested as readonly string[]).includes(right))) ||
-            (this.remembered && (checked.factor?.credentialId !== this.remembered.credentialId || checked.factor.spki !== this.remembered.spki))) {
-          this.close('No se pudo verificar el reto de acceso de este equipo. Puedes solicitar una sesión atendida.');
+            (access.mode === 'enroll' && checked.ceiling.some(right => !(this.requested as readonly string[]).includes(right))) ||
+            (access.mode === 'remembered' && (checked.factor?.credentialId !== access.factor.credentialId || checked.factor.spki !== access.factor.spki))) {
+          this.close(access.mode === 'attended' ? 'El anfitrión envió un reto que no corresponde a esta solicitud.'
+            : 'No se pudo verificar el reto de acceso recordado. Puedes solicitar asistencia puntual.');
           return;
         }
         this.access = { challenge: checked, proving: false };
@@ -264,7 +267,7 @@ export class ViewerSession {
         const { granted } = grantSchema.parse(message.payload);
         const ceiling = this.access?.challenge.ceiling;
         if (
-          this.granted.length || ((this.remembered || this.access) && !this.access?.proof) ||
+          this.granted.length || ((access.mode === 'remembered' || this.access) && !this.access?.proof) ||
           (ceiling && granted.some(right => !ceiling.includes(right))) ||
           !granted.includes('view') ||
           (!this.control && granted.includes('control')) ||
@@ -340,11 +343,12 @@ export class ViewerSession {
 
   async submitAccess(challenge: RemoteAccessChallenge, response: AccessResponse): Promise<void> {
     const pending = this.access;
+    const access = this.accessRequest;
     const live = () => !this.closed && !!this.signal && location.origin === REMOTE_ACCESS_CONTROLLER_ORIGIN &&
       this.access === pending && Date.now() >= challenge.issuedAt && Date.now() < challenge.expiresAt;
     if (!pending || challenge !== pending.challenge || pending.proving || !live() ||
         response.credentialId !== response.assertion.credentialId ||
-        (this.remembered && (this.remembered.credentialId !== response.credentialId || this.remembered.spki !== response.spki)))
+        (access.mode === 'remembered' && (access.factor.credentialId !== response.credentialId || access.factor.spki !== response.spki)))
       throw new Error('La verificación ya no corresponde a esta sesión.');
     pending.proving = true;
     const body = { version: 1 as const, sessionId: this.sid, challenge: challenge.challenge,

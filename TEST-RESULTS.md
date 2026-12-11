@@ -1,5 +1,9 @@
 # Luxy — resultados de comprobación
 
+### Luxy Remote · Separa la asistencia puntual del acceso recordado
+
+La prueba de integración recrea el anfitrión tras el alta y tras retirar el permiso con un gateway simulado inaccesible. Al recargar el perfil, una respuesta desactualizada del directorio no restablece el permiso. Dos aparatos con el mismo nombre conservan sus identidades y pueden solicitar asistencia puntual. Las pruebas del visor cubren el factor ausente o sustituido, el clic repetido y la cancelación de una comprobación pendiente al cerrar la página.
+
 ### Luxy Remote · Aísla por aparato la retirada del acceso recordado
 
 La prueba del menú cubre dos situaciones con identidades independientes. Cuando se retira el permiso del visor activo se cierra su sesión. Si el activo es otro, conserva su sesión y recupera la entrada al cerrarse el diálogo local aunque siga pendiente el acuse del gateway.

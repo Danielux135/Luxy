@@ -89,6 +89,30 @@ export function rememberedFactor(pair: Pairing, gateway: string, origin: string,
     ? saved.factor : undefined;
 }
 
+function samePair(a: Pairing, b: Pairing) {
+  return a.hostId === b.hostId && a.deviceId === b.deviceId && a.hostKey === b.hostKey;
+}
+
+function sameFactor(a?: RemoteAccessFactor, b?: RemoteAccessFactor) {
+  return a?.credentialId === b?.credentialId && a?.spki === b?.spki;
+}
+
+/** Una ventana antigua sólo puede reanudar el factor que sigue guardado para su par. */
+export async function loadCurrentRememberedFactor(pair: Pairing, gateway: string, origin: string, peerKey: string) {
+  const expected = rememberedFactor(pair, gateway, origin, peerKey);
+  if (!expected) return;
+  let ownsIdentity = false;
+  const stored: unknown = await record('readonly', store => {
+    const identity = store.get('identity:' + gateway);
+    identity.onsuccess = () => { ownsIdentity = identity.result?.publicKey === peerKey; };
+    return store.get('pair:' + gateway);
+  });
+  const saved = pairingSchema.safeParse(stored);
+  if (!ownsIdentity || !saved.success || !samePair(saved.data, pair)) return;
+  const current = rememberedFactor(saved.data, gateway, origin, peerKey);
+  return sameFactor(current, expected) ? current : undefined;
+}
+
 /** Guarda la parte pública sólo si el par y su identidad todavía existen en la misma transacción. */
 export async function setRememberedFactor(pair: Pairing, gateway: string, origin: string, peerKey: string, factor: RemoteAccessFactor | null) {
   const remembered = factor ? { factor: remoteAccessFactorSchema.parse(factor), gateway, origin,
@@ -99,11 +123,10 @@ export async function setRememberedFactor(pair: Pairing, gateway: string, origin
     const current = store.get(key);
     current.onsuccess = () => {
       const saved = pairingSchema.safeParse(current.result);
-      if (!saved.success || saved.data.hostId !== pair.hostId || saved.data.deviceId !== pair.deviceId ||
-          saved.data.hostKey !== pair.hostKey) return;
+      if (!saved.success || !samePair(saved.data, pair)) return;
       const previous = rememberedFactor(pair, gateway, origin, peerKey);
       const present = rememberedFactor(saved.data, gateway, origin, peerKey);
-      if (present?.credentialId !== previous?.credentialId || present?.spki !== previous?.spki) return;
+      if (!sameFactor(present, previous)) return;
       const identity = store.get('identity:' + gateway);
       identity.onsuccess = () => {
         if (identity.result?.publicKey !== peerKey) return;

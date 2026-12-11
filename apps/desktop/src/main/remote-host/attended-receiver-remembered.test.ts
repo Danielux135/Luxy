@@ -10,10 +10,11 @@ import {
 } from '@luxy/remote-crypto';
 import {
   InMemorySignaling, nextEnvelope, remoteAccessChallengeSchema, signalingMessage,
-  type SignalingListener, type SignalingMessage,
+  type SignalingChannel, type SignalingListener, type SignalingMessage,
 } from '@luxy/remote-protocol';
 import type * as RemoteProtocol from '@luxy/remote-protocol';
 import { RemoteIdentityStore, remoteIdentityPath } from '../remote-identity.js';
+import { localDeviceLabels } from '../remote-pairing.js';
 import { AttendedReceiver } from './attended-receiver.js';
 import { fileConsentVisible } from './file-consent.js';
 import { SessionHostSlot } from './session-host.js';
@@ -30,8 +31,9 @@ const mock = vi.hoisted(() => ({
 vi.mock('electron', () => ({ app: { getPath: () => tmpdir() }, safeStorage: mock.storage,
   dialog: { showMessageBox: mock.dialog }, Menu: {}, clipboard: {} }));
 vi.mock('../remote-client.js', () => ({ RemoteClient: class {
-  currentHostDeviceId = () => mock.self;
-  adoptHostDeviceId() {}
+  private hostId: string | null = null;
+  currentHostDeviceId() { return this.hostId; }
+  adoptHostDeviceId(id: string | null) { this.hostId = id; }
   listDevices = mock.directory;
   setAccess = mock.access;
 } }));
@@ -85,6 +87,26 @@ function choose(receiver: AttendedReceiver, menu: string, name: string) {
   child.click();
 }
 
+function startHost(root: string) {
+  const slot = new SessionHostSlot(), network = new InMemorySignaling(), report = vi.fn();
+  const display = { id: '1', label: '', sourceId: 'test', primary: true, rotation: 0,
+    scaleFactor: 1, bounds: { x: 0, y: 0, width: 10, height: 10 }, physical: { x: 0, y: 0, width: 10, height: 10 } };
+  const capture = { refreshDisplays: async () => [display], resolveSource: () => display,
+    bindCaptureSession: vi.fn(), ensureWindow: async () => {}, send: vi.fn(), dispose: vi.fn(async () => {}) };
+  const receiver = new AttendedReceiver(root, () => ({ gatewayUrl: origin, machineName: 'ensayo' }),
+    slot, capture, report, undefined, undefined, undefined, undefined, undefined, undefined, () => true);
+  mock.open.mockImplementation((sessionId: string, self: string) => network.open(sessionId, self));
+  mock.list.mockResolvedValue({ close: vi.fn(async () => {}) });
+  return { slot, network, capture, receiver, report };
+}
+
+function request(receive: SignalingListener, deviceId: string, sessionId: string, mode: 'enroll' | 'attended' | 'unattended' = 'unattended') {
+  receive(signalingMessage('session.request', sessionId, deviceId, {
+    type: 'session.request', deviceId, requested: permissions,
+    mode: mode === 'enroll' ? 'attended' : mode, ...(mode === 'enroll' ? { rememberable: true } : {}),
+  }));
+}
+
 // SessionHostSlot admite una única sesión. Las dos filas ejercitan estados iniciales independientes.
 it.each(['A', 'B'] as const)('retirar el permiso recordado de A desde su menú con %s como único visor activo', async active => {
   vi.resetAllMocks();
@@ -92,13 +114,7 @@ it.each(['A', 'B'] as const)('retirar el permiso recordado de A desde su menú c
   const a = peer('Equipo A'), b = peer('Equipo B');
   const viewer = active === 'A' ? a : b;
   const store = new RemoteIdentityStore(remoteIdentityPath(root, origin), mock.storage);
-  const slot = new SessionHostSlot(), network = new InMemorySignaling();
-  const display = { id: '1', label: '', sourceId: 'test', primary: true, rotation: 0,
-    scaleFactor: 1, bounds: { x: 0, y: 0, width: 10, height: 10 }, physical: { x: 0, y: 0, width: 10, height: 10 } };
-  const capture = { refreshDisplays: async () => [display], resolveSource: () => display,
-    bindCaptureSession: vi.fn(), ensureWindow: async () => {}, send: vi.fn(), dispose: vi.fn(async () => {}) };
-  const receiver = new AttendedReceiver(root, () => ({ gatewayUrl: origin, machineName: 'ensayo' }),
-    slot, capture, vi.fn(), undefined, undefined, undefined, undefined, undefined, undefined, () => true);
+  const { slot, network, capture, receiver } = startHost(root);
   const sid = randomUUID();
   const channel = await network.open(sid, viewer.device.id);
   const sdp = 'v=0\r\na=fingerprint:sha-256 AA:BB:CC\r\n';
@@ -114,10 +130,6 @@ it.each(['A', 'B'] as const)('retirar el permiso recordado de A desde su menú c
   }
   answerAs(viewer, channel);
   const channels = [channel];
-  mock.open.mockImplementation((sessionId: string, self: string) => network.open(sessionId, self));
-  mock.list.mockResolvedValue({ close: vi.fn(async () => {}) });
-  const request = (receive: SignalingListener, deviceId: string, sessionId: string, mode = 'unattended') => receive(
-    signalingMessage('session.request', sessionId, deviceId, { type: 'session.request', deviceId, mode, requested: permissions }));
   const counter = { seq: 0 };
   const type = () => slot.handleCaptureMessage({ type: 'control', channel: 'control',
     raw: JSON.stringify({ ...nextEnvelope(sid, counter), msg: { type: 'key.text', text: 'X' } }) });
@@ -197,6 +209,117 @@ it.each(['A', 'B'] as const)('retirar el permiso recordado de A desde su menú c
     ack();
     await receiver.stop();
     await Promise.all(channels.map(c => c.close()));
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
+it('reabre el perfil tras el alta y tras retirar el permiso sin gateway, con dos aparatos del mismo nombre', async () => {
+  vi.resetAllMocks();
+  const root = await mkdtemp(join(tmpdir(), 'luxy-remembered-restart-'));
+  const a = peer('Portátil'), b = peer('Portátil');
+  const path = remoteIdentityPath(root, origin);
+  const store = new RemoteIdentityStore(path, mock.storage);
+  let host = startHost(root);
+  const channels: SignalingChannel[] = [];
+
+  async function restart() {
+    await host.receiver.stop('host_shutdown');
+    await Promise.all(channels.splice(0).map(channel => channel.close()));
+    mock.list.mockClear();
+    host = startHost(root);
+    host.receiver.startRemembered();
+  }
+  async function attempt(controller: typeof a, mode: 'enroll' | 'attended' | 'unattended') {
+    const sid = randomUUID();
+    const channel = await host.network.open(sid, controller.device.id);
+    channels.push(channel);
+    const messages: SignalingMessage[] = [];
+    channel.subscribe(message => { messages.push(message); });
+    const receive = mock.list.mock.lastCall?.[0] as SignalingListener;
+    request(receive, controller.device.id, sid, mode);
+    return { sid, channel, messages };
+  }
+  async function authenticate(mode: 'enroll' | 'connect') {
+    const { sid, channel, messages } = await attempt(a, mode === 'enroll' ? 'enroll' : 'unattended');
+    const challenge = await vi.waitFor(() =>
+      remoteAccessChallengeSchema.parse(messages.find(m => m.kind === 'session.challenge')?.payload));
+    expect(challenge).toMatchObject({ mode, sessionId: sid, hostKey: store.publicKeyBase64(),
+      peerId: a.device.id, peerKey: a.device.publicKey, factor: mode === 'enroll' ? null : a.factor });
+    expect(messages.some(m => m.kind === 'session.accept')).toBe(false);
+    expect(host.capture.send).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'start' }));
+    await channel.send(signalingMessage('session.proof', sid, a.device.id, a.proof(challenge)));
+    await vi.waitFor(() => expect(host.capture.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'start' })));
+    expect(messages).toContainEqual(expect.objectContaining({ kind: 'session.accept', payload: { granted: permissions } }));
+    return challenge;
+  }
+  try {
+    store.load();
+    store.rememberHost(origin, mock.self);
+    store.addDevice(a.device);
+    host.receiver.startRemembered();
+    await vi.waitFor(() => expect(mock.list).toHaveBeenCalledOnce());
+    mock.dialog.mockResolvedValueOnce({ response: 2, checkboxChecked: true });
+    const enrollment = await authenticate('enroll');
+    expect(mock.dialog).toHaveBeenCalledWith(expect.objectContaining({ checkboxLabel: 'Recordar este permiso' }));
+    expect(mock.access).toHaveBeenCalledWith(a.device.id, { unattended: true, requireBiometrics: true });
+
+    // El segundo emparejamiento aporta sólo su propia identidad, incluso con el mismo alias.
+    store.load();
+    expect(store.rememberedAccess(a.device.id)).toMatchObject(a.factor);
+    store.addDevice(b.device);
+    const labels = localDeviceLabels(store.listDevices());
+    expect(labels.get(a.device.id)).not.toBe(labels.get(b.device.id));
+    const directory = { self: { id: mock.self, publicKey: store.publicKeyBase64(), revoked: false },
+      devices: [a, b].map(p => ({ ...p.device, unattended: p === a, requireBiometrics: p === a, revoked: false })) };
+    mock.directory.mockResolvedValue(directory);
+    await restart();
+    await vi.waitFor(() => expect(mock.list).toHaveBeenCalledOnce());
+    const other = await attempt(b, 'unattended');
+    mock.dialog.mockResolvedValueOnce({ response: 0 });
+    const help = await attempt(a, 'attended');
+    await vi.waitFor(() => expect(help.messages).toContainEqual(expect.objectContaining({ kind: 'session.deny' })));
+    expect(mock.dialog).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Solicitud de Luxy Remote' }));
+    expect(help.messages.some(m => m.kind === 'session.challenge' || m.kind === 'session.accept')).toBe(false);
+    const reconnect = await authenticate('connect');
+    expect(reconnect.sessionId).not.toBe(enrollment.sessionId);
+    expect(reconnect.challenge).not.toBe(enrollment.challenge);
+    expect(mock.open).not.toHaveBeenCalledWith(other.sid, mock.self);
+    expect(other.messages).toEqual([]);
+    expect(mock.dialog).toHaveBeenCalledTimes(2);
+
+    // Retirada en reposo. El fallo deja el directorio remoto con la concesión antigua.
+    await host.receiver.stop();
+    mock.directory.mockRejectedValue(new Error('Gateway sin conexión'));
+    mock.access.mockRejectedValueOnce(new Error('Gateway sin conexión'));
+    mock.dialog.mockResolvedValueOnce({ response: 1 });
+    choose(host.receiver, 'Acceso recordado', labels.get(a.device.id)!);
+    await vi.waitFor(() => expect(host.report).toHaveBeenCalledWith('Gateway sin conexión'));
+    expect(mock.access).toHaveBeenCalledWith(a.device.id, { unattended: false });
+
+    // El nuevo proceso puede contactar de nuevo con el directorio anterior a la retirada.
+    mock.directory.mockResolvedValue(directory);
+    await restart();
+    store.load();
+    expect(store.activeDevices().map(p => [p.id, p.publicKey])).toEqual(
+      [a, b].map(p => [p.device.id, p.device.publicKey]));
+    for (const controller of [a, b]) {
+      expect(store.rememberedAccess(controller.device.id)).toBeNull();
+      mock.list.mockClear();
+      mock.dialog.mockResolvedValueOnce({ response: 2 });
+      choose(host.receiver, 'Recibir solicitudes de', labels.get(controller.device.id)!);
+      await vi.waitFor(() => expect(mock.list).toHaveBeenCalledOnce());
+      const automatic = await attempt(controller, 'unattended');
+      mock.dialog.mockResolvedValueOnce({ response: 0 });
+      const attended = await attempt(controller, 'attended');
+      await vi.waitFor(() => expect(attended.messages).toContainEqual(expect.objectContaining({ kind: 'session.deny' })));
+      expect(mock.dialog).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Solicitud de Luxy Remote' }));
+      expect(mock.open).not.toHaveBeenCalledWith(automatic.sid, mock.self);
+      expect(automatic.messages).toEqual([]);
+    }
+    expect(host.capture.bindCaptureSession).not.toHaveBeenCalled();
+  } finally {
+    await host.receiver.stop('host_shutdown');
+    await Promise.all(channels.map(channel => channel.close()));
     await rm(root, { force: true, recursive: true });
   }
 });

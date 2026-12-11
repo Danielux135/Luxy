@@ -252,7 +252,12 @@ export function localDeviceLabels(
         ids.some((other) => other !== id && other.slice(-length) === id.slice(-length))
       )
         length++;
-      labels.set(id, label + ' (' + id.slice(-length) + ')');
+      let suffix = id.slice(-length);
+      // Un tercer aparato puede llamarse literalmente así, incluso con el UUID completo.
+      while (groups.has(`${label} (${suffix})`)) {
+        suffix = suffix.length < id.length ? id.slice(-suffix.length - 1) : '#' + suffix;
+      }
+      labels.set(id, `${label} (${suffix})`);
     }
   }
   return labels;

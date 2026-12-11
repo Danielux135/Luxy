@@ -44,7 +44,7 @@
           <h1 id="hostname"></h1>
           <fieldset class="session-permissions">
             <legend>Permisos de esta sesión</legend>
-            <p>Marca los permisos que necesitas antes de solicitar la sesión. La persona en el otro PC decide cuáles concede.</p>
+            <p>En la asistencia puntual, el anfitrión elige qué conceder. El acceso recordado usa los permisos que ya guardó para este visor.</p>
             <label class="check"><input id="control" type="checkbox" /> Solicitar ratón y teclado</label>
             <label for="ask-audio">Sonido del equipo remoto</label>
             <select id="ask-audio">
@@ -116,11 +116,13 @@
             </form>
             <p id="quality-status" class="quality-status" role="status"></p>
           </details>
-          <button id="connect">Solicitar sesión atendida</button>
-          <button id="connect-remember" type="button" class="secondary" hidden>Conectar y recordar este aparato</button>
-          <button id="connect-attended" type="button" class="secondary" hidden>Solicitar sesión atendida</button>
-          <button id="forget-access" type="button" class="link" hidden>Olvidar acceso recordado en este visor</button>
-          <p id="access-help" hidden>Para transferir archivos, solicita una sesión atendida.</p>
+          <div role="group" aria-label="Acceso recordado">
+            <button id="connect-remembered" type="button" aria-describedby="access-help" disabled>Conectar con acceso recordado</button>
+            <button id="connect-remember" type="button" class="secondary" hidden>Solicitar acceso recordado</button>
+            <button id="forget-access" type="button" class="link" hidden>Olvidar acceso recordado en este visor</button>
+            <p id="access-help" hidden></p>
+          </div>
+          <button id="connect" type="button" class="secondary">Solicitar asistencia puntual</button>
           <fieldset id="access-prompt" class="session-permissions" hidden>
             <legend>Verificación con Windows Hello</legend>
             <p id="access-rights" role="status"></p>

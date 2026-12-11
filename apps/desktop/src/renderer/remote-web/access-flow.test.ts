@@ -13,8 +13,10 @@ import {
   type SignalingMessage,
 } from '@luxy/remote-protocol';
 import { bindAccessPrompt } from './access-prompt.js';
-import { fixture } from './enrollment-test-fixture.js';
+import { fixture, openViewer } from './enrollment-test-fixture.js';
 import { ViewerSession } from './session.js';
+import { forgetPairing, setRememberedFactor } from './store.js';
+import { inMemoryIdb } from './viewer-store-fixture.js';
 
 const wire = vi.hoisted(() => ({
   request: vi.fn<(m: SignalingMessage) => Promise<void>>(),
@@ -39,8 +41,11 @@ vi.mock('@luxy/remote-protocol', async (original) => ({
 let session: ViewerSession | undefined;
 afterEach(() => {
   session?.close('Prueba terminada');
+  session = undefined;
+  wire.listener = null;
   vi.clearAllMocks();
   vi.unstubAllGlobals();
+  vi.doUnmock('./store.js');
 });
 
 async function setup(
@@ -80,8 +85,7 @@ async function setup(
     undefined,
     'auto',
     'off',
-    remembered,
-    enroll,
+    remembered ? { mode: 'remembered', factor: remembered } : { mode: enroll ? 'enroll' : 'attended' },
   );
   session = active;
   await active.start();
@@ -235,4 +239,151 @@ it('permite al anfitrión aceptar sólo esta vez en una solicitud de alta', asyn
   expect(v.ended).not.toHaveBeenCalled();
   expect(v.enrolled).not.toHaveBeenCalled();
   expect(f.create).not.toHaveBeenCalled();
+});
+
+async function openAccessViewer(f: Awaited<ReturnType<typeof fixture>>, saved = false) {
+  wire.request.mockResolvedValue(undefined);
+  wire.publish.mockResolvedValue(undefined);
+  await openViewer(f, async () => Response.json({ gateway: f.pins.gatewayOrigin }),
+    saved ? 'Equipo recordado' : 'Equipo emparejado');
+}
+
+function savedInViewer(f: Awaited<ReturnType<typeof fixture>>) {
+  const factor = {
+    credentialId: toBase64Url(new Uint8Array(f.rawId)),
+    spki: toBase64Url(new Uint8Array(f.registration.response.getPublicKey())),
+  };
+  const remembered = { factor, hostId: f.pair.hostId, deviceId: f.pair.deviceId,
+    hostKey: f.pair.hostKey, peerKey: f.identity.publicKey, gateway: f.pins.gatewayOrigin, origin: location.origin };
+  Object.assign(f.pair, { remembered });
+  vi.stubGlobal('indexedDB', inMemoryIdb({
+    ['identity:' + f.pins.gatewayOrigin]: f.identity,
+    ['pair:' + f.pins.gatewayOrigin]: f.pair,
+  }));
+  return remembered;
+}
+
+it('el primario sin alta queda visible e inactivo y los dos botones de solicitud conservan el par', async () => {
+  const f = await fixture(false);
+  await openAccessViewer(f);
+  const primary = f.element('connect-remembered');
+  expect(primary.hidden).toBe(false);
+  expect(primary.disabled).toBe(true);
+  await primary.onclick();
+  expect(wire.request).not.toHaveBeenCalled();
+
+  await f.element('connect-remember').onclick();
+  await vi.waitFor(() => expect(wire.request).toHaveBeenCalledOnce());
+  expect(wire.request.mock.lastCall?.[0]).toMatchObject({ from: f.pair.deviceId, payload: {
+    deviceId: f.pair.deviceId, mode: 'attended', rememberable: true,
+  } });
+  await f.element('disconnect').onclick();
+
+  await f.element('connect').onclick();
+  await vi.waitFor(() => expect(wire.request).toHaveBeenCalledTimes(2));
+  const assistance = wire.request.mock.lastCall![0];
+  expect(assistance).toMatchObject({ from: f.pair.deviceId, payload: { deviceId: f.pair.deviceId, mode: 'attended' } });
+  expect(assistance.payload).not.toHaveProperty('rememberable');
+  await f.element('disconnect').onclick();
+});
+
+it.each(['retirada', 'caducidad'])('no cambia de modo tras %s y sólo solicita asistencia mediante su propio botón', async (failure) => {
+  const f = await fixture(false);
+  const saved = savedInViewer(f);
+  await openAccessViewer(f, true);
+  const primary = f.element('connect-remembered');
+  expect(primary.disabled).toBe(false);
+  expect(f.element('connect-remember').hidden).toBe(true);
+  const first = primary.onclick();
+  expect(primary.disabled).toBe(true);
+  await Promise.all([first, primary.onclick()]);
+  await vi.waitFor(() => expect(wire.request).toHaveBeenCalledOnce());
+  const remembered = wire.request.mock.lastCall![0];
+  expect(remembered).toMatchObject({ from: f.pair.deviceId, payload: { deviceId: f.pair.deviceId, mode: 'unattended' } });
+  expect(remembered.payload).not.toHaveProperty('rememberable');
+
+  if (failure === 'retirada') {
+    wire.listener?.(signalingMessage('session.deny', remembered.sessionId, f.pair.hostId, { reason: 'user_rejected' }));
+  } else {
+    const verifier = new RemoteAccessVerifier(() => ({
+      scope: { sessionId: remembered.sessionId, hostId: f.pair.hostId, peerId: f.pair.deviceId,
+        hostKey: f.pair.hostKey, peerKey: f.identity.publicKey, gatewayOrigin: f.pins.gatewayOrigin,
+        mode: 'connect', requested: ['view'], ceiling: ['view'] },
+      factor: saved.factor,
+    }), () => Date.now() - 61_000);
+    const challenge = verifier.issue(f.host.privateKey);
+    wire.listener?.(signalingMessage('session.challenge', remembered.sessionId, f.pair.hostId, challenge));
+  }
+  await vi.waitFor(() => expect(f.element('status').textContent).toContain('Puedes solicitar asistencia puntual.'));
+  expect(f.create).not.toHaveBeenCalled();
+  expect(f.get).not.toHaveBeenCalled();
+  expect(wire.request).toHaveBeenCalledOnce();
+
+  await f.element('connect').onclick();
+  await vi.waitFor(() => expect(wire.request).toHaveBeenCalledTimes(2));
+  const assistance = wire.request.mock.lastCall![0];
+  expect(assistance).toMatchObject({ from: f.pair.deviceId, payload: { deviceId: f.pair.deviceId, mode: 'attended' } });
+  expect(assistance.sessionId).not.toBe(remembered.sessionId);
+  expect(assistance.payload).not.toHaveProperty('rememberable');
+  await f.element('disconnect').onclick();
+});
+
+it.each(['origen', 'identidad del almacén'])('mantiene inactivo el primario si cambia el %s del factor', async (which) => {
+  const f = await fixture(false);
+  const saved = savedInViewer(f);
+  if (which === 'origen') vi.stubGlobal('location', new URL('http://127.0.0.1:47831'));
+  else saved.peerKey = toBase64Url(new Uint8Array(65));
+  await openAccessViewer(f);
+  const primary = f.element('connect-remembered');
+  expect(primary.hidden).toBe(false);
+  expect(primary.disabled).toBe(true);
+  await primary.onclick();
+  expect(wire.request).not.toHaveBeenCalled();
+
+  await f.element('connect').onclick();
+  await vi.waitFor(() => expect(wire.request).toHaveBeenCalledOnce());
+  expect(wire.request.mock.lastCall?.[0].payload).toMatchObject({ deviceId: f.pair.deviceId, mode: 'attended' });
+  await f.element('disconnect').onclick();
+});
+
+it.each(['factor olvidado', 'factor sustituido', 'par olvidado'])('una pestaña con %s en el almacén no abre una sesión a partir de su copia anterior', async (change) => {
+  const f = await fixture(false);
+  const saved = savedInViewer(f);
+  await openAccessViewer(f, true);
+  const gateway = f.pins.gatewayOrigin;
+  if (change === 'par olvidado') await forgetPairing(gateway);
+  else expect(await setRememberedFactor(f.pair, gateway, location.origin, f.identity.publicKey,
+    change === 'factor olvidado' ? null : { ...saved.factor, credentialId: 'YWJj' })).toBeDefined();
+
+  const primary = f.element('connect-remembered');
+  expect(primary.disabled).toBe(false);
+  await primary.onclick();
+  expect(primary.hidden).toBe(false);
+  expect(primary.disabled).toBe(true);
+  expect(f.element('status').textContent).toContain('ya no coincide');
+  expect(wire.request).not.toHaveBeenCalled();
+  expect(f.get).not.toHaveBeenCalled();
+  expect(f.create).not.toHaveBeenCalled();
+});
+
+it('al ocultar la página cancela la lectura pendiente y al volver requiere otro clic', async () => {
+  const f = await fixture(false);
+  savedInViewer(f);
+  await openAccessViewer(f, true);
+  const primary = f.element('connect-remembered');
+  const pending = primary.onclick();
+  expect(primary.disabled).toBe(true);
+  const callbacks = vi.mocked(window.addEventListener).mock.calls.filter(([event]) => event === 'pagehide');
+  expect(callbacks.length).toBeGreaterThan(0);
+  for (const [, hide] of callbacks) {
+    if (typeof hide === 'function') hide.call(window, new Event('pagehide'));
+  }
+  await pending;
+  expect(primary.disabled).toBe(false);
+  expect(wire.request).not.toHaveBeenCalled();
+
+  await primary.onclick();
+  await vi.waitFor(() => expect(wire.request).toHaveBeenCalledOnce());
+  expect(wire.request.mock.lastCall?.[0].payload).toMatchObject({ deviceId: f.pair.deviceId, mode: 'unattended' });
+  await f.element('disconnect').onclick();
 });

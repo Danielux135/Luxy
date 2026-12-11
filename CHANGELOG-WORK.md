@@ -1,5 +1,9 @@
 # Luxy — registro de trabajo de IA
 
+### Luxy Remote · Separa la asistencia puntual del acceso recordado
+
+El visor ofrece acciones distintas para la asistencia puntual, el alta y la reconexión recordada. Antes de reconectar comprueba el par, la identidad y el factor actuales en IndexedDB. El selector distingue los aparatos incluso si un nombre coincide con la etiqueta generada para otro.
+
 ### Luxy Remote · Aísla por aparato la retirada del acceso recordado
 
 La retirada local corta la sesión del aparato afectado y se sincroniza con el gateway en segundo plano. La escucha y la entrada de otro aparato pueden continuar después del diálogo local. Las escrituras de acceso de cada aparato se procesan en orden.

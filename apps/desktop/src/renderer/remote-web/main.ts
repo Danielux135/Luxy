@@ -16,8 +16,8 @@ import { bindViewerQuality } from './viewer-quality.js';
 import { receivedVideoCodec } from './receive-codec.js';
 import { ViewerFiles } from './viewer-files.js';
 import type { ViewerFileBridge } from '../../shared/remote-file-wire.js';
-import { ViewerSession, type Monitors, type ViewerAudioMode } from './session.js';
-import { forgetPairing, loadPairing, setRememberedFactor, rememberedFactor, savePairing, viewerIdentity, type Pairing } from './store.js';
+import { ViewerSession, type Monitors, type ViewerAccess, type ViewerAudioMode } from './session.js';
+import { forgetPairing, loadCurrentRememberedFactor, loadPairing, setRememberedFactor, rememberedFactor, savePairing, viewerIdentity, type Pairing } from './store.js';
 
 function element<T extends HTMLElement>(id: string): T {
   const result = document.getElementById(id);
@@ -33,8 +33,8 @@ const comparison = element('comparison');
 const control = element<HTMLInputElement>('control');
 const askAudio = element<HTMLSelectElement>('ask-audio');
 const connect = element<HTMLButtonElement>('connect');
-const attended = element<HTMLButtonElement>('connect-attended');
 const enrollAccess = element<HTMLButtonElement>('connect-remember');
+const connectRemembered = element<HTMLButtonElement>('connect-remembered');
 const forgetAccess = element<HTMLButtonElement>('forget-access');
 const disconnect = element<HTMLButtonElement>('disconnect');
 const forget = element<HTMLButtonElement>('forget');
@@ -58,6 +58,7 @@ async function run() {
   const askFiles = element<HTMLInputElement>('ask-files');
   const prompt = bindAccessPrompt(element);
   let accessNote = '';
+  let rememberedCheck: AbortController | 'stale' | null = null;
   const canRemember = () => globalThis.location?.origin === REMOTE_ACCESS_CONTROLLER_ORIGIN && window.isSecureContext &&
     typeof navigator.credentials?.get === 'function' && typeof navigator.credentials.create === 'function';
   const savedFactor = () => canRemember() && pair ? rememberedFactor(pair, gateway, location.origin, identity.publicKey) : undefined;
@@ -104,7 +105,8 @@ async function run() {
   const input = bindInput(video, message => session?.send(message) ?? false, () => {
     releaseInput();
     if (session) toolbar.focusLocal();
-    else (pair ? connect : element<HTMLInputElement>('name')).focus();
+    else if (pair) (connectRemembered.disabled ? connect : connectRemembered).focus();
+    else element<HTMLInputElement>('name').focus();
   }, takeControl);
   const sound = bindRemoteSound(video, refreshToolbar);
   const toolbar = mountFullscreen(element('remote-screen'), {
@@ -150,7 +152,7 @@ async function run() {
     form.hidden = !!pending;
     comparison.hidden = !pending;
     status.textContent = target
-      ? savedFactor() ? 'Equipo recordado. Conecta con Windows Hello o solicita una sesión atendida.' : 'Equipo emparejado. El host debe aceptar la solicitud.'
+      ? savedFactor() ? 'Equipo recordado. Elige cómo conectar.' : 'Equipo emparejado. La asistencia puntual requiere confirmación en el anfitrión.'
       : 'Pide al anfitrión una invitación vigente.';
     controls(!!session);
   }
@@ -158,26 +160,35 @@ async function run() {
   function controls(active: boolean) {
     const saved = savedFactor();
     const withFiles = !!(files && askFiles.checked);
-    connect.textContent = saved ? 'Conectar' : 'Solicitar sesión atendida';
-    connect.disabled = !!(saved && withFiles);
-    attended.hidden = active || !saved;
-    forgetAccess.hidden = active || !saved;
-    enrollAccess.hidden = active || !pair || !canRemember() || !!saved || withFiles;
+    const available = canRemember();
+    const reading = rememberedCheck instanceof AbortController;
+    connectRemembered.hidden = active;
+    connectRemembered.disabled = !saved || withFiles || rememberedCheck !== null;
+    forgetAccess.hidden = active || !saved || rememberedCheck === 'stale';
+    forgetAccess.disabled = reading;
+    enrollAccess.hidden = active || !pair || !available || !!saved || withFiles;
+    enrollAccess.disabled = reading;
     const reason = element('access-help');
-    reason.textContent = !active && saved && withFiles
-      ? 'Para transferir archivos, solicita una sesión atendida.' : accessNote;
+    reason.textContent = accessNote;
+    if (!active && pair && !accessNote) {
+      if (withFiles) reason.textContent = 'Para transferir archivos, solicita asistencia puntual.';
+      else if (!available) reason.textContent = 'El acceso recordado requiere el visor integrado con Windows Hello.';
+      else if (rememberedCheck === 'stale') reason.textContent = 'El acceso guardado cambió. Vuelve a abrir el visor para actualizarlo.';
+      else if (!saved) reason.textContent = 'El anfitrión debe conceder el alta y tú debes verificarte con Windows Hello.';
+    }
     reason.hidden = !reason.textContent;
     connect.hidden = active;
+    connect.disabled = reading;
     disconnect.hidden = !active;
     control.disabled = active;
     askAudio.disabled = active;
     askFiles.disabled = active;
-    forget.disabled = active;
+    forget.disabled = active || reading;
   }
   askFiles.addEventListener('change', () => controls(!!session));
   forgetAccess.onclick = () => {
     const target = pair;
-    if (!target || session || !savedFactor() ||
+    if (!target || session || rememberedCheck !== null || !savedFactor() ||
         !window.confirm('¿Olvidar el acceso con Windows Hello en este visor? El equipo seguirá emparejado para sesiones atendidas.')) return;
     void task(async () => {
       const updated = await setRememberedFactor(target, gateway, location.origin, identity.publicKey, null);
@@ -232,6 +243,7 @@ async function run() {
         if (confirmed) {
           await savePairing(gateway, confirmed);
           pair = confirmed;
+          rememberedCheck = null;
           await quality.load(pair);
         }
       } finally {
@@ -243,6 +255,7 @@ async function run() {
   element('approve').onclick = () => confirm(true);
   element('decline').onclick = () => confirm(false);
   forget.onclick = () => {
+    if (rememberedCheck instanceof AbortController) return;
     void task(async () => {
       if (
         session ||
@@ -265,12 +278,12 @@ async function run() {
     element('monitor-tools').hidden = false;
   }
 
-  function startSession(mode: 'attended' | 'enroll' | 'remembered') {
-    if (!pair || session || busy) return;
+  function startSession(access: ViewerAccess) {
+    if (!pair || session || busy || rememberedCheck instanceof AbortController) return;
     const target = pair;
-    const saved = savedFactor();
-    if (mode !== 'attended' && (!canRemember() || (files && askFiles.checked) ||
-        (mode === 'remembered' ? !saved : !!saved))) return;
+    const { mode } = access;
+    if (mode !== 'attended' && (!canRemember() || (files && askFiles.checked))) return;
+    if (mode === 'enroll' && savedFactor()) return;
     accessNote = '';
     let verifyingEnrollment = false;
     prompt.reset();
@@ -292,7 +305,7 @@ async function run() {
       permissions: granted => {
         if (session !== current) return;
         if (mode === 'enroll' && !verifyingEnrollment) {
-          accessNote = 'El anfitrión autorizó sólo esta sesión. Para recordar este aparato, deberá conceder el alta.';
+          accessNote = 'El anfitrión autorizó sólo esta sesión. Todavía no ha concedido acceso recordado.';
           controls(true);
         }
         if (granted.includes('control')) controlAccess = 'connecting';
@@ -397,8 +410,7 @@ async function run() {
         controls(false);
         status.textContent = message;
       },
-    }, askFiles.checked ? files : undefined, quality.start(), audioMode,
-    mode === 'remembered' ? saved : undefined, mode === 'enroll');
+    }, askFiles.checked ? files : undefined, quality.start(), audioMode, access);
     session = current;
     sound.begin(audioMode);
     expectReceiptFor(current.sid);
@@ -406,12 +418,39 @@ async function run() {
     const inputRequest = requestControl ? 'Solicitud con ratón y teclado.' : 'Solicitud sin ratón ni teclado.';
     status.textContent = inputRequest + (mode === 'remembered'
       ? ' Esperando la verificación con Windows Hello…'
-      : ' Esperando la respuesta del otro equipo…');
+      : mode === 'enroll' ? ' Esperando la aprobación del acceso recordado en el otro equipo…'
+        : ' Esperando la aceptación del otro equipo…');
     void current.start().catch(() => current.close('No se pudo solicitar la sesión al host.', true, 'requestFailed'));
   }
-  connect.onclick = () => startSession(savedFactor() ? 'remembered' : 'attended');
-  attended.onclick = () => startSession('attended');
-  enrollAccess.onclick = () => startSession('enroll');
+  connect.onclick = () => startSession({ mode: 'attended' });
+  connectRemembered.onclick = async () => {
+    const target = pair;
+    if (!target || session || busy || connectRemembered.disabled) return;
+    const origin = location.origin;
+    const check = new AbortController();
+    rememberedCheck = check;
+    controls(false);
+    status.textContent = 'Comprobando el acceso guardado en este visor…';
+    let factor;
+    try {
+      factor = await loadCurrentRememberedFactor(target, gateway, origin, identity.publicKey);
+      if (check.signal.aborted) return;
+      if (!factor) {
+        rememberedCheck = 'stale';
+        status.textContent = 'El acceso guardado ya no coincide con este visor.';
+      }
+    } catch {
+      if (check.signal.aborted) return;
+      status.textContent = 'No se pudo leer el acceso guardado en este visor.';
+    } finally {
+      if (!check.signal.aborted) {
+        if (rememberedCheck === check) rememberedCheck = null;
+        controls(!!session);
+      }
+    }
+    if (factor && pair === target && location.origin === origin) startSession({ mode: 'remembered', factor });
+  };
+  enrollAccess.onclick = () => startSession({ mode: 'enroll' });
   disconnect.onclick = () => session?.close('Has desconectado la sesión.');
   monitor.onchange = () => {
     stopPattern();
@@ -419,7 +458,15 @@ async function run() {
     monitor.value = activeMonitor;
     session?.send({ type: 'monitor.select', monitorId: requested });
   };
-  window.addEventListener('pagehide', () => session?.close('Visor cerrado.'));
+  window.addEventListener('pagehide', () => {
+    if (rememberedCheck instanceof AbortController) {
+      rememberedCheck.abort();
+      rememberedCheck = null;
+      controls(false);
+      status.textContent = 'Se canceló la comprobación del acceso guardado.';
+    }
+    session?.close('Visor cerrado.');
+  });
   render(pair);
 }
 

@@ -417,6 +417,20 @@ describe('contraste con lo anclado en local', () => {
     ]);
   });
 
+  it('reserva los nombres literales al generar etiquetas y mantiene la elección al reordenar', () => {
+    const a = { id: '11111111-1111-4111-8111-1111aaaaaaaa', name: 'Casa' };
+    const b = { id: '22222222-2222-4222-8222-2222bbbbbbbb', name: 'Casa' };
+    const literal = { id: randomUUID(), name: 'Casa (aaaaaaaa)' };
+    const otroLiteral = { id: randomUUID(), name: 'Casa (1aaaaaaaa)' };
+    const devices = [a, b, literal, otroLiteral];
+    const labels = localDeviceLabels(devices);
+    expect(new Set(labels.values()).size).toBe(devices.length);
+    expect(labels.get(b.id)).toBe('Casa (bbbbbbbb)');
+    expect(labels.get(literal.id)).toBe(literal.name);
+    expect(labels.get(otroLiteral.id)).toBe(otroLiteral.name);
+    expect(localDeviceLabels([...devices].reverse())).toEqual(labels);
+  });
+
   it.each([
     ['id de otro host', { self: { ...self, id: randomUUID() }, devices: [] }],
     ['clave de otro host', { self: { ...self, publicKey: MOVIL_KEY }, devices: [] }],
