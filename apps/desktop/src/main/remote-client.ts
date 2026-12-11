@@ -118,7 +118,9 @@ async function readMailboxBody(response: Response): Promise<string> {
 
 export class RemoteClient {
   private readonly fetchImpl: typeof fetch;
+  private readonly accessWrites = new Map<string, Promise<void>>();
   private hostDeviceId: string | null = null;
+  private hostRegistrationVersion = 0;
 
   constructor(private readonly options: RemoteClientOptions) {
     this.fetchImpl = options.fetchImpl ?? fetch;
@@ -160,7 +162,7 @@ export class RemoteClient {
     });
 
     const datos = respuesta as { code: string; expiresAt: number; hostDeviceId: string };
-    this.hostDeviceId = datos.hostDeviceId;
+    this.adoptHostDeviceId(datos.hostDeviceId);
 
     return {
       code: datos.code,
@@ -281,7 +283,26 @@ export class RemoteClient {
     deviceId: string,
     values: { permissions?: Capability[]; unattended?: boolean; requireBiometrics?: boolean },
   ): Promise<unknown> {
-    return this.callSigned('POST', `/api/remote/devices/${deviceId}/access`, values);
+    const { gatewayUrl, identity } = this.options;
+    const hostRegistrationVersion = this.hostRegistrationVersion;
+    const hostKey = identity.publicKeyBase64();
+    const patch = { ...values };
+    if (patch.permissions) patch.permissions = [...patch.permissions];
+
+    const previous = this.accessWrites.get(deviceId) ?? Promise.resolve();
+    const result = previous.then(() => this.callSigned('POST', `/api/remote/devices/${deviceId}/access`, patch,
+      () => this.hostRegistrationVersion === hostRegistrationVersion &&
+        this.options.gatewayUrl === gatewayUrl && this.options.identity === identity &&
+        identity.publicKeyBase64() === hostKey,
+    ));
+    // La siguiente escritura debe continuar aunque falle la anterior.
+    const settled = result.then(() => undefined, () => undefined);
+    this.accessWrites.set(deviceId, settled);
+    try {
+      return await result;
+    } finally {
+      if (this.accessWrites.get(deviceId) === settled) this.accessWrites.delete(deviceId);
+    }
   }
 
   async revokeDevice(deviceId: string, stillAuthorized?: () => boolean): Promise<unknown> {
@@ -380,6 +401,7 @@ export class RemoteClient {
 
   /** deja constancia del id del ordenador tras cargar la identidad */
   adoptHostDeviceId(id: string | null): void {
+    if (this.hostDeviceId !== id) this.hostRegistrationVersion++;
     this.hostDeviceId = id;
   }
 }

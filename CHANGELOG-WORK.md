@@ -1,5 +1,9 @@
 # Luxy — registro de trabajo de IA
 
+### Luxy Remote · Aísla por aparato la retirada del acceso recordado
+
+La retirada local corta la sesión del aparato afectado y se sincroniza con el gateway en segundo plano. La escucha y la entrada de otro aparato pueden continuar después del diálogo local. Las escrituras de acceso de cada aparato se procesan en orden.
+
 ### Luxy Remote · Abre el visor portátil en un equipo nuevo sin registrar Studio
 
 El visor portátil puede usar el origen HTTPS configurado para la distribución. Si ya hay configuración local, respeta ese origen y muestra un error si no se puede leer.

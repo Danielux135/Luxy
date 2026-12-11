@@ -1,5 +1,9 @@
 # Luxy — resultados de comprobación
 
+### Luxy Remote · Aísla por aparato la retirada del acceso recordado
+
+La prueba del menú cubre dos situaciones con identidades independientes. Cuando se retira el permiso del visor activo se cierra su sesión. Si el activo es otro, conserva su sesión y recupera la entrada al cerrarse el diálogo local aunque siga pendiente el acuse del gateway.
+
 ### Luxy Remote · Verifica la reconexión recordada y la retirada del permiso
 
 La prueba usa identidades efímeras y un autenticador simulado. Tras el alta, el mismo aparato responde a un reto nuevo ligado a otra sesión. Retirar la concesión invalida una prueba pendiente e impide emitir retos con ese permiso.

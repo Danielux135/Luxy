@@ -57,7 +57,7 @@ export class AttendedReceiver {
   private listenEpoch: { generation: number; peerId: string } | null = null;
   private directoryCheck = 0;
   private pairing: PairingCoordinator | null = null;
-  private starting = false;
+  private startingGeneration: number | null = null;
   private sessionId: string | null = null;
   private listeningDeviceId: string | null = null;
   private rememberedInboxPeerId: string | null = null;
@@ -211,7 +211,11 @@ export class AttendedReceiver {
                   this.identity.setUnattended(peer.id, false);
                   this.rememberedAccessChanged(peer.id);
                 } finally {
-                  await Promise.all([closing, client.setAccess(peer.id, { unattended: false })]);
+                  // El veto local ya es efectivo. La sincronización de este aparato
+                  // no debe mantener en pausa la entrada de otro tras cerrar el cuadro.
+                  this.run(async () => {
+                    await Promise.all([closing, client.setAccess(peer.id, { unattended: false })]);
+                  });
                 }
               }) };
           }),
@@ -699,8 +703,8 @@ export class AttendedReceiver {
           saved.permissions.every(p => current.permissions.includes(p))))
       );
     };
-    if (!request || !active() || this.starting) return;
-    this.starting = true;
+    if (!request || !active() || this.startingGeneration === generation) return;
+    this.startingGeneration = generation;
     try {
       const remoteAllows = !remembered || (!!saved && confirmsRememberedAccess(
         await client.listDevices().catch(() => null), self, this.identity.publicKeyBase64(),
@@ -845,7 +849,7 @@ export class AttendedReceiver {
       const result = await host.start(request);
       if (!result.ok && active() && !this.auditProblem) this.report(result.reason);
     } finally {
-      this.starting = false;
+      if (this.startingGeneration === generation) this.startingGeneration = null;
     }
   }
 

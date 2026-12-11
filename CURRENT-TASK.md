@@ -1,6 +1,6 @@
 # Luxy — tarea activa
 
-**Luxy Remote.** La cobertura del acceso recordado incluye una reconexión con reto nuevo y la retirada del permiso mientras hay una prueba pendiente.
+**Luxy Remote.** Comprobar la persistencia de la retirada al volver a abrir el anfitrión y la separación de permisos entre aparatos.
 
 ## Luxy Remote · perfiles de vídeo por equipo · 10/12/2026
 

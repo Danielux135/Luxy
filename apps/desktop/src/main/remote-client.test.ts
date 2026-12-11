@@ -3,7 +3,7 @@
 // Lo que importa aqui: que la clave privada no salga nunca, que las palabras se
 // calculen EN LOCAL (no las dicte el gateway), y que las peticiones firmadas
 // lleven nonce distinto cada vez.
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -65,6 +65,12 @@ function cliente(fetchImpl: typeof fetch): RemoteClient {
     machineName: 'PC casa',
     fetchImpl,
   });
+}
+
+function respuestaPendiente() {
+  let resolve!: (response: Response) => void;
+  const promise = new Promise<Response>((done) => { resolve = done; });
+  return { promise, resolve };
 }
 
 describe('invitacion de emparejamiento', () => {
@@ -242,6 +248,81 @@ describe('peticiones firmadas', () => {
     for (const llamada of llamadas) {
       expect(JSON.stringify(llamada)).not.toContain(privada);
     }
+  });
+});
+
+describe('escrituras de acceso por aparato', () => {
+  it('espera la retirada de A antes de darlo de alta de nuevo y deja avanzar a B', async () => {
+    const reply = respuestaPendiente();
+    const fetchImpl = vi.fn<typeof fetch>()
+      .mockReturnValueOnce(reply.promise)
+      .mockImplementation(async () => Response.json({ device: {} }));
+    const c = cliente(fetchImpl);
+    c.adoptHostDeviceId('host-1');
+
+    const withdrawal = c.setAccess('par-a', { unattended: false });
+    await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalledOnce());
+    const permissions: ('view' | 'control')[] = ['view'];
+    const newGrant = c.setAccess('par-a', { unattended: true, requireBiometrics: true, permissions });
+    permissions.push('control');
+    await c.setAccess('par-b', { unattended: true });
+    expect(fetchImpl.mock.calls.map(([url]) => url)).toEqual([
+      `${GATEWAY}/api/remote/devices/par-a/access`, `${GATEWAY}/api/remote/devices/par-b/access`,
+    ]);
+
+    reply.resolve(Response.json({ device: {} }));
+    await Promise.all([withdrawal, newGrant]);
+    expect(fetchImpl.mock.calls.map(([url, init]) => [String(url).split('/').at(-2), JSON.parse(String(init?.body))]))
+      .toEqual([
+        ['par-a', { unattended: false }],
+        ['par-b', { unattended: true }],
+        ['par-a', { unattended: true, requireBiometrics: true, permissions: ['view'] }],
+      ]);
+  });
+
+  it('entrega el error a su llamada y continúa con la siguiente escritura del mismo aparato', async () => {
+    const reply = respuestaPendiente();
+    const fetchImpl = vi.fn<typeof fetch>()
+      .mockReturnValueOnce(reply.promise)
+      .mockImplementation(async () => Response.json({ device: {} }));
+    const c = cliente(fetchImpl);
+    c.adoptHostDeviceId('host-1');
+
+    const withdrawal = c.setAccess('par-a', { unattended: false });
+    const result = expect(withdrawal).rejects.toMatchObject({ status: 503 });
+    const newGrant = c.setAccess('par-a', { unattended: true });
+    await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalledOnce());
+
+    reply.resolve(Response.json({ error: { code: 'unavailable' } }, { status: 503 }));
+    await result;
+    await expect(newGrant).resolves.toEqual({ device: {} });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['registro', 'origen', 'clave'] as const)('no envía una escritura en cola si cambia el %s del anfitrión', async (change) => {
+    const reply = respuestaPendiente();
+    const fetchImpl = vi.fn<typeof fetch>().mockReturnValueOnce(reply.promise);
+    const options = { gatewayUrl: GATEWAY, machineName: 'PC casa', identity: store, fetchImpl };
+    const c = new RemoteClient(options);
+    c.adoptHostDeviceId('host-1');
+
+    const withdrawal = c.setAccess('par-a', { unattended: false });
+    await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalledOnce());
+    const pending = c.setAccess('par-a', { unattended: true });
+    const result = expect(pending).rejects.toMatchObject({ code: 'not_authorized' });
+    if (change === 'registro') {
+      c.adoptHostDeviceId('host-2');
+      c.adoptHostDeviceId('host-1');
+    } else if (change === 'origen') {
+      options.gatewayUrl = 'https://otro.invalid';
+    } else {
+      vi.spyOn(store, 'publicKeyBase64').mockReturnValue(toBase64Url(generateIdentity().publicKey));
+    }
+
+    reply.resolve(Response.json({ device: {} }));
+    await withdrawal;
+    await result;
+    expect(fetchImpl).toHaveBeenCalledOnce();
   });
 });
 

@@ -216,6 +216,44 @@ describe('primer clic para recibir solicitudes', () => {
 });
 
 describe('escucha recordada', () => {
+  it('atiende al nuevo aparato aunque la consulta del aparato retirado siga pendiente', async () => {
+    const { receiver } = setup(async () => {});
+    const first = peers[0]!, second = peers[1]!;
+    const saved = new Set([first.id, second.id]);
+    mock.remembered.mockImplementation(id => saved.has(id) ? { grantId: id, permissions: ['view'] } : null);
+    const close = vi.fn(async () => {});
+    mock.listen.mockResolvedValue({ close });
+    let finishFirst!: () => void;
+    let finishSecond!: () => void;
+    mock.listGateway.mockImplementationOnce(() => new Promise<null>(resolve => { finishFirst = () => resolve(null); }));
+    mock.listGateway.mockImplementationOnce(() => new Promise<null>(resolve => { finishSecond = () => resolve(null); }));
+    const request = (listener: number, peerId: string) => mock.listen.mock.calls[listener]![0]({
+      kind: 'session.request', from: peerId, ts: Date.now(), sessionId: crypto.randomUUID(),
+      payload: { type: 'session.request', deviceId: peerId, requested: ['view'], mode: 'unattended' },
+    });
+    try {
+      receiver.rememberedAccessChanged(first.id);
+      await vi.waitFor(() => expect(mock.listen).toHaveBeenCalledOnce());
+      request(0, first.id);
+      expect(mock.listGateway).toHaveBeenCalledTimes(1);
+      saved.delete(first.id);
+      receiver.rememberedAccessChanged(first.id);
+      await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
+      receiver.rememberedAccessChanged(second.id);
+      await vi.waitFor(() => expect(mock.listen).toHaveBeenCalledTimes(2));
+      request(1, second.id);
+      expect(mock.listGateway).toHaveBeenCalledTimes(2);
+      finishFirst();
+      await new Promise(resolve => setImmediate(resolve));
+      request(1, second.id);
+      expect(mock.listGateway).toHaveBeenCalledTimes(2);
+    } finally {
+      await receiver.stop();
+      finishFirst?.();
+      finishSecond?.();
+    }
+  });
+
   it('abre sólo el buzón para un único aparato emparejado sin acceso recordado', async () => {
     const { receiver, slot } = setup(async () => {});
     mock.activeDevices.mockReturnValue([peers[0]]);
