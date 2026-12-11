@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { capabilitySchema } from './capabilities.js';
 import { remoteAccessChallengeSchema, remoteAccessProofSchema } from './remote-access.js';
-import { sessionRequestSchema } from './session.js';
+import { SESSION_MODES, sessionRequestSchema } from './session.js';
 import { MAX_SIGNALING_BYTES, signalingMessageSchema } from './signaling.js';
 
 const uuid = z.string().uuid();
@@ -73,6 +73,9 @@ const status = z
 const accept = z.object({ granted: z.array(capabilitySchema).min(1).max(8) }).strict();
 const deny = z.object({ reason: status }).strict();
 const end = z.object({ cause: status }).strict();
+// Un visor antiguo podía omitir el modo, pero la optativa de alta requiere declararlo expresamente.
+const inboxRequest = sessionRequestSchema.extend({ mode: z.enum(SESSION_MODES).optional() }).strict()
+  .refine(request => !request.rememberable || request.mode === 'attended');
 
 export function allowedSignal(raw: unknown, sender: RemoteEndpoint) {
   const parsed = signalingMessageSchema.strict().safeParse(raw);
@@ -82,10 +85,8 @@ export function allowedSignal(raw: unknown, sender: RemoteEndpoint) {
     return null;
   if (sender.sessionId === null) {
     if (sender.role !== 'controller' || msg.kind !== 'session.request') return null;
-    const result = sessionRequestSchema.strict().safeParse(msg.payload);
-    return result.success &&
-      result.data.deviceId === sender.self &&
-      (!result.data.rememberable || result.data.mode === 'attended')
+    const result = inboxRequest.safeParse(msg.payload);
+    return result.success && result.data.deviceId === sender.self
       ? msg
       : null;
   }

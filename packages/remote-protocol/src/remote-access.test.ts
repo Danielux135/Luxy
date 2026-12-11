@@ -79,7 +79,7 @@ describe('sobre de acceso recordado en la sala privada', () => {
   );
   it('sólo una solicitud atendida puede anunciar que el usuario del visor quiere registrar una credencial', () => {
     const inbox = { ...peer, sessionId: null };
-    const request = (mode: string, rememberable: boolean) =>
+    const request = (mode: string | undefined, rememberable: boolean) =>
       signalingMessage('session.request', sessionId, peerId, {
         type: 'session.request',
         deviceId: peerId,
@@ -88,6 +88,7 @@ describe('sobre de acceso recordado en la sala privada', () => {
         rememberable,
       });
     expect(allowedSignal(request('attended', true), inbox)).toBeTruthy();
+    expect(allowedSignal(request(undefined, true), inbox)).toBeNull();
     expect(allowedSignal(request('unattended', true), inbox)).toBeNull();
     expect(allowedSignal(request('attended', false), inbox)).toBeNull();
   });
