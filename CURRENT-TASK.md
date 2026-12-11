@@ -1,6 +1,6 @@
 # Luxy — tarea activa
 
-**Luxy Remote.** Comprobar las combinaciones de permisos de una sesión atendida y la recuperación del foco local al salir de pantalla completa.
+**Luxy Remote.** Comprobar el ciclo de alta, reconexión y retirada con el mismo par. La solicitud puntual sigue requiriendo consentimiento del anfitrión.
 
 ## Luxy Remote · perfiles de vídeo por equipo · 10/12/2026
 

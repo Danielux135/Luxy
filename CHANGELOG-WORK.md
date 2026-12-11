@@ -1,5 +1,9 @@
 # Luxy — registro de trabajo de IA
 
+### Luxy Remote · Documenta el alta y la autenticación del acceso recordado
+
+El alta reutiliza el emparejamiento existente y requiere que el anfitrión elija guardar los permisos. Cada reconexión comprueba la identidad del aparato, la autorización vigente y un reto nuevo del autenticador.
+
 ### Luxy Remote · Documenta los controles de sesión y las opciones de sonido
 
 El visor permite entrar y salir de pantalla completa, ceder el foco al teclado local y escoger dónde se reproduce el audio. El anfitrión decide qué permisos concede en una solicitud atendida.

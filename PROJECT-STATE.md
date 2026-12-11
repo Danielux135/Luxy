@@ -1,6 +1,6 @@
 # Luxy — estado canónico del proyecto
 
-**Luxy Remote.** Las sesiones atendidas admiten vídeo, entrada y audio. El anfitrión limita cada capacidad. El visor dispone de controles de pantalla completa y de salida al teclado local.
+**Luxy Remote.** El anfitrión guarda el permiso por aparato. La reconexión requiere el mismo par y una verificación del autenticador del visor para esa sesión.
 
 **10/12/2026 · Perfiles de vídeo de Luxy Remote.** Cada visor recuerda los ajustes por equipo emparejado. El anfitrión confirma los cambios en el canal de la sesión y el visor lee el códec del vídeo recibido. La preferencia de códec se negocia al conectar.
 

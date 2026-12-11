@@ -13,6 +13,15 @@ Con imagen, pulsa **Pantalla completa**. Acerca el puntero al borde superior par
 
 Windows necesita que Luxy y la aplicación que vas a controlar se ejecuten como usuario normal en el equipo compartido. Si Luxy se abrió como administrador, el anfitrión lo indica antes de conceder control. Mientras la entrada está en pausa se puede seguir viendo la imagen y escuchando el sonido autorizado.
 
+### Recordar el permiso de un equipo
+
+1. En el equipo compartido, elige el aparato en **Luxy Remote → Recibir solicitudes de** y selecciona el permiso máximo. Esta selección usa el emparejamiento existente.
+2. Desde el visor integrado, marca **Ratón y teclado** si quieres controlar el equipo. Selecciona el sonido si lo necesitas y deja desmarcados los archivos. Pulsa **Conectar y recordar este aparato**.
+3. En el equipo compartido, marca **Recordar este permiso** y elige qué conceder. En el visor, completa el alta con Windows Hello. Para las siguientes conexiones basta con abrir Luxy en ambos PCs, pulsar **Conectar** y verificar tu identidad en el visor. El anfitrión debe tener la sesión de Windows desbloqueada.
+4. **Luxy Remote → Acceso recordado** muestra los permisos por aparato y permite retirarlos conservando el emparejamiento. **Cortar sesión** interrumpe la conexión en curso. **Revocar un aparato o reintentar** retira el emparejamiento. Las transferencias de archivos siguen el flujo atendido.
+
+Si hay un único aparato con acceso recordado, el anfitrión reanuda su escucha al abrir Luxy. Cuando hay varios, elige cuál escuchar en **Recibir solicitudes de**. La opción de sesión atendida sigue disponible para autorizar sólo esa conexión.
+
 ## Elegir la calidad del vídeo
 
 En el visor, abre el equipo emparejado y despliega **Calidad del vídeo**. Elige un perfil y pulsa **Guardar ajustes** antes de conectarte, o **Aplicar cambios** durante la sesión. El visor guarda una selección por equipo. Puedes recuperar tu último **Personalizado** después de probar otro perfil.

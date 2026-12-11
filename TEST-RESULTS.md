@@ -1,5 +1,9 @@
 # Luxy — resultados de comprobación
 
+### Luxy Remote · Documenta el alta y la autenticación del acceso recordado
+
+La cobertura del acceso recordado incluye un alta expresa, una reconexión con prueba fresca, la denegación de una prueba de otro intento y la retirada del permiso sin borrar el emparejamiento.
+
 ### Luxy Remote · Documenta los controles de sesión y las opciones de sonido
 
 Las pruebas de pantalla completa cubren la barra superior, la salida por teclado y la liberación de los botones del ratón al volver al control local. Las de sonido comprueban la autorización de la pista, el destino de reproducción y la restauración del estado de audio.
