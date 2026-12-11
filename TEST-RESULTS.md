@@ -1,5 +1,9 @@
 # Luxy — resultados de comprobación
 
+### Luxy Remote · Documenta las comprobaciones del consentimiento de entrada
+
+El ensayo de consentimiento distingue la petición de control de su concesión. También comprueba que la entrada siga bloqueada antes de que el anfitrión autorice la sesión.
+
 ### Luxy Remote · Aclara la solicitud de control y cierra los avisos de acceso caducados
 
 Las pruebas contrastan el mensaje del visor y la decisión del anfitrión con el permiso de entrada marcado o desmarcado. También comprueban el cierre de un diálogo de una solicitud caducada.
