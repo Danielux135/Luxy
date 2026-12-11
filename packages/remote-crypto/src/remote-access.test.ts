@@ -6,7 +6,7 @@ import {
   randomUUID,
   sign as signWebAuthn,
 } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 import type {
   RemoteAccessChallenge,
   RemoteAccessFactor,
@@ -125,6 +125,33 @@ function fixture(mode: 'enroll' | 'connect' = 'enroll') {
 }
 
 describe('concesión expresa de acceso recordado', () => {
+  it('un mismo par vuelve con un reto nuevo y pierde el acceso al retirar la concesión', async () => {
+    const f = fixture('enroll');
+    const enrollmentProof = f.proof();
+    const enrollment = await f.verifier.check(enrollmentProof);
+    assert(enrollment);
+    expect(enrollment.consume()).toBe(true);
+
+    f.state.authority = {
+      scope: { ...f.scope, mode: 'connect', sessionId: randomUUID() },
+      factor: enrollment.factor,
+    };
+    const reconnect = new RemoteAccessVerifier(() => f.state.authority, () => f.state.wall, () => f.state.mono);
+    const challenge = reconnect.issue(f.host.privateKey);
+    expect(challenge.sessionId).not.toBe(f.challenge.sessionId);
+    expect(challenge.challenge).not.toBe(f.challenge.challenge);
+    expect(challenge.requested).toEqual(['view', 'control']);
+    expect(challenge.ceiling).toEqual(['view']);
+    const proof = f.proof(challenge);
+    expect((await reconnect.check(proof))?.consume()).toBe(true);
+
+    f.state.authority = { ...f.state.authority, scope: { ...f.state.authority.scope, sessionId: randomUUID() } };
+    const pending = f.proof(reconnect.issue(f.host.privateKey));
+    f.state.authority = null;
+    expect(await reconnect.check(pending)).toBeNull();
+    expect(() => reconnect.issue(f.host.privateKey)).toThrow();
+  });
+
   it.each(['enroll', 'connect'] as const)(
     'verifica %s exactamente una vez con identidad y presencia/verificación del usuario',
     async (mode) => {

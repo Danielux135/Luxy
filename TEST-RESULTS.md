@@ -1,5 +1,9 @@
 # Luxy — resultados de comprobación
 
+### Luxy Remote · Verifica la reconexión recordada y la retirada del permiso
+
+La prueba usa identidades efímeras y un autenticador simulado. Tras el alta, el mismo aparato responde a un reto nuevo ligado a otra sesión. Retirar la concesión invalida una prueba pendiente e impide emitir retos con ese permiso.
+
 ### Luxy Remote · Abre el visor portátil en un equipo nuevo sin registrar Studio
 
 Las pruebas de arranque distinguen un perfil nuevo, uno con configuración propia y una configuración inválida. El arranque del visor conserva los accesos de la aplicación instalada.

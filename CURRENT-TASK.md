@@ -1,6 +1,6 @@
 # Luxy — tarea activa
 
-**Luxy Remote.** Verificar la elección del gateway y el primer arranque del visor con perfiles de ensayo.
+**Luxy Remote.** La cobertura del acceso recordado incluye una reconexión con reto nuevo y la retirada del permiso mientras hay una prueba pendiente.
 
 ## Luxy Remote · perfiles de vídeo por equipo · 10/12/2026
 
