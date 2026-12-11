@@ -1,4 +1,5 @@
 import { toBase64Url } from '@luxy/remote-crypto';
+import { remoteAccessFactorSchema, type RemoteAccessFactor } from '@luxy/remote-protocol';
 import { z } from 'zod';
 import { videoPreferencesSchema, type VideoPreferences } from './video-settings.js';
 
@@ -12,6 +13,11 @@ export const pairingSchema = z.object({
   deviceId: z.string().uuid(),
   hostKey: z.string().min(84).max(90),
   name: z.string().min(1).max(64),
+  remembered: z.object({
+    factor: remoteAccessFactorSchema,
+    gateway: z.string(), origin: z.string(), hostId: z.string(), deviceId: z.string(),
+    hostKey: z.string(), peerKey: z.string(),
+  }).optional().catch(undefined),
 });
 export type Pairing = z.infer<typeof pairingSchema>;
 
@@ -71,7 +77,44 @@ export async function loadPairing(gateway: string): Promise<Pairing | null> {
 }
 
 export async function savePairing(gateway: string, pairing: Pairing): Promise<void> {
-  await record('readwrite', (s) => s.add(pairingSchema.parse(pairing), 'pair:' + gateway));
+  const fresh = pairingSchema.parse(pairing);
+  delete fresh.remembered;
+  await record('readwrite', (s) => s.add(fresh, 'pair:' + gateway));
+}
+
+export function rememberedFactor(pair: Pairing, gateway: string, origin: string, peerKey: string) {
+  const saved = pair.remembered;
+  return saved && saved.gateway === gateway && saved.origin === origin && saved.hostId === pair.hostId &&
+    saved.deviceId === pair.deviceId && saved.hostKey === pair.hostKey && saved.peerKey === peerKey
+    ? saved.factor : undefined;
+}
+
+/** Guarda la parte pública sólo si el par y su identidad todavía existen en la misma transacción. */
+export async function setRememberedFactor(pair: Pairing, gateway: string, origin: string, peerKey: string, factor: RemoteAccessFactor | null) {
+  const remembered = factor ? { factor: remoteAccessFactorSchema.parse(factor), gateway, origin,
+    hostId: pair.hostId, deviceId: pair.deviceId, hostKey: pair.hostKey, peerKey } : undefined;
+  let updated: Pairing | undefined;
+  await record('readwrite', store => {
+    const key = 'pair:' + gateway;
+    const current = store.get(key);
+    current.onsuccess = () => {
+      const saved = pairingSchema.safeParse(current.result);
+      if (!saved.success || saved.data.hostId !== pair.hostId || saved.data.deviceId !== pair.deviceId ||
+          saved.data.hostKey !== pair.hostKey) return;
+      const previous = rememberedFactor(pair, gateway, origin, peerKey);
+      const present = rememberedFactor(saved.data, gateway, origin, peerKey);
+      if (present?.credentialId !== previous?.credentialId || present?.spki !== previous?.spki) return;
+      const identity = store.get('identity:' + gateway);
+      identity.onsuccess = () => {
+        if (identity.result?.publicKey !== peerKey) return;
+        updated = { ...saved.data, remembered };
+        if (!remembered) delete updated.remembered;
+        store.put(updated, key);
+      };
+    };
+    return current;
+  });
+  return updated;
 }
 
 const videoKey = (gateway: string, hostId: string) => 'video:' + gateway + ':' + hostId;

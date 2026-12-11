@@ -9,6 +9,34 @@ afterEach(() => {
   vi.doUnmock('./session.js');
 });
 
+it.each([false, true])('los botones sólo cambian el modo que elige la persona (guardado: %s)', async saved => {
+  let args!: ConstructorParameters<typeof ViewerSession>;
+  vi.doMock('./session.js', () => ({
+    ViewerSession: class {
+      sid = crypto.randomUUID();
+      start = async () => {};
+      send = () => true;
+      constructor(...params: ConstructorParameters<typeof ViewerSession>) { args = params; }
+    },
+  }));
+  const f = await fixture(false);
+  const factor = { credentialId: 'AQID', spki: 'BAUG' };
+  if (saved) Object.assign(f.pair, { remembered: { factor, hostId: f.pair.hostId, deviceId: f.pair.deviceId,
+    hostKey: f.pair.hostKey, peerKey: f.identity.publicKey, gateway: f.pins.gatewayOrigin, origin: location.origin } });
+  await openViewer(f, async () => Response.json({ gateway: f.pins.gatewayOrigin }), saved ? 'Equipo recordado' : 'Equipo emparejado');
+  const get = f.element;
+  expect(get('connect-remember').hidden).toBe(saved);
+  expect(get('connect-attended').hidden).toBe(!saved);
+  expect(get('connect').textContent).toBe(saved ? 'Conectar' : 'Solicitar sesión atendida');
+  await get('connect').onclick();
+  expect(args[8]).toEqual(saved ? factor : undefined);
+  expect(args[9]).toBe(false);
+  args[4].ended('Fin de prueba');
+  await get(saved ? 'connect-attended' : 'connect-remember').onclick();
+  expect(args[8]).toBeUndefined();
+  expect(args[9]).toBe(!saved);
+});
+
 it('cablea solicitud, permiso, foco y pausa de Windows con la barra del visor real', async () => {
   let hooks!: Hooks;
   const start = vi.fn(async () => {});

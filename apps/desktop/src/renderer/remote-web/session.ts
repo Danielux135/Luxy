@@ -4,12 +4,17 @@ import {
   signWebCrypto,
   toBase64Url,
   verifySdp,
+  verifyRemoteAccessChallenge,
+  remoteAccessProofParts,
+  REMOTE_ACCESS_CONTROLLER_ORIGIN,
+  REMOTE_ACCESS_PROOF_CONTEXT,
 } from '@luxy/remote-crypto';
 import {
   GatewaySignalingTransport,
   nextEnvelope,
   qualityStateSchema,
   audioStateSchema,
+  remoteAccessProofSchema,
   type AudioStatus,
   realtimeTicketSchema,
   requiredCapability,
@@ -17,6 +22,8 @@ import {
   type ControlMessage,
   type QualityState,
   type QualityOptions,
+  type RemoteAccessChallenge,
+  type RemoteAccessFactor,
   type SignalingChannel,
   type SignalingMessage,
 } from '@luxy/remote-protocol';
@@ -36,6 +43,7 @@ import { ViewerConnectionTrace, type ViewerEnd } from './connection-trace.js';
 import type { Pairing, ViewerIdentity } from './store.js';
 import { preferReceiveCodec } from './receive-codec.js';
 import type { VideoCodec } from './video-settings.js';
+import type { AccessResponse } from './access-prompt.js';
 
 const offerSchema = z.object({
   role: z.literal('offer'),
@@ -113,6 +121,8 @@ interface ViewerHooks {
   monitors: (monitors: Monitors) => void;
   textAvailable?: (available: boolean) => void;
   inputProtection?: (paused: boolean) => void;
+  accessChallenge?: (challenge: RemoteAccessChallenge) => void;
+  enrolled?: (factor: RemoteAccessFactor) => void;
   qualityReady?: () => void;
   qualityState?: (state: QualityState) => void;
   ended: (reason: string) => void;
@@ -132,6 +142,8 @@ export class ViewerSession {
   private directAddressReady?: Promise<void>;
   private fingerprints: string[] = [];
   private granted: AttendedPermission[] = [];
+  private readonly requested: AttendedPermission[];
+  private access?: { challenge: RemoteAccessChallenge; proving: boolean; proof?: RemoteAccessFactor };
   private answerSent = false;
   private inputPaused = false;
   private closed = false;
@@ -143,13 +155,17 @@ export class ViewerSession {
   constructor(
     private readonly pair: Pairing,
     private readonly identity: ViewerIdentity,
-    gateway: string,
+    private readonly gateway: string,
     private readonly control: boolean,
     private readonly hooks: ViewerHooks,
     private readonly files?: ViewerFiles,
     private readonly receiveCodec: VideoCodec = 'auto',
     private readonly audioMode: ViewerAudioMode = 'off',
+    private readonly remembered?: RemoteAccessFactor,
+    private readonly requestEnrollment = false,
   ) {
+    this.requested = ['view', ...(control ? ['control'] as const : []), ...(audioMode !== 'off' ? ['audio'] as const : []),
+      ...(files ? FILE_PERMISSIONS : [])];
     this.trace = new ViewerConnectionTrace(hooks.diagnostic);
     this.credentials = new GatewaySignalingTransport({
       self: pair.deviceId,
@@ -166,6 +182,9 @@ export class ViewerSession {
   }
 
   async start(): Promise<void> {
+    if ((this.remembered || this.requestEnrollment) &&
+        (this.files || location.origin !== REMOTE_ACCESS_CONTROLLER_ORIGIN || (this.remembered && this.requestEnrollment)))
+      throw new Error('El acceso recordado requiere el visor integrado.');
     this.trace.mark('opening');
     this.timer = setTimeout(
       () => this.close(this.trace.timeoutMessage(this.peer?.iceConnectionState), true, 'expired'),
@@ -198,8 +217,9 @@ export class ViewerSession {
       signalingMessage('session.request', this.sid, this.pair.deviceId, {
         type: 'session.request',
         deviceId: this.pair.deviceId,
-        requested: ['view', ...(this.control ? ['control'] : []), ...(this.audioMode !== 'off' ? ['audio'] : []), ...(this.files ? FILE_PERMISSIONS : [])],
-        mode: 'attended',
+        requested: this.requested,
+        mode: this.remembered ? 'unattended' : 'attended',
+        ...(this.requestEnrollment ? { rememberable: true } : {}),
       }),
     );
     this.trace.mark('requestAck');
@@ -214,15 +234,36 @@ export class ViewerSession {
     if (this.closed) return;
     switch (message.kind) {
       case 'session.deny':
-        this.close('El host ha rechazado la solicitud.', false, 'denied');
+        this.close(this.remembered ? 'El otro PC no autorizó el acceso recordado. Puedes solicitar una sesión atendida.'
+          : 'El host ha rechazado la solicitud.', false, 'denied');
         return;
       case 'session.end':
         this.close('El host ha terminado la sesión.', false, 'endedByHost');
         return;
+      case 'session.challenge': {
+        const checked = (this.remembered || this.requestEnrollment) &&
+          location.origin === REMOTE_ACCESS_CONTROLLER_ORIGIN && this.hooks.accessChallenge &&
+          verifyRemoteAccessChallenge(message.payload, {
+            hostId: this.pair.hostId, peerId: this.pair.deviceId, hostKey: this.pair.hostKey, peerKey: this.identity.publicKey,
+            gatewayOrigin: this.gateway, sessionId: this.sid, mode: this.remembered ? 'connect' : 'enroll', requested: this.requested,
+          });
+        if (!checked || this.access || this.granted.length ||
+            checked.ceiling.some(right => right !== 'view' && right !== 'control' && right !== 'audio') ||
+            (this.requestEnrollment && checked.ceiling.some(right => !(this.requested as readonly string[]).includes(right))) ||
+            (this.remembered && (checked.factor?.credentialId !== this.remembered.credentialId || checked.factor.spki !== this.remembered.spki))) {
+          this.close('No se pudo verificar el reto de acceso de este equipo. Puedes solicitar una sesión atendida.');
+          return;
+        }
+        this.access = { challenge: checked, proving: false };
+        this.hooks.accessChallenge!(checked);
+        return;
+      }
       case 'session.accept': {
         const { granted } = grantSchema.parse(message.payload);
+        const ceiling = this.access?.challenge.ceiling;
         if (
-          this.granted.length ||
+          this.granted.length || ((this.remembered || this.access) && !this.access?.proof) ||
+          (ceiling && granted.some(right => !ceiling.includes(right))) ||
           !granted.includes('view') ||
           (!this.control && granted.includes('control')) ||
           (this.audioMode === 'off' && granted.includes('audio')) ||
@@ -253,6 +294,10 @@ export class ViewerSession {
           this.fingerprints,
         );
         this.fingerprints = verified.fingerprints;
+        if (this.access?.challenge.mode === 'enroll' && this.access.proof) {
+          this.hooks.enrolled?.(this.access.proof);
+          this.access = undefined;
+        }
         this.trace.mark('verified');
         const peer = this.peer ?? this.createPeer();
         this.answerSent = false;
@@ -289,6 +334,25 @@ export class ViewerSession {
   private async applyRemoteIce(peer: RTCPeerConnection, ice: RTCIceCandidateInit) {
     await peer.addIceCandidate(ice);
     if (ice.candidate) this.trace.mark('remoteIceApplied');
+  }
+
+  async submitAccess(challenge: RemoteAccessChallenge, response: AccessResponse): Promise<void> {
+    const pending = this.access;
+    const live = () => !this.closed && !!this.signal && location.origin === REMOTE_ACCESS_CONTROLLER_ORIGIN &&
+      this.access === pending && Date.now() >= challenge.issuedAt && Date.now() < challenge.expiresAt;
+    if (!pending || challenge !== pending.challenge || pending.proving || !live() ||
+        response.credentialId !== response.assertion.credentialId ||
+        (this.remembered && (this.remembered.credentialId !== response.credentialId || this.remembered.spki !== response.spki)))
+      throw new Error('La verificación ya no corresponde a esta sesión.');
+    pending.proving = true;
+    const body = { version: 1 as const, sessionId: this.sid, challenge: challenge.challenge,
+      credentialId: response.credentialId, spki: response.spki, assertion: response.assertion };
+    const pairSignature = toBase64Url(await signWebCrypto(this.identity.privateKey, REMOTE_ACCESS_PROOF_CONTEXT,
+      remoteAccessProofParts(challenge, body)));
+    if (!live()) throw new Error('El reto ha caducado o se ha cerrado la sesión.');
+    const proof = remoteAccessProofSchema.parse({ ...body, pairSignature });
+    pending.proof = { credentialId: proof.credentialId, spki: proof.spki };
+    await this.publish('session.proof', proof);
   }
 
   private prepareDirectHints(): void {
@@ -512,6 +576,7 @@ export class ViewerSession {
     if (this.closed) return;
     this.trace.finish(cause);
     this.closed = true;
+    this.access = undefined;
     clearTimeout(this.audioTimer);
     this.directHints = undefined;
     this.directAddressReady = undefined;

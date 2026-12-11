@@ -149,6 +149,7 @@ export async function fixture(bind = true) {
 export async function openViewer(
   f: Awaited<ReturnType<typeof fixture>>,
   fetch: typeof globalThis.fetch,
+  pairedStatus = 'Equipo emparejado',
 ) {
   vi.resetModules();
   const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
@@ -167,5 +168,5 @@ export async function openViewer(
   }));
   vi.stubGlobal('fetch', fetch);
   await import('./main.js');
-  await vi.waitFor(() => expect(f.element('status').textContent).toContain('Equipo emparejado'));
+  await vi.waitFor(() => expect(f.element('status').textContent).toContain(pairedStatus));
 }

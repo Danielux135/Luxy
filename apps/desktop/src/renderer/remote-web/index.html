@@ -117,6 +117,16 @@
             <p id="quality-status" class="quality-status" role="status"></p>
           </details>
           <button id="connect">Solicitar sesión atendida</button>
+          <button id="connect-remember" type="button" class="secondary" hidden>Conectar y recordar este aparato</button>
+          <button id="connect-attended" type="button" class="secondary" hidden>Solicitar sesión atendida</button>
+          <button id="forget-access" type="button" class="link" hidden>Olvidar acceso recordado en este visor</button>
+          <p id="access-help" hidden>Para transferir archivos, solicita una sesión atendida.</p>
+          <fieldset id="access-prompt" class="session-permissions" hidden>
+            <legend>Verificación con Windows Hello</legend>
+            <p id="access-rights" role="status"></p>
+            <button type="button" id="access-verify">Verificar con Windows Hello</button>
+            <button type="button" class="secondary" id="access-cancel">Cancelar</button>
+          </fieldset>
           <button id="disconnect" class="secondary" hidden>Terminar sesión</button>
           <details>
             <summary>Preparar acreditación para cortes y revocaciones</summary>

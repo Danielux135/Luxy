@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { forgetPairing, loadPairing, loadVideoPreferences, savePairing, saveVideoPreferences, viewerIdentity } from './store.js';
+import { forgetPairing, loadPairing, loadVideoPreferences, setRememberedFactor, rememberedFactor, savePairing, saveVideoPreferences, viewerIdentity } from './store.js';
 
 function inMemoryIdb() {
   const data = new Map<string, unknown>();
@@ -10,7 +10,11 @@ function inMemoryIdb() {
         oncomplete: () => {},
         onabort: () => {},
         objectStore: () => ({
-          get: (key: string) => ({ result: data.get(key) }),
+          get: (key: string) => {
+            const read = { result: data.get(key), onsuccess: () => {} };
+            queueMicrotask(() => read.onsuccess());
+            return read;
+          },
           put: (item: unknown, key: string) => {
             data.set(key, structuredClone(item));
             return { result: key };
@@ -26,7 +30,7 @@ function inMemoryIdb() {
           },
         }),
       };
-      queueMicrotask(() => tx.oncomplete());
+      setTimeout(() => tx.oncomplete(), 0);
       return tx;
     },
   };
@@ -41,6 +45,30 @@ function inMemoryIdb() {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('identidad del visor', () => {
+  it('vincula el factor público al par y los dos orígenes, y no resucita un par olvidado', async () => {
+    vi.stubGlobal('indexedDB', inMemoryIdb());
+    const gateway = 'https://gateway.test', origin = 'http://localhost:47831';
+    const peer = await viewerIdentity(gateway);
+    const pair = { hostId: crypto.randomUUID(), deviceId: crypto.randomUUID(), name: 'Casa', hostKey: peer.publicKey };
+    const factor = { credentialId: 'AQID', spki: 'BAUG' };
+    await savePairing(gateway, { ...pair, remembered: { ...pair, factor, peerKey: peer.publicKey, gateway, origin } });
+    expect((await loadPairing(gateway))?.remembered).toBeUndefined();
+    expect(await setRememberedFactor(pair, gateway, origin, 'otra-clave', factor)).toBeUndefined();
+    expect(await setRememberedFactor(pair, gateway, origin, peer.publicKey, factor)).toBeDefined();
+    const saved = (await loadPairing(gateway))!;
+    expect(rememberedFactor(saved, gateway, origin, peer.publicKey)).toEqual(factor);
+    expect(rememberedFactor(saved, gateway, 'otro-origen', peer.publicKey)).toBeUndefined();
+    expect(rememberedFactor(saved, 'otro-gateway', origin, peer.publicKey)).toBeUndefined();
+    expect(rememberedFactor(saved, gateway, origin, 'otro-visor')).toBeUndefined();
+    for (const key of ['hostId','deviceId','hostKey']) {
+      expect(rememberedFactor({ ...saved, [key]: 'otro' }, gateway, origin, peer.publicKey)).toBeUndefined();
+    }
+    expect(await setRememberedFactor(pair, gateway, origin, peer.publicKey, null)).toBeUndefined();
+    expect(await setRememberedFactor(saved, gateway, origin, peer.publicKey, null)).toEqual(pair);
+    await forgetPairing(gateway);
+    expect(await setRememberedFactor(pair, gateway, origin, peer.publicKey, factor)).toBeUndefined();
+    expect(await loadPairing(gateway)).toBeNull();
+  });
   it('mantiene el perfil por pareja y lo elimina con el equipo olvidado', async () => {
     vi.stubGlobal('indexedDB', inMemoryIdb());
     const stored = { selected: { preset: 'saver' }, custom: { preset: 'custom', maxFps: 144, codec: 'vp8' } } as const;
