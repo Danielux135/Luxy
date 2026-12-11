@@ -1,6 +1,6 @@
 # Luxy — estado canónico del proyecto
 
-**Luxy Remote.** El diálogo atendido detalla los permisos solicitados y el máximo del par. La decisión local se vincula al intento vigente.
+**Luxy Remote.** La autorización del visor y las protecciones de entrada de Windows se comprueban por separado.
 
 **10/12/2026 · Perfiles de vídeo de Luxy Remote.** Cada visor recuerda los ajustes por equipo emparejado. El anfitrión confirma los cambios en el canal de la sesión y el visor lee el códec del vídeo recibido. La preferencia de códec se negocia al conectar.
 

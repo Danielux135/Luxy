@@ -1,5 +1,9 @@
 # Luxy — resultados de comprobación
 
+### Luxy Remote · Documenta los límites de entrada de Windows en el anfitrión
+
+El ensayo de protección de entrada verifica la denegación en un destino protegido y comprueba que el despachador libere las pulsaciones pendientes.
+
 ### Luxy Remote · Documenta las comprobaciones del consentimiento de entrada
 
 El ensayo de consentimiento distingue la petición de control de su concesión. También comprueba que la entrada siga bloqueada antes de que el anfitrión autorice la sesión.

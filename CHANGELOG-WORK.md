@@ -1,5 +1,9 @@
 # Luxy — registro de trabajo de IA
 
+### Luxy Remote · Documenta los límites de entrada de Windows en el anfitrión
+
+La documentación distingue la identidad del visor, el permiso de la sesión y la integridad del proceso que recibe la entrada.
+
 ### Luxy Remote · Aclara la solicitud de control y cierra los avisos de acceso caducados
 
 El visor indica si solicitó teclado y ratón. El anfitrión distingue lo solicitado del máximo permitido y cierra el aviso al caducar la solicitud.

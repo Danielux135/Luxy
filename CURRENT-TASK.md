@@ -1,6 +1,6 @@
 # Luxy — tarea activa
 
-**Luxy Remote.** Validar que la decisión de consentimiento se aplique únicamente a la solicitud para la que se abrió el diálogo.
+**Luxy Remote.** Verificar los límites de entrada del anfitrión con ventanas de ensayo y conservar las protecciones de escritorio y de sesión.
 
 ## Luxy Remote · perfiles de vídeo por equipo · 10/12/2026
 
