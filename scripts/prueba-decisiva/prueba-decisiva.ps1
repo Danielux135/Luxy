@@ -14,9 +14,9 @@
 # Tres cerrojos, cada uno con su razón al lado:
 #  - $ganchoAutorizadoPorDaniel: el sí de Daniel al gancho global. Decide $metodo;
 #    sin él la ventana arranca sin gancho (EjecutarSinGancho).
-#  - $hashAprobado: el SHA-256 del .cs que aprobó el portátil tras leerlo entero.
-#  - $autorizadoPorDaniel: el sí de Daniel a abrir la ventana AHORA. Se pone el día
-#    de la prueba, con él delante del sobremesa; sin él, «lanzar» sale con 5.
+#  - $hashAprobado: el SHA-256 del .cs que aprobó Daniel.
+#  - $autorizadoPorDaniel: el sí de Daniel, delante del sobremesa, a abrir la ventana
+#    AHORA. Se pone el día de la prueba; si falta, «lanzar» sale con 5.
 param(
     [ValidateSet('orden', 'comprobar', 'lanzar', 'fase', 'cerrar')][string]$Accion = 'comprobar',
     [string]$Fase = '',
@@ -29,7 +29,7 @@ param(
 # preguntar qué era y leer la explicación, «Sí, lo mantengo». Vale para el sobremesa.
 $ganchoAutorizadoPorDaniel = $true
 $autorizadoPorDaniel = $false
-$hashAprobado = 'PENDIENTE'     # SHA-256 del .cs, con BOM, tal como lo aprobó el portátil
+$hashAprobado = 'PENDIENTE'     # SHA-256 del .cs, con BOM, tal como lo aprobó Daniel
 $metodo = if ($ganchoAutorizadoPorDaniel) { 'Ejecutar' } else { 'EjecutarSinGancho' }
 $ErrorActionPreference = 'Stop'
 # Rutas absolutas: el hijo arranca por WMI, con otra carpeta actual. Una relativa que se pase
@@ -40,7 +40,9 @@ $carpeta = if ($Carpeta -eq '') { Join-Path $raiz 'datos' } else { [IO.Path]::Ge
 $fuente = Join-Path $raiz 'ventana-prueba-entrada.cs'
 $rutaFase = Join-Path $carpeta 'fase.txt'
 $errorArranque = Join-Path $carpeta 'arranque-error.txt'
-$repo = [IO.Path]::GetFullPath($(if ($Repositorio -eq '') { Join-Path $raiz '..\..' } else { [IO.Path]::Combine($aqui, $Repositorio) }))
+# Sin barra final: con ella, y un espacio en la ruta, git recibe la comilla de cierre como parte
+# de la ruta y falla.
+$repo = [IO.Path]::GetFullPath($(if ($Repositorio -eq '') { Join-Path $raiz '..\..' } else { [IO.Path]::Combine($aqui, $Repositorio) })).TrimEnd('\')
 $listaAntitrampas = Join-Path $raiz 'antitrampas.txt'
 $diaYHora = "dd/MM' a las 'HH:mm:ss"
 
@@ -146,6 +148,12 @@ function Show-Luxy {
     $compilado = if (Test-Path -LiteralPath $salida) { (Get-Item -LiteralPath $salida).LastWriteTime } else { $null }
     "Repositorio: rama $rama, commit $commit" + $(if ($cambiados -gt 0) { ", $cambiados archivos con cambios sin confirmar" } else { '' }) +
         ' · compilado ' + $(if ($null -eq $compilado) { 'nunca' } else { 'el ' + $compilado.ToString($diaYHora) })
+    # Sin rama o sin compilar no hay con qué comparar: la Luxy abierta puede ser la buena.
+    if ($rama -eq '' -or $null -eq $compilado) {
+        $script:luxyAbierta = $null
+        $script:luxyMal = "en $repo no hay una Luxy compilada: pasa -Repositorio '<carpeta de Luxy>' o, si es esa, npm run build"
+        return
+    }
 
     $electron = Join-Path $repo 'node_modules\electron\dist\electron.exe'
     $abiertas = @(Get-CimInstance Win32_Process -Filter "Name = 'Luxy.exe' OR Name = 'electron.exe'" |
@@ -154,7 +162,7 @@ function Show-Luxy {
     foreach ($l in $abiertas) {
         "Luxy: $($l.ExecutablePath), PID $($l.ProcessId), abierta el $($l.CreationDate.ToString($diaYHora))"
         if ($l.ExecutablePath -ne $electron) { $mal.Add("la Luxy abierta (PID $($l.ProcessId)) no es la del repositorio: que Daniel la cierre desde su icono de la bandeja") }
-        elseif ($null -eq $compilado -or $l.CreationDate -lt $compilado) { $mal.Add("la Luxy abierta (PID $($l.ProcessId)) es anterior a lo compilado: ciérrala y vuelve a abrirla") }
+        elseif ($l.CreationDate -lt $compilado) { $mal.Add("la Luxy abierta (PID $($l.ProcessId)) es anterior a lo compilado: ciérrala y vuelve a abrirla") }
         elseif ($null -eq $movido -or $compilado -lt $movido) { $mal.Add('lo compilado es anterior al último cambio de rama o de commit: npm run build') }
     }
     $script:luxyMal = $mal -join '; '
@@ -213,7 +221,10 @@ function Show-Comprobaciones {
     # Escritorio remoto de Chrome: remoting_desktop sólo existe con un cliente conectado,
     # y su entrada sale INYECTADA igual que la de Luxy.
     $crd = @(Get-Process remoting_desktop -ErrorAction SilentlyContinue)
-    $ultimo = Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'chromoting'; Id = 1, 2 } -MaxEvents 1 -ErrorAction SilentlyContinue
+    $ultimo = $null
+    # Sin eventos, o sin Escritorio remoto de Chrome instalado, no es un fallo.
+    try { $ultimo = Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'chromoting'; Id = 1, 2 } -MaxEvents 1 -ErrorAction Stop }
+    catch { if ($_.FullyQualifiedErrorId -notlike 'NoMatching*') { throw } }
     $estadoCrd = if ($null -eq $ultimo) { 'sin eventos' } elseif ($ultimo.Id -eq 1) { 'último evento: cliente CONECTADO ' + $ultimo.TimeCreated.ToString('HH:mm:ss') } else { 'último evento: desconectado ' + $ultimo.TimeCreated.ToString('HH:mm:ss') }
     'Escritorio remoto de Chrome: ' + $(if ($crd.Count -gt 0) { 'remoting_desktop ABIERTO' } else { 'sin remoting_desktop' }) + ' · ' + $estadoCrd
     if ($crd.Count -gt 0 -or ($null -ne $ultimo -and $ultimo.Id -eq 1)) { $bloqueos.Add('Escritorio remoto de Chrome tiene un cliente conectado: desconéctalo') }
@@ -260,7 +271,7 @@ switch ($Accion) {
     }
     'lanzar' {
         "Método: $metodo · gancho global " + $(if ($ganchoAutorizadoPorDaniel) { 'autorizado por Daniel' } else { 'NO autorizado: arranca sin gancho' })
-        if (-not $autorizadoPorDaniel) { 'No se lanza: falta el sí de Daniel a abrir la ventana ahora, con él delante.'; exit 5 }
+        if (-not $autorizadoPorDaniel) { 'No se lanza: falta el sí de Daniel, delante del PC, a abrir la ventana ahora.'; exit 5 }
         Show-Comprobaciones
         if ($script:bloqueos.Count -gt 0) { exit 7 }
         $hijo = New-OrdenHijo $hashAprobado

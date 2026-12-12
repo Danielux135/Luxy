@@ -3,9 +3,9 @@
 Herramienta de un solo uso. Comprueba, en el PC que se controla, qué clics y teclas llegan de
 verdad a una ventana abierta como administrador, y si dejan de llegar al retirar el permiso.
 
-**Estado: pendiente de revisión.** Ni se abre la ventana ni se pone ningún gancho global hasta
-que el revisor apruebe el SHA-256 de la ventana y Daniel dé su sí, delante del PC y ese mismo
-día. Los cerrojos están al principio de `prueba-decisiva.ps1`.
+**Estado: sin aprobar.** Ni se abre la ventana ni se pone ningún gancho global hasta que Daniel
+apruebe el SHA-256 de la ventana y dé su sí, delante del PC y ese mismo día. Los cerrojos están
+al principio de `prueba-decisiva.ps1` y de `probar-muerte-gancho-ll.ps1`.
 
 - `ventana-prueba-entrada.cs`: la ventana. Su cabecera explica qué anota, qué no y cómo se cierra.
 - `prueba-decisiva.ps1`: comprueba lo previo, lanza la ventana, marca las fases y la cierra.
@@ -24,8 +24,9 @@ La ventana escribe en `datos/` y las pruebas en `salidas/`. Ninguna de las dos s
 bash ejecutar.sh probar-rondas.ps1
 ```
 
-Cada una acaba con «Correctas: N · Fallos: N». Ninguna envía entrada al escritorio ni enseña
-una ventana.
+Cada una acaba con «Correctas: N · Fallos: N», menos `probar-muerte-gancho-ll.ps1`, que dice si
+los ganchos murieron. Todas salen con 0 sólo si ha ido bien. Ninguna envía entrada al escritorio
+ni enseña una ventana.
 
 Sin ganchos:
 

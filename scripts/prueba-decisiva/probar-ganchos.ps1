@@ -1,9 +1,9 @@
 ﻿# Ganchos globales en vivo (pasivos, 1,5 s, sólo cuentan) y tope de la cola.
 # No abre ninguna ventana ni envía entrada.
 #
-# La sección 1 instala los ganchos globales REALES. Daniel ya los autorizó, pero el
-# código del .cs no se ejecuta con ellos hasta que el portátil apruebe su SHA-256:
-# queda apagada. Las demás secciones no instalan nada.
+# La sección 1 pone los ganchos globales REALES sin comparar el SHA-256, sin pedir el sí de ese
+# día y sin mirar el antitrampas: está apagada y no se enciende. Para ponerlos de verdad está
+# probar-muerte-gancho-ll.ps1, que sí lleva los cerrojos. Las demás secciones no instalan nada.
 $conGanchoReal = $false
 $ErrorActionPreference = 'Stop'
 $raiz = if ($PSScriptRoot) { $PSScriptRoot } else { (Get-Location).ProviderPath }
@@ -68,7 +68,7 @@ if ($conGanchoReal) {
         " · movimientos " + (Cuenta 'ganchoFase' 'Movimientos') + " · teclas " + (Cuenta 'ganchoFase' 'Teclas')
 }
 else {
-    'Sección 1 omitida: no se instala el gancho global real hasta que el portátil apruebe el SHA-256.'
+    'Sección 1 omitida: pone los ganchos globales reales sin los cerrojos. Para eso está probar-muerte-gancho-ll.ps1.'
     Comprobar 'ningún gancho instalado' (((Leer 'ganchoTeclado') -eq [IntPtr]::Zero) -and ((Leer 'ganchoRaton') -eq [IntPtr]::Zero) -and
         ((Leer 'ganchoPrimerPlano') -eq [IntPtr]::Zero)) ''
     # Lo que sigue llama a AnotarGancho a mano: se marca como si hubiera gancho
@@ -140,3 +140,4 @@ Select-String -LiteralPath $ruta -SimpleMatch -Pattern "`tGANCHOS`t", "`tPRIMER-
 ''
 "Correctas: $($res.ok) · Fallos: $($res.fallos.Count)"
 $res.fallos
+exit $(if ($res.fallos.Count -eq 0) { 0 } else { 1 })

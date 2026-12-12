@@ -4,21 +4,27 @@
 # mata con TerminateProcess. El total de objetos USER de la sesión debe volver
 # al de antes. Unos 5 s. No abre ventanas ni envía entrada.
 #
-# Dos cerrojos, como en prueba-decisiva.ps1:
-#  - $ganchoAutorizadoPorDaniel: instala el gancho global;
-#  - $hashAprobado: el hijo sólo compila los bytes cuyo SHA-256 aprobó el portátil,
-#    y compila esos mismos bytes, sin volver a leer el archivo.
+# Tres cerrojos, como en prueba-decisiva.ps1:
+#  - $ganchoAutorizadoPorDaniel: el sí de Daniel al gancho global;
+#  - $hashAprobado: el hijo sólo compila los bytes cuyo SHA-256 aprobó Daniel, y
+#    compila esos mismos bytes, sin volver a leer el archivo;
+#  - $autorizadoPorDaniel: el sí de Daniel, delante del PC, a poner los ganchos AHORA.
 # Dicho por Daniel en la sesión del sobremesa el 2026-12-11: «Sí, con gancho» y, tras
 # preguntar qué era y leer la explicación, «Sí, lo mantengo». Vale para el sobremesa.
 $ganchoAutorizadoPorDaniel = $true
 $hashAprobado = 'PENDIENTE'     # el mismo que en prueba-decisiva.ps1
+$autorizadoPorDaniel = $false
 if (-not $ganchoAutorizadoPorDaniel) {
     'No se ejecuta: falta el sí de Daniel al gancho global.'
     exit 5
 }
 if ($hashAprobado -notmatch '^[0-9A-F]{64}$') {
-    'No se ejecuta: falta el SHA-256 del .cs que aprueba el portátil.'
+    'No se ejecuta: falta el SHA-256 del .cs que apruebe Daniel.'
     exit 6
+}
+if (-not $autorizadoPorDaniel) {
+    'No se ejecuta: falta el sí de Daniel, delante del PC, a poner los ganchos ahora.'
+    exit 5
 }
 $ErrorActionPreference = 'Stop'
 $raiz = if ($PSScriptRoot) { $PSScriptRoot } else { (Get-Location).ProviderPath }
@@ -104,8 +110,13 @@ Start-Sleep -Milliseconds 300
 $despuesSesion = Mediana 25
 "Hijo: $texto"
 if ($texto.StartsWith('SHA-256 distinto')) { 'El .cs no es el aprobado: no se ha instalado ningún gancho.'; exit 6 }
-"Sesión: $antesSesion antes, $conHijo con el hijo, $despuesSesion tras matarlo · resto frente a antes $($despuesSesion - $antesSesion)"
+if ($texto -notlike '*|teclado activo · ratón activo · primer plano activo*') { 'NO vale: el hijo no llegó a poner los tres ganchos, así que no se ha medido nada.'; exit 1 }
+$resto = $despuesSesion - $antesSesion
+"Sesión: $antesSesion antes, $conHijo con el hijo, $despuesSesion tras matarlo · resto frente a antes $resto"
 if ($texto -match '^([0-9]+) ([0-9]+) ') {
     "Objetos USER del hijo: $($Matches[1]) antes de los ganchos, $($Matches[2]) con ellos (+$([int64]$Matches[2] - [int64]$Matches[1]))"
 }
-'Lectura: si el resto es 0 (±1 de ruido) los ganchos LL murieron con el proceso; +2 o +3 sería que sobreviven.'
+if ([Math]::Abs($resto) -le 1) { 'Los ganchos LL murieron con el proceso: el resto es 0, con ±1 de ruido.'; exit 0 }
+'NO demostrado. +2 o +3 sería que los ganchos sobreviven, pero otro programa que abra o cierre una'
+'ventana en esos 5 s también mueve el total: se repite antes de concluir nada.'
+exit 1

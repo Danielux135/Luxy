@@ -83,3 +83,4 @@ foreach ($n in 0, 200, 200) {
 ''
 "Correctas: $($res.ok) · Fallos: $($res.fallos.Count)"
 $res.fallos
+exit $(if ($res.fallos.Count -eq 0) { 0 } else { 1 })

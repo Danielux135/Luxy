@@ -369,3 +369,4 @@ $lineas | Select-Object -Last 14
 ''
 "Correctas: $($res.ok) · Fallos: $($res.fallos.Count)"
 $res.fallos
+exit $(if ($res.fallos.Count -eq 0) { 0 } else { 1 })

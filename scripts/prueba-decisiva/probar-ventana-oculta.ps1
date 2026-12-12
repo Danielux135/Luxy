@@ -131,7 +131,8 @@ if ($Caso -eq 'textos') {
         foreach ($o in $controles) {
             if ($controles.IndexOf($o) -gt $controles.IndexOf($c)) { Comprobar "$($c.Name) no pisa $($o.Name)" (-not $c.Bounds.IntersectsWith($o.Bounds)) "$($c.Bounds) / $($o.Bounds)" }
         }
-        Comprobar "$($c.Name) dentro de la ventana" ($c.Right -le $ventana.ClientSize.Width -and $c.Bottom -le $ventana.ClientSize.Height) "$($c.Bounds)"
+        # Con poca pantalla la ventana se encoge y pone barras: ahí no cabe todo a la vez, y es a propósito.
+        Comprobar "$($c.Name) dentro de la ventana" ($ventana.AutoScroll -or ($c.Right -le $ventana.ClientSize.Width -and $c.Bottom -le $ventana.ClientSize.Height)) "$($c.Bounds)"
     }
     $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
     Comprobar 'cabe en la pantalla' ($area.Contains($ventana.Bounds)) "$($ventana.Bounds) en $area"

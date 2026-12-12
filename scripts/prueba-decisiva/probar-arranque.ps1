@@ -40,7 +40,7 @@ Comprobar 'con -File: escribe en datos, al lado del guion' ($conFile.Contains("(
 Comprobar 'una -Carpeta relativa sale de donde se ejecuta' ($relativa.Contains("('" + (Join-Path $carpeta 'otra') + "')")) $relativa
 
 # La llamada a la ventana y el hash que lleva la orden, sean los que sean.
-$llamada = [regex]::Match($carga, 'exit \[LuxyPruebaEntrada\]::Ejecutar(SinGancho)?\([^)]*\)').Value
+$llamada = [regex]::Match($carga, 'exit \[LuxyPruebaEntrada\]::Ejecutar(SinGancho)?\(''[^'']*''\)').Value
 $hashOrden = [regex]::Match($carga, "-ne '([^']*)'").Groups[1].Value
 if ($llamada.Length -eq 0 -or $hashOrden.Length -eq 0) { throw 'No encuentro en la orden la llamada a la ventana o su hash: no se lanza nada.' }
 Comprobar 'la orden llama a la ventana con el método elegido' ($llamada.Contains('::Ejecutar')) $llamada

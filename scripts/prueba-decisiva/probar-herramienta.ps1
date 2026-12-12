@@ -29,6 +29,7 @@ function Cambiar([string]$de, [string]$a) {
 }
 Cambiar '''antitrampas.txt''' '''salidas\prueba-herramienta\antitrampas.txt'''
 Cambiar 'Contains(''LuxyPruebaEntrada'')' ('Contains(''' + $marca + ''')')
+Cambiar 'ProviderName = ''chromoting''' 'ProviderName = $(if ($env:FINGIR_CRD) { ''luxy-no-existe'' } else { ''chromoting'' })'
 # Las funciones van por delante de los cmdlets y de los ejecutables: así se finge lo que
 # la herramienta pregunta al sistema. Lo demás pasa al Get-CimInstance de verdad.
 Cambiar 'switch ($Accion) {' @'
@@ -61,7 +62,7 @@ function Get-ItemProperty([string]$LiteralPath) {
 }
 # Que esta copia del repositorio esté compilada o no da igual.
 function Test-Path([string]$LiteralPath) {
-    if ($LiteralPath -like '*out\main\index.js') { return $true }
+    if ($LiteralPath -like '*out\main\index.js') { return $env:FINGIR_RAMA -ne 'sin-repositorio' }
     Microsoft.PowerShell.Management\Test-Path -LiteralPath $LiteralPath
 }
 function Get-Item([string]$LiteralPath) {
@@ -70,6 +71,8 @@ function Get-Item([string]$LiteralPath) {
 }
 function git {
     $orden = $args -join ' '
+    if ("$($args[1])".EndsWith('\')) { throw "git no entendería la ruta: $($args[1])" }
+    if ($env:FINGIR_RAMA -eq 'sin-repositorio') { return }
     if ($orden -like '*--abbrev-ref*') { 'rama-de-prueba' }
     elseif ($orden -like '*--short=12*') { 'abcdef123456' }
     elseif ($orden -like '*log -g*') { 'HEAD@{' + [DateTimeOffset]::Now.AddHours($(if ($env:FINGIR_RAMA -eq 'recien-cambiada') { -1 } else { -3 })).ToUnixTimeSeconds() + '}' }
@@ -80,8 +83,8 @@ switch ($Accion) {
 '@
 $rutaCopia = Join-Path $base 'herramienta-copia.ps1'
 [IO.File]::WriteAllText($rutaCopia, $copia.t, (New-Object System.Text.UTF8Encoding $true))
-function Herramienta([string]$argumentos, [string]$luxy = '', [string]$salto = '', [string]$rama = '') {
-    $env:FINGIR_LUXY = $luxy; $env:FINGIR_SALTO = $salto; $env:FINGIR_RAMA = $rama
+function Herramienta([string]$argumentos, [string]$luxy = '', [string]$salto = '', [string]$rama = '', [string]$crd = '') {
+    $env:FINGIR_LUXY = $luxy; $env:FINGIR_SALTO = $salto; $env:FINGIR_RAMA = $rama; $env:FINGIR_CRD = $crd
     $o = @(powershell.exe -NoProfile -Command "& ([scriptblock]::Create([IO.File]::ReadAllText('$rutaCopia'))) $argumentos -Carpeta '$base'; exit `$LASTEXITCODE")
     return New-Object psobject -Property @{ Codigo = $LASTEXITCODE; Texto = ($o -join "`n") }
 }
@@ -140,6 +143,15 @@ $v = Herramienta '-Accion comprobar' 'repo' '' 'recien-cambiada'
 Comprobar 'compilado antes de cambiar de rama: bloquea' ($v.Texto -like '* - lo compilado es anterior al último cambio de rama*') $v.Texto
 $v = Herramienta '-Accion comprobar' 'las-dos'
 Comprobar 'las dos a la vez: bloquea por la instalada' ($v.Texto -like '* - la Luxy abierta (PID 101) no es la del repositorio*') $v.Texto
+# Una carpeta que no es la de Luxy: culpar a la abierta haría cerrar la buena.
+foreach ($abierta in 'repo', '') {
+    $v = Herramienta '-Accion comprobar' $abierta '' 'sin-repositorio'
+    Comprobar "carpeta sin Luxy, abierta «$abierta»: bloquea y lo dice" ($v.Codigo -eq 7 -and $v.Texto -like '* - en * no hay una Luxy compilada: pasa -Repositorio*' -and $v.Texto -notlike '*la Luxy abierta (PID*') $v.Texto
+}
+$v = Herramienta "-Accion comprobar -Repositorio 'C:\una carpeta\'" 'repo'
+Comprobar 'carpeta acabada en barra: git la recibe sin ella' ($v.Texto -like '*Repositorio: rama rama-de-prueba*Comprobaciones: *') $v.Texto
+$v = Herramienta '-Accion comprobar' '' '' '' 'sin-instalar'
+Comprobar 'sin Escritorio remoto de Chrome: no se para' ($v.Texto -like '*Escritorio remoto de Chrome: * · sin eventos*Comprobaciones: *') $v.Texto
 $v = Herramienta '-Accion comprobar'
 Comprobar 'ninguna: lo dice y no bloquea' ($v.Texto -like '*Luxy: no está abierta*' -and $v.Texto -notlike '* - *Luxy abierta*') $v.Texto
 Comprobar 'servicio de hora parado: sin corrección' ($v.Texto -like '*Reloj de Windows: sin corrección prevista*') $v.Texto
@@ -217,7 +229,7 @@ try {
 }
 finally { if (-not $p.HasExited) { $p.Kill() } }
 
-Remove-Item Env:\FINGIR_LUXY, Env:\FINGIR_SALTO, Env:\FINGIR_RAMA -ErrorAction SilentlyContinue
+Remove-Item Env:\FINGIR_LUXY, Env:\FINGIR_SALTO, Env:\FINGIR_RAMA, Env:\FINGIR_CRD -ErrorAction SilentlyContinue
 "Correctas: $($res.ok) · Fallos: $($res.fallos.Count)"
 $res.fallos
 exit $(if ($res.fallos.Count -eq 0) { 0 } else { 1 })
