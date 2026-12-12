@@ -27,7 +27,7 @@ import { SessionHost, type SessionHostSlot, type CaptureHostPort } from './sessi
 import type { HostStartupDiagnostics } from './startup-diagnostics.js';
 import { chooseFilePermissions } from './file-permissions.js';
 import { showConsentDialog } from './consent-dialog.js';
-import { fileConsentVisible, withLocalFileConsent, withLocalInputPaused } from './file-consent.js';
+import { fileConsentVisible, pauseLocalInput, withLocalFileConsent, withLocalInputPaused } from './file-consent.js';
 import { chooseLocalControl } from './local-control-confirmation.js';
 import { nativeFileEndpoint } from './native-file-endpoint.js';
 import { FILE_PERMISSIONS, type FileProgress } from '../../shared/remote-file-wire.js';
@@ -200,10 +200,16 @@ export class AttendedReceiver {
                   this.report('En el visor, elige «Solicitar acceso recordado». Cuando llegue el alta a este PC, elige los permisos y marca «Recordar este permiso».');
                   return;
                 }
+                const admin = grant.elevatedControl
+                  ? 'Incluye el control del escritorio con permisos de administrador: cada reconexión entra sin confirmar mientras este PC esté desbloqueado y con Luxy abierto. '
+                  : grant.permissions.includes('control')
+                    ? 'Si Luxy se ejecuta como administrador, el teclado y el ratón requieren una asistencia puntual confirmada en este PC. '
+                    : '';
                 const pick = await dialog.showMessageBox({ title: 'Acceso recordado', message: labels.get(peer.id) ?? peer.name,
-                  detail: 'Permisos guardados con PIN o biometría en el visor: ' + permissions!.join(', ') + '. ' +
-                    (grant.permissions.includes('control') ? 'Si Luxy se ejecuta como administrador, el teclado y el ratón requieren una asistencia puntual confirmada en este PC. ' : '') +
-                    'Retirar el permiso conserva el emparejamiento para solicitar asistencia puntual.',
+                  detail: (grant.credentialId !== undefined
+                      ? 'Acceso guardado con PIN o biometría en el visor: '
+                      : 'Acceso guardado para reconectar con un clic, sin Windows Hello: ') + permissions!.join(', ') + '. ' +
+                    admin + 'Retirar el permiso conserva el emparejamiento para solicitar asistencia puntual.',
                   buttons: ['Cerrar', 'Retirar permiso recordado'], defaultId: 0, cancelId: 0 });
                 if (pick.response !== 1 || !this.currentPeer(client, self, peer) ||
                     this.identity.rememberedAccess(peer.id)?.grantId !== grant.grantId) return;
@@ -379,6 +385,11 @@ export class AttendedReceiver {
       else if (buttons[response] === 'Más recientes') offset -= pageSize;
       else return;
     }
+  }
+
+  /** Pausa la entrada remota mientras el menú de bandeja está abierto, para que el control local pueda operarlo. */
+  holdForLocalMenu(): () => void {
+    return pauseLocalInput();
   }
 
   private run(action: () => Promise<void>): void {
@@ -710,7 +721,7 @@ export class AttendedReceiver {
     try {
       const remoteAllows = !remembered || (!!saved && confirmsRememberedAccess(
         await client.listDevices().catch(() => null), self, this.identity.publicKeyBase64(),
-        peer.id, peer.publicKey, saved.permissions,
+        peer.id, peer.publicKey, saved.permissions, saved.credentialId !== undefined,
       ));
       if (!active()) return;
       if (!this.dispatcher) {
@@ -722,10 +733,16 @@ export class AttendedReceiver {
       }
       const dispatcher = this.dispatcher;
       let confirmedLocalControl = false;
+      // Alta sólo-clave (sin Hello) del control elevado: la fija el consentimiento cuando Daniel
+      // confirma el control físicamente y marca recordar. El verifier emite entonces connect+null.
+      let enrollDevice = false;
+      // Un recordado con control de administrador habilita la entrada elevada sin
+      // aceptación, atado a la sesión viva igual que la confirmación atendida.
+      const rememberedElevated = remembered && !!saved?.elevatedControl;
       const indicator = new SessionIndicator(() => this.run(() => host.cutFromIndicator()), (visible) => {
         if (visible) {
           this.activeIndicator = indicator;
-          this.elevatedControlAllowed = confirmedLocalControl ? () =>
+          this.elevatedControlAllowed = (confirmedLocalControl || rememberedElevated) ? () =>
             this.activeIndicator === indicator && this.sessionId === request.sessionId &&
             this.slot.activeIdFor(peer.id) === request.sessionId && host.hasLiveControl() : null;
         } else if (this.activeIndicator === indicator) {
@@ -738,7 +755,8 @@ export class AttendedReceiver {
             this.slot.activeIdFor(peer.id) === request.sessionId) host.withdrawControl();
       });
       const devicePermissions = remembered && saved
-        ? ceiling.filter(cap => saved.permissions.some(p => p === cap) && !(cap === 'control' && this.hostElevated))
+        ? ceiling.filter(cap => saved.permissions.some(p => p === cap) &&
+            !(cap === 'control' && this.hostElevated && !saved.elevatedControl))
         : ceiling;
       const host: SessionHost = new SessionHost({
         hostDeviceId: self,
@@ -768,15 +786,17 @@ export class AttendedReceiver {
             return {
               scope: { sessionId: attempt.sessionId, hostId: self, peerId: peer.id,
                 gatewayOrigin: this.context.origin, hostKey: this.identity.publicKeyBase64(), peerKey: peer.publicKey,
-                mode: enrolling ? 'enroll' : 'connect', requested: [...attempt.requested], ceiling: [...granted] },
-              factor: current ? { credentialId: current.credentialId, spki: current.spki } : null,
+                mode: enrolling && !enrollDevice ? 'enroll' : 'connect', requested: [...attempt.requested], ceiling: [...granted] },
+              // Un grant sin factor Hello (sólo-clave) reconecta sin aserción.
+              factor: current?.credentialId !== undefined && current.spki !== undefined
+                ? { credentialId: current.credentialId, spki: current.spki } : null,
             };
           }),
           enroll: async (factor, granted, consume) => {
-            await client.setAccess(peer.id, { unattended: true, requireBiometrics: true });
+            await client.setAccess(peer.id, { unattended: true, requireBiometrics: factor !== null });
             try {
               if (!consume()) return false;
-              this.identity.rememberAccess(peer.id, factor, granted);
+              this.identity.rememberAccess(peer.id, factor, granted, confirmedLocalControl);
               this.rememberedAccessChanged(peer.id);
               return true;
             } finally {
@@ -802,23 +822,25 @@ export class AttendedReceiver {
           }
           const filesRequested = available.some(p => p === 'file_send' || p === 'file_receive');
           const canEnroll = request.rememberable === true && !filesRequested && !this.identity.rememberedAccess(peer.id);
-          const elevatedEnrollment = canEnroll && this.hostElevated;
-          const choices = sessionChoices(releasePending || elevatedEnrollment ? available.filter(cap => cap !== 'control') : available);
+          const choices = sessionChoices(releasePending ? available.filter(cap => cap !== 'control') : available);
           const details = [
             'El visor solicita ' + describeAttendedPermissions(request.requested) + '.',
             'El permiso máximo de este aparato permite ' + describeAttendedPermissions(ceiling) + '.',
           ];
           const controlLimit = describeControlLimit(request.requested, ceiling, releasePending);
           if (controlLimit) details.push(controlLimit);
-          details.push(canEnroll ? 'Puedes guardar el permiso que elijas para este aparato. Cada nueva conexión pedirá su PIN o biometría en el visor mientras este PC esté desbloqueado.' : 'El permiso se aplica sólo a esta sesión.');
+          const elevatedControlOffer = this.hostElevated && available.includes('control') && !releasePending;
+          if (elevatedControlOffer) {
+            details.push('Luxy se ejecuta como administrador. Para controlar las aplicaciones del escritorio abierto con los permisos de tu cuenta, confirmarás el control en este PC.');
+            if (filesRequested) details.push('El control administrativo sólo está disponible sin autorizar archivos en la misma sesión.');
+          }
+          details.push(!canEnroll
+            ? 'El permiso se aplica sólo a esta sesión.'
+            : elevatedControlOffer
+              ? 'Si marcas recordar y confirmas el control, cada reconexión entrará con un clic, sin Windows Hello, mientras este PC esté desbloqueado y con Luxy abierto. Un permiso recordado de sólo pantalla o sonido pediría PIN o biometría en el visor.'
+              : 'Puedes guardar el permiso que elijas para este aparato. Cada nueva conexión pedirá su PIN o biometría en el visor mientras este PC esté desbloqueado.');
           if (available.includes('audio'))
             details.push('Si autorizas el sonido, el visor puede silenciar temporalmente la salida de este PC.');
-          if (elevatedEnrollment && available.includes('control')) {
-            details.push('Luxy se ejecuta como administrador. Para usar el teclado y el ratón, solicita asistencia puntual desde el visor y confirma el control en este PC.');
-          } else if (this.hostElevated && available.includes('control') && !releasePending) {
-            details.push('Luxy se ejecuta como administrador. Para controlar las aplicaciones del escritorio abierto con los permisos de tu cuenta, tendrás que confirmar en este PC. El permiso termina al cortar esta sesión.');
-            if (filesRequested) details.push('El control administrativo sólo está disponible en una sesión atendida sin guardar el permiso ni autorizar archivos.');
-          }
           const pick = await showConsentDialog({
             title: 'Solicitud de Luxy Remote',
             message: peer.name + ' solicita acceso a este PC.',
@@ -835,13 +857,16 @@ export class AttendedReceiver {
           const enroll = canEnroll && pick.checkboxChecked === true;
           let granted = selected;
           if (current() && this.hostElevated && selected.includes('control')) {
-            if (enroll || selected.some(cap => cap === 'file_send' || cap === 'file_receive')) {
+            if (selected.some(cap => cap === 'file_send' || cap === 'file_receive')) {
+              // El control de administrador no se mezcla con archivos en la misma sesión.
               granted = selected.filter(cap => cap !== 'control');
             } else {
               const choice = await confirmControl();
               if (choice !== 'view' && choice !== 'control') return { accepted: false, granted: [] };
               confirmedLocalControl = choice === 'control';
+              // Recordar el control elevado = reconexión sólo-clave, atada a esta confirmación física.
               if (!confirmedLocalControl) granted = ['view'];
+              else if (enroll) enrollDevice = true;
             }
           }
           if (!current()) return { accepted: false, granted: [] };

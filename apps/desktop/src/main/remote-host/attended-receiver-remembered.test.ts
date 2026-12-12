@@ -20,7 +20,7 @@ import { fileConsentVisible } from './file-consent.js';
 import { SessionHostSlot } from './session-host.js';
 
 const mock = vi.hoisted(() => ({
-  dialog: vi.fn(), directory: vi.fn(), access: vi.fn(), list: vi.fn(), open: vi.fn(), text: vi.fn(),
+  dialog: vi.fn(), directory: vi.fn(), access: vi.fn(), list: vi.fn(), open: vi.fn(), text: vi.fn(), control: vi.fn(), elevated: false,
   self: '11111111-1111-4111-8111-111111111111',
   storage: {
     isEncryptionAvailable: () => true,
@@ -49,8 +49,9 @@ vi.mock('./session-indicator.js', () => ({ SessionIndicator: class {
   show() {} update() {} hide() {}
 } }));
 vi.mock('./input-backend-koffi.js', () => ({
-  createKoffiInputBackend: async () => ({ ok: true, hostElevated: false, backend: { typeText: mock.text } }),
+  createKoffiInputBackend: async () => ({ ok: true, hostElevated: mock.elevated, backend: { typeText: mock.text } }),
 }));
+vi.mock('./local-control-confirmation.js', () => ({ chooseLocalControl: mock.control }));
 
 const origin = 'https://gateway.invalid';
 const permissions = ['view', 'control'] as const;
@@ -110,6 +111,7 @@ function request(receive: SignalingListener, deviceId: string, sessionId: string
 // SessionHostSlot admite una única sesión. Las dos filas ejercitan estados iniciales independientes.
 it.each(['A', 'B'] as const)('retirar el permiso recordado de A desde su menú con %s como único visor activo', async active => {
   vi.resetAllMocks();
+  mock.elevated = false;
   const root = await mkdtemp(join(tmpdir(), 'luxy-remembered-menu-'));
   const a = peer('Equipo A'), b = peer('Equipo B');
   const viewer = active === 'A' ? a : b;
@@ -215,6 +217,7 @@ it.each(['A', 'B'] as const)('retirar el permiso recordado de A desde su menú c
 
 it('reabre el perfil tras el alta y tras retirar el permiso sin gateway, con dos aparatos del mismo nombre', async () => {
   vi.resetAllMocks();
+  mock.elevated = false;
   const root = await mkdtemp(join(tmpdir(), 'luxy-remembered-restart-'));
   const a = peer('Portátil'), b = peer('Portátil');
   const path = remoteIdentityPath(root, origin);
@@ -320,6 +323,143 @@ it('reabre el perfil tras el alta y tras retirar el permiso sin gateway, con dos
   } finally {
     await host.receiver.stop('host_shutdown');
     await Promise.all(channels.map(channel => channel.close()));
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
+it('alta sólo-clave con control elevado: guarda el grant sin Hello y con elevatedControl', async () => {
+  vi.resetAllMocks();
+  mock.elevated = true;
+  mock.control.mockResolvedValue('control');
+  const root = await mkdtemp(join(tmpdir(), 'luxy-device-key-'));
+  const a = peer('Portátil');
+  const store = new RemoteIdentityStore(remoteIdentityPath(root, origin), mock.storage);
+  const host = startHost(root);
+  const channels: SignalingChannel[] = [];
+  const sdp = 'v=0\r\na=fingerprint:sha-256 ' + Array(32).fill('AA').join(':') + '\r\n';
+  try {
+    store.load();
+    store.rememberHost(origin, mock.self);
+    store.addDevice(a.device);
+    host.receiver.startRemembered();
+    await vi.waitFor(() => expect(mock.list).toHaveBeenCalledOnce());
+
+    const sid = randomUUID();
+    const channel = await host.network.open(sid, a.device.id);
+    channels.push(channel);
+    const messages: SignalingMessage[] = [];
+    channel.subscribe(msg => {
+      messages.push(msg);
+      if (msg.kind === 'session.challenge') {
+        const challenge = remoteAccessChallengeSchema.parse(msg.payload);
+        // Respuesta sólo-clave: sin aserción ni credencial, sólo la firma del par sobre el reto.
+        const body = { version: 1 as const, sessionId: challenge.sessionId, challenge: challenge.challenge };
+        void channel.send(signalingMessage('session.proof', sid, a.device.id, { ...body,
+          pairSignature: toBase64Url(sign(a.identity.privateKey, REMOTE_ACCESS_PROOF_CONTEXT, remoteAccessProofParts(challenge, body))) }));
+      }
+      if (msg.kind === 'sdp.offer') void channel.send(signalingMessage('sdp.answer', sid, a.device.id,
+        signSdp(a.identity.privateKey, 'answer', sid, sdp)));
+    });
+
+    // Daniel confirma «Ver y controlar» y marca recordar; luxy-confirm-control devuelve 'control'.
+    mock.dialog.mockResolvedValueOnce({ response: 2, checkboxChecked: true });
+    const receive = mock.list.mock.lastCall?.[0] as SignalingListener;
+    request(receive, a.device.id, sid, 'enroll');
+
+    await vi.waitFor(() => expect(host.capture.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'start' })));
+    // El reto es connect SIN factor (sólo-clave), no un reto enroll de Hello.
+    const challenge = remoteAccessChallengeSchema.parse(messages.find(m => m.kind === 'session.challenge')?.payload);
+    expect(challenge).toMatchObject({ mode: 'connect', factor: null });
+    expect(mock.control).toHaveBeenCalledOnce();
+    expect(mock.access).toHaveBeenCalledWith(a.device.id, { unattended: true, requireBiometrics: false });
+    expect(messages).toContainEqual(expect.objectContaining({ kind: 'session.accept', payload: { granted: permissions } }));
+
+    store.load();
+    const grant = store.rememberedAccess(a.device.id);
+    expect(grant).toMatchObject({ permissions: ['view', 'control'], elevatedControl: true });
+    expect(grant?.credentialId).toBeUndefined();
+    expect(grant?.spki).toBeUndefined();
+  } finally {
+    mock.elevated = false;
+    await host.receiver.stop('host_shutdown');
+    await Promise.all(channels.map(c => c.close()));
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
+it('la reconexión sólo-clave en anfitrión elevado concede control y acciona la entrada', async () => {
+  vi.resetAllMocks();
+  mock.elevated = true;
+  const root = await mkdtemp(join(tmpdir(), 'luxy-device-key-reconnect-'));
+  const a = peer('Portátil');
+  const store = new RemoteIdentityStore(remoteIdentityPath(root, origin), mock.storage);
+  const { slot, network, capture, receiver } = startHost(root);
+  const sid = randomUUID();
+  const channel = await network.open(sid, a.device.id);
+  const channels = [channel];
+  const counter = { seq: 0 };
+  const sdp = 'v=0\r\na=fingerprint:sha-256 ' + Array(32).fill('AA').join(':') + '\r\n';
+  const messages: SignalingMessage[] = [];
+  channel.subscribe(msg => {
+    messages.push(msg);
+    if (msg.kind === 'session.challenge') {
+      const challenge = remoteAccessChallengeSchema.parse(msg.payload);
+      // Reconexión sólo-clave: sin aserción, sólo la firma del par sobre el reto.
+      const body = { version: 1 as const, sessionId: challenge.sessionId, challenge: challenge.challenge };
+      void channel.send(signalingMessage('session.proof', sid, a.device.id, { ...body,
+        pairSignature: toBase64Url(sign(a.identity.privateKey, REMOTE_ACCESS_PROOF_CONTEXT, remoteAccessProofParts(challenge, body))) }));
+    }
+    if (msg.kind === 'sdp.offer') void channel.send(signalingMessage('sdp.answer', sid, a.device.id,
+      signSdp(a.identity.privateKey, 'answer', sid, sdp)));
+  });
+  try {
+    store.load();
+    store.rememberHost(origin, mock.self);
+    store.addDevice(a.device);
+    store.rememberAccess(a.device.id, null, [...permissions], true);
+    mock.directory.mockResolvedValue({ self: { id: mock.self, publicKey: store.publicKeyBase64(), revoked: false },
+      devices: [{ ...a.device, unattended: true, requireBiometrics: false, revoked: false }] });
+    receiver.menuItems();
+    receiver.rememberedAccessChanged(a.device.id);
+    await vi.waitFor(() => expect(mock.list).toHaveBeenCalledOnce());
+    request(mock.list.mock.lastCall?.[0] as SignalingListener, a.device.id, sid);
+    await vi.waitFor(() => expect(capture.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'start' })));
+    const challenge = remoteAccessChallengeSchema.parse(messages.find(m => m.kind === 'session.challenge')?.payload);
+    // El reto es connect sin factor; el techo conserva el control porque el grant es elevado.
+    expect(challenge).toMatchObject({ mode: 'connect', factor: null });
+    expect(challenge.ceiling).toContain('control');
+    expect(messages).toContainEqual(expect.objectContaining({ kind: 'session.accept', payload: { granted: ['view', 'control'] } }));
+    await slot.handleCaptureMessage({ type: 'offer', sdp });
+    await vi.waitFor(() => expect(capture.send).toHaveBeenCalledWith({ type: 'answer', sdp }));
+    await slot.handleCaptureMessage({ type: 'state', state: 'connected', detail: '' });
+    await slot.handleCaptureMessage({ type: 'control', channel: 'control',
+      raw: JSON.stringify({ ...nextEnvelope(sid, counter), msg: { type: 'key.text', text: 'X' } }) });
+    // La entrada sólo-clave recordada acciona el backend sin confirmación física de por medio.
+    expect(mock.text).toHaveBeenCalledOnce();
+  } finally {
+    mock.elevated = false;
+    await receiver.stop();
+    await Promise.all(channels.map(c => c.close()));
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
+it('la pausa del menú de bandeja bloquea la entrada remota y se libera una sola vez', async () => {
+  vi.resetAllMocks();
+  mock.elevated = false;
+  const root = await mkdtemp(join(tmpdir(), 'luxy-menu-hold-'));
+  const { receiver } = startHost(root);
+  try {
+    expect(fileConsentVisible()).toBe(false);
+    const release = receiver.holdForLocalMenu();
+    expect(fileConsentVisible()).toBe(true);
+    release();
+    expect(fileConsentVisible()).toBe(false);
+    // Idempotente: el cierre del menú y su tope de seguridad no restan dos veces la barrera.
+    release();
+    expect(fileConsentVisible()).toBe(false);
+  } finally {
+    await receiver.stop();
     await rm(root, { force: true, recursive: true });
   }
 });

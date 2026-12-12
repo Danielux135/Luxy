@@ -23,3 +23,18 @@ export async function withLocalInputPaused<T>(fallback: T, show: () => Promise<T
     prompts--;
   }
 }
+/**
+ * Pausa manual para algo local que no envuelve una promesa: el menú de bandeja, que abre y cierra
+ * por eventos. Suelta las teclas en curso y bloquea la entrada mientras viva. El disposer es
+ * idempotente para que el cierre del menú y su tope de seguridad no resten dos veces.
+ */
+export function pauseLocalInput(): () => void {
+  prompts++;
+  for (const release of releaseInput) release();
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    prompts--;
+  };
+}

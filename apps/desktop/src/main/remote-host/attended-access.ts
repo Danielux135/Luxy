@@ -10,15 +10,21 @@ const accessDirectory = z.object({
   })),
 });
 
+/**
+ * Confirma contra el gateway que el aparato sigue siendo recordado y desatendido. La biometría
+ * del gateway debe COINCIDIR con la del permiso local: un recordado con Hello la exige y uno
+ * sólo-clave exige que no la haya, de modo que una rebaja de la fuerza del permiso no reconecta.
+ */
 export function confirmsRememberedAccess(directory: unknown, self: string, hostKey: string,
-  peerId: string, peerKey: string, permissions: readonly Capability[]): boolean {
+  peerId: string, peerKey: string, permissions: readonly Capability[], requireBiometrics: boolean): boolean {
   const parsed = accessDirectory.safeParse(directory);
   if (!parsed.success || parsed.data.self.revoked || parsed.data.self.id !== self ||
       parsed.data.self.publicKey !== hostKey) return false;
   const matches = parsed.data.devices.filter(peer => peer.id === peerId || peer.publicKey === peerKey);
   const peer = matches[0];
   return matches.length === 1 && !!peer && peer.id === peerId && peer.publicKey === peerKey &&
-    !peer.revoked && peer.unattended && peer.requireBiometrics && permissions.every(p => peer.permissions.includes(p));
+    !peer.revoked && peer.unattended && peer.requireBiometrics === requireBiometrics &&
+    permissions.every(p => peer.permissions.includes(p));
 }
 
 const requestSchema = z.object({

@@ -17,7 +17,7 @@ import { receivedVideoCodec } from './receive-codec.js';
 import { ViewerFiles } from './viewer-files.js';
 import type { ViewerFileBridge } from '../../shared/remote-file-wire.js';
 import { ViewerSession, type Monitors, type ViewerAccess, type ViewerAudioMode } from './session.js';
-import { forgetPairing, loadCurrentRememberedFactor, loadPairing, setRememberedFactor, rememberedFactor, savePairing, viewerIdentity, type Pairing } from './store.js';
+import { forgetPairing, loadCurrentRememberedAccess, loadPairing, rememberDeviceKey, setRememberedFactor, rememberedAccess, savePairing, viewerIdentity, type Pairing, type SavedAccess } from './store.js';
 
 function element<T extends HTMLElement>(id: string): T {
   const result = document.getElementById(id);
@@ -59,9 +59,15 @@ async function run() {
   const prompt = bindAccessPrompt(element);
   let accessNote = '';
   let rememberedCheck: AbortController | 'stale' | null = null;
-  const canRemember = () => globalThis.location?.origin === REMOTE_ACCESS_CONTROLLER_ORIGIN && window.isSecureContext &&
+  const secureOrigin = () => globalThis.location?.origin === REMOTE_ACCESS_CONTROLLER_ORIGIN && window.isSecureContext;
+  const canRemember = () => secureOrigin() &&
     typeof navigator.credentials?.get === 'function' && typeof navigator.credentials.create === 'function';
-  const savedFactor = () => canRemember() && pair ? rememberedFactor(pair, gateway, location.origin, identity.publicKey) : undefined;
+  // El factor Hello necesita WebAuthn para responder; la reconexión sólo-clave (factor null) no.
+  const savedAccess = (): SavedAccess | undefined => {
+    if (!pair || !secureOrigin()) return undefined;
+    const access = rememberedAccess(pair, gateway, location.origin, identity.publicKey);
+    return access && (access.factor === null || canRemember()) ? access : undefined;
+  };
   const sendFile = element<HTMLButtonElement>('send-file');
   const requestFile = element<HTMLButtonElement>('request-file');
   const cancelFile = element<HTMLButtonElement>('cancel-file');
@@ -152,13 +158,13 @@ async function run() {
     form.hidden = !!pending;
     comparison.hidden = !pending;
     status.textContent = target
-      ? savedFactor() ? 'Equipo recordado. Elige cómo conectar.' : 'Equipo emparejado. La asistencia puntual requiere confirmación en el anfitrión.'
+      ? savedAccess() ? 'Equipo recordado. Elige cómo conectar.' : 'Equipo emparejado. La asistencia puntual requiere confirmación en el anfitrión.'
       : 'Pide al anfitrión una invitación vigente.';
     controls(!!session);
   }
 
   function controls(active: boolean) {
-    const saved = savedFactor();
+    const saved = savedAccess();
     const withFiles = !!(files && askFiles.checked);
     const available = canRemember();
     const reading = rememberedCheck instanceof AbortController;
@@ -188,8 +194,8 @@ async function run() {
   askFiles.addEventListener('change', () => controls(!!session));
   forgetAccess.onclick = () => {
     const target = pair;
-    if (!target || session || rememberedCheck !== null || !savedFactor() ||
-        !window.confirm('¿Olvidar el acceso con Windows Hello en este visor? El equipo seguirá emparejado para sesiones atendidas.')) return;
+    if (!target || session || rememberedCheck !== null || !savedAccess() ||
+        !window.confirm('¿Olvidar el acceso recordado en este visor? El equipo seguirá emparejado para sesiones atendidas.')) return;
     void task(async () => {
       const updated = await setRememberedFactor(target, gateway, location.origin, identity.publicKey, null);
       if (!updated) throw new Error('Cambió el emparejamiento. Vuelve a abrir el visor.');
@@ -282,8 +288,9 @@ async function run() {
     if (!pair || session || busy || rememberedCheck instanceof AbortController) return;
     const target = pair;
     const { mode } = access;
-    if (mode !== 'attended' && (!canRemember() || (files && askFiles.checked))) return;
-    if (mode === 'enroll' && savedFactor()) return;
+    if (mode === 'remembered' && (!secureOrigin() || (files && askFiles.checked))) return;
+    if (mode === 'enroll' && (!canRemember() || (files && askFiles.checked))) return;
+    if (mode === 'enroll' && savedAccess()) return;
     accessNote = '';
     let verifyingEnrollment = false;
     prompt.reset();
@@ -337,22 +344,34 @@ async function run() {
       },
       accessChallenge: challenge => {
         if (session !== current) return;
-        verifyingEnrollment = challenge.mode === 'enroll';
+        // Un reto en un alta —enroll (Hello) o connect sin factor (sólo-clave)— es alta en curso.
+        verifyingEnrollment = mode === 'enroll';
+        if (challenge.mode === 'connect' && challenge.factor === null) {
+          // Reconexión sólo-clave: un clic. Se responde con la firma del par, sin panel de Hello.
+          void current.submitAccess(challenge, {}).catch(() => current.close('No se pudo completar la reconexión de un clic.'));
+          return;
+        }
         prompt.show(challenge, target.name, response => current.submitAccess(challenge, response),
           reason => current.close(reason));
       },
       enrolled: factor => {
         if (session !== current || mode !== 'enroll' || pair !== target) return;
-        void setRememberedFactor(target, gateway, location.origin, identity.publicKey, factor).then(updated => {
+        // Con Hello se guarda el factor; sin Hello (sólo-clave) sólo el marcador del par.
+        const stored = factor
+          ? setRememberedFactor(target, gateway, location.origin, identity.publicKey, factor)
+          : rememberDeviceKey(target, gateway, location.origin, identity.publicKey);
+        void stored.then(updated => {
           if (pair !== target) return;
           if (updated) {
             pair = updated;
-            accessNote = 'Este aparato ya puede conectar con Windows Hello. El dueño puede revocarlo en el otro PC.';
+            accessNote = factor
+              ? 'Este aparato ya puede conectar con Windows Hello. El dueño puede revocarlo en el otro PC.'
+              : 'Este aparato ya puede reconectar con un clic, sin Hello. El dueño puede retirarlo en el otro PC.';
             controls(!!session);
           } else throw new Error();
         }).catch(() => {
           if (pair === target) {
-            accessNote = 'No se pudo guardar la credencial en este visor. Puedes seguir usando sesiones atendidas.';
+            accessNote = 'No se pudo guardar el acceso en este visor. Puedes seguir usando sesiones atendidas.';
             controls(!!session);
           }
         });
@@ -416,10 +435,11 @@ async function run() {
     expectReceiptFor(current.sid);
     controls(true);
     const inputRequest = requestControl ? 'Solicitud con ratón y teclado.' : 'Solicitud sin ratón ni teclado.';
-    status.textContent = inputRequest + (mode === 'remembered'
-      ? ' Esperando la verificación con Windows Hello…'
-      : mode === 'enroll' ? ' Esperando la aprobación del acceso recordado en el otro equipo…'
-        : ' Esperando la aceptación del otro equipo…');
+    const waiting = access.mode === 'remembered'
+      ? access.factor === null ? ' Reconectando con la clave guardada…' : ' Esperando la verificación con Windows Hello…'
+      : access.mode === 'enroll' ? ' Esperando la aprobación del acceso recordado en el otro equipo…'
+        : ' Esperando la aceptación del otro equipo…';
+    status.textContent = inputRequest + waiting;
     void current.start().catch(() => current.close('No se pudo solicitar la sesión al host.', true, 'requestFailed'));
   }
   connect.onclick = () => startSession({ mode: 'attended' });
@@ -431,11 +451,11 @@ async function run() {
     rememberedCheck = check;
     controls(false);
     status.textContent = 'Comprobando el acceso guardado en este visor…';
-    let factor;
+    let access: SavedAccess | undefined;
     try {
-      factor = await loadCurrentRememberedFactor(target, gateway, origin, identity.publicKey);
+      access = await loadCurrentRememberedAccess(target, gateway, origin, identity.publicKey);
       if (check.signal.aborted) return;
-      if (!factor) {
+      if (!access) {
         rememberedCheck = 'stale';
         status.textContent = 'El acceso guardado ya no coincide con este visor.';
       }
@@ -448,7 +468,7 @@ async function run() {
         controls(!!session);
       }
     }
-    if (factor && pair === target && location.origin === origin) startSession({ mode: 'remembered', factor });
+    if (access && pair === target && location.origin === origin) startSession({ mode: 'remembered', factor: access.factor });
   };
   enrollAccess.onclick = () => startSession({ mode: 'enroll' });
   disconnect.onclick = () => session?.close('Has desconectado la sesión.');

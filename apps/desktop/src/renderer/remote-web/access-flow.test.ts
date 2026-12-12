@@ -51,8 +51,11 @@ afterEach(() => {
 async function setup(
   f: Awaited<ReturnType<typeof fixture>>,
   enroll = false,
-  remembered?: RemoteAccessFactor,
+  // undefined = sin recordar; un factor = recordado con Hello; null = recordado por sólo-clave.
+  remembered?: RemoteAccessFactor | null,
   hostFactor = remembered,
+  // alta sólo-clave: el host emite un reto connect sin factor en un intento de alta.
+  deviceEnroll = false,
 ) {
   wire.publish.mockResolvedValue(undefined);
   wire.request.mockResolvedValue(undefined);
@@ -85,7 +88,7 @@ async function setup(
     undefined,
     'auto',
     'off',
-    remembered ? { mode: 'remembered', factor: remembered } : { mode: enroll ? 'enroll' : 'attended' },
+    remembered !== undefined ? { mode: 'remembered', factor: remembered } : { mode: enroll ? 'enroll' : 'attended' },
   );
   session = active;
   await active.start();
@@ -98,9 +101,9 @@ async function setup(
     gatewayOrigin: f.pins.gatewayOrigin,
     requested: ['view', 'control'],
     ceiling: ['view'],
-    mode: remembered ? 'connect' : 'enroll',
+    mode: remembered !== undefined || deviceEnroll ? 'connect' : 'enroll',
   };
-  const host = new RemoteAccessVerifier(() => ({ scope, factor: hostFactor ?? null }));
+  const host = new RemoteAccessVerifier(() => ({ scope, factor: deviceEnroll ? null : hostFactor ?? null }));
   const c = host.issue(f.host.privateKey);
   function deliver(
     kind: SignalingMessage['kind'],
@@ -134,6 +137,7 @@ it('el alta expresa y la reconexión exigen un gesto y una aserción UV nueva li
   const sent = wire.publish.mock.calls.find(([m]) => m.kind === 'session.proof')?.[0];
   const checked = await reg.host.check(sent?.payload);
   expect(checked?.consume()).toBe(true);
+  if (!checked?.factor) throw new Error('El alta con Hello debía fijar un factor.');
   expect(reg.enrolled).not.toHaveBeenCalled();
   reg.deliver('session.accept', { granted: ['view'] });
   await Promise.resolve();
@@ -153,10 +157,10 @@ it('el alta expresa y la reconexión exigen un gesto y una aserción UV nueva li
     },
   );
   reg.deliver('sdp.offer', signSdp(f.host.privateKey, 'offer', reg.active.sid, sdp));
-  await vi.waitFor(() => expect(reg.enrolled).toHaveBeenCalledWith(checked!.factor));
+  await vi.waitFor(() => expect(reg.enrolled).toHaveBeenCalledWith(checked.factor));
   reg.active.close('Fin de alta');
   wire.publish.mockClear();
-  const next = await setup(f, false, checked!.factor);
+  const next = await setup(f, false, checked.factor);
   expect(wire.request.mock.lastCall?.[0].payload).toMatchObject({ mode: 'unattended' });
   expect(next.c.challenge).not.toBe(reg.c.challenge);
   next.deliver('session.challenge', next.c);
@@ -168,6 +172,63 @@ it('el alta expresa y la reconexión exigen un gesto y una aserción UV nueva li
   const proof = wire.publish.mock.calls.find(([m]) => m.kind === 'session.proof')?.[0];
   expect((await next.host.check(proof?.payload))?.consume()).toBe(true);
   expect(next.enrolled).not.toHaveBeenCalled();
+});
+
+it('reconecta por sólo-clave: reto sin factor, respuesta sin Hello que el host valida', async () => {
+  const f = await fixture(false);
+  const v = await setup(f, false, null);
+  expect(wire.request.mock.lastCall?.[0].payload).toMatchObject({ mode: 'unattended' });
+  v.deliver('session.challenge', v.c);
+  await vi.waitFor(() => expect(v.challenge).toHaveBeenCalledOnce());
+  // El visor guarda el reto ya verificado; es ése el que se responde, no el emitido.
+  const checked = v.challenge.mock.calls[0]?.[0];
+  if (!checked) throw new Error('No llegó el reto al visor.');
+  expect(checked.factor).toBeNull();
+  // El par responde con la firma de su clave emparejada, sin tocar Windows Hello.
+  await v.active.submitAccess(checked, {});
+  expect(f.get).not.toHaveBeenCalled();
+  expect(f.create).not.toHaveBeenCalled();
+  const proof = wire.publish.mock.calls.find(([m]) => m.kind === 'session.proof')?.[0];
+  expect(proof?.payload).not.toHaveProperty('assertion');
+  const verified = await v.host.check(proof?.payload);
+  expect(verified?.factor).toBeNull();
+  expect(verified?.consume()).toBe(true);
+  expect(v.enrolled).not.toHaveBeenCalled();
+});
+
+it('el alta sólo-clave recuerda la clave del par sin Hello y avisa para guardar el marcador', async () => {
+  const f = await fixture(false);
+  const reg = await setup(f, true, undefined, undefined, true);
+  expect(wire.request.mock.lastCall?.[0].payload).toMatchObject({ mode: 'attended', rememberable: true });
+  reg.deliver('session.challenge', reg.c);
+  await vi.waitFor(() => expect(reg.challenge).toHaveBeenCalledOnce());
+  const checked = reg.challenge.mock.calls[0]?.[0];
+  if (!checked) throw new Error('No llegó el reto al visor.');
+  expect(checked.mode).toBe('connect');
+  expect(checked.factor).toBeNull();
+  // El visor responde con la firma del par, sin tocar Windows Hello.
+  await reg.active.submitAccess(checked, {});
+  expect(f.get).not.toHaveBeenCalled();
+  expect(f.create).not.toHaveBeenCalled();
+  const proof = wire.publish.mock.calls.find(([m]) => m.kind === 'session.proof')?.[0];
+  expect(proof?.payload).not.toHaveProperty('assertion');
+  const verified = await reg.host.check(proof?.payload);
+  expect(verified?.factor).toBeNull();
+  expect(verified?.consume()).toBe(true);
+  expect(reg.enrolled).not.toHaveBeenCalled();
+  reg.deliver('session.accept', { granted: ['view'] });
+  await Promise.resolve();
+  const sdp = 'v=0\r\na=fingerprint:sha-256 ' + Array(32).fill('AB').join(':') + '\r\n';
+  vi.stubGlobal('RTCPeerConnection', class {
+    localDescription: unknown;
+    close() {}
+    async createAnswer() { return { type: 'answer', sdp }; }
+    async setLocalDescription(v: unknown) { this.localDescription = v; }
+    async setRemoteDescription() {}
+  });
+  reg.deliver('sdp.offer', signSdp(f.host.privateKey, 'offer', reg.active.sid, sdp));
+  // Sin factor: el visor avisa con null para guardar sólo el marcador (rememberDeviceKey).
+  await vi.waitFor(() => expect(reg.enrolled).toHaveBeenCalledWith(null));
 });
 
 it('ignora otro emisor o intento y rechaza el alta no solicitada antes del autenticador', async () => {
@@ -385,5 +446,44 @@ it('al ocultar la página cancela la lectura pendiente y al volver requiere otro
   await primary.onclick();
   await vi.waitFor(() => expect(wire.request).toHaveBeenCalledOnce());
   expect(wire.request.mock.lastCall?.[0].payload).toMatchObject({ deviceId: f.pair.deviceId, mode: 'unattended' });
+  await f.element('disconnect').onclick();
+});
+
+it('reconecta de un clic por sólo-clave sin abrir el panel de Hello', async () => {
+  const f = await fixture(false);
+  const remembered = { factor: null, hostId: f.pair.hostId, deviceId: f.pair.deviceId,
+    hostKey: f.pair.hostKey, peerKey: f.identity.publicKey, gateway: f.pins.gatewayOrigin, origin: location.origin };
+  Object.assign(f.pair, { remembered });
+  vi.stubGlobal('indexedDB', inMemoryIdb({
+    ['identity:' + f.pins.gatewayOrigin]: f.identity,
+    ['pair:' + f.pins.gatewayOrigin]: f.pair,
+  }));
+  await openAccessViewer(f, true);
+  const primary = f.element('connect-remembered');
+  expect(primary.disabled).toBe(false);
+  expect(f.element('connect-remember').hidden).toBe(true);
+  await primary.onclick();
+  await vi.waitFor(() => expect(wire.request).toHaveBeenCalledOnce());
+  const request = wire.request.mock.lastCall?.[0];
+  if (!request) throw new Error('No se envió la solicitud recordada.');
+  const payload = request.payload as { requested: ('view' | 'control' | 'audio')[]; mode: string };
+  expect(payload).toMatchObject({ deviceId: f.pair.deviceId, mode: 'unattended' });
+  // El host emite un reto connect SIN factor; el visor responde solo, sin panel ni Hello.
+  const verifier = new RemoteAccessVerifier(() => ({
+    scope: { sessionId: request.sessionId, hostId: f.pair.hostId, peerId: f.pair.deviceId,
+      hostKey: f.pair.hostKey, peerKey: f.identity.publicKey, gatewayOrigin: f.pins.gatewayOrigin,
+      mode: 'connect', requested: payload.requested, ceiling: ['view'] },
+    factor: null,
+  }));
+  wire.listener?.(signalingMessage('session.challenge', request.sessionId, f.pair.hostId, verifier.issue(f.host.privateKey)));
+  const proof = await vi.waitFor(() => {
+    const sent = wire.publish.mock.calls.find(([m]) => m.kind === 'session.proof')?.[0];
+    if (!sent) throw new Error('todavía sin proof');
+    return sent;
+  });
+  expect(proof.payload).not.toHaveProperty('assertion');
+  expect(f.get).not.toHaveBeenCalled();
+  expect(f.create).not.toHaveBeenCalled();
+  expect((await verifier.check(proof.payload))?.factor).toBeNull();
   await f.element('disconnect').onclick();
 });

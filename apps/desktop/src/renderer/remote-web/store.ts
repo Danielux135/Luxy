@@ -14,7 +14,8 @@ export const pairingSchema = z.object({
   hostKey: z.string().min(84).max(90),
   name: z.string().min(1).max(64),
   remembered: z.object({
-    factor: remoteAccessFactorSchema,
+    // factor null = reconexión sólo-clave (sin Hello): el par se reidentifica con su clave.
+    factor: remoteAccessFactorSchema.nullable(),
     gateway: z.string(), origin: z.string(), hostId: z.string(), deviceId: z.string(),
     hostKey: z.string(), peerKey: z.string(),
   }).optional().catch(undefined),
@@ -82,24 +83,32 @@ export async function savePairing(gateway: string, pairing: Pairing): Promise<vo
   await record('readwrite', (s) => s.add(fresh, 'pair:' + gateway));
 }
 
-export function rememberedFactor(pair: Pairing, gateway: string, origin: string, peerKey: string) {
+/** El acceso recordado del par: con factor Hello, o factor null para la reconexión sólo-clave (sin Hello). */
+export interface SavedAccess {
+  factor: RemoteAccessFactor | null;
+}
+
+export function rememberedAccess(pair: Pairing, gateway: string, origin: string, peerKey: string): SavedAccess | undefined {
   const saved = pair.remembered;
   return saved && saved.gateway === gateway && saved.origin === origin && saved.hostId === pair.hostId &&
     saved.deviceId === pair.deviceId && saved.hostKey === pair.hostKey && saved.peerKey === peerKey
-    ? saved.factor : undefined;
+    ? { factor: saved.factor } : undefined;
 }
 
 function samePair(a: Pairing, b: Pairing) {
   return a.hostId === b.hostId && a.deviceId === b.deviceId && a.hostKey === b.hostKey;
 }
 
-function sameFactor(a?: RemoteAccessFactor, b?: RemoteAccessFactor) {
-  return a?.credentialId === b?.credentialId && a?.spki === b?.spki;
+function sameAccess(a: SavedAccess | undefined, b: SavedAccess | undefined) {
+  if (!a || !b) return a === b;
+  // Sólo-clave (factor null) y Hello no se confunden: null sólo iguala a null.
+  if (a.factor === null || b.factor === null) return a.factor === b.factor;
+  return a.factor.credentialId === b.factor.credentialId && a.factor.spki === b.factor.spki;
 }
 
-/** Una ventana antigua sólo puede reanudar el factor que sigue guardado para su par. */
-export async function loadCurrentRememberedFactor(pair: Pairing, gateway: string, origin: string, peerKey: string) {
-  const expected = rememberedFactor(pair, gateway, origin, peerKey);
+/** Una ventana antigua sólo puede reanudar el acceso que sigue guardado para su par. */
+export async function loadCurrentRememberedAccess(pair: Pairing, gateway: string, origin: string, peerKey: string): Promise<SavedAccess | undefined> {
+  const expected = rememberedAccess(pair, gateway, origin, peerKey);
   if (!expected) return;
   let ownsIdentity = false;
   const stored: unknown = await record('readonly', store => {
@@ -109,13 +118,13 @@ export async function loadCurrentRememberedFactor(pair: Pairing, gateway: string
   });
   const saved = pairingSchema.safeParse(stored);
   if (!ownsIdentity || !saved.success || !samePair(saved.data, pair)) return;
-  const current = rememberedFactor(saved.data, gateway, origin, peerKey);
-  return sameFactor(current, expected) ? current : undefined;
+  const current = rememberedAccess(saved.data, gateway, origin, peerKey);
+  return sameAccess(current, expected) ? current : undefined;
 }
 
-/** Guarda la parte pública sólo si el par y su identidad todavía existen en la misma transacción. */
-export async function setRememberedFactor(pair: Pairing, gateway: string, origin: string, peerKey: string, factor: RemoteAccessFactor | null) {
-  const remembered = factor ? { factor: remoteAccessFactorSchema.parse(factor), gateway, origin,
+/** Reemplaza el acceso recordado sólo si sigue como lo vio quien llama y la identidad del visor es la suya. */
+async function replaceRemembered(pair: Pairing, gateway: string, origin: string, peerKey: string, next: SavedAccess | undefined): Promise<Pairing | undefined> {
+  const remembered = next ? { factor: next.factor, gateway, origin,
     hostId: pair.hostId, deviceId: pair.deviceId, hostKey: pair.hostKey, peerKey } : undefined;
   let updated: Pairing | undefined;
   await record('readwrite', store => {
@@ -124,9 +133,9 @@ export async function setRememberedFactor(pair: Pairing, gateway: string, origin
     current.onsuccess = () => {
       const saved = pairingSchema.safeParse(current.result);
       if (!saved.success || !samePair(saved.data, pair)) return;
-      const previous = rememberedFactor(pair, gateway, origin, peerKey);
-      const present = rememberedFactor(saved.data, gateway, origin, peerKey);
-      if (!sameFactor(present, previous)) return;
+      const previous = rememberedAccess(pair, gateway, origin, peerKey);
+      const present = rememberedAccess(saved.data, gateway, origin, peerKey);
+      if (!sameAccess(present, previous)) return;
       const identity = store.get('identity:' + gateway);
       identity.onsuccess = () => {
         if (identity.result?.publicKey !== peerKey) return;
@@ -138,6 +147,17 @@ export async function setRememberedFactor(pair: Pairing, gateway: string, origin
     return current;
   });
   return updated;
+}
+
+/** Guarda la parte pública del factor Hello, o lo olvida con `null`. */
+export async function setRememberedFactor(pair: Pairing, gateway: string, origin: string, peerKey: string, factor: RemoteAccessFactor | null): Promise<Pairing | undefined> {
+  return replaceRemembered(pair, gateway, origin, peerKey,
+    factor ? { factor: remoteAccessFactorSchema.parse(factor) } : undefined);
+}
+
+/** Recuerda la reconexión sólo-clave (sin Hello): sin factor, atada al par y a su identidad del visor. */
+export async function rememberDeviceKey(pair: Pairing, gateway: string, origin: string, peerKey: string): Promise<Pairing | undefined> {
+  return replaceRemembered(pair, gateway, origin, peerKey, { factor: null });
 }
 
 const videoKey = (gateway: string, hostId: string) => 'video:' + gateway + ':' + hostId;

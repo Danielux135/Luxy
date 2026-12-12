@@ -107,6 +107,53 @@ describe('identidad del host y pares por origen', () => {
     loaded.revokeDevice(first.id);
     expect(reopen(a).rememberedAccess(first.id)).toBeNull();
   });
+  it('no deja elevar un grant recordado manipulando el disco', () => {
+    const store = reopen(a);
+    store.rememberHost(a, randomUUID());
+    const device = dispositivo({ unattended: true });
+    store.addDevice(device);
+    // Control corriente recordado, sin permiso de administrador.
+    store.rememberAccess(device.id, { credentialId: 'YWJj', spki: 'YWJj' }, ['view', 'control']);
+    expect(reopen(a).rememberedAccess(device.id)?.elevatedControl).toBe(false);
+    // El flag va dentro de lo firmado: subirlo a mano invalida el grant entero.
+    const file = remoteIdentityPath(raiz, a);
+    const contents = JSON.parse(readFileSync(file, 'utf8'));
+    contents.devices[0].remembered.elevatedControl = true;
+    writeFileSync(file, JSON.stringify(contents));
+    expect(reopen(a).rememberedAccess(device.id)).toBeNull();
+  });
+  it('guarda el control de administrador sólo con control, firmado, y lo retira al bajar el permiso', () => {
+    const store = reopen(a);
+    store.rememberHost(a, randomUUID());
+    const device = dispositivo({ unattended: true });
+    store.addDevice(device);
+    const factor = { credentialId: 'YWJj', spki: 'YWJj' };
+    // Pedir administrador sin conceder control no guarda nada elevado.
+    store.rememberAccess(device.id, factor, ['view'], true);
+    expect(reopen(a).rememberedAccess(device.id)?.elevatedControl).toBe(false);
+    store.setUnattended(device.id, false);
+    // Con control y confirmación sí: firmado y persistente tras reabrir.
+    store.rememberAccess(device.id, factor, ['view', 'control'], true);
+    expect(reopen(a).rememberedAccess(device.id)?.elevatedControl).toBe(true);
+    // Bajar el permiso por debajo de control retira también el de administrador.
+    store.setPermissions(device.id, ['view']);
+    const grant = reopen(a).rememberedAccess(device.id);
+    expect(grant?.permissions).toEqual(['view']);
+    expect(grant?.elevatedControl).toBe(false);
+  });
+  it('guarda un grant sin Hello (sólo clave del par), sin biometría y con control de administrador', () => {
+    const store = reopen(a);
+    store.rememberHost(a, randomUUID());
+    const device = dispositivo({ unattended: true });
+    store.addDevice(device);
+    // Sin factor: reconexión por sólo-clave del par, sin credencial Hello.
+    store.rememberAccess(device.id, null, ['view', 'control'], true);
+    const grant = reopen(a).rememberedAccess(device.id);
+    expect(grant?.credentialId).toBeUndefined();
+    expect(grant?.spki).toBeUndefined();
+    expect(grant?.elevatedControl).toBe(true);
+    expect(reopen(a).findDevice(device.id)?.requireBiometrics).toBe(false);
+  });
   it('conserva los pares anteriores sólo en el origen registrado, incluidas sus revocaciones', () => {
     const old = reopen(), host = randomUUID(), device = dispositivo();
     old.rememberHost(a, host);

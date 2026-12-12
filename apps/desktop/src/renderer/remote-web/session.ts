@@ -15,6 +15,7 @@ import {
   qualityStateSchema,
   audioStateSchema,
   remoteAccessProofSchema,
+  remoteAccessChallengeSchema,
   type AudioStatus,
   realtimeTicketSchema,
   requiredCapability,
@@ -24,6 +25,7 @@ import {
   type QualityOptions,
   type RemoteAccessChallenge,
   type RemoteAccessFactor,
+  type RemoteAccessProof,
   type SignalingChannel,
   type SignalingMessage,
 } from '@luxy/remote-protocol';
@@ -124,13 +126,15 @@ interface ViewerHooks {
   inputProtection?: (paused: boolean) => void;
   inputRevoked?: () => void;
   accessChallenge?: (challenge: RemoteAccessChallenge) => void;
-  enrolled?: (factor: RemoteAccessFactor) => void;
+  enrolled?: (factor: RemoteAccessFactor | null) => void;
   qualityReady?: () => void;
   qualityState?: (state: QualityState) => void;
   ended: (reason: string) => void;
 }
 
-export type ViewerAccess = { mode: 'attended' | 'enroll' } | { mode: 'remembered'; factor: RemoteAccessFactor };
+// En el acceso recordado por sólo-clave (sin Hello) no hay factor: el par se autentica
+// con su clave ya emparejada y el reto no lleva credencial.
+export type ViewerAccess = { mode: 'attended' | 'enroll' } | { mode: 'remembered'; factor: RemoteAccessFactor | null };
 
 export class ViewerSession {
   readonly sid = crypto.randomUUID();
@@ -147,7 +151,9 @@ export class ViewerSession {
   private fingerprints: string[] = [];
   private granted: AttendedPermission[] = [];
   private readonly requested: AttendedPermission[];
-  private access?: { challenge: RemoteAccessChallenge; proving: boolean; proof?: RemoteAccessFactor };
+  // `proven` marca que ya se envió un proof válido (con o sin factor); `proof` guarda el
+  // factor del alta con Hello para recordarlo. La reconexión por sólo-clave marca `proven` sin `proof`.
+  private access?: { challenge: RemoteAccessChallenge; proving: boolean; proven?: boolean; proof?: RemoteAccessFactor };
   private answerSent = false;
   private inputPaused = false;
   private closed = false;
@@ -245,16 +251,29 @@ export class ViewerSession {
         this.close('El host ha terminado la sesión.', false, 'endedByHost');
         return;
       case 'session.challenge': {
+        // En un alta, el anfitrión decide si pide Hello (reto enroll) o recuerda la clave del
+        // par sin Hello (reto connect sin factor); el visor acepta ambos y responde según el
+        // reto. La reconexión recordada es siempre connect.
+        const claimed = remoteAccessChallengeSchema.safeParse(message.payload);
+        const expectMode: 'connect' | 'enroll' = access.mode === 'remembered' ? 'connect'
+          : access.mode === 'enroll' && claimed.success && claimed.data.mode === 'connect' ? 'connect'
+            : 'enroll';
         const checked = access.mode !== 'attended' &&
           location.origin === REMOTE_ACCESS_CONTROLLER_ORIGIN && this.hooks.accessChallenge &&
           verifyRemoteAccessChallenge(message.payload, {
             hostId: this.pair.hostId, peerId: this.pair.deviceId, hostKey: this.pair.hostKey, peerKey: this.identity.publicKey,
-            gatewayOrigin: this.gateway, sessionId: this.sid, mode: access.mode === 'remembered' ? 'connect' : 'enroll', requested: this.requested,
+            gatewayOrigin: this.gateway, sessionId: this.sid, mode: expectMode, requested: this.requested,
           });
         if (!checked || this.access || this.granted.length ||
             checked.ceiling.some(right => right !== 'view' && right !== 'control' && right !== 'audio') ||
             (access.mode === 'enroll' && checked.ceiling.some(right => !(this.requested as readonly string[]).includes(right))) ||
-            (access.mode === 'remembered' && (checked.factor?.credentialId !== access.factor.credentialId || checked.factor.spki !== access.factor.spki))) {
+            // El alta sólo-clave (reto connect dentro de un alta) no lleva factor Hello.
+            (access.mode === 'enroll' && expectMode === 'connect' && checked.factor !== null) ||
+            (access.mode === 'remembered' && (
+              // El reto por sólo-clave no lleva factor; el recordado con Hello debe traer el guardado.
+              (checked.factor === null) !== (access.factor === null) ||
+              (checked.factor !== null && access.factor !== null &&
+                (checked.factor.credentialId !== access.factor.credentialId || checked.factor.spki !== access.factor.spki))))) {
           this.close(access.mode === 'attended' ? 'El anfitrión envió un reto que no corresponde a esta solicitud.'
             : 'No se pudo verificar el reto de acceso recordado. Puedes solicitar asistencia puntual.');
           return;
@@ -267,7 +286,7 @@ export class ViewerSession {
         const { granted } = grantSchema.parse(message.payload);
         const ceiling = this.access?.challenge.ceiling;
         if (
-          this.granted.length || ((access.mode === 'remembered' || this.access) && !this.access?.proof) ||
+          this.granted.length || ((access.mode === 'remembered' || this.access) && !this.access?.proven) ||
           (ceiling && granted.some(right => !ceiling.includes(right))) ||
           !granted.includes('view') ||
           (!this.control && granted.includes('control')) ||
@@ -299,8 +318,10 @@ export class ViewerSession {
           this.fingerprints,
         );
         this.fingerprints = verified.fingerprints;
-        if (this.access?.challenge.mode === 'enroll' && this.access.proof) {
-          this.hooks.enrolled?.(this.access.proof);
+        // El alta —con Hello (factor) o sólo-clave (sin factor)— avisa al visor para que guarde
+        // el acceso. La reconexión recordada no re-guarda nada.
+        if (this.accessRequest.mode === 'enroll' && this.access?.proven) {
+          this.hooks.enrolled?.(this.access.proof ?? null);
           this.access = undefined;
         }
         this.trace.mark('verified');
@@ -346,18 +367,36 @@ export class ViewerSession {
     const access = this.accessRequest;
     const live = () => !this.closed && !!this.signal && location.origin === REMOTE_ACCESS_CONTROLLER_ORIGIN &&
       this.access === pending && Date.now() >= challenge.issuedAt && Date.now() < challenge.expiresAt;
-    if (!pending || challenge !== pending.challenge || pending.proving || !live() ||
-        response.credentialId !== response.assertion.credentialId ||
-        (access.mode === 'remembered' && (access.factor.credentialId !== response.credentialId || access.factor.spki !== response.spki)))
+    if (!pending || challenge !== pending.challenge || pending.proving || !live())
       throw new Error('La verificación ya no corresponde a esta sesión.');
+    const { assertion } = response;
+    let body: Omit<RemoteAccessProof, 'pairSignature'>;
+    if (assertion === undefined) {
+      // Reconexión por sólo-clave: sin aserción ni credencial; sólo la firma del par sobre el
+      // reto, que el host sólo acepta si emitió un reto connect sin factor.
+      if (response.credentialId !== undefined || response.spki !== undefined ||
+          challenge.mode !== 'connect' || challenge.factor !== null ||
+          (access.mode === 'remembered' && access.factor !== null))
+        throw new Error('La verificación ya no corresponde a esta sesión.');
+      body = { version: 1, sessionId: this.sid, challenge: challenge.challenge };
+    } else {
+      if (response.credentialId === undefined || response.spki === undefined ||
+          response.credentialId !== assertion.credentialId ||
+          (access.mode === 'remembered' && (access.factor === null ||
+            access.factor.credentialId !== response.credentialId || access.factor.spki !== response.spki)))
+        throw new Error('La verificación ya no corresponde a esta sesión.');
+      body = { version: 1, sessionId: this.sid, challenge: challenge.challenge,
+        credentialId: response.credentialId, spki: response.spki, assertion };
+    }
     pending.proving = true;
-    const body = { version: 1 as const, sessionId: this.sid, challenge: challenge.challenge,
-      credentialId: response.credentialId, spki: response.spki, assertion: response.assertion };
     const pairSignature = toBase64Url(await signWebCrypto(this.identity.privateKey, REMOTE_ACCESS_PROOF_CONTEXT,
       remoteAccessProofParts(challenge, body)));
     if (!live()) throw new Error('El reto ha caducado o se ha cerrado la sesión.');
     const proof = remoteAccessProofSchema.parse({ ...body, pairSignature });
-    pending.proof = { credentialId: proof.credentialId, spki: proof.spki };
+    // Sólo el alta con Hello guarda un factor para recordar; la de sólo-clave no deja factor.
+    if (proof.credentialId !== undefined && proof.spki !== undefined)
+      pending.proof = { credentialId: proof.credentialId, spki: proof.spki };
+    pending.proven = true;
     await this.publish('session.proof', proof);
   }
 

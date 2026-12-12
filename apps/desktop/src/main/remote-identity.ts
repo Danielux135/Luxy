@@ -33,9 +33,15 @@ const rememberedSchema = z.object({
   hostKey: z.string().min(80).max(100),
   peerId: z.string().uuid(),
   peerKey: z.string().min(80).max(100),
-  credentialId: z.string().min(1).max(1364).regex(/^[A-Za-z0-9_-]+$/),
-  spki: z.string().min(1).max(256).regex(/^[A-Za-z0-9_-]+$/),
+  // Factor Hello del grant. Ausentes en una reconexión por sólo-clave (sin Hello):
+  // el par se autentica con su clave ya emparejada, verificada en el canal.
+  credentialId: z.string().min(1).max(1364).regex(/^[A-Za-z0-9_-]+$/).optional(),
+  spki: z.string().min(1).max(256).regex(/^[A-Za-z0-9_-]+$/).optional(),
   permissions: z.array(z.enum(['view', 'control', 'audio'])).min(1).max(3),
+  // Control de ventanas de administrador sin aceptación. Solo es true si en el
+  // alta, con Luxy elevado, se confirmó físicamente ese permiso (D-118). Va
+  // dentro de lo firmado, así que no se puede elevar un grant ya guardado.
+  elevatedControl: z.boolean().default(false),
   signature: z.string().regex(/^[A-Za-z0-9_-]{86}$/),
 }).strict();
 export type RememberedAccess = z.infer<typeof rememberedSchema>;
@@ -43,7 +49,7 @@ type GrantBody = Omit<RememberedAccess, 'signature'>;
 const grantContext = 'luxy.local.remembered-access.v1';
 function grantParts(g: GrantBody): string[] {
   return [String(g.version), g.grantId, g.origin, g.hostId, g.hostKey, g.peerId, g.peerKey,
-    g.credentialId, g.spki, ...g.permissions];
+    g.credentialId ?? '', g.spki ?? '', String(g.elevatedControl), ...g.permissions];
 }
 
 /** lo minimo que hace falta de safeStorage, para poder probar sin Electron */
@@ -276,7 +282,9 @@ export class RemoteIdentityStore {
 
     const saved = this.rememberedAccess(id);
     const allowed = saved?.permissions.filter(p => permissions.includes(p));
-    const remembered = saved && allowed?.includes('view') ? this.signGrant({ ...saved, permissions: allowed }) : undefined;
+    const remembered = saved && allowed?.includes('view')
+      ? this.signGrant({ ...saved, permissions: allowed, elevatedControl: saved.elevatedControl && allowed.includes('control') })
+      : undefined;
     this.replaceDevice({ ...device, permissions: [...permissions], remembered,
       unattended: device.remembered ? !!remembered : device.unattended });
     return true;
@@ -310,7 +318,8 @@ export class RemoteIdentityStore {
     return { ...saved, permissions: [...saved.permissions] };
   }
 
-  rememberAccess(id: string, factor: { credentialId: string; spki: string }, grants: readonly Capability[]): void {
+  rememberAccess(id: string, factor: { credentialId: string; spki: string } | null, grants: readonly Capability[],
+    elevatedControl = false): void {
     const device = this.findDevice(id);
     const registration = this.registration;
     if (!registration || !device || device.revokedAt !== null || this.rememberedAccess(id) ||
@@ -318,10 +327,14 @@ export class RemoteIdentityStore {
       throw new Error('El permiso o la identidad del aparato han cambiado.');
     const permissions = grants.filter((p): p is 'view' | 'control' | 'audio' => p === 'view' || p === 'control' || p === 'audio');
     if (permissions.length !== grants.length) throw new Error('El permiso recordado sólo admite pantalla, control y sonido.');
+    // El control de administrador sin aceptación no existe sin control corriente.
+    const elevated = elevatedControl && permissions.includes('control');
     const remembered = this.signGrant({ version: 1, grantId: randomUUID(),
       ...registration, hostKey: this.publicKeyB64, peerId: id, peerKey: device.publicKey,
-      credentialId: factor.credentialId, spki: factor.spki, permissions: [...new Set(permissions)] });
-    this.replaceDevice({ ...device, remembered, unattended: true, requireBiometrics: true });
+      ...(factor ? { credentialId: factor.credentialId, spki: factor.spki } : {}),
+      elevatedControl: elevated, permissions: [...new Set(permissions)] });
+    // Sin factor Hello, la reconexión no pide biometría: autentica con la clave del par.
+    this.replaceDevice({ ...device, remembered, unattended: true, requireBiometrics: factor !== null });
   }
 
   /**

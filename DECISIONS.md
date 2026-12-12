@@ -6,9 +6,14 @@ demostrado o una petición explícita de Daniel.
 
 ### 11/12/2026 · F8-REMOTE-001 · Entrada en el escritorio de la cuenta actual
 
-Un anfitrión que ya se ejecuta con privilegios elevados puede utilizar su token en el escritorio interactivo si el usuario confirma localmente el control para ese aparato e intento. La sesión debe seguir autenticada, activa, autorizada y dentro de plazo. El permiso termina con la sesión. Se conservan las comprobaciones del escritorio seguro, la cuenta y el nivel de integridad.
+Un anfitrión que ya se ejecuta con privilegios elevados puede utilizar su token en el escritorio interactivo de dos formas, ambas con par autenticado, sesión autenticada, activa, autorizada y dentro de plazo, y las comprobaciones de escritorio seguro, cuenta y nivel de integridad:
+
+- **Puntual:** el usuario confirma localmente el control para ese aparato e intento. El permiso termina con la sesión.
+- **Recordada, sin Windows Hello:** en el alta el usuario confirma el control una vez en este PC y marca «Recordar este permiso». Desde entonces cada reconexión de ese aparato entra con control de administrador con un solo clic en el visor, sin confirmar nada en el escritorio, mientras este PC esté desbloqueado y Luxy abierto. Se autentica con la clave del emparejamiento (sin aserción de Hello) y exige que el gateway confirme el aparato como desatendido con la misma fuerza, es decir sin biometría; una divergencia no reconecta. Retirarla desde el menú del PC quita el control al instante y bloquea la reentrada, y conserva el emparejamiento para pedir asistencia puntual. Mientras el menú de bandeja está abierto, la entrada remota se pausa para que el control local pueda operarlo.
 
 El diálogo nativo comprueba el origen de la entrada según la clasificación de Windows. Windows incluye en esa categoría la entrada de software local de confianza con UIAccess. Luxy carece de UIAccess. La entrega de eventos sigue el foco del escritorio al procesarlos. [Origen de la entrada](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ne-winuser-input_message_origin_id) · [SendInput](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput)
+
+Añadido el 12/12/2026 (acceso recordado sólo-clave): implementado y con lint, typecheck, test y build en verde; pendiente de la prueba física decisiva. Amplía la decisión del 11/12 por petición de Daniel: el control administrativo recordado deja de requerir confirmación en cada sesión. La guarda `confirmsRememberedAccess` exige ahora que la fuerza del gateway (`requireBiometrics`) coincida con la del permiso local, de modo que un permiso sólo-clave no reconecta si el gateway lo tiene como biométrico ni al revés.
 
 ## D-001 — producto privado y coste cero
 

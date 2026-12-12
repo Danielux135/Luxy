@@ -154,4 +154,19 @@ describe('bandeja de Windows', () => {
     expect(a.remoteMenuItems).not.toHaveBeenCalled();
     expect(electron.popUpContextMenu).not.toHaveBeenCalled();
   });
+
+  it('pausa la entrada remota mientras el menú está abierto y la reanuda al cerrarlo', () => {
+    const release = vi.fn();
+    const a = { ...actions(), holdRemoteInput: vi.fn(() => release) };
+    const tray = new LuxyTray(a);
+    tray.create();
+    electron.listeners.get('right-click')!({}, bounds);
+    expect(a.holdRemoteInput).toHaveBeenCalledOnce();
+    expect(release).not.toHaveBeenCalled();
+    const menu = electron.build.mock.results[0]!.value;
+    const close = vi.mocked(menu.once).mock.calls.find((call: unknown[]) => call[0] === 'menu-will-close')?.[1];
+    if (!close) throw new Error('No se registró el cierre del menú.');
+    (close as () => void)();
+    expect(release).toHaveBeenCalledOnce();
+  });
 });

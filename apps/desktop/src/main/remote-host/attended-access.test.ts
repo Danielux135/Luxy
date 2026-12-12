@@ -14,11 +14,16 @@ describe('solicitud en el buzon del host', () => {
   it('un permiso retirado en el gateway impide reconectar incluso con una copia local anterior', () => {
     const self = { id: request.sessionId, publicKey: 'host', revoked: false };
     const device = { id: peer, publicKey: 'visor', revoked: false, permissions: ['view'], unattended: true, requireBiometrics: true };
-    const allows = (devices: unknown[]) => confirmsRememberedAccess({ self, devices }, self.id, 'host', peer, 'visor', ['view']);
+    const allows = (devices: unknown[], biometrics = true) =>
+      confirmsRememberedAccess({ self, devices }, self.id, 'host', peer, 'visor', ['view'], biometrics);
     expect(allows([device])).toBe(true);
-    for (const change of [{ unattended: false }, { revoked: true }, { permissions: [] }, { requireBiometrics: false }, { publicKey: 'otra' }])
+    for (const change of [{ unattended: false }, { revoked: true }, { permissions: [] }, { publicKey: 'otra' }])
       expect(allows([{ ...device, ...change }])).toBe(false);
     expect(allows([device, device])).toBe(false);
+    // La biometría del gateway debe coincidir con la fuerza del permiso local, en ambos sentidos.
+    expect(allows([{ ...device, requireBiometrics: false }])).toBe(false);
+    expect(allows([{ ...device, requireBiometrics: false }], false)).toBe(true);
+    expect(allows([device], false)).toBe(false);
   });
   it('admite al par del buzon y solo en modo atendido', () => {
     expect(attendedRequest(request, peer, 1000)?.requested).toEqual(['view']);

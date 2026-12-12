@@ -80,6 +80,8 @@ function validAuthority(authority: RemoteAccessAuthority | null): RemoteAccessAu
   if (s.hostKey !== canonicalPublicKey(s.hostKey) || s.peerKey !== canonicalPublicKey(s.peerKey))
     return null;
   if (s.mode === 'enroll') return authority.factor === null ? { scope: s, factor: null } : null;
+  // connect sin factor es la reconexión por sólo-clave del par; con factor, Hello.
+  if (authority.factor === null) return { scope: s, factor: null };
   const factor = remoteAccessFactorSchema.safeParse(authority.factor);
   return factor.success && independentFactor(s, factor.data)
     ? { scope: s, factor: factor.data }
@@ -121,15 +123,20 @@ export function remoteAccessProofParts(
   c: RemoteAccessChallenge,
   proof: Omit<RemoteAccessProof, 'pairSignature'>,
 ): string[] {
-  const a = proof.assertion;
-  return [
+  const base = [
     ...challengeParts(c),
     c.signature,
     String(proof.version),
     proof.sessionId,
     proof.challenge,
-    proof.credentialId,
-    proof.spki,
+  ];
+  // Reconexión por sólo-clave: la firma del par cubre reto y sesión, sin factor ni aserción.
+  const a = proof.assertion;
+  if (a === undefined) return base;
+  return [
+    ...base,
+    proof.credentialId ?? '',
+    proof.spki ?? '',
     a.credentialId,
     a.clientDataJSON,
     a.authenticatorData,
@@ -180,7 +187,7 @@ export class RemoteAccessVerifier {
     return challenge;
   }
 
-  async check(raw: unknown): Promise<{ factor: RemoteAccessFactor; consume(): boolean } | null> {
+  async check(raw: unknown): Promise<{ factor: RemoteAccessFactor | null; consume(): boolean } | null> {
     const ref = z.object({ challenge: z.string().length(43) }).safeParse(raw);
     if (!ref.success) return null;
     const entry = this.attempts.take(ref.data.challenge);
@@ -202,13 +209,13 @@ export class RemoteAccessVerifier {
     const result = remoteAccessProofSchema.safeParse(raw);
     if (!result.success || !live()) return null;
     const proof = result.data;
-    const factor = { credentialId: proof.credentialId, spki: proof.spki };
-    if (
-      proof.sessionId !== c.sessionId ||
-      !independentFactor(c, factor) ||
-      (c.factor !== null && !sameFactor(c.factor, factor))
-    )
-      return null;
+    if (proof.sessionId !== c.sessionId) return null;
+    // El reto firmado por el host fija el modo: espera aserción con Hello (factor) o al
+    // crear credencial (enroll), nunca en la reconexión por sólo-clave. El proof debe
+    // coincidir, así una aserción no cuela en un reto de sólo-clave ni al revés.
+    const assertionExpected = c.factor !== null || c.createChallenge !== null;
+    if (assertionExpected !== (proof.assertion !== undefined)) return null;
+    // La firma del par (clave del portátil ya emparejado) es obligatoria en ambos caminos.
     if (
       !verify(
         fromBase64Url(c.peerKey),
@@ -218,19 +225,27 @@ export class RemoteAccessVerifier {
       )
     )
       return null;
-    if (
-      !(await verifyLocalFactorAssertion(
-        REMOTE_ACCESS_CONTROLLER_ORIGIN,
-        c.challenge,
-        factor,
-        proof.assertion,
-      )) ||
-      !live()
-    )
-      return null;
+    let factor: RemoteAccessFactor | null = null;
+    if (proof.assertion !== undefined) {
+      if (proof.credentialId === undefined || proof.spki === undefined) return null;
+      factor = { credentialId: proof.credentialId, spki: proof.spki };
+      if (!independentFactor(c, factor) || (c.factor !== null && !sameFactor(c.factor, factor)))
+        return null;
+      if (
+        !(await verifyLocalFactorAssertion(
+          REMOTE_ACCESS_CONTROLLER_ORIGIN,
+          c.challenge,
+          factor,
+          proof.assertion,
+        )) ||
+        !live()
+      )
+        return null;
+    }
+    const resolved = factor;
     let unused = true;
     return {
-      factor: Object.freeze(factor),
+      factor: resolved === null ? null : Object.freeze(resolved),
       consume() {
         if (!unused) return false;
         unused = false;

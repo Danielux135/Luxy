@@ -139,7 +139,7 @@ export interface SessionHostOptions {
   ) => Promise<SessionDecision>;
   remembered?: {
     verifier: (request: SessionHostRequest, granted: readonly Capability[], enrolling: boolean) => Pick<RemoteAccessVerifier, 'issue' | 'check' | 'cancel'>;
-    enroll: (factor: { credentialId: string; spki: string }, granted: readonly Capability[], consume: () => boolean) => Promise<boolean>;
+    enroll: (factor: { credentialId: string; spki: string } | null, granted: readonly Capability[], consume: () => boolean) => Promise<boolean>;
   };
   isDeviceActive: () => boolean;
   now?: () => number;

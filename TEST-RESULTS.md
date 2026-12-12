@@ -1,5 +1,9 @@
 # Luxy — resultados de comprobación
 
+### Luxy Remote · Recuerda el control elevado sin Hello para reconectar con un clic
+
+Pruebas del visor (`access-flow.test.ts`): la reconexión de un clic por sólo-clave no abre el panel de Hello ni llama al autenticador y el proof no lleva aserción; el alta sólo-clave acepta un reto `connect` sin factor y avisa con `null` para guardar el marcador. Pruebas del anfitrión (`attended-receiver-remembered.test.ts`): el alta sólo-clave con Luxy elevado guarda el permiso con `elevatedControl` y sin credencial; la reconexión desatendida sólo-clave concede control y acciona la entrada (este test habría fallado sin el arreglo de `confirmsRememberedAccess`); la pausa del menú de bandeja bloquea la entrada remota y se libera una sola vez. `attended-access.test.ts`: la guarda exige que la biometría del gateway coincida con la del permiso local, en ambos sentidos. `attended-receiver.test.ts`: el control administrativo se sigue excluyendo al pedir archivos o en un recordado sin `elevatedControl`. Suite completa: 7437 pasan, 0 fallan, 14 omitidas; lint, typecheck y build en verde. Sin ejecución física todavía; la revisión adversarial automática la bloquearon los safeguards de ciberseguridad.
+
 ### Luxy Remote · Separa la asistencia puntual del acceso recordado
 
 La prueba de integración recrea el anfitrión tras el alta y tras retirar el permiso con un gateway simulado inaccesible. Al recargar el perfil, una respuesta desactualizada del directorio no restablece el permiso. Dos aparatos con el mismo nombre conservan sus identidades y pueden solicitar asistencia puntual. Las pruebas del visor cubren el factor ausente o sustituido, el clic repetido y la cancelación de una comprobación pendiente al cerrar la página.

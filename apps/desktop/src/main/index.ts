@@ -523,6 +523,7 @@ async function bootstrap(): Promise<void> {
     remoteMenuItems: () => [{ label: 'Conectar con otro PC…', click: openViewerFromDesktop },
       ...(remoteReceiver?.menuItems() ?? []), directAccess.menuItem(reportRemote),
       motionPatternMenu(reportRemote)],
+    holdRemoteInput: () => remoteReceiver?.holdForLocalMenu() ?? (() => {}),
     onOpen: () => {
       if (mainWindow === null || mainWindow.isDestroyed()) openMainWindow();
       else revealWindow(mainWindow);

@@ -1,6 +1,6 @@
 # Luxy — tarea activa
 
-**Luxy Remote.** La asistencia puntual y el acceso recordado comparten un emparejamiento. El alta sigue siendo explícita. La reconexión usa sólo la autorización guardada y una prueba fresca. El control administrativo desatendido queda fuera de esta modalidad.
+**Luxy Remote.** La asistencia puntual y el acceso recordado comparten un emparejamiento. El alta sigue siendo explícita. La reconexión usa sólo la autorización guardada y una prueba fresca. Un acceso recordado puede incluir el control de administrador por sólo-clave (sin Windows Hello): tras confirmarlo una vez en el alta, cada reconexión entra con un clic mientras el PC esté desbloqueado y Luxy abierto; retirarlo desde el menú corta el control y bloquea la reentrada. Implementado y con las comprobaciones del repositorio en verde; pendiente de la prueba física decisiva (F8-REMOTE-001 en `DECISIONS.md`).
 
 ## Luxy Remote · perfiles de vídeo por equipo · 10/12/2026
 

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { forgetPairing, loadCurrentRememberedFactor, loadPairing, loadVideoPreferences, setRememberedFactor, rememberedFactor, savePairing, saveVideoPreferences, viewerIdentity } from './store.js';
+import { forgetPairing, loadCurrentRememberedAccess, loadPairing, loadVideoPreferences, rememberDeviceKey, setRememberedFactor, rememberedAccess, savePairing, saveVideoPreferences, viewerIdentity } from './store.js';
 import { inMemoryIdb } from './viewer-store-fixture.js';
 afterEach(() => vi.unstubAllGlobals());
 
@@ -15,21 +15,37 @@ describe('identidad del visor', () => {
     expect(await setRememberedFactor(pair, gateway, origin, 'otra-clave', factor)).toBeUndefined();
     expect(await setRememberedFactor(pair, gateway, origin, peer.publicKey, factor)).toBeDefined();
     const saved = (await loadPairing(gateway))!;
-    expect(rememberedFactor(saved, gateway, origin, peer.publicKey)).toEqual(factor);
-    expect(await loadCurrentRememberedFactor(saved, gateway, origin, peer.publicKey)).toEqual(factor);
-    expect(rememberedFactor(saved, gateway, 'otro-origen', peer.publicKey)).toBeUndefined();
-    expect(rememberedFactor(saved, 'otro-gateway', origin, peer.publicKey)).toBeUndefined();
-    expect(rememberedFactor(saved, gateway, origin, 'otro-visor')).toBeUndefined();
+    expect(rememberedAccess(saved, gateway, origin, peer.publicKey)?.factor).toEqual(factor);
+    expect((await loadCurrentRememberedAccess(saved, gateway, origin, peer.publicKey))?.factor).toEqual(factor);
+    expect(rememberedAccess(saved, gateway, 'otro-origen', peer.publicKey)).toBeUndefined();
+    expect(rememberedAccess(saved, 'otro-gateway', origin, peer.publicKey)).toBeUndefined();
+    expect(rememberedAccess(saved, gateway, origin, 'otro-visor')).toBeUndefined();
     for (const key of ['hostId','deviceId','hostKey']) {
-      expect(rememberedFactor({ ...saved, [key]: 'otro' }, gateway, origin, peer.publicKey)).toBeUndefined();
+      expect(rememberedAccess({ ...saved, [key]: 'otro' }, gateway, origin, peer.publicKey)).toBeUndefined();
     }
     expect(await setRememberedFactor(pair, gateway, origin, peer.publicKey, null)).toBeUndefined();
     expect(await setRememberedFactor(saved, gateway, origin, peer.publicKey, null)).toEqual(pair);
-    expect(await loadCurrentRememberedFactor(saved, gateway, origin, peer.publicKey)).toBeUndefined();
+    expect(await loadCurrentRememberedAccess(saved, gateway, origin, peer.publicKey)).toBeUndefined();
     await forgetPairing(gateway);
     expect(await setRememberedFactor(pair, gateway, origin, peer.publicKey, factor)).toBeUndefined();
     expect(await loadPairing(gateway)).toBeNull();
-    expect(await loadCurrentRememberedFactor(saved, gateway, origin, peer.publicKey)).toBeUndefined();
+    expect(await loadCurrentRememberedAccess(saved, gateway, origin, peer.publicKey)).toBeUndefined();
+  });
+  it('recuerda la reconexión sólo-clave (sin Hello) y la distingue de olvidar y del factor Hello', async () => {
+    vi.stubGlobal('indexedDB', inMemoryIdb());
+    const gateway = 'https://gateway.test', origin = 'http://localhost:47831';
+    const peer = await viewerIdentity(gateway);
+    const pair = { hostId: crypto.randomUUID(), deviceId: crypto.randomUUID(), name: 'Casa', hostKey: peer.publicKey };
+    await savePairing(gateway, pair);
+    expect(await rememberDeviceKey(pair, gateway, origin, 'otra-clave')).toBeUndefined();
+    const saved = await rememberDeviceKey(pair, gateway, origin, peer.publicKey);
+    if (!saved) throw new Error('El alta sólo-clave debía guardar el acceso.');
+    expect(rememberedAccess(saved, gateway, origin, peer.publicKey)).toEqual({ factor: null });
+    expect(await loadCurrentRememberedAccess(saved, gateway, origin, peer.publicKey)).toEqual({ factor: null });
+    expect(rememberedAccess(saved, gateway, 'otro-origen', peer.publicKey)).toBeUndefined();
+    expect(rememberedAccess(saved, gateway, origin, 'otro-visor')).toBeUndefined();
+    expect(await setRememberedFactor(saved, gateway, origin, peer.publicKey, null)).toEqual(pair);
+    expect(await loadCurrentRememberedAccess(saved, gateway, origin, peer.publicKey)).toBeUndefined();
   });
   it('mantiene el perfil por pareja y lo elimina con el equipo olvidado', async () => {
     vi.stubGlobal('indexedDB', inMemoryIdb());

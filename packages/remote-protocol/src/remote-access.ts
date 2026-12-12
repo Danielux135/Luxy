@@ -89,15 +89,20 @@ export const remoteAccessChallengeSchema = scope
       c.expiresAt - c.issuedAt <= REMOTE_ACCESS_CHALLENGE_TTL_MS &&
       (c.mode === 'enroll'
         ? c.factor === null && c.createChallenge !== null && c.createChallenge !== c.challenge
-        : c.factor !== null && c.createChallenge === null),
+        : // connect con factor es Hello; sin factor, reconexión por sólo-clave del par.
+          c.createChallenge === null),
   );
 export type RemoteAccessChallenge = z.infer<typeof remoteAccessChallengeSchema>;
-export const remoteAccessProofSchema = remoteAccessFactorSchema
-  .extend({
+export const remoteAccessProofSchema = z
+  .object({
     version: z.literal(1),
     sessionId: uuid,
     challenge: nonce,
     pairSignature: signature,
+    // El factor Hello va sólo en el camino con biometría/PIN; en la reconexión por
+    // sólo-clave está ausente y basta la firma del par sobre el reto.
+    credentialId: encoded(1364).optional(),
+    spki: encoded(256).optional(),
     assertion: z
       .object({
         credentialId: encoded(1364),
@@ -105,8 +110,15 @@ export const remoteAccessProofSchema = remoteAccessFactorSchema
         authenticatorData: encoded(64),
         signature: encoded(128),
       })
-      .strict(),
+      .strict()
+      .optional(),
   })
   .strict()
-  .refine((proof) => proof.credentialId === proof.assertion.credentialId);
+  .refine((proof) =>
+    proof.assertion === undefined
+      ? proof.credentialId === undefined && proof.spki === undefined
+      : proof.credentialId !== undefined &&
+        proof.spki !== undefined &&
+        proof.credentialId === proof.assertion.credentialId,
+  );
 export type RemoteAccessProof = z.infer<typeof remoteAccessProofSchema>;

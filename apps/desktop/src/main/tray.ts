@@ -18,8 +18,13 @@ export interface TrayActions {
   onRestart: () => void;
   onOpenLogs: () => void;
   remoteMenuItems: () => MenuItemConstructorOptions[];
+  // Pausa la entrada remota mientras el menú está abierto y la reanuda con el disposer que devuelve.
+  holdRemoteInput?: () => () => void;
   onQuit: () => void;
 }
+
+// Un menú de bandeja nunca vive tanto: el tope sólo libera la pausa si un cierre perdido no lo hiciera.
+const MENU_INPUT_HOLD_LIMIT_MS = 60_000;
 
 /**
  * icono generado en memoria.
@@ -142,8 +147,13 @@ export class LuxyTray {
     ]);
     // La bandeja sólo recibe una referencia nativa débil al menú que se pasa por gesto.
     this.shownMenu = menu;
+    // Mientras el menú está abierto, la entrada remota se pausa para que el control local lo opere.
+    const release = this.actions.holdRemoteInput?.();
+    const safety = release ? setTimeout(release, MENU_INPUT_HOLD_LIMIT_MS) : null;
     menu.once('menu-will-close', () => {
       if (this.shownMenu === menu) this.shownMenu = null;
+      if (safety !== null) clearTimeout(safety);
+      release?.();
     });
     if (bounds.width > 0 && bounds.height > 0) {
       tray.popUpContextMenu(menu, {

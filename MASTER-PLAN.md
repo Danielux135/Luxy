@@ -1,6 +1,6 @@
 # Luxy — plan maestro
 
-**Luxy Remote.** La distribución portátil abre el visor y admite captura de pantalla en Windows. El control de un anfitrión elevado exige una sesión atendida y confirmación local específica.
+**Luxy Remote.** La distribución portátil abre el visor y admite captura de pantalla en Windows. El control de un anfitrión elevado exige confirmación local: en cada sesión atendida, o una vez en el alta para recordarlo por sólo-clave (sin Windows Hello) y reconectar luego con un clic mientras el PC esté desbloqueado y Luxy abierto.
 
 **Luxy Remote.** La sesión atendida incluye pantalla completa, control de entrada con pausa local y selección del destino de reproducción del audio.
 

@@ -108,7 +108,7 @@ export function describeAuditEntry({ at, event }: AuditEntry): string {
       summary =
         event.permission === 'control' ? 'Autorizado ver y controlar' : event.audio || event.files?.length ? 'Autorizado ver' : 'Autorizado solo ver';
       if (event.audio) summary += ' · escuchar el sonido del equipo';
-      if (event.remembered) summary += ' · permiso recordado y autenticador verificado';
+      if (event.remembered) summary += ' · con permiso recordado verificado';
       if (event.files?.includes('file_receive')) summary += ' · recibir archivos';
       if (event.files?.includes('file_send')) summary += ' · enviar archivos';
       break;

@@ -639,7 +639,7 @@ describe('cortes y consentimiento del receptor atendido', () => {
     expect(allowed()).toBe(false);
     await receiver.stop();
   });
-  it.each(['archivos', 'guardar', 'recordado'] as const)('excluye el control administrativo al pedir %s', async mode => {
+  it.each(['archivos', 'recordado'] as const)('excluye el control administrativo al pedir %s', async mode => {
     const { receiver, menu, slot } = setup(async () => {});
     vi.mocked(slot.end).mockRestore();
     const peer = peers[0]!, permissions = ['view', 'control'];
@@ -660,15 +660,15 @@ describe('cortes y consentimiento del receptor atendido', () => {
       mock.listGateway.mockResolvedValue({ self: { id: mock.hostId, publicKey: hostKey, revoked: false },
         devices: [{ ...peer, permissions, revoked: false, unattended: true, requireBiometrics: true }] });
     } else {
-      mock.ask.mockResolvedValueOnce({ response: mode === 'guardar' ? 1 : 2, checkboxChecked: true });
-      if (mode === 'archivos') mock.ask.mockResolvedValueOnce({ response: 1 });
+      mock.ask.mockResolvedValueOnce({ response: 2, checkboxChecked: true });
+      mock.ask.mockResolvedValueOnce({ response: 1 });
     }
     clickMenu(menu, 'Recibir solicitudes de', 0);
     await vi.waitFor(() => expect(mock.listen).toHaveBeenCalledOnce());
     const sessionId = crypto.randomUUID();
     mock.listen.mock.calls[0]![0]({ kind: 'session.request', from: peer.id, ts: Date.now(), sessionId,
       payload: { type: 'session.request', deviceId: peer.id, requested: permissions,
-        mode: mode === 'recordado' ? 'unattended' : 'attended', ...(mode === 'guardar' ? { rememberable: true } : {}) } });
+        mode: mode === 'recordado' ? 'unattended' : 'attended' } });
     try {
       if (mode === 'archivos') {
         await vi.waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({
@@ -676,14 +676,10 @@ describe('cortes y consentimiento del receptor atendido', () => {
         })));
       } else {
         await vi.waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({ kind: 'session.challenge',
-          payload: expect.objectContaining({ ceiling: ['view'], mode: mode === 'guardar' ? 'enroll' : 'connect' }),
+          payload: expect.objectContaining({ ceiling: ['view'], mode: 'connect' }),
         })));
       }
       expect(mock.chooseControl).not.toHaveBeenCalled();
-      if (mode === 'guardar') expect(mock.ask).toHaveBeenCalledWith(expect.objectContaining({
-        checkboxLabel: 'Recordar este permiso', buttons: ['Rechazar', 'Solo ver'],
-        detail: expect.stringContaining('solicita asistencia puntual'),
-      }));
       expect(mock.backend.mock.calls[0]![0]()).toBe(false);
     } finally { await receiver.stop(); }
   });

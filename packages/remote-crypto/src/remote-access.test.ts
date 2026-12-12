@@ -152,6 +152,37 @@ describe('concesión expresa de acceso recordado', () => {
     expect(() => reconnect.issue(f.host.privateKey)).toThrow();
   });
 
+  it('reconecta por sólo-clave sin aserción y rechaza colar una aserción o firmar con otra clave', async () => {
+    const f = fixture('connect');
+    // La autoridad local no trae factor Hello: reconexión por sólo-clave del par.
+    f.state.authority = { scope: { ...f.scope, mode: 'connect' }, factor: null };
+    const verifier = new RemoteAccessVerifier(() => f.state.authority, () => f.state.wall, () => f.state.mono);
+    const c = verifier.issue(f.host.privateKey);
+    expect(c.factor).toBeNull();
+    expect(c.createChallenge).toBeNull();
+    // Proof de sólo-clave: sólo la firma del par sobre el reto, sin credencial ni aserción.
+    const body = { version: 1 as const, sessionId: c.sessionId, challenge: c.challenge };
+    const keyOnly = {
+      ...body,
+      pairSignature: toBase64Url(sign(f.peer.privateKey, REMOTE_ACCESS_PROOF_CONTEXT, remoteAccessProofParts(c, body))),
+    };
+    const result = await verifier.check(keyOnly);
+    assert(result);
+    expect(result.factor).toBeNull();
+    expect(result.consume()).toBe(true);
+    // Colar una aserción en un reto de sólo-clave se rechaza: el modo lo fija el reto firmado.
+    expect(await verifier.check(f.proof(verifier.issue(f.host.privateKey)))).toBeNull();
+    // Y la firma del par sigue siendo obligatoria: firmar con otra clave no entra.
+    const c2 = verifier.issue(f.host.privateKey);
+    const body2 = { version: 1 as const, sessionId: c2.sessionId, challenge: c2.challenge };
+    expect(
+      await verifier.check({
+        ...body2,
+        pairSignature: toBase64Url(sign(f.host.privateKey, REMOTE_ACCESS_PROOF_CONTEXT, remoteAccessProofParts(c2, body2))),
+      }),
+    ).toBeNull();
+  });
+
   it.each(['enroll', 'connect'] as const)(
     'verifica %s exactamente una vez con identidad y presencia/verificación del usuario',
     async (mode) => {
@@ -230,6 +261,7 @@ describe('concesión expresa de acceso recordado', () => {
     }[kind];
     const p = f.proof(f.challenge, opts);
     if (kind === 'credencial') {
+      assert(p.assertion);
       p.credentialId = 'c2VndW5kbw';
       p.assertion.credentialId = p.credentialId;
     }
@@ -287,12 +319,15 @@ describe('concesión expresa de acceso recordado', () => {
     f.state.authority = { scope: f.scope, factor: pin(es256()) };
     expect(valid?.consume()).toBe(false);
   });
-  it('el alta sólo se emite con opción local y la conexión sólo con el factor fijado', () => {
+  it('el reto sólo se emite con autoridad local válida y emitido por el host', () => {
     const f = fixture();
     for (const wrong of [
       null,
+      // El alta no fija credencial aquí: una autoridad de alta con factor es inválida.
       { scope: f.scope, factor: f.factor },
-      { scope: { ...f.scope, mode: 'connect' as const }, factor: null },
+      // El connect sin factor es válido (sólo-clave), pero un factor que colisiona con
+      // la clave del par no es independiente y se rechaza.
+      { scope: { ...f.scope, mode: 'connect' as const }, factor: pin(asFactor(f.peer)) },
     ]) {
       f.state.authority = wrong;
       expect(() => f.verifier.issue(f.host.privateKey)).toThrow();
