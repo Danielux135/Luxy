@@ -10,6 +10,7 @@ import {
   REMOTE_ACCESS_PROOF_CONTEXT,
 } from '@luxy/remote-crypto';
 import {
+  clockReached,
   GatewaySignalingTransport,
   nextEnvelope,
   qualityStateSchema,
@@ -366,7 +367,7 @@ export class ViewerSession {
     const pending = this.access;
     const access = this.accessRequest;
     const live = () => !this.closed && !!this.signal && location.origin === REMOTE_ACCESS_CONTROLLER_ORIGIN &&
-      this.access === pending && Date.now() >= challenge.issuedAt && Date.now() < challenge.expiresAt;
+      this.access === pending && clockReached(Date.now(), challenge.issuedAt) && Date.now() < challenge.expiresAt;
     if (!pending || challenge !== pending.challenge || pending.proving || !live())
       throw new Error('La verificación ya no corresponde a esta sesión.');
     const { assertion } = response;

@@ -1,4 +1,5 @@
 import {
+  clockReached,
   REMOTE_ACCESS_CHALLENGE_TTL_MS,
   remoteAccessChallengeSchema,
   remoteAccessFactorSchema,
@@ -99,7 +100,7 @@ export function verifyRemoteAccessChallenge(
   const c = parsed.data;
   if (
     !sameParts(requestedParts(c), requestedParts(expected)) ||
-    !(now >= c.issuedAt && now < c.expiresAt) ||
+    !(clockReached(now, c.issuedAt) && now < c.expiresAt) ||
     !validAuthority({ scope: stripChallenge(c), factor: c.factor })
   )
     return null;

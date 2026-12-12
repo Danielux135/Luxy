@@ -7,6 +7,7 @@
 export * from './version.js';
 export * from './capabilities.js';
 export * from './envelope.js';
+export * from './clock.js';
 export * from './control.js';
 export * from './session.js';
 export * from './guard.js';

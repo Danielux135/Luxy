@@ -7,6 +7,7 @@ import {
   sign as signWebAuthn,
 } from 'node:crypto';
 import { assert, describe, expect, it } from 'vitest';
+import { CLOCK_SKEW_TOLERANCE_MS } from '@luxy/remote-protocol';
 import type {
   RemoteAccessChallenge,
   RemoteAccessFactor,
@@ -229,6 +230,13 @@ describe('concesión expresa de acceso recordado', () => {
       verifyRemoteAccessChallenge(c, { ...f.scope, requested: ['view'] }, f.state.wall),
     ).toBeNull();
     expect(verifyRemoteAccessChallenge(c, f.scope, c.expiresAt)).toBeNull();
+  });
+  it('tolera que el reloj del verificador vaya hasta el margen por detrás del emisor', () => {
+    const f = fixture('connect'),
+      c = f.challenge;
+    // issuedAt = wall; un verificador algo por detrás, dentro del margen, aún lo acepta.
+    expect(verifyRemoteAccessChallenge(c, f.scope, f.state.wall - CLOCK_SKEW_TOLERANCE_MS)).toEqual(c);
+    expect(verifyRemoteAccessChallenge(c, f.scope, f.state.wall - CLOCK_SKEW_TOLERANCE_MS - 1)).toBeNull();
   });
   it.each([
     'no-up',
