@@ -2,6 +2,10 @@
 
 **Luxy Remote.** La asistencia puntual y el acceso recordado comparten un emparejamiento. El alta sigue siendo explícita. La reconexión usa sólo la autorización guardada y una prueba fresca. Un acceso recordado puede incluir el control de administrador por sólo-clave (sin Windows Hello): tras confirmarlo una vez en el alta, cada reconexión entra con un clic mientras el PC esté desbloqueado y Luxy abierto; retirarlo desde el menú corta el control y bloquea la reentrada. Implementado y con las comprobaciones del repositorio en verde; pendiente de la prueba física decisiva (F8-REMOTE-001 en `DECISIONS.md`).
 
+## Luxy Remote · margen de reloj y texto de consentimiento · 12/12/2026
+
+Dos refinamientos del acceso recordado sólo-clave, encontrados al revisar F8-REMOTE-001. Un margen de reloj de 10 s (`clockReached` / `CLOCK_SKEW_TOLERANCE_MS` en `packages/remote-protocol/src/clock.ts`) evita que una reconexión u orden recién emitida se rechace cuando el reloj del verificador va algo por detrás; se aplica sólo entre equipos distintos y sólo al límite inferior, nunca a la caducidad. Y el diálogo nativo de consentimiento del alta (`ConfirmControl.cs`) ya no dice «sólo esta sesión»: aclara que el permiso queda guardado hasta retirarlo desde la bandeja. Lint, typecheck, test (7440 pasan) y build en verde, con el diálogo recompilado. Pendiente la prueba física decisiva; el merge a `main`, después de ella.
+
 ## Luxy Remote · perfiles de vídeo por equipo · 10/12/2026
 
 El visor permite guardar un perfil y modificar la calidad durante una sesión atendida. Los límites de **Por defecto** mantienen los 96 FPS y 5 Mbps de la versión anterior. Los perfiles y el uso de **Personalizado** se describen en [la guía de Luxy Remote](docs/CONTINUAR-LUXY-REMOTE.md#elegir-la-calidad-del-vídeo).
