@@ -5,6 +5,7 @@ import {
   adminRequestSchema,
   adminRequestSeenSchema,
 } from '@luxy/remote-crypto';
+import { clockReached } from '@luxy/remote-protocol';
 
 const pair = z.string().uuid().toLowerCase();
 const fields = { peerDeviceId: pair };
@@ -110,7 +111,7 @@ export class RemoteEnrollmentMailbox {
         const { issuedAt, expiresAt, id } = 'challenge' in item ? item.challenge : item;
         if (
           ('id' in op && (op.id !== id || op.expiresAt !== expiresAt)) ||
-          now < issuedAt ||
+          !clockReached(now, issuedAt) ||
           now >= expiresAt
         )
           return conflict();
@@ -139,8 +140,8 @@ export class RemoteEnrollmentMailbox {
             answer.requestId !== live.id ||
             !('purpose' in live.challenge) ||
             answer.requestSignature !== live.challenge.signature ||
-            answer.seenAt < live.issuedAt ||
-            answer.seenAt > now
+            !clockReached(answer.seenAt, live.issuedAt) ||
+            !clockReached(now, answer.seenAt)
           )
             return conflict();
         } else if (answer.id !== live.id) return conflict();

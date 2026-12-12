@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { CLOCK_SKEW_TOLERANCE_MS } from '@luxy/remote-protocol';
 import {
   AdminEnrollment,
   createAdminRequest,
@@ -96,7 +97,7 @@ describe('buzón de peticiones previas de reto', () => {
           .status,
       ).toBe(409);
       expect(
-        (await request({ op: 'seen', id, seen: { ...seen, seenAt: current.issuedAt - 1 } })).status,
+        (await request({ op: 'seen', id, seen: { ...seen, seenAt: current.issuedAt - CLOCK_SKEW_TOLERANCE_MS - 1 } })).status,
       ).toBe(409);
       expect(
         (await request({ op: 'seen', id, seen: { ...seen, seenAt: current.expiresAt } })).status,

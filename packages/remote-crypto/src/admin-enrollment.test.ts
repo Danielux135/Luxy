@@ -1,5 +1,6 @@
 import { createHash, generateKeyPairSync, randomUUID, sign as signFactor } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { CLOCK_SKEW_TOLERANCE_MS } from '@luxy/remote-protocol';
 import {
   ADMIN_ENROLLMENT_ORIGIN,
   ADMIN_ENROLLMENT_RESPONSE_CONTEXT,
@@ -237,12 +238,16 @@ describe('alta local de administración para corte y revocación', () => {
       pins = { ...f.pins, peerKey: toBase64Url(generateIdentity().publicKey) };
     expect(await checking).toBeNull();
   });
-  it('rechaza el límite de caducidad y los relojes anteriores a la emisión en el controlador', () => {
+  it('rechaza la caducidad y los relojes muy anteriores a la emisión, con margen de desfase', () => {
     const f = fixture();
     expect(
       verifyAdminEnrollmentChallenge(f.challenge, f.pins, f.challenge.expiresAt - 1),
     ).not.toBeNull();
-    for (const now of [f.challenge.expiresAt, testTime - 1, NaN]) {
+    // Dentro del margen, un controlador algo por detrás de la emisión aún vale.
+    expect(
+      verifyAdminEnrollmentChallenge(f.challenge, f.pins, testTime - CLOCK_SKEW_TOLERANCE_MS),
+    ).not.toBeNull();
+    for (const now of [f.challenge.expiresAt, testTime - CLOCK_SKEW_TOLERANCE_MS - 1, NaN]) {
       expect(verifyAdminEnrollmentChallenge(f.challenge, f.pins, now)).toBeNull();
     }
   });

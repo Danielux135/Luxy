@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { clockReached } from '@luxy/remote-protocol';
 import {
   canonicalPublicKey,
   fromBase64Url,
@@ -154,7 +155,7 @@ export function verifyAdminEnrollmentChallenge(
   const parsed = adminEnrollmentChallengeSchema.safeParse(raw);
   if (!parsed.success) return null;
   const c = parsed.data;
-  if (!sameAdminEnrollmentPins(c, expected) || !(now >= c.issuedAt && now < c.expiresAt))
+  if (!sameAdminEnrollmentPins(c, expected) || !(clockReached(now, c.issuedAt) && now < c.expiresAt))
     return null;
   return verify(
     fromBase64Url(expected.hostKey),

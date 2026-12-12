@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { clockReached } from '@luxy/remote-protocol';
 import { canonicalPublicKey, fromBase64Url, sign, toBase64Url, verify } from './identity.js';
 import { signWebCrypto } from './web-signature.js';
 import { ADMIN_ENROLLMENT_ORIGIN, type AdminEnrollmentPins } from './admin-enrollment.js';
@@ -105,7 +106,7 @@ export function verifyAdminRequest(
   if (!value.success) return null;
   const r = value.data;
   return matches(r, pins) &&
-    now >= r.issuedAt &&
+    clockReached(now, r.issuedAt) &&
     now < r.expiresAt &&
     verify(fromBase64Url(pins.peerKey), announce, parts(r, pins), fromBase64Url(r.signature))
     ? r
@@ -173,8 +174,8 @@ export function verifyAdminRequestSeen(
   return (
     ack.requestId === request.id &&
     ack.requestSignature === request.signature &&
-    ack.seenAt >= request.issuedAt &&
-    ack.seenAt <= now &&
+    clockReached(ack.seenAt, request.issuedAt) &&
+    clockReached(now, ack.seenAt) &&
     ack.seenAt < request.expiresAt &&
     verify(
       fromBase64Url(pins.hostKey),

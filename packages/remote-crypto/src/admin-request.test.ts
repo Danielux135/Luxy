@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { CLOCK_SKEW_TOLERANCE_MS } from '@luxy/remote-protocol';
 import { generateIdentity, toBase64Url } from './identity.js';
 import {
   createAdminRequest,
@@ -76,7 +77,10 @@ describe('solicitud previa de un reto administrativo', () => {
       verifyAdminRequestSeen({ ...ack, purpose: 'attended_admin_result' }, request, pins),
     ).toBe(false);
     expect(verifyAdminRequestSeen(ack, request, pins, request.expiresAt)).toBe(false);
-    expect(verifyAdminRequest(request, pins, request.issuedAt - 1)).toBeNull();
+    // Con margen de reloj, un verificador algo por detrás del emisor sigue aceptando.
+    expect(verifyAdminRequest(request, pins, request.issuedAt - 1)).toEqual(request);
+    expect(verifyAdminRequest(request, pins, request.issuedAt - CLOCK_SKEW_TOLERANCE_MS)).toEqual(request);
+    expect(verifyAdminRequest(request, pins, request.issuedAt - CLOCK_SKEW_TOLERANCE_MS - 1)).toBeNull();
     expect(verifyAdminRequest(request, pins, request.expiresAt - 1)).toEqual(request);
     expect(verifyAdminRequest(request, pins, request.expiresAt)).toBeNull();
     expect(() => signAdminRequestSeen(request, pins, generateIdentity().privateKey)).toThrow();

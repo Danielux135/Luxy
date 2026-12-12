@@ -103,6 +103,8 @@ export function verifyAdminOrderChallenge(
   const parsed = adminOrderChallengeSchema.safeParse(raw);
   if (!parsed.success) return null;
   const c = parsed.data;
+  // Sin margen de reloj: los dos llamadores (admin-order-receipt) pasan now = issuedAt, así
+  // que este control nunca compara con el reloj de otro equipo.
   if (!sameAdminEnrollmentPins(c, pins) || !(now >= c.issuedAt && now < c.expiresAt)) return null;
   return verify(
     fromBase64Url(pins.hostKey),
