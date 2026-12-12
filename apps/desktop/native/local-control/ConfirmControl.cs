@@ -63,7 +63,10 @@ internal static class ConfirmControl
 
     [STAThread] static int Main(string[] args)
     {
-        if (args.Length != 1 || args[0].Length < 1 || args[0].Length > 80) return 1;
+        if (args.Length < 1 || args.Length > 2 || args[0].Length < 1 || args[0].Length > 80) return 1;
+        // Segundo argumento opcional: "saved" en el alta (el permiso queda guardado) o "session".
+        if (args.Length == 2 && args[1] != "saved" && args[1] != "session") return 1;
+        bool saved = args.Length == 2 && args[1] == "saved";
         SetProcessDPIAware();
         Application.EnableVisualStyles();
         using (var form = new Form())
@@ -77,7 +80,9 @@ internal static class ConfirmControl
             form.ClientSize = new Size(495, 185);
             var label = new Label { Left = 16, Top = 14, Width = 461, Height = 115, UseMnemonic = false,
                 Text = "«" + args[0] + "» solicita ver tu pantalla y usar el ratón y el teclado." +
-                    Environment.NewLine + Environment.NewLine + "Si permites el control, podrá utilizar las aplicaciones del escritorio con los permisos de tu cuenta durante esta sesión. Puedes cortarla desde la bandeja de Luxy." };
+                    Environment.NewLine + Environment.NewLine + (saved
+                        ? "Si permites el control, podrá utilizar las aplicaciones del escritorio con los permisos de tu cuenta. El permiso queda guardado: cada reconexión entrará sin preguntar hasta que lo retires desde la bandeja de Luxy."
+                        : "Si permites el control, podrá utilizar las aplicaciones del escritorio con los permisos de tu cuenta durante esta sesión. Puedes cortarla desde la bandeja de Luxy.") };
             string decision = null;
             var cancel = new Button { Left = 16, Top = 134, Width = 105, Height = 35, Text = "Rechazar", TabIndex = 0 };
             var view = new LocalButton { Left = 131, Top = 134, Width = 105, Height = 35, Text = "Solo ver", TabIndex = 1 };

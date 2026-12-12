@@ -811,7 +811,7 @@ export class AttendedReceiver {
           const releasePending = available.includes('control') && dispatcher.pressedCount() > 0;
           const current = () => !signal.aborted && active() && this.currentPeer(client, self, peer) &&
             this.slot.activeIdFor(peer.id) === request.sessionId;
-          const confirmControl = () => withLocalFileConsent('reject', () => chooseLocalControl({ peerName: peer.name, signal }))
+          const confirmControl = (saved = false) => withLocalFileConsent('reject', () => chooseLocalControl({ peerName: peer.name, signal, saved }))
             .catch(() => 'reject' as const);
           if (this.hostElevated && available.includes('control') && !releasePending &&
               !request.rememberable && request.requested.every(cap => cap === 'view' || cap === 'control')) {
@@ -861,7 +861,7 @@ export class AttendedReceiver {
               // El control de administrador no se mezcla con archivos en la misma sesión.
               granted = selected.filter(cap => cap !== 'control');
             } else {
-              const choice = await confirmControl();
+              const choice = await confirmControl(enroll);
               if (choice !== 'view' && choice !== 'control') return { accepted: false, granted: [] };
               confirmedLocalControl = choice === 'control';
               // Recordar el control elevado = reconexión sólo-clave, atada a esta confirmación física.

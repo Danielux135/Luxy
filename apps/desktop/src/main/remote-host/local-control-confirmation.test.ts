@@ -45,3 +45,16 @@ it.runIf(process.platform === 'win32')('rejects a late reply after revocation an
   expect(await chooseLocalControl({ peerName: 'Equipo', signal: abort.signal })).toBe('reject');
   expect(start).toHaveBeenCalledTimes(2);
 });
+
+it.runIf(process.platform === 'win32')('marca el alta recordada con un segundo argumento, y no la sesión puntual', async () => {
+  const savedDialog = ownDialog();
+  const d1 = chooseLocalControl({ peerName: 'Equipo', signal: new AbortController().signal, saved: true });
+  expect(start.mock.lastCall?.[1]).toEqual(['Equipo', 'saved']);
+  savedDialog.emit('close', 1);
+  await d1;
+  const sessionDialog = ownDialog();
+  const d2 = chooseLocalControl({ peerName: 'Equipo', signal: new AbortController().signal, saved: false });
+  expect(start.mock.lastCall?.[1]).toEqual(['Equipo']);
+  sessionDialog.emit('close', 1);
+  await d2;
+});
