@@ -1,6 +1,10 @@
 # Luxy — tarea activa
 
-**Luxy Remote.** La asistencia puntual y el acceso recordado comparten un emparejamiento. El alta sigue siendo explícita. La reconexión usa sólo la autorización guardada y una prueba fresca. Un acceso recordado puede incluir el control de administrador por sólo-clave (sin Windows Hello): tras confirmarlo una vez en el alta, cada reconexión entra con un clic mientras el PC esté desbloqueado y Luxy abierto; retirarlo desde el menú corta el control y bloquea la reentrada. Implementado y con las comprobaciones del repositorio en verde; pendiente de la prueba física decisiva (F8-REMOTE-001 en `DECISIONS.md`).
+**Luxy Remote.** La asistencia puntual y el acceso recordado comparten un emparejamiento. El alta sigue siendo explícita. La reconexión usa sólo la autorización guardada y una prueba fresca. Un acceso recordado puede incluir el control de administrador por sólo-clave (sin Windows Hello): tras confirmarlo una vez en el alta, cada reconexión entra con un clic mientras el PC esté desbloqueado y Luxy abierto; retirarlo desde el menú corta el control y bloquea la reentrada. Probado en dos equipos el 13/12/2026 (F8-REMOTE-001 en `DECISIONS.md`).
+
+## Luxy Remote · arreglos tras la prueba física · 13/12/2026
+
+La prueba decisiva salió bien con 9143ba1. Después se han hecho cuatro arreglos: la retirada de un permiso sobrevive a un fallo de disco, los permisos con Windows Hello siguen valiendo al actualizar, el visor sabe enseguida que el permiso ya no existe y los equipos se ofrecen su dirección local real. Comprobados en el repositorio; falta probar los dos últimos entre los dos equipos, unir a `main` e instalar. Pendientes menores: el menú de bandeja pausa la entrada sin que el visor diga por qué, un fallo del gateway al reconectar se enseña como rechazo del usuario, el visor no tiene plazo para la primera imagen y quedan textos por revisar.
 
 ## Luxy Remote · margen de reloj y texto de consentimiento · 12/12/2026
 

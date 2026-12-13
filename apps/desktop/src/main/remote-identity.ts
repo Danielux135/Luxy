@@ -40,8 +40,10 @@ const rememberedSchema = z.object({
   permissions: z.array(z.enum(['view', 'control', 'audio'])).min(1).max(3),
   // Control de ventanas de administrador sin aceptación. Solo es true si en el
   // alta, con Luxy elevado, se confirmó físicamente ese permiso (D-118). Va
-  // dentro de lo firmado, así que no se puede elevar un grant ya guardado.
-  elevatedControl: z.boolean().default(false),
+  // dentro de lo firmado, así que no se puede elevar un grant ya guardado. Sólo
+  // se escribe cuando es true: una Luxy anterior no conoce el campo y, sin él,
+  // sigue leyendo el archivo y reconociendo la firma de un permiso con Hello.
+  elevatedControl: z.boolean().optional(),
   signature: z.string().regex(/^[A-Za-z0-9_-]{86}$/),
 }).strict();
 export type RememberedAccess = z.infer<typeof rememberedSchema>;
@@ -49,7 +51,8 @@ type GrantBody = Omit<RememberedAccess, 'signature'>;
 const grantContext = 'luxy.local.remembered-access.v1';
 function grantParts(g: GrantBody): string[] {
   return [String(g.version), g.grantId, g.origin, g.hostId, g.hostKey, g.peerId, g.peerKey,
-    g.credentialId ?? '', g.spki ?? '', String(g.elevatedControl), ...g.permissions];
+    g.credentialId ?? '', g.spki ?? '', ...(g.elevatedControl === undefined ? [] : [String(g.elevatedControl)]),
+    ...g.permissions];
 }
 
 /** lo minimo que hace falta de safeStorage, para poder probar sin Electron */
@@ -100,6 +103,8 @@ export class RemoteIdentityStore {
   private devices: PairedDevice[] = [];
   private publicKeyB64 = '';
   private readonly verifiedGrants = new WeakSet<RememberedAccess>();
+  /** permisos ya retirados en memoria cuya retirada falta en el archivo principal */
+  private readonly retiring = new Set<string>();
   private registration: { origin: string; hostId: string } | undefined;
 
   constructor(
@@ -146,8 +151,44 @@ export class RemoteIdentityStore {
 
     this.identity = { privateKey, publicKey };
     this.publicKeyB64 = parsed.data.publicKey;
-    this.devices = parsed.data.devices;
     this.registration = parsed.data.registration;
+    // Una marca sin borrar es una retirada que no llegó a este archivo: manda la marca.
+    this.devices = parsed.data.devices.map((device) => {
+      const grantId = device.remembered?.grantId;
+      if (grantId === undefined || !existsSync(this.retiredMark(grantId))) return device;
+      this.retiring.add(grantId);
+      return { ...device, unattended: false, remembered: undefined };
+    });
+    this.settleRetirements();
+  }
+
+  private retiredMark(grantId: string): string {
+    return this.filePath + '.retired-' + grantId;
+  }
+
+  /**
+   * deja en disco las retiradas pendientes. Devuelve si sobrevivirán a un reinicio.
+   *
+   * Sustituir el archivo principal puede fallar mientras otro programa lo tiene
+   * abierto, y al reabrir Luxy volvería a valer el permiso retirado. Por eso
+   * antes se crea una marca aparte, que basta por sí sola.
+   */
+  settleRetirements(): boolean {
+    if (this.retiring.size === 0) return true;
+    let marked = true;
+    for (const grantId of this.retiring) {
+      try {
+        writeFileSync(this.retiredMark(grantId), '', { mode: 0o600 });
+      } catch {
+        marked = false;
+      }
+    }
+    try {
+      this.persist();
+      return true;
+    } catch {
+      return marked;
+    }
   }
 
   private create(): void {
@@ -180,6 +221,15 @@ export class RemoteIdentityStore {
     } finally {
       rmSync(temporary, { force: true });
     }
+    // this.devices ya no lleva los retirados, así que el archivo nuevo tampoco.
+    for (const grantId of this.retiring) {
+      try {
+        rmSync(this.retiredMark(grantId), { force: true });
+      } catch {
+        /* una marca sobrante no afecta a nadie: cada permiso tiene su propio identificador */
+      }
+    }
+    this.retiring.clear();
   }
 
   registeredHost(origin: string): string | null {
@@ -283,7 +333,8 @@ export class RemoteIdentityStore {
     const saved = this.rememberedAccess(id);
     const allowed = saved?.permissions.filter(p => permissions.includes(p));
     const remembered = saved && allowed?.includes('view')
-      ? this.signGrant({ ...saved, permissions: allowed, elevatedControl: saved.elevatedControl && allowed.includes('control') })
+      ? this.signGrant({ ...saved, permissions: allowed,
+          elevatedControl: saved.elevatedControl && allowed.includes('control') ? true : undefined })
       : undefined;
     this.replaceDevice({ ...device, permissions: [...permissions], remembered,
       unattended: device.remembered ? !!remembered : device.unattended });
@@ -332,7 +383,7 @@ export class RemoteIdentityStore {
     const remembered = this.signGrant({ version: 1, grantId: randomUUID(),
       ...registration, hostKey: this.publicKeyB64, peerId: id, peerKey: device.publicKey,
       ...(factor ? { credentialId: factor.credentialId, spki: factor.spki } : {}),
-      elevatedControl: elevated, permissions: [...new Set(permissions)] });
+      ...(elevated ? { elevatedControl: true } : {}), permissions: [...new Set(permissions)] });
     // Sin factor Hello, la reconexión no pide biometría: autentica con la clave del par.
     this.replaceDevice({ ...device, remembered, unattended: true, requireBiometrics: factor !== null });
   }
@@ -341,11 +392,21 @@ export class RemoteIdentityStore {
    * activa o desactiva el acceso desatendido.
    *
    * Un dispositivo revocado no puede recuperarlo: hay que volver a emparejarlo.
+   *
+   * Retirar un permiso guardado vale desde ya aunque falle el disco; quien lo
+   * retira consulta settleRetirements() para saber si ha quedado guardado.
    */
   setUnattended(id: string, enabled: boolean): boolean {
     const device = this.devices.find((entry) => entry.id === id);
     if (device === undefined || device.revokedAt !== null) return false;
 
+    if (!enabled && device.remembered) {
+      this.retiring.add(device.remembered.grantId);
+      this.devices = this.devices.map((entry) =>
+        entry.id === id ? { ...entry, unattended: false, remembered: undefined } : entry);
+      this.settleRetirements();
+      return true;
+    }
     this.replaceDevice({ ...device, unattended: enabled, remembered: enabled ? device.remembered : undefined });
     return true;
   }

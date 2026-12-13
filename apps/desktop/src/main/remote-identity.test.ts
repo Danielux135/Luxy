@@ -4,11 +4,11 @@
 // requisito central: escanear el QR una sola vez), que la clave privada nunca
 // se escriba en claro, y que revocar sea efectivo e irreversible.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdirSync, mkdtempSync, renameSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { generateIdentity, toBase64Url, fingerprint } from '@luxy/remote-crypto';
+import { generateIdentity, toBase64Url, fingerprint, fromBase64Url, sign, verify } from '@luxy/remote-crypto';
 import {
   RemoteIdentityStore,
   remoteIdentityPath,
@@ -114,7 +114,7 @@ describe('identidad del host y pares por origen', () => {
     store.addDevice(device);
     // Control corriente recordado, sin permiso de administrador.
     store.rememberAccess(device.id, { credentialId: 'YWJj', spki: 'YWJj' }, ['view', 'control']);
-    expect(reopen(a).rememberedAccess(device.id)?.elevatedControl).toBe(false);
+    expect(reopen(a).rememberedAccess(device.id)).not.toHaveProperty('elevatedControl');
     // El flag va dentro de lo firmado: subirlo a mano invalida el grant entero.
     const file = remoteIdentityPath(raiz, a);
     const contents = JSON.parse(readFileSync(file, 'utf8'));
@@ -130,7 +130,7 @@ describe('identidad del host y pares por origen', () => {
     const factor = { credentialId: 'YWJj', spki: 'YWJj' };
     // Pedir administrador sin conceder control no guarda nada elevado.
     store.rememberAccess(device.id, factor, ['view'], true);
-    expect(reopen(a).rememberedAccess(device.id)?.elevatedControl).toBe(false);
+    expect(reopen(a).rememberedAccess(device.id)).not.toHaveProperty('elevatedControl');
     store.setUnattended(device.id, false);
     // Con control y confirmación sí: firmado y persistente tras reabrir.
     store.rememberAccess(device.id, factor, ['view', 'control'], true);
@@ -139,7 +139,65 @@ describe('identidad del host y pares por origen', () => {
     store.setPermissions(device.id, ['view']);
     const grant = reopen(a).rememberedAccess(device.id);
     expect(grant?.permissions).toEqual(['view']);
-    expect(grant?.elevatedControl).toBe(false);
+    expect(grant).not.toHaveProperty('elevatedControl');
+  });
+  it('un permiso con Hello se lee y se firma igual que antes de existir el control de administrador', () => {
+    const store = reopen(a);
+    store.rememberHost(a, randomUUID());
+    const device = dispositivo();
+    store.addDevice(device);
+    store.rememberAccess(device.id, { credentialId: 'YWJj', spki: 'YWJj' }, ['view', 'control']);
+    const file = remoteIdentityPath(raiz, a);
+    const contents = JSON.parse(readFileSync(file, 'utf8'));
+    const saved = contents.devices[0].remembered;
+    // Campos y orden de la versión anterior, escritos aquí a mano: es su contrato, no el nuestro.
+    expect(Object.keys(saved).sort()).toEqual(['credentialId', 'grantId', 'hostId', 'hostKey', 'origin',
+      'peerId', 'peerKey', 'permissions', 'signature', 'spki', 'version']);
+    const legacyParts = [String(saved.version), saved.grantId, saved.origin, saved.hostId, saved.hostKey, saved.peerId,
+      saved.peerKey, saved.credentialId, saved.spki, ...saved.permissions];
+    expect(verify(store.publicKey(), 'luxy.local.remembered-access.v1', legacyParts, fromBase64Url(saved.signature))).toBe(true);
+    saved.signature = toBase64Url(sign(store.privateKey(), 'luxy.local.remembered-access.v1', legacyParts));
+    writeFileSync(file, JSON.stringify(contents));
+    expect(reopen(a).rememberedAccess(device.id)?.permissions).toEqual(['view', 'control']);
+  });
+  it('una retirada que no llega al archivo principal sigue retirada al reabrir', () => {
+    const store = reopen(a);
+    store.rememberHost(a, randomUUID());
+    const device = dispositivo();
+    store.addDevice(device);
+    store.rememberAccess(device.id, null, ['view', 'control'], true);
+    const file = remoteIdentityPath(raiz, a), before = readFileSync(file, 'utf8');
+    // Una carpeta en su sitio impide sustituir el archivo, como otro programa que lo tenga abierto.
+    rmSync(file);
+    mkdirSync(file);
+    expect(store.setUnattended(device.id, false)).toBe(true);
+    expect(store.rememberedAccess(device.id)).toBeNull();
+    expect(store.settleRetirements()).toBe(true);
+    rmSync(file, { recursive: true });
+    writeFileSync(file, before);
+    expect(reopen(a).rememberedAccess(device.id)).toBeNull();
+    expect(JSON.parse(readFileSync(file, 'utf8')).devices[0]).not.toHaveProperty('remembered');
+    expect(readdirSync(raiz).filter(name => name.includes('.retired-'))).toEqual([]);
+  });
+  it('avisa si no puede guardar la retirada de ninguna forma y la termina al reintentar', () => {
+    const store = reopen(a);
+    store.rememberHost(a, randomUUID());
+    const device = dispositivo();
+    store.addDevice(device);
+    store.rememberAccess(device.id, null, ['view', 'control'], true);
+    const grantId = store.rememberedAccess(device.id)!.grantId;
+    const file = remoteIdentityPath(raiz, a), mark = file + '.retired-' + grantId, before = readFileSync(file, 'utf8');
+    rmSync(file);
+    mkdirSync(file);
+    mkdirSync(mark);
+    store.setUnattended(device.id, false);
+    expect(store.rememberedAccess(device.id)).toBeNull();
+    expect(store.settleRetirements()).toBe(false);
+    rmSync(mark, { recursive: true });
+    rmSync(file, { recursive: true });
+    writeFileSync(file, before);
+    expect(store.settleRetirements()).toBe(true);
+    expect(reopen(a).rememberedAccess(device.id)).toBeNull();
   });
   it('guarda un grant sin Hello (sólo clave del par), sin biometría y con control de administrador', () => {
     const store = reopen(a);

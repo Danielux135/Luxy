@@ -15,6 +15,7 @@ import {
 } from 'electron';
 import { shouldShowDesktopNotification } from './notification-policy.js';
 import { join } from 'node:path';
+import { offerLocalAddresses } from './local-addresses.js';
 import { IslandHost } from './island/host.js';
 import { bindIslandWindow, readIslandWindow } from './island/capture.js';
 import { createIslandCommands } from './island/command.js';
@@ -322,6 +323,7 @@ async function bootstrap(): Promise<void> {
    * servidor. Un volcado que viajase seria contenido privado saliendo del PC.
    */
   app.setPath('crashDumps', join(luxyDataDir(), 'crash'));
+  offerLocalAddresses(app.commandLine);
 
   await app.whenReady();
   applyContentSecurityPolicy(isDev);

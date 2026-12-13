@@ -1,6 +1,6 @@
 // Integra el menú del anfitrión, el almacén de permisos, la verificación del visor y la sesión de control.
 import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign as signAssertion } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
@@ -202,8 +202,9 @@ it.each(['A', 'B'] as const)('retirar el permiso recordado de A desde su menú c
       mock.dialog.mockResolvedValueOnce({ response: 0 });
       request(receive, a.device.id, attendedId, 'attended');
       await vi.waitFor(() => expect(attendedMessages).toHaveBeenCalledWith(expect.objectContaining({ kind: 'session.deny' })));
-      expect(mock.open).not.toHaveBeenCalledWith(retryId, mock.self);
-      expect(rememberedMessages).not.toHaveBeenCalled();
+      // El acceso retirado se rechaza sin preguntar: el único cuadro es el de la asistencia puntual.
+      await vi.waitFor(() => expect(rememberedMessages.mock.calls.map(([msg]) => [msg.kind, msg.payload]))
+        .toEqual([['session.deny', { reason: 'unattended_disabled' }]]));
       expect(capture.bindCaptureSession).toHaveBeenCalledOnce();
     }
   } finally {
@@ -296,7 +297,8 @@ it('reabre el perfil tras el alta y tras retirar el permiso sin gateway, con dos
     mock.access.mockRejectedValueOnce(new Error('Gateway sin conexión'));
     mock.dialog.mockResolvedValueOnce({ response: 1 });
     choose(host.receiver, 'Acceso recordado', labels.get(a.device.id)!);
-    await vi.waitFor(() => expect(host.report).toHaveBeenCalledWith('Gateway sin conexión'));
+    await vi.waitFor(() => expect(host.report).toHaveBeenCalledWith(
+      expect.stringMatching(/ya está retirado en este PC.*Gateway sin conexión/)));
     expect(mock.access).toHaveBeenCalledWith(a.device.id, { unattended: false });
 
     // El nuevo proceso puede contactar de nuevo con el directorio anterior a la retirada.
@@ -316,8 +318,8 @@ it('reabre el perfil tras el alta y tras retirar el permiso sin gateway, con dos
       const attended = await attempt(controller, 'attended');
       await vi.waitFor(() => expect(attended.messages).toContainEqual(expect.objectContaining({ kind: 'session.deny' })));
       expect(mock.dialog).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Solicitud de Luxy Remote' }));
-      expect(mock.open).not.toHaveBeenCalledWith(automatic.sid, mock.self);
-      expect(automatic.messages).toEqual([]);
+      await vi.waitFor(() => expect(automatic.messages.map(msg => [msg.kind, msg.payload]))
+        .toEqual([['session.deny', { reason: 'unattended_disabled' }]]));
     }
     expect(host.capture.bindCaptureSession).not.toHaveBeenCalled();
   } finally {
@@ -459,6 +461,46 @@ it('la pausa del menú de bandeja bloquea la entrada remota y se libera una sola
     release();
     expect(fileConsentVisible()).toBe(false);
   } finally {
+    await receiver.stop();
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
+it('una retirada que no se puede guardar vale ya, lo dice y se guarda al reintentar', async () => {
+  vi.resetAllMocks();
+  mock.elevated = false;
+  const root = await mkdtemp(join(tmpdir(), 'luxy-retirement-'));
+  const a = peer('Equipo A');
+  const file = remoteIdentityPath(root, origin);
+  const store = new RemoteIdentityStore(file, mock.storage);
+  const { receiver, report } = startHost(root);
+  try {
+    store.load();
+    store.rememberHost(origin, mock.self);
+    store.addDevice(a.device);
+    store.rememberAccess(a.device.id, null, permissions, true);
+    const mark = file + '.retired-' + store.rememberedAccess(a.device.id)!.grantId;
+    mock.access.mockResolvedValue(undefined);
+    receiver.menuItems();
+    // Dos carpetas en el lugar de los archivos: no se puede escribir ninguno.
+    await rm(file);
+    await mkdir(file);
+    await mkdir(mark);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    mock.dialog.mockResolvedValueOnce({ response: 1 });
+    choose(receiver, 'Acceso recordado', a.device.name);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(report).toHaveBeenCalledWith(expect.stringContaining('no se ha podido guardar en el disco'));
+    const access = (receiver.menuItems() as MenuItem[]).find(row => row.label === 'Acceso recordado');
+    expect(access?.submenu?.[0]?.label).toContain('preguntar siempre');
+    await rm(file, { recursive: true });
+    await rm(mark, { recursive: true });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(report).toHaveBeenCalledWith(expect.stringContaining('ya está guardada'));
+    store.load();
+    expect(store.rememberedAccess(a.device.id)).toBeNull();
+  } finally {
+    vi.useRealTimers();
     await receiver.stop();
     await rm(root, { force: true, recursive: true });
   }

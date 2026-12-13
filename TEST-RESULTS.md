@@ -1,5 +1,11 @@
 # Luxy — resultados de comprobación
 
+### Luxy Remote · Retirada duradera, permisos con Hello, rechazo con motivo y dirección local · 13/12/2026
+
+Prueba física del 13/12 con 9143ba1 en los dos equipos: reconexión con un clic sin preguntar, texto en una ventana de administrador y corte inmediato al retirar el permiso. No consta el mensaje del visor tras la retirada ni se probó el rechazo manual de una asistencia puntual.
+
+Pruebas nuevas o cambiadas: `remote-identity.test.ts` (campos y firma de la versión anterior, retirada que no llega al archivo, retirada sin ninguna escritura posible), `attended-receiver-remembered.test.ts` (rechazo con motivo, aviso y reintento), `access-flow.test.ts` (texto del visor) y `local-addresses.test.ts`. Ensayo en Electron 43.2.0 con una ventana oculta y los permisos denegados: sin el ajuste sólo ofrece un nombre «.local»; con él, la IPv4 privada. Suite completa: 7449 pasan, 0 fallan, 14 omitidas; lint, typecheck y build en verde. **Sin comprobar entre dos equipos:** la conexión con la dirección real y el rechazo con motivo.
+
 ### Luxy Remote · Tolera el desfase de reloj entre equipos y aclara el consentimiento del control recordado
 
 `clock.test.ts` fija el borde del margen: `clockReached(mark, mark)` y `+5 s` valen, el límite inferior `mark - CLOCK_SKEW_TOLERANCE_MS` entra por inclusión y un milisegundo más atrás no. Las pruebas de verificación (`remote-access.test.ts`, `admin-request.test.ts`, `admin-enrollment.test.ts`) y del buzón (`remote-enrollment-mailbox.test.ts`) comprueban que un verificador hasta el margen por detrás de la emisión acepta y que, pasado el margen, rechaza; la caducidad sigue rechazándose sin margen. `local-control-confirmation.test.ts` comprueba que el alta lanza el diálogo con el argumento `saved` y la asistencia puntual sin él. Suite completa: 7440 pasan, 0 fallan, 14 omitidas; lint, typecheck (código y pruebas) y build en verde, con el diálogo de C# recompilado. Sin ejecución física todavía.

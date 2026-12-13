@@ -348,7 +348,7 @@ it('el primario sin alta queda visible e inactivo y los dos botones de solicitud
   await f.element('disconnect').onclick();
 });
 
-it.each(['retirada', 'caducidad'])('no cambia de modo tras %s y sólo solicita asistencia mediante su propio botón', async (failure) => {
+it.each(['retirada', 'rechazo', 'caducidad'])('no cambia de modo tras %s y sólo solicita asistencia mediante su propio botón', async (failure) => {
   const f = await fixture(false);
   const saved = savedInViewer(f);
   await openAccessViewer(f, true);
@@ -363,8 +363,9 @@ it.each(['retirada', 'caducidad'])('no cambia de modo tras %s y sólo solicita a
   expect(remembered).toMatchObject({ from: f.pair.deviceId, payload: { deviceId: f.pair.deviceId, mode: 'unattended' } });
   expect(remembered.payload).not.toHaveProperty('rememberable');
 
-  if (failure === 'retirada') {
-    wire.listener?.(signalingMessage('session.deny', remembered.sessionId, f.pair.hostId, { reason: 'user_rejected' }));
+  if (failure !== 'caducidad') {
+    wire.listener?.(signalingMessage('session.deny', remembered.sessionId, f.pair.hostId, {
+      reason: failure === 'retirada' ? 'unattended_disabled' : 'user_rejected' }));
   } else {
     const verifier = new RemoteAccessVerifier(() => ({
       scope: { sessionId: remembered.sessionId, hostId: f.pair.hostId, peerId: f.pair.deviceId,
@@ -375,7 +376,8 @@ it.each(['retirada', 'caducidad'])('no cambia de modo tras %s y sólo solicita a
     const challenge = verifier.issue(f.host.privateKey);
     wire.listener?.(signalingMessage('session.challenge', remembered.sessionId, f.pair.hostId, challenge));
   }
-  await vi.waitFor(() => expect(f.element('status').textContent).toContain('Puedes solicitar asistencia puntual.'));
+  await vi.waitFor(() => expect(f.element('status').textContent).toContain(
+    failure === 'retirada' ? 'pulsa antes «Olvidar acceso recordado en este visor»' : 'Puedes solicitar asistencia puntual.'));
   expect(f.create).not.toHaveBeenCalled();
   expect(f.get).not.toHaveBeenCalled();
   expect(wire.request).toHaveBeenCalledOnce();

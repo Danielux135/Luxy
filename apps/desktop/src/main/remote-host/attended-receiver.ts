@@ -4,6 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { ADMIN_ENROLLMENT_ORIGIN, RemoteAccessVerifier, fromBase64Url, sameAdminEnrollmentPins, type AdminOrderIntent, type AdminOrderAuthority, type AdminOrderResult } from '@luxy/remote-crypto';
 import {
   GatewaySignalingTransport,
+  signalingMessage,
   type Capability,
   type SignalingChannel,
   type SignalingMessage,
@@ -70,6 +71,7 @@ export class AttendedReceiver {
   private locked = false;
   private readonly denied = new Set<string>();
   private readonly retiredGrants = new Set<string>();
+  private refusing = false;
   private auditProblem = false;
   private dispatcher: InputDispatcher | null = null;
   private hostElevated = false;
@@ -218,11 +220,15 @@ export class AttendedReceiver {
                 try {
                   this.identity.setUnattended(peer.id, false);
                   this.rememberedAccessChanged(peer.id);
+                  this.settleRetirement(this.identity);
                 } finally {
                   // El veto local ya es efectivo. La sincronización de este aparato
                   // no debe mantener en pausa la entrada de otro tras cerrar el cuadro.
                   this.run(async () => {
-                    await Promise.all([closing, client.setAccess(peer.id, { unattended: false })]);
+                    await Promise.all([closing, client.setAccess(peer.id, { unattended: false }).catch((error: unknown) => {
+                      throw new Error('El permiso ya está retirado en este PC y el visor no puede usarlo. No se pudo avisar al gateway: ' +
+                        (error instanceof Error ? error.message : 'sin respuesta'), { cause: error });
+                    })]);
                   });
                 }
               }) };
@@ -396,6 +402,17 @@ export class AttendedReceiver {
     void action().catch((error: unknown) =>
       this.report(error instanceof Error ? error.message : 'Error de Remote'),
     );
+  }
+
+  /** Reintenta guardar una retirada: en memoria ya es efectiva, pero un reinicio la perdería. */
+  private settleRetirement(identity: RemoteIdentityStore, retrying = false): void {
+    if (identity.settleRetirements()) {
+      if (retrying) this.report('La retirada del permiso recordado ya está guardada. Puedes cerrar Luxy.');
+      return;
+    }
+    if (!retrying) this.report('El permiso ya está retirado y el visor no puede usarlo, pero no se ha podido guardar en el disco. ' +
+      'Luxy lo está reintentando: no lo cierres hasta que avise, porque al abrirlo de nuevo el permiso podría volver.');
+    setTimeout(() => this.settleRetirement(identity, true), 5000).unref();
   }
 
   private runLocalManagement(action: () => Promise<void>): void {
@@ -691,6 +708,24 @@ export class AttendedReceiver {
     }
   }
 
+  /** Sin permiso guardado no hay nada que preguntar aquí: se le dice al visor para que no agote su plazo. */
+  private async refuseRemembered(sessionId: string, self: string, signaling: GatewaySignalingTransport): Promise<void> {
+    if (this.refusing) return;
+    this.refusing = true;
+    try {
+      const channel = await signaling.open(sessionId, self);
+      try {
+        await channel.send(signalingMessage('session.deny', sessionId, self, { reason: 'unattended_disabled' }));
+      } finally {
+        await channel.close();
+      }
+    } catch {
+      /* Sólo se pierde el aviso: el visor termina por su plazo y este PC sigue sin aceptar la solicitud. */
+    } finally {
+      this.refusing = false;
+    }
+  }
+
   private async request(
     message: SignalingMessage,
     peer: PairedDevice,
@@ -716,6 +751,12 @@ export class AttendedReceiver {
           saved.permissions.every(p => current.permissions.includes(p))))
       );
     };
+    if (!request && !saved && attendedRequest(message, peer.id, Date.now(), true)?.mode === 'unattended' &&
+        this.generation === generation && !this.locked && this.currentPeer(client, self, peer) &&
+        !this.denied.has(this.denyKey(peer.id))) {
+      await this.refuseRemembered(message.sessionId, self, signaling);
+      return;
+    }
     if (!request || !active() || this.startingGeneration === generation) return;
     this.startingGeneration = generation;
     try {

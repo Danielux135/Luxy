@@ -245,8 +245,10 @@ export class ViewerSession {
     const access = this.accessRequest;
     switch (message.kind) {
       case 'session.deny':
-        this.close(access.mode === 'remembered' ? 'El otro PC no autorizó el acceso recordado. Puedes solicitar asistencia puntual.'
-          : 'El host ha rechazado la solicitud.', false, 'denied');
+        this.close(access.mode !== 'remembered' ? 'El host ha rechazado la solicitud.'
+          : (message.payload as { reason?: unknown } | null)?.reason === 'unattended_disabled'
+            ? 'El otro PC ya no tiene guardado este acceso. Solicita asistencia puntual o, para volver a guardarlo, pulsa antes «Olvidar acceso recordado en este visor».'
+            : 'El otro PC no autorizó el acceso recordado. Puedes solicitar asistencia puntual.', false, 'denied');
         return;
       case 'session.end':
         this.close('El host ha terminado la sesión.', false, 'endedByHost');

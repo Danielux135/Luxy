@@ -13,7 +13,7 @@ Un anfitrión que ya se ejecuta con privilegios elevados puede utilizar su token
 
 El diálogo nativo comprueba el origen de la entrada según la clasificación de Windows. Windows incluye en esa categoría la entrada de software local de confianza con UIAccess. Luxy carece de UIAccess. La entrega de eventos sigue el foco del escritorio al procesarlos. [Origen de la entrada](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ne-winuser-input_message_origin_id) · [SendInput](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput)
 
-Añadido el 12/12/2026 (acceso recordado sólo-clave): implementado y con lint, typecheck, test y build en verde; pendiente de la prueba física decisiva. Amplía la decisión del 11/12 por petición de Daniel: el control administrativo recordado deja de requerir confirmación en cada sesión. La guarda `confirmsRememberedAccess` exige ahora que la fuerza del gateway (`requireBiometrics`) coincida con la del permiso local, de modo que un permiso sólo-clave no reconecta si el gateway lo tiene como biométrico ni al revés.
+Añadido el 12/12/2026 (acceso recordado sólo-clave): probado en dos equipos el 13/12/2026. Amplía la decisión del 11/12 por petición de Daniel: el control administrativo recordado deja de requerir confirmación en cada sesión. La guarda `confirmsRememberedAccess` exige ahora que la fuerza del gateway (`requireBiometrics`) coincida con la del permiso local, de modo que un permiso sólo-clave no reconecta si el gateway lo tiene como biométrico ni al revés.
 
 ## D-001 — producto privado y coste cero
 
